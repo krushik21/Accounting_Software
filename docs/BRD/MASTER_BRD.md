@@ -83,8 +83,10 @@ The software will **not** track production operations (no manufacturing or job-w
 0. **Authentication (admin login)**: admin user, login, roles and permissions. Added by owner 2026-12-14 (comes before company setup, because company setup needs a logged-in admin).
 1. **Company setup**: create the textile company. Discussed with the owner after Authentication is done.
 2. **Masters**: first the default masters the company needs before any transaction (bank accounts, payment modes, payment terms, units, business rules: [DEFAULT_MASTERS.md](MODULES/DEFAULT_MASTERS.md), owner 2026-12-14), then customers, suppliers, items.
-3. **Purchase cycle**: Purchase Order → Purchase Receipt → Purchase Invoice → Payment to supplier.
-4. **Sales cycle**: Sales Order → Delivery Note → Sales Invoice → Payment from customer.
+3. **Purchase cycle**: Purchase Order → Purchase Receipt → Purchase Invoice → Payment to supplier. Since ADR-017 (owner, 2026-12-14): the order and receipt live only in our app; the invoice and payment also go to ERPNext.
+4. **Sales cycle**: Sales Order → Delivery Note → Sales Invoice → Payment from customer. Since ADR-017: the order and delivery note live only in our app; the invoice and payment also go to ERPNext.
+   *Stock* (warehouses, quantities, movements) is managed only in our app; ERPNext is the accounting engine only (ADR-017). Returns: goods movement in our app; credit/debit notes also go to ERPNext (owner, 2026-12-14).
+   *History:* until 2026-12-14 all of these documents were planned in ERPNext.
 5. **Records and GST**: accounting records, reports and GST.
 
 Plain-language meaning of each document:

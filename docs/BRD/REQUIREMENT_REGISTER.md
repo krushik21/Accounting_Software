@@ -44,6 +44,7 @@ Tracks every requirement through business approval, development and testing. BRD
 | REQ-API-002 | Wrapper API | Wrapper endpoints are added only when an approved module requirement needs them | DRAFT | NOT_STARTED | NOT_APPLICABLE | Change request §5 |
 | REQ-ARC-013 | Architecture | Wrapper has its own small database (separate schema/DB) for tenant registry, idempotency and operation status; no master data copied | APPROVED | NOT_STARTED | PENDING | ADR-011, owner 2026-12-14 |
 | REQ-ARC-014 | Architecture | Master data reaches accounting through a transactional outbox + background worker: saved at once, synced in the background with statuses PENDING/PROCESSING/SUCCESS/RETRY_REQUIRED/FAILED, automatic retries with backoff, idempotency, admin retry (ADR-007) | APPROVED | CODE_COMPLETED | TESTING | Owner 2026-12-14 |
+| REQ-ARC-015 | Architecture | ERPNext is the accounting engine only: orders, receipts, delivery notes, the goods side of returns and all stock live in our app; only purchase/sales invoices, credit/debit notes and payments go to ERPNext (ADR-017) | APPROVED | NOT_STARTED | PENDING | Owner 2026-12-14 |
 | REQ-SEC-001 | Security | Main Backend: user authentication, RBAC, input validation, rate limiting, secure password hashing, audit log, secrets only in env | DRAFT (v2) | NOT_STARTED | PENDING | Guide §10; scoped to Main Backend by ADR-001 |
 | REQ-SEC-002 | Security | Wrapper: internal-only, service-to-service auth, independent tenant/site/company authorisation, rate limits, timeouts, audit logs, secure errors; ERPNext credentials held only by Wrapper | DRAFT | NOT_STARTED | PENDING | Change request §6 |
 | REQ-INF-001 | Infrastructure | ERPNext v16 + India Compliance installed **fresh** via frappe_docker; old setup removed without backup (owner choice) after owner confirms the deletion list; Docker config kept separate from Wrapper | DRAFT (v3) | NOT_STARTED | PENDING | Guide §6; ADR-001; owner 2026-12-14 (fresh start) |
@@ -67,14 +68,14 @@ Tracks every requirement through business approval, development and testing. BRD
 | REQ-CUS-001 | Customer | Create and maintain customers | DRAFT | NOT_STARTED | PENDING | Owner 2026-12-14 |
 | REQ-SUP-001 | Supplier | Create and maintain suppliers | DRAFT | NOT_STARTED | PENDING | Owner 2026-12-14 |
 | REQ-ITM-001 | Item | Create and maintain items | DRAFT | NOT_STARTED | PENDING | Owner 2026-12-14 |
-| REQ-PUR-001 | Purchase | Purchase Order | DRAFT | NOT_STARTED | PENDING | Owner 2026-12-14 |
-| REQ-PUR-002 | Purchase | Purchase Receipt (goods received against PO) | DRAFT | NOT_STARTED | PENDING | Owner 2026-12-14 |
-| REQ-PUR-003 | Purchase | Purchase Invoice (supplier bill) | DRAFT | NOT_STARTED | PENDING | Owner 2026-12-14 |
-| REQ-PUR-004 | Purchase | Payment to supplier | DRAFT | NOT_STARTED | PENDING | Owner 2026-12-14 |
-| REQ-SAL-001 | Sales | Sales Order | DRAFT | NOT_STARTED | PENDING | Owner 2026-12-14 |
-| REQ-SAL-002 | Sales | Delivery Note (goods sent against SO) | DRAFT | NOT_STARTED | PENDING | Owner 2026-12-14 |
-| REQ-SAL-003 | Sales | Sales Invoice | DRAFT | NOT_STARTED | PENDING | Owner 2026-12-14 |
-| REQ-SAL-004 | Sales | Payment received from customer | DRAFT | NOT_STARTED | PENDING | Owner 2026-12-14 |
+| REQ-PUR-001 | Purchase | Purchase Order, in our app only (ADR-017) | DRAFT | NOT_STARTED | PENDING | Owner 2026-12-14 |
+| REQ-PUR-002 | Purchase | Purchase Receipt (goods received; stock in our app), our app only (ADR-017) | DRAFT | NOT_STARTED | PENDING | Owner 2026-12-14 |
+| REQ-PUR-003 | Purchase | Purchase Invoice (supplier bill): our DB and ERPNext, no stock update in ERPNext (ADR-017) | DRAFT | NOT_STARTED | PENDING | Owner 2026-12-14 |
+| REQ-PUR-004 | Purchase | Payment to supplier: our DB and ERPNext (ADR-017) | DRAFT | NOT_STARTED | PENDING | Owner 2026-12-14 |
+| REQ-SAL-001 | Sales | Sales Order, in our app only (ADR-017) | DRAFT | NOT_STARTED | PENDING | Owner 2026-12-14 |
+| REQ-SAL-002 | Sales | Delivery Note (goods sent; stock in our app), our app only (ADR-017) | DRAFT | NOT_STARTED | PENDING | Owner 2026-12-14 |
+| REQ-SAL-003 | Sales | Sales Invoice: our DB and ERPNext, no stock update in ERPNext (ADR-017) | DRAFT | NOT_STARTED | PENDING | Owner 2026-12-14 |
+| REQ-SAL-004 | Sales | Payment received from customer: our DB and ERPNext (ADR-017) | DRAFT | NOT_STARTED | PENDING | Owner 2026-12-14 |
 | REQ-GST-001 | GST | GST applied on purchase and sales documents | DRAFT | NOT_STARTED | PENDING | Owner 2026-12-14 |
 | REQ-RPT-001 | Reports | Accounting records and reports (which ones: Q-013) | DRAFT | NOT_STARTED | PENDING | Owner 2026-12-14 |
 | REQ-INF-003 | Infrastructure | One monorepo with frontend/, backend/, erpnext-wrapper/, erpnext/ (ERPNext v16 + India Compliance), docs/ | APPROVED | NOT_STARTED | PENDING | Owner 2026-12-14 (ADR-008) |
@@ -96,6 +97,14 @@ Tracks every requirement through business approval, development and testing. BRD
 
 | Date | Requirement | Old | New | Reason | Approval |
 |---|---|---|---|---|---|
+| 2026-12-14 | REQ-PUR-001 | Purchase Order | Purchase Order, in our app only (ADR-017) | ADR-017: ERPNext is accounting-only | Owner (own words, 13:10/13:11 UTC) |
+| 2026-12-14 | REQ-PUR-002 | Purchase Receipt (goods received against PO) | Purchase Receipt (goods received; stock in our app), our app only (ADR-017) | ADR-017: ERPNext is accounting-only | Owner (own words, 13:10/13:11 UTC) |
+| 2026-12-14 | REQ-PUR-003 | Purchase Invoice (supplier bill) | Purchase Invoice (supplier bill): our DB and ERPNext, no stock update in ERPNext (ADR-017) | ADR-017: ERPNext is accounting-only | Owner (own words, 13:10/13:11 UTC) |
+| 2026-12-14 | REQ-PUR-004 | Payment to supplier | Payment to supplier: our DB and ERPNext (ADR-017) | ADR-017: ERPNext is accounting-only | Owner (own words, 13:10/13:11 UTC) |
+| 2026-12-14 | REQ-SAL-001 | Sales Order | Sales Order, in our app only (ADR-017) | ADR-017: ERPNext is accounting-only | Owner (own words, 13:10/13:11 UTC) |
+| 2026-12-14 | REQ-SAL-002 | Delivery Note (goods sent against SO) | Delivery Note (goods sent; stock in our app), our app only (ADR-017) | ADR-017: ERPNext is accounting-only | Owner (own words, 13:10/13:11 UTC) |
+| 2026-12-14 | REQ-SAL-003 | Sales Invoice | Sales Invoice: our DB and ERPNext, no stock update in ERPNext (ADR-017) | ADR-017: ERPNext is accounting-only | Owner (own words, 13:10/13:11 UTC) |
+| 2026-12-14 | REQ-SAL-004 | Payment received from customer | Payment received from customer: our DB and ERPNext (ADR-017) | ADR-017: ERPNext is accounting-only | Owner (own words, 13:10/13:11 UTC) |
 | 2026-12-14 | REQ-ARC-002 | All ERPNext communication through one integration module inside NestJS | DEPRECATED, replaced by REQ-ARC-010 | ADR-001 | Owner (ADR-001) |
 | 2026-12-14 | REQ-ARC-001 | Next.js only talks to NestJS | Next.js only talks to the Main Backend (not Wrapper, not ERPNext) | ADR-001 | Pending review |
 | 2026-12-14 | REQ-ARC-003 | No MariaDB access from NestJS | No MariaDB access from either NestJS app; ERPNext APIs only from Wrapper | ADR-001 | Pending review |

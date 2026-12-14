@@ -29,12 +29,13 @@ Questions are asked one at a time, in the order below. Answers are copied here a
 | Q-018 | When the company is set up, will its books start fresh from a date, or must opening balances (party balances, stock, account balances) be brought in from earlier books such as Tally? | Decides the opening-balance and data-import requirements in Company Setup. | COM, ACC, INV | ANSWERED | 2026-12-14: Start fresh from a chosen date; no opening balances (REQ-COM-005). |
 | Q-019 | If an admin forgets their password, how is it reset? (another admin sets a temporary one, or an email link) | Email reset needs an email service first. | AUTH (REQ-AUTH-007) | OPEN | Owner skipped 2026-12-14 |
 | Q-020 | After repeated wrong passwords, should the account lock for a while, or only slow down? | Protects admin accounts from password guessing. | AUTH (REQ-AUTH-008) | OPEN | Owner skipped 2026-12-14 |
-| Q-021 | Must a purchase order exist before a purchase invoice? | Enforces the buying flow or allows direct bills. | MST (REQ-MST-006), PUR | OPEN | Asked when MST-006 is built |
-| Q-022 | Must a sales order exist before a sales invoice (and a delivery note)? | Enforces the selling flow or allows direct invoices. | MST (REQ-MST-006), SAL | OPEN | Asked when MST-006 is built |
-| Q-023 | Must a supplier's bill number be unique per supplier? | Stops the same bill being entered twice. Recommended yes. | MST (REQ-MST-006), PUR | OPEN | Asked when MST-006 is built |
-| Q-024 | May stock go below zero? | Currently not allowed in ERPNext. | MST (REQ-MST-006), INV | OPEN | Asked when MST-006 is built |
+| Q-021 | Must a purchase order exist before a purchase invoice? | Enforces the buying flow or allows direct bills. | MST (REQ-MST-006), PUR | ANSWERED | No (owner 2026-12-14): purchase orders live only in our app (ADR-017); ERPNext setting = No |
+| Q-022 | Must a sales order exist before a sales invoice (and a delivery note)? | Enforces the selling flow or allows direct invoices. | MST (REQ-MST-006), SAL | ANSWERED | No (owner 2026-12-14): sales orders and delivery notes live only in our app (ADR-017); ERPNext setting = No |
+| Q-023 | Must a supplier's bill number be unique per supplier? | Stops the same bill being entered twice. | MST (REQ-MST-006), PUR | ANSWERED | 2026-12-14 (owner, 13:18 UTC): **Yes, unique per supplier.** Earlier text: "OPEN, asked when MST-006 is built; recommended yes". |
+| Q-024 | May stock go below zero? | Currently not allowed in ERPNext. | MST (REQ-MST-006), INV | OPEN | Now about our app's stock (ADR-017), not ERPNext; asked when the stock module is built |
 | Q-025 | Will you use GST e-invoice and e-way bill from the software? | Needs a GST API account in India Compliance; e-way bill is switched on but not connected. | GST, SAL | OPEN | Before sales invoices |
 | Q-026 | Must the business deduct TDS on purchases (e.g. 194Q when buying goods above ₹50 lakh a year, if turnover is above ₹10 crore) or collect TCS? | Decides whether tax withholding is set up (REQ-MST-009). | MST, PUR, SAL | OPEN | Docs check 2026-12-14 |
+| Q-027 | How is closing stock valued and how often is it posted to accounting (monthly / yearly; FIFO / weighted average)? | Stock lives in our app (ADR-017); the balance sheet and profit need it. | INV, ACC, RPT | OPEN | Ask at reports |
 
 ## Pending architecture decisions
 See [../ARCHITECTURE/ARCHITECTURE_DECISIONS.md](../ARCHITECTURE/ARCHITECTURE_DECISIONS.md): ADR-002, 003, 004, 006–010, 012–015.
