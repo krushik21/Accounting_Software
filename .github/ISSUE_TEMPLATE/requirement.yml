@@ -1,0 +1,40 @@
+name: Requirement
+description: A BRD requirement moving to design or development
+title: "REQ-XXX-000: "
+labels: ["type:requirement", "brd:draft"]
+body:
+  - type: input
+    id: req
+    attributes:
+      label: Requirement ID
+      placeholder: REQ-CUS-001
+    validations: { required: true }
+  - type: input
+    id: brd
+    attributes:
+      label: BRD link
+      description: Link to the module BRD section
+    validations: { required: true }
+  - type: dropdown
+    id: status
+    attributes:
+      label: BRD status
+      description: Coding starts only when APPROVED (then swap label brd:draft → brd:approved).
+      options: [DRAFT, UNDER_REVIEW, APPROVED]
+    validations: { required: true }
+  - type: dropdown
+    id: app
+    attributes:
+      label: Applications affected
+      multiple: true
+      options: [frontend, backend, erpnext-wrapper, erpnext, docs]
+  - type: textarea
+    id: ac
+    attributes:
+      label: Acceptance criteria
+      description: Copied from the BRD
+    validations: { required: true }
+  - type: textarea
+    id: impact
+    attributes:
+      label: Accounting / inventory / GST impact

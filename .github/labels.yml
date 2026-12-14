@@ -1,0 +1,15 @@
+# Reference list of repository labels (created through the GitHub API in SETUP-002).
+- { name: "app:frontend", color: "1d76db" }
+- { name: "app:backend", color: "0e8a16" }
+- { name: "app:wrapper", color: "5319e7" }
+- { name: "app:erpnext", color: "b60205" }
+- { name: "docs", color: "c5def5" }
+- { name: "type:requirement", color: "fbca04" }
+- { name: "type:task", color: "d4c5f9" }
+- { name: "type:bug", color: "d73a4a" }
+- { name: "type:change-request", color: "f9d0c4" }
+- { name: "brd:draft", color: "ededed" }
+- { name: "brd:approved", color: "0e8a16" }
+- { name: "p1", color: "b60205" }
+- { name: "p2", color: "fbca04" }
+- { name: "p3", color: "c2e0c6" }

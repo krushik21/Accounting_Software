@@ -1,0 +1,35 @@
+name: Change request
+description: Change to an existing or approved requirement
+labels: ["type:change-request", "brd:draft"]
+body:
+  - type: input
+    id: ids
+    attributes:
+      label: Affected requirement IDs
+    validations: { required: true }
+  - type: textarea
+    id: why
+    attributes:
+      label: Reason for the change
+    validations: { required: true }
+  - type: textarea
+    id: old
+    attributes:
+      label: Current requirement (old)
+    validations: { required: true }
+  - type: textarea
+    id: new
+    attributes:
+      label: Proposed requirement (new)
+    validations: { required: true }
+  - type: checkboxes
+    id: impact
+    attributes:
+      label: Impact checked
+      options:
+        - label: Database
+        - label: Main Backend API
+        - label: Wrapper API
+        - label: Frontend
+        - label: ERPNext / accounting / GST
+        - label: Existing tests
