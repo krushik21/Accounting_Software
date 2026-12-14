@@ -64,6 +64,7 @@ Tracks every requirement through business approval, development and testing. BRD
 | REQ-INF-005 | Infrastructure | Yarn is the package manager for frontend, backend and erpnext-wrapper (one lockfile per app) | APPROVED | NOT_STARTED | NOT_APPLICABLE | Owner 2026-12-14 |
 | REQ-INF-004 | Infrastructure | Standard GitHub process: ticket per requirement, branch + PR per ticket, owner review, CI per app | APPROVED | NOT_STARTED | PENDING | Owner 2026-12-14; detail in PROJECT_SETUP_PLAN.md |
 | REQ-GEN-004 | General | Backend first: Main Backend and Wrapper built and tested with Postman before any frontend work; frontend starts only after all backend testing is complete | APPROVED | NOT_STARTED | NOT_APPLICABLE | Owner 2026-12-14 |
+| REQ-INF-006 | Infrastructure | Prisma is the database library for backend and erpnext-wrapper (ADR-006) | APPROVED | NOT_STARTED | NOT_APPLICABLE | Owner 2026-12-14 |
 | REQ-AUTH-001 | Authentication | Admin user can log in to the Main Backend (users, roles, permissions tables in PostgreSQL). Detail to be written in AUTHENTICATION.md | DRAFT | NOT_STARTED | PENDING | Owner 2026-12-14 |
 
 ## Requirement change history

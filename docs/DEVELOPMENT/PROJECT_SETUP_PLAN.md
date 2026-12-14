@@ -37,7 +37,7 @@ Choices (RECOMMENDED, change if you prefer):
 | ERPNext in repo | Do **not** copy frappe_docker into the repo. `erpnext/` holds only our config; the build script clones frappe_docker at a pinned version and builds a custom image with `apps.json` | frappe_docker is large and updated upstream; we keep only what is ours |
 | Existing ERPNext on your machine | **Fresh start (owner, 2026-12-14):** the existing Docker setup and its sites/companies (frontend, business-a.local, business-b.local) are removed and ERPNext v16 + India Compliance is installed fresh. **No backup** (owner, 2026-12-14). Before deleting, I show you the list of containers, volumes and sites that will be removed, and delete only after your go-ahead | clean base with India Compliance from day one |
 | Wrapper DB | Separate database `erp_wrapper_db` on the same PostgreSQL server (ADR-011) | |
-| ORM | Decide before the backend is scaffolded (ADR-006: Prisma vs TypeORM). I'll bring a short comparison | needed only at step 4 below |
+| ORM | **Prisma** (ADR-006, owner 2026-12-14) | typed queries, readable schema and migrations |
 
 ## 2. GitHub working process
 
