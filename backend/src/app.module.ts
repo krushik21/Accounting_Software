@@ -8,6 +8,7 @@ import { validateEnv } from './config/env.schema.js';
 import { AdminUsersModule } from './admin-users/admin-users.module.js';
 import { AuditModule } from './audit/audit.module.js';
 import { AuthModule } from './auth/auth.module.js';
+import { CompaniesModule } from './companies/companies.module.js';
 import { HealthModule } from './health/health.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 
@@ -19,6 +20,7 @@ import { PrismaModule } from './prisma/prisma.module.js';
     AuditModule,
     AuthModule,
     AdminUsersModule,
+    CompaniesModule,
     HealthModule,
   ],
   providers: [

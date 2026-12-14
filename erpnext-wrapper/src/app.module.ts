@@ -6,6 +6,7 @@ import { CorrelationIdMiddleware } from './common/correlation-id.middleware.js';
 import { HttpExceptionFilter } from './common/http-exception.filter.js';
 import { ResponseEnvelopeInterceptor } from './common/response-envelope.interceptor.js';
 import { validateEnv } from './config/env.schema.js';
+import { CompaniesModule } from './companies/companies.module.js';
 import { HealthModule } from './health/health.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 
@@ -14,6 +15,7 @@ import { PrismaModule } from './prisma/prisma.module.js';
     ConfigModule.forRoot({ isGlobal: true, cache: true, validate: validateEnv }),
     PrismaModule,
     HealthModule,
+    CompaniesModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: ServiceAuthGuard },

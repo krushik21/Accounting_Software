@@ -36,3 +36,23 @@ Automated: `backend/test/auth.e2e-spec.ts` (real PostgreSQL), `backend/test/heal
 | 2026-12-14 | feature/AUTH-admin-login, sandbox PostgreSQL 16 | PASS | backend unit 16/16, e2e 21/21. Live check: `admin:create` created the first admin and refused a second; login → `/auth/me` 200; no token 401; Swagger 200; `[Security]` log lines with correlation ID. |
 | 2026-12-14 | bb5c4c2 (main), owner's iMac | PASS | After PR #30: argon2 built on install; `/health/ready` 200; `/auth/me` without token 401. Owner ran `yarn admin:create` (password hidden), logged in via Swagger and called `/auth/me`: "yes working" (owner). |
 
+## TC-COM: Company setup (REQ-COM-001..007)
+
+Automated: `backend/test/companies.e2e-spec.ts` (real PostgreSQL, Wrapper replaced by a recorder), `backend/src/companies/gstin.spec.ts`, `erpnext-wrapper/test/companies.e2e-spec.ts` (real Wrapper DB, fake ERPNext, real service tokens), `erpnext-wrapper/src/companies/*.spec.ts`.
+
+| Requirement | What is checked |
+|---|---|
+| REQ-COM-001 | Login required; company saved; accounting called with company id as tenant and a fixed idempotency key; createdBy recorded; Wrapper creates company → fiscal year → address → tenant |
+| REQ-COM-002 | Second company refused (409); still one row |
+| REQ-COM-003 | GSTIN missing 400; wrong check digit and state mismatch 400 with reasons; nothing saved or sent; PAN derived; known valid GSTINs pass the checksum |
+| REQ-COM-004 | ERPNext company INR, India, standard chart; fiscal year April–March (2026-12-01 → 2026-2027; Jan–Mar → previous year); state name from code |
+| REQ-COM-005 | Start date required, YYYY-MM-DD only |
+| REQ-COM-006 | Contact update goes to accounting first, then saved; locked fields refused (400); accounting down → 502 and nothing changed |
+| REQ-COM-007 | Accounting down → FAILED with reason; retry → READY with the same idempotency key; retry when READY 409; Wrapper retry after a mid-way failure creates each ERPNext record once |
+
+### Results
+| Date | Commit / env | Result | Notes |
+|---|---|---|---|
+| 2026-12-14 | feature/COM-company-setup, sandbox PostgreSQL 16 | PASS | backend unit 20, e2e 33; Wrapper unit 30, e2e 8. Live chain backend → Wrapper → fake ERPNext: READY, tenant row ACTIVE, contact update reached the ERPNext address. |
+| | iMac, real ERPNext 16 + India Compliance | PENDING | Run after merge (first test against real ERPNext). |
+

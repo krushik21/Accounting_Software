@@ -1,7 +1,7 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { ConfigService } from '@nestjs/config';
 import { ErrorCode, WrapperError } from '../common/error-codes.js';
-import { ErpNextClient, mapErpNextError } from './erpnext.client.js';
+import { ErpNextClient, mapErpNextError, summariseErpNextError } from './erpnext.client.js';
 
 const config = (over: Record<string, unknown> = {}) => {
   const values: Record<string, unknown> = {
@@ -20,7 +20,9 @@ describe('ErpNextClient', () => {
   afterEach(() => (global.fetch = realFetch));
 
   it('ping calls /api/method/ping without credentials', async () => {
-    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ message: 'pong' }), { status: 200 }));
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(new Response(JSON.stringify({ message: 'pong' }), { status: 200 }));
     global.fetch = fetchMock;
     await expect(new ErpNextClient(config() as never).ping()).resolves.toBe(true);
     const [url, init] = fetchMock.mock.calls[0];
@@ -29,7 +31,9 @@ describe('ErpNextClient', () => {
   });
 
   it('sends the token header on authenticated calls', async () => {
-    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ message: 'wrapper@x' }), { status: 200 }));
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(new Response(JSON.stringify({ message: 'wrapper@x' }), { status: 200 }));
     global.fetch = fetchMock;
     await expect(new ErpNextClient(config() as never).getLoggedUser()).resolves.toBe('wrapper@x');
     expect(fetchMock.mock.calls[0][1].headers.Authorization).toBe('token k:s');
@@ -37,7 +41,9 @@ describe('ErpNextClient', () => {
 
   it('refuses authenticated calls when credentials are missing', async () => {
     global.fetch = vi.fn();
-    await expect(new ErpNextClient(config({ ERPNEXT_API_KEY: '' }) as never).getLoggedUser()).rejects.toMatchObject({
+    await expect(
+      new ErpNextClient(config({ ERPNEXT_API_KEY: '' }) as never).getLoggedUser(),
+    ).rejects.toMatchObject({
       code: ErrorCode.ENGINE_UNAVAILABLE,
     });
     expect(global.fetch).not.toHaveBeenCalled();
@@ -52,8 +58,12 @@ describe('ErpNextClient', () => {
   });
 
   it('maps timeout to TIMEOUT', async () => {
-    global.fetch = vi.fn().mockRejectedValue(Object.assign(new Error('t'), { name: 'TimeoutError' }));
-    await expect(new ErpNextClient(config() as never).ping()).rejects.toMatchObject({ code: ErrorCode.TIMEOUT });
+    global.fetch = vi
+      .fn()
+      .mockRejectedValue(Object.assign(new Error('t'), { name: 'TimeoutError' }));
+    await expect(new ErpNextClient(config() as never).ping()).rejects.toMatchObject({
+      code: ErrorCode.TIMEOUT,
+    });
   });
 
   it.each([
@@ -65,5 +75,20 @@ describe('ErpNextClient', () => {
     const err = mapErpNextError(status);
     expect(err).toBeInstanceOf(WrapperError);
     expect(err.code).toBe(code);
+  });
+});
+
+describe('summariseErpNextError', () => {
+  it('extracts exception type and first message, without HTML', () => {
+    const body = JSON.stringify({
+      exc_type: 'ValidationError',
+      _server_messages: JSON.stringify([
+        JSON.stringify({ message: 'Abbreviation <b>SKT</b> already used' }),
+      ]),
+    });
+    expect(summariseErpNextError(body)).toBe('ValidationError: Abbreviation SKT already used');
+  });
+  it('copes with non-JSON bodies', () => {
+    expect(summariseErpNextError('<html>Bad gateway</html>')).toContain('Bad gateway');
   });
 });

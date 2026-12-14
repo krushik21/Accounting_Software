@@ -78,3 +78,27 @@ All endpoints need `Authorization: Bearer <accessToken>` except those marked pub
 | PATCH | `/api/admin-users/{id}` | `{ isActive }` | user | 400, 404 NOT_FOUND, 409 CONFLICT_STATE (disable yourself / last admin) |
 
 `user` = `{ id, email, fullName, role, isActive, createdAt }`. Password hashes and tokens are never returned except the tokens issued by login/refresh.
+
+### 3.2 COMPANY (REQ-COM-001..007)
+All need an admin login.
+
+| Method | Path | Body | Result | Errors |
+|---|---|---|---|---|
+| POST | `/api/companies` | `{ name, abbreviation, legalName, gstin, stateCode, addressLine1, addressLine2?, city, pincode, phone?, email?, booksStartDate (YYYY-MM-DD) }` | company (201) with `setupStatus` READY, or FAILED + `setupError` | 400 VALIDATION_FAILED (incl. GSTIN reasons in `details`), 409 CONFLICT_STATE (a company already exists) |
+| GET | `/api/companies/current` | | company | 404 NOT_FOUND |
+| PATCH | `/api/companies/current` | `{ addressLine1, addressLine2?, city, pincode, phone?, email? }` (other fields refused) | company | 400, 404, 502/504 if accounting is down (nothing changed) |
+| POST | `/api/companies/current/retry-setup` | | company | 404, 409 (already READY) |
+
+`company` = all columns of `companies` except `created_by_id`; `booksStartDate` as YYYY-MM-DD.
+
+## 4. Wrapper API: companies (built)
+Service token (ADR-012) and `X-Tenant-Id` (= backend company id) required.
+
+| Method | Path | Body | Result |
+|---|---|---|---|
+| POST | `/api/v1/companies` | `{ companyName, abbreviation, legalName, gstin, pan, stateCode, addressLine1, addressLine2?, city, pincode, phone?, email?, booksStartDate }` | `{ companyRef, financialYear, status: "READY" }`. Idempotent: each ERPNext step checks before creating |
+| GET | `/api/v1/companies/current` | | `{ companyRef, status }`; 404 TENANT_NOT_FOUND |
+| PUT | `/api/v1/companies/current/contact` | `{ addressLine1, addressLine2?, city, pincode, phone?, email? }` | `{ companyRef, updated: true }` |
+
+ERPNext steps (Wrapper only): Company (`default_currency` INR, `country` India, `create_chart_of_accounts_based_on` Standard Template, `chart_of_accounts` Standard), Fiscal Year (April–March covering the start date), Address linked to the company (`is_your_company_address`, GSTIN, state name from the GST state code), then the `tenants` row.
+

@@ -15,17 +15,71 @@ export class ErpNextClient {
 
   /** Unauthenticated liveness check: GET /api/method/ping → { message: "pong" }. */
   async ping(): Promise<boolean> {
-    const body = await this.request<{ message?: string }>('GET', '/api/method/ping', { auth: false });
+    const body = await this.request<{ message?: string }>('GET', '/api/method/ping', {
+      auth: false,
+    });
     return body.message === 'pong';
   }
 
   /** Authenticated read: which ERPNext user the API key belongs to. Proves the credentials work. */
   async getLoggedUser(): Promise<string> {
-    const body = await this.request<{ message: string }>('GET', '/api/method/frappe.auth.get_logged_user');
+    const body = await this.request<{ message: string }>(
+      'GET',
+      '/api/method/frappe.auth.get_logged_user',
+    );
     return body.message;
   }
 
-  async request<T>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, opts: { auth?: boolean; body?: unknown } = {}): Promise<T> {
+  /** One document by name, or null if it does not exist. */
+  async getDoc<T>(doctype: string, name: string): Promise<T | null> {
+    try {
+      const body = await this.request<{ data: T }>(
+        'GET',
+        `/api/resource/${enc(doctype)}/${enc(name)}`,
+      );
+      return body.data;
+    } catch (e) {
+      if (e instanceof WrapperError && e.code === ErrorCode.NOT_FOUND) return null;
+      throw e;
+    }
+  }
+
+  async listDocs<T>(
+    doctype: string,
+    opts: { filters?: unknown[]; fields?: string[]; limit?: number } = {},
+  ): Promise<T[]> {
+    const q = new URLSearchParams();
+    if (opts.filters) q.set('filters', JSON.stringify(opts.filters));
+    q.set('fields', JSON.stringify(opts.fields ?? ['name']));
+    q.set('limit_page_length', String(opts.limit ?? 20));
+    const body = await this.request<{ data: T[] }>(
+      'GET',
+      `/api/resource/${enc(doctype)}?${q.toString()}`,
+    );
+    return body.data;
+  }
+
+  async insertDoc<T>(doctype: string, doc: Record<string, unknown>): Promise<T> {
+    const body = await this.request<{ data: T }>('POST', `/api/resource/${enc(doctype)}`, {
+      body: doc,
+    });
+    return body.data;
+  }
+
+  async updateDoc<T>(doctype: string, name: string, patch: Record<string, unknown>): Promise<T> {
+    const body = await this.request<{ data: T }>(
+      'PUT',
+      `/api/resource/${enc(doctype)}/${enc(name)}`,
+      { body: patch },
+    );
+    return body.data;
+  }
+
+  async request<T>(
+    method: 'GET' | 'POST' | 'PUT' | 'DELETE',
+    path: string,
+    opts: { auth?: boolean; body?: unknown } = {},
+  ): Promise<T> {
     const base = this.config.get('ERPNEXT_BASE_URL', { infer: true }).replace(/\/+$/, '');
     const headers: Record<string, string> = {
       Accept: 'application/json',
@@ -36,7 +90,11 @@ export class ErpNextClient {
       const key = this.config.get('ERPNEXT_API_KEY', { infer: true });
       const secret = this.config.get('ERPNEXT_API_SECRET', { infer: true });
       if (!key || !secret) {
-        throw new WrapperError(ErrorCode.ENGINE_UNAVAILABLE, 'ERPNext credentials are not configured', HttpStatus.SERVICE_UNAVAILABLE);
+        throw new WrapperError(
+          ErrorCode.ENGINE_UNAVAILABLE,
+          'ERPNext credentials are not configured',
+          HttpStatus.SERVICE_UNAVAILABLE,
+        );
       }
       headers.Authorization = `token ${key}:${secret}`;
     }
@@ -63,21 +121,78 @@ export class ErpNextClient {
     }
     this.logger.log(`ERPNext ${method} ${path} -> ${res.status} in ${Date.now() - started}ms`);
 
-    if (!res.ok) throw mapErpNextError(res.status);
+    if (!res.ok) {
+      // ERPNext's message is logged here for operators but never returned to callers.
+      const detail = await res.text().catch(() => '');
+      this.logger.warn(
+        `ERPNext ${method} ${path} error ${res.status}: ${summariseErpNextError(detail)}`,
+      );
+      throw mapErpNextError(res.status);
+    }
     return (await res.json()) as T;
+  }
+}
+
+function enc(part: string): string {
+  return encodeURIComponent(part);
+}
+
+/** Short, single-line summary of an ERPNext error body (exception type + first message), for logs only. */
+export function summariseErpNextError(body: string): string {
+  try {
+    const j = JSON.parse(body) as {
+      exc_type?: string;
+      _server_messages?: string;
+      message?: string;
+    };
+    let msg = '';
+    if (j._server_messages) {
+      const list = JSON.parse(j._server_messages) as string[];
+      const first = list[0] ? (JSON.parse(list[0]) as { message?: string }).message : '';
+      msg = first ?? '';
+    }
+    return `${j.exc_type ?? 'error'}: ${(msg || j.message || '')
+      .replace(/<[^>]+>/g, '')
+      .replace(/\s+/g, ' ')
+      .slice(0, 300)}`;
+  } catch {
+    return body.replace(/\s+/g, ' ').slice(0, 200);
   }
 }
 
 /** Maps ERPNext HTTP failures to our codes. ERPNext's own message body is never passed through. */
 export function mapErpNextError(status: number): WrapperError {
   if (status === 401 || status === 403) {
-    return new WrapperError(ErrorCode.ENGINE_UNAVAILABLE, 'ERPNext rejected the integration credentials', HttpStatus.BAD_GATEWAY);
+    return new WrapperError(
+      ErrorCode.ENGINE_UNAVAILABLE,
+      'ERPNext rejected the integration credentials',
+      HttpStatus.BAD_GATEWAY,
+    );
   }
-  if (status === 404) return new WrapperError(ErrorCode.NOT_FOUND, 'Not found in accounting engine', HttpStatus.NOT_FOUND);
-  if (status === 409) return new WrapperError(ErrorCode.CONFLICT_STATE, 'Accounting engine reported a conflict', HttpStatus.CONFLICT);
+  if (status === 404)
+    return new WrapperError(
+      ErrorCode.NOT_FOUND,
+      'Not found in accounting engine',
+      HttpStatus.NOT_FOUND,
+    );
+  if (status === 409)
+    return new WrapperError(
+      ErrorCode.CONFLICT_STATE,
+      'Accounting engine reported a conflict',
+      HttpStatus.CONFLICT,
+    );
   if (status === 417 || status === 400 || status === 422) {
-    return new WrapperError(ErrorCode.ENGINE_VALIDATION_ERROR, 'Accounting engine rejected the request', HttpStatus.UNPROCESSABLE_ENTITY);
+    return new WrapperError(
+      ErrorCode.ENGINE_VALIDATION_ERROR,
+      'Accounting engine rejected the request',
+      HttpStatus.UNPROCESSABLE_ENTITY,
+    );
   }
   const retryable = status === 502 || status === 503 || status === 504;
-  return new WrapperError(ErrorCode.ENGINE_UNAVAILABLE, 'Accounting engine error', HttpStatus.BAD_GATEWAY, retryable);
+  return new WrapperError(
+    ErrorCode.ENGINE_UNAVAILABLE,
+    'Accounting engine error',
+    HttpStatus.BAD_GATEWAY,
+    retryable,
+  );
 }

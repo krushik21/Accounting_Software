@@ -35,6 +35,10 @@ Set `SWAGGER_ENABLED=true` in `.env` (development only) and open http://localhos
 | GET | `/api/admin-users` | list admins |
 | POST | `/api/admin-users` | create an admin (password ≥ 8 characters) |
 | PATCH | `/api/admin-users/{id}` | `{ "isActive": false }` disables (sessions end at once), `true` re-enables |
+| POST | `/api/companies` | set up the company (one only); also creates it in accounting. Check `setupStatus` |
+| GET | `/api/companies/current` | the company and its `setupStatus` (PENDING / READY / FAILED) |
+| PATCH | `/api/companies/current` | change address, phone, email only (send all contact fields; missing optional ones are cleared) |
+| POST | `/api/companies/current/retry-setup` | retry the accounting setup after FAILED |
 
 Every endpoint needs a login (`Authorization: Bearer <accessToken>`) except health, login and refresh. Admin login is ours only: not ERPNext users, not the Wrapper's service tokens (docs/BRD/MODULES/AUTHENTICATION.md).
 

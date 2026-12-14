@@ -9,7 +9,7 @@ Tracks every requirement through business approval, development and testing. BRD
 | Module code | Module | Status |
 |---|---|---|
 | AUTH | Authentication | FIRST RELEASE, requirements recorded 2026-12-14 |
-| COM | Company management | FIRST RELEASE (owner, 2026-12-14) |
+| COM | Company management | FIRST RELEASE, requirements approved 2026-12-14 (REQ-COM-001..007) |
 | CUS | Customer management | FIRST RELEASE (owner, 2026-12-14) |
 | SUP | Supplier management | FIRST RELEASE (owner, 2026-12-14) |
 | ITM | Item management | FIRST RELEASE (owner, 2026-12-14) |
@@ -46,7 +46,13 @@ Tracks every requirement through business approval, development and testing. BRD
 | REQ-SEC-002 | Security | Wrapper: internal-only, service-to-service auth, independent tenant/site/company authorisation, rate limits, timeouts, audit logs, secure errors; ERPNext credentials held only by Wrapper | DRAFT | NOT_STARTED | PENDING | Change request §6 |
 | REQ-INF-001 | Infrastructure | ERPNext v16 + India Compliance installed **fresh** via frappe_docker; old setup removed without backup (owner choice) after owner confirms the deletion list; Docker config kept separate from Wrapper | DRAFT (v3) | NOT_STARTED | PENDING | Guide §6; ADR-001; owner 2026-12-14 (fresh start) |
 | REQ-INF-002 | Infrastructure | ERPNext v16 includes the India Compliance app for Indian GST | APPROVED | NOT_STARTED | PENDING | Owner 2026-12-14 (ADR-005, was ADR-004) |
-| REQ-COM-001 | Company | Set up the textile company (details, GST registration, financial year) | DRAFT | NOT_STARTED | PENDING | Owner 2026-12-14 |
+| REQ-COM-001 | Company | Admin creates the company via our API; Wrapper creates it in ERPNext automatically | APPROVED | CODE_COMPLETED | TESTING | Owner decision cards 2026-12-14 |
+| REQ-COM-002 | Company | First release: exactly one company | APPROVED | CODE_COMPLETED | TESTING | Owner decision cards 2026-12-14 |
+| REQ-COM-003 | Company | GSTIN required; format, check digit and state code checked; PAN taken from GSTIN | APPROVED | CODE_COMPLETED | TESTING | Owner decision cards 2026-12-14 |
+| REQ-COM-004 | Company | ERPNext: INR, standard India chart of accounts, April–March financial year, default warehouses | APPROVED | CODE_COMPLETED | TESTING | Owner decision cards 2026-12-14 |
+| REQ-COM-005 | Company | Books start fresh from a chosen date; no opening balances | APPROVED | CODE_COMPLETED | TESTING | Owner decision cards 2026-12-14 |
+| REQ-COM-006 | Company | After setup only address, phone, email change (also in ERPNext); other fields locked | APPROVED | CODE_COMPLETED | TESTING | Owner decision cards 2026-12-14 |
+| REQ-COM-007 | Company | Accounting setup failure saved as FAILED with reason; admin can retry; never duplicated | APPROVED | CODE_COMPLETED | TESTING | Owner decision cards 2026-12-14 |
 | REQ-CUS-001 | Customer | Create and maintain customers | DRAFT | NOT_STARTED | PENDING | Owner 2026-12-14 |
 | REQ-SUP-001 | Supplier | Create and maintain suppliers | DRAFT | NOT_STARTED | PENDING | Owner 2026-12-14 |
 | REQ-ITM-001 | Item | Create and maintain items | DRAFT | NOT_STARTED | PENDING | Owner 2026-12-14 |
@@ -104,3 +110,4 @@ Note: REQ-GEN-001 and REQ-GEN-002 restate what the owner already said; they stay
 | 2026-12-14 | REQ-AUTH-001 | DRAFT: admin login with users, roles, permissions tables | APPROVED: admin login, email + password, PostgreSQL only; split into REQ-AUTH-001..008 | Owner answered AUTH questions | Owner decision cards |
 | 2026-12-14 | REQ-AUTH-006 | APPROVED: audit log of logins, logouts and admin changes (table) | DEPRECATED: no audit table; events in the application log only | Owner: "audit_events not needed" | Owner 2026-12-14 |
 | 2026-12-14 | REQ-AUTH-004/005 (design detail) | Admin password at least 12 characters | At least 8 characters | Owner asked for shorter passwords | Owner message 2026-12-14 |
+| 2026-12-14 | REQ-COM-001 | DRAFT one-line: company setup | APPROVED, split into REQ-COM-001..007 | Owner answered COM questions | Owner decision cards |

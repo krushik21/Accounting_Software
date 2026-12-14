@@ -50,6 +50,7 @@ describe.skipIf(!DB)('Admin login (e2e, real database)', () => {
   });
 
   beforeEach(async () => {
+    await db.company.deleteMany();
     await db.refreshSession.deleteMany();
     await db.user.deleteMany();
     await createFirstAdmin(db, OWNER);

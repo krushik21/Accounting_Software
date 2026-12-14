@@ -59,6 +59,27 @@ No app reads another app's database. Data moves only through APIs.
 
 **History:** the approved draft also had `audit_events`; the owner removed it the same day ("audit_events not needed"). Security events go to the application log.
 
+### 2.3 COMPANY table (APPROVED by owner 2026-12-14; migration `20261214110000_company_setup`)
+
+**`companies`** (REQ-COM-001..007). First release holds one row. Its `id` is the tenant id sent to the Wrapper.
+| Column | Type | Notes |
+|---|---|---|
+| id | UUID PK | tenant id for accounting calls |
+| name | text, unique | also the ERPNext company name; locked |
+| abbreviation | text | 2–10 capitals/digits; ERPNext adds it to ledger names; locked |
+| legal_name | text | locked |
+| gstin | text, unique | checked (format, check digit, state); locked |
+| pan | text | characters 3–12 of GSTIN; locked |
+| state_code | text | GST state code; locked |
+| address_line1, address_line2, city, pincode | text | editable |
+| phone, email | text, nullable | editable |
+| books_start_date | date | books start fresh from here; locked |
+| currency | text, default INR | |
+| setup_status | enum PENDING / READY / FAILED | accounting-side setup |
+| setup_error | text, nullable | reason of the last failure |
+| created_by_id | UUID FK users.id, nullable (ON DELETE SET NULL) | |
+| created_at, updated_at | timestamptz(3) | |
+
 ## 3. Wrapper data store (ADR-011: APPROVED 2026-12-14, Option B chosen)
 
 What the Wrapper must remember:
@@ -87,6 +108,16 @@ Also, belt and braces in both options: write our reference into the ERPNext docu
 **Relationships across stores:** tenant_id and entity ids are plain values passed in API calls; there are no cross-database foreign keys.
 
 **Sync responsibility:** Main Backend decides *when* to sync and holds the business truth; the Wrapper holds the technical truth of each call. A reconciliation job (design phase) compares them.
+
+### 3.1 Built: `tenants` (APPROVED 2026-12-14; migration `20261214110000_tenants` in erpnext-wrapper)
+| Column | Type | Notes |
+|---|---|---|
+| tenant_id | text PK | the Main Backend's company id |
+| erp_company | text, unique | company name in ERPNext |
+| status | enum ACTIVE / INACTIVE | |
+| created_at, updated_at | timestamptz(3) | |
+
+Site URL and credentials stay in the Wrapper's `.env` for the first release (one site). `idempotency_records` and `integration_operations` are not built yet: company setup is idempotent by checking ERPNext before each create.
 
 ## 4. MariaDB – ERPNext
 Holds companies, chart of accounts, GL entries, vouchers, stock ledger, GST data (India Compliance), reports. Managed only by ERPNext. Backups via frappe_docker / bench procedures.
