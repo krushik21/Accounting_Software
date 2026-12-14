@@ -82,7 +82,7 @@ The software will **not** track production operations (no manufacturing or job-w
 
 0. **Authentication (admin login)**: admin user, login, roles and permissions. Added by owner 2026-12-14 (comes before company setup, because company setup needs a logged-in admin).
 1. **Company setup**: create the textile company. Discussed with the owner after Authentication is done.
-2. **Masters**: customers, suppliers, items.
+2. **Masters**: first the default masters the company needs before any transaction (bank accounts, payment modes, payment terms, units, business rules: [DEFAULT_MASTERS.md](MODULES/DEFAULT_MASTERS.md), owner 2026-12-14), then customers, suppliers, items.
 3. **Purchase cycle**: Purchase Order → Purchase Receipt → Purchase Invoice → Payment to supplier.
 4. **Sales cycle**: Sales Order → Delivery Note → Sales Invoice → Payment from customer.
 5. **Records and GST**: accounting records, reports and GST.
