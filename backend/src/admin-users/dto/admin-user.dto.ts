@@ -2,7 +2,7 @@ import { ApiProperty } from '@nestjs/swagger';
 import { IsBoolean, IsEmail, IsString, MaxLength, MinLength } from 'class-validator';
 
 /** Minimum length for admin passwords set through the API or the setup command. */
-export const MIN_PASSWORD_LENGTH = 12;
+export const MIN_PASSWORD_LENGTH = 8; // owner decision 2026-12-14 (was 12)
 
 export class CreateAdminUserDto {
   @ApiProperty({ example: 'accounts@example.com' })

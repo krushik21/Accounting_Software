@@ -206,13 +206,18 @@ describe.skipIf(!DB)('Admin login (e2e, real database)', () => {
       ]);
     });
 
-    it('refuses a password shorter than 12 characters', async () => {
+    it('refuses a password shorter than 8 characters (accepts 8)', async () => {
       const auth = await ownerAuth();
       await http()
         .post('/api/admin-users')
         .set('Authorization', auth)
-        .send({ email: 'x@example.com', fullName: 'X', password: 'short' })
+        .send({ email: 'x@example.com', fullName: 'X', password: '1234567' })
         .expect(400);
+      await http()
+        .post('/api/admin-users')
+        .set('Authorization', auth)
+        .send({ email: 'x@example.com', fullName: 'X', password: '12345678' })
+        .expect(201);
     });
 
     it('disabling an admin cuts their access at once; re-enabling restores login', async () => {

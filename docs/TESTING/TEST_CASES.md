@@ -28,7 +28,7 @@ Automated: `backend/test/auth.e2e-spec.ts` (real PostgreSQL), `backend/test/heal
 | REQ-AUTH-002 | `/auth/me` shows role ADMIN |
 | REQ-AUTH-003 | Access token 15 min; refresh rotates (old refresh token rejected); refresh hash stored, 7-day expiry; logout ends access and refresh at once; expired session refused; foreign/expired/garbage tokens rejected |
 | REQ-AUTH-004 | Setup command creates the first admin and refuses a second run; input validation; no sign-up endpoint |
-| REQ-AUTH-005 | Create admin (createdBy recorded), duplicate email 409, password < 12 chars 400, list; disable cuts access, refresh and login at once; re-enable restores login; cannot disable self 409; unknown id 404, bad id 400 |
+| REQ-AUTH-005 | Create admin (createdBy recorded), duplicate email 409, password < 8 chars 400, 8 chars accepted, list; disable cuts access, refresh and login at once; re-enable restores login; cannot disable self 409; unknown id 404, bad id 400 |
 
 ### Results
 | Date | Commit / env | Result | Notes |

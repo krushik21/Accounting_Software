@@ -33,7 +33,7 @@ Set `SWAGGER_ENABLED=true` in `.env` (development only) and open http://localhos
 | POST | `/api/auth/logout` | ends this session at once |
 | GET | `/api/auth/me` | the logged-in admin |
 | GET | `/api/admin-users` | list admins |
-| POST | `/api/admin-users` | create an admin (password ≥ 12 characters) |
+| POST | `/api/admin-users` | create an admin (password ≥ 8 characters) |
 | PATCH | `/api/admin-users/{id}` | `{ "isActive": false }` disables (sessions end at once), `true` re-enables |
 
 Every endpoint needs a login (`Authorization: Bearer <accessToken>`) except health, login and refresh. Admin login is ours only: not ERPNext users, not the Wrapper's service tokens (docs/BRD/MODULES/AUTHENTICATION.md).
