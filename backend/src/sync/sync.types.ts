@@ -10,10 +10,7 @@ import type { AccountingEngineClient } from '../accounting-engine/accounting-eng
 export interface SyncHandler {
   entityType: string;
   send(job: SyncJob, engine: AccountingEngineClient): Promise<unknown>;
-  applyStatus(
-    tx: Prisma.TransactionClient,
-    change: SyncStatusChange,
-  ): Promise<void>;
+  applyStatus(tx: Prisma.TransactionClient, change: SyncStatusChange): Promise<void>;
 }
 
 export interface SyncStatusChange {

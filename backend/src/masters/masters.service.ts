@@ -16,7 +16,11 @@ import type {
   UpdateBankAccountDto,
   UpdatePaymentTermsDto,
 } from './dto/masters.dto.js';
-import { BANK_ACCOUNT_ENTITY, MASTER_UPSERT, PAYMENT_TERMS_ENTITY } from './masters-sync.handler.js';
+import {
+  BANK_ACCOUNT_ENTITY,
+  MASTER_UPSERT,
+  PAYMENT_TERMS_ENTITY,
+} from './masters-sync.handler.js';
 
 type Tx = Prisma.TransactionClient;
 
@@ -69,13 +73,22 @@ export class MastersService {
     return row;
   }
 
-  async updateBankAccount(actorId: string, id: string, dto: UpdateBankAccountDto, ctx: RequestContext) {
+  async updateBankAccount(
+    actorId: string,
+    id: string,
+    dto: UpdateBankAccountDto,
+    ctx: RequestContext,
+  ) {
     const row = await this.write(async (tx) => {
       const current = await this.requireBank(tx, id);
       if (dto.isDefault === false && current.isDefault)
-        throw conflict('This is the default bank account: make another account the default instead');
+        throw conflict(
+          'This is the default bank account: make another account the default instead',
+        );
       if (dto.isActive === false && (dto.isDefault || current.isDefault))
-        throw conflict('The default bank account cannot be disabled: make another account the default first');
+        throw conflict(
+          'The default bank account cannot be disabled: make another account the default first',
+        );
       if (dto.isDefault && (dto.isActive === false || (!current.isActive && dto.isActive !== true)))
         throw conflict('A disabled bank account cannot be the default');
       if (dto.isActive === false) await this.assertBankNotInSettings(tx, id);
@@ -133,7 +146,12 @@ export class MastersService {
     return row;
   }
 
-  async updatePaymentTerms(actorId: string, id: string, dto: UpdatePaymentTermsDto, ctx: RequestContext) {
+  async updatePaymentTerms(
+    actorId: string,
+    id: string,
+    dto: UpdatePaymentTermsDto,
+    ctx: RequestContext,
+  ) {
     const row = await this.write(async (tx) => {
       const current = await this.requireTerms(tx, id);
       if (dto.isActive === false && (dto.isDefault || current.isDefault))
@@ -167,13 +185,20 @@ export class MastersService {
   private async readyCompany(): Promise<Company> {
     const company = await this.prisma.company.findFirst();
     if (!company)
-      throw new AppError(ErrorCode.NOT_FOUND, 'No company has been set up yet', HttpStatus.NOT_FOUND);
+      throw new AppError(
+        ErrorCode.NOT_FOUND,
+        'No company has been set up yet',
+        HttpStatus.NOT_FOUND,
+      );
     if (!company.accountingReadyAt)
       throw conflict('The company is not ready in accounting yet: wait for its sync to succeed');
     return company;
   }
 
-  private async write<T>(fn: (tx: Tx) => Promise<T>, duplicateMessage = 'Already exists'): Promise<T> {
+  private async write<T>(
+    fn: (tx: Tx) => Promise<T>,
+    duplicateMessage = 'Already exists',
+  ): Promise<T> {
     try {
       return await this.prisma.$transaction(fn);
     } catch (e) {
@@ -186,7 +211,10 @@ export class MastersService {
   private async clearDefaultBank(tx: Tx, companyId: string, actorId: string, ctx: RequestContext) {
     const old = await tx.companyBankAccount.findFirst({ where: { companyId, isDefault: true } });
     if (!old) return;
-    const updated = await tx.companyBankAccount.update({ where: { id: old.id }, data: { isDefault: false } });
+    const updated = await tx.companyBankAccount.update({
+      where: { id: old.id },
+      data: { isDefault: false },
+    });
     await this.enqueueBank(tx, updated, actorId, ctx);
   }
 
@@ -208,7 +236,10 @@ export class MastersService {
         ],
       },
     });
-    if (used) throw conflict('This bank account is used by a payment mode or on invoices: change that first');
+    if (used)
+      throw conflict(
+        'This bank account is used by a payment mode or on invoices: change that first',
+      );
   }
 
   private async enqueueBank(tx: Tx, b: CompanyBankAccount, actorId: string, ctx: RequestContext) {
@@ -234,13 +265,23 @@ export class MastersService {
     return tx.companyBankAccount.update({ where: { id: b.id }, data: s });
   }
 
-  private async enqueueTerms(tx: Tx, t: PaymentTermsTemplate, actorId: string, ctx: RequestContext) {
+  private async enqueueTerms(
+    tx: Tx,
+    t: PaymentTermsTemplate,
+    actorId: string,
+    ctx: RequestContext,
+  ) {
     await this.outbox.enqueue(tx, {
       tenantId: t.companyId,
       entityType: PAYMENT_TERMS_ENTITY,
       entityId: t.id,
       operation: MASTER_UPSERT,
-      payload: { name: t.name, creditDays: t.creditDays, isDefault: t.isDefault, isActive: t.isActive },
+      payload: {
+        name: t.name,
+        creditDays: t.creditDays,
+        isDefault: t.isDefault,
+        isActive: t.isActive,
+      },
       correlationId: ctx.correlationId,
       createdById: actorId,
       coalesce: true,
@@ -275,7 +316,8 @@ export class MastersService {
 
   private async requireTerms(db: Tx | PrismaService, id: string) {
     const t = await db.paymentTermsTemplate.findUnique({ where: { id } });
-    if (!t) throw new AppError(ErrorCode.NOT_FOUND, 'Payment terms not found', HttpStatus.NOT_FOUND);
+    if (!t)
+      throw new AppError(ErrorCode.NOT_FOUND, 'Payment terms not found', HttpStatus.NOT_FOUND);
     return t;
   }
 }

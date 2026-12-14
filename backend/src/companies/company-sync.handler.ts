@@ -49,10 +49,7 @@ export class CompanySyncHandler implements SyncHandler, OnModuleInit {
     }
   }
 
-  async applyStatus(
-    tx: Prisma.TransactionClient,
-    change: SyncStatusChange,
-  ): Promise<void> {
+  async applyStatus(tx: Prisma.TransactionClient, change: SyncStatusChange): Promise<void> {
     await tx.company.update({
       where: { id: change.entityId },
       data: {
