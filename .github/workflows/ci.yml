@@ -1,0 +1,133 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    name: Detect changed areas
+    runs-on: ubuntu-latest
+    outputs:
+      backend: ${{ steps.filter.outputs.backend }}
+      wrapper: ${{ steps.filter.outputs.wrapper }}
+      erpnext: ${{ steps.filter.outputs.erpnext }}
+      docs: ${{ steps.filter.outputs.docs }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            backend:
+              - 'backend/**'
+              - '.github/workflows/ci.yml'
+            wrapper:
+              - 'erpnext-wrapper/**'
+              - '.github/workflows/ci.yml'
+            erpnext:
+              - 'erpnext/**'
+              - 'infra/**'
+              - '.github/workflows/ci.yml'
+            docs:
+              - '**/*.md'
+
+  node-app:
+    name: ${{ matrix.app }}
+    needs: changes
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - app: backend
+            changed: backend
+          - app: erpnext-wrapper
+            changed: wrapper
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ${{ matrix.app }}
+    steps:
+      - name: Skip (no changes)
+        if: needs.changes.outputs[matrix.changed] != 'true'
+        working-directory: .
+        run: echo "No changes in ${{ matrix.app }}"
+      - uses: actions/checkout@v4
+        if: needs.changes.outputs[matrix.changed] == 'true'
+      - uses: actions/setup-node@v4
+        if: needs.changes.outputs[matrix.changed] == 'true'
+        with:
+          node-version-file: .nvmrc
+      - name: Enable Yarn 4
+        if: needs.changes.outputs[matrix.changed] == 'true'
+        run: corepack enable
+      - name: Install (also generates the Prisma client)
+        if: needs.changes.outputs[matrix.changed] == 'true'
+        run: yarn install --immutable
+      - name: Lint
+        if: needs.changes.outputs[matrix.changed] == 'true'
+        run: yarn lint
+      - name: Type-check
+        if: needs.changes.outputs[matrix.changed] == 'true'
+        run: yarn typecheck
+      - name: Unit tests
+        if: needs.changes.outputs[matrix.changed] == 'true'
+        run: yarn test
+      - name: E2E tests
+        if: needs.changes.outputs[matrix.changed] == 'true'
+        run: yarn test:e2e
+      - name: Build
+        if: needs.changes.outputs[matrix.changed] == 'true'
+        run: yarn build
+
+  erpnext-config:
+    name: erpnext + infra config
+    needs: changes
+    if: needs.changes.outputs.erpnext == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate apps.json
+        run: python3 -m json.tool erpnext/apps.json > /dev/null
+      - name: Shell syntax
+        run: for f in erpnext/scripts/*.sh infra/postgres/init/*.sh; do bash -n "$f"; done
+      - name: ShellCheck
+        run: shellcheck -x -e SC1091 erpnext/scripts/*.sh infra/postgres/init/*.sh
+      - name: Validate dev PostgreSQL compose
+        working-directory: infra
+        run: |
+          cp .env.example .env
+          docker compose -f docker-compose.dev.yml --env-file .env config -q
+
+  docs:
+    name: docs links
+    needs: changes
+    if: needs.changes.outputs.docs == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check relative links in Markdown
+        uses: lycheeverse/lychee-action@v2
+        with:
+          args: --offline --no-progress --include-fragments=false './**/*.md'
+          fail: true
+
+  # Single required check for branch protection: passes when every job that ran passed.
+  ci-result:
+    name: CI result
+    if: always()
+    needs: [changes, node-app, erpnext-config, docs]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fail if any job failed or was cancelled
+        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: exit 1
+      - run: echo "All checks passed"
