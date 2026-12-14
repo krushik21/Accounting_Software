@@ -102,7 +102,7 @@ No app reads another app's database. Data moves only through APIs.
 | created_at, updated_at, completed_at | timestamptz | |
 Indexes: (status, next_attempt_at), (entity_type, entity_id, created_at).
 
-### 2.5 DEFAULT MASTERS tables (PROPOSED 2026-12-14, waiting for owner approval; REQ-MST-001..009)
+### 2.5 DEFAULT MASTERS tables (APPROVED by owner 2026-12-14: 4 typed tables; REQ-MST-001..009)
 
 Every table below has `company_id` (FK → companies), the standard sync columns from ADR-007 (`sync_status` PENDING / PROCESSING / SUCCESS / RETRY_REQUIRED / FAILED, `sync_error`), `erp_name` (the ERPNext record it maps to), `created_by_id`, `created_at`, `updated_at`. Records are disabled with `is_active = false`, never deleted. Each change is queued in `sync_jobs`. REQ-MST-001 (readiness check) needs no table: it reads ERPNext live.
 
@@ -118,14 +118,6 @@ Every table below has `company_id` (FK → companies), the standard sync columns
 | is_default | boolean | at most one per company; becomes the company's default bank account |
 | erp_ledger, erp_bank_account | text, null | ERPNext Account and Bank Account names |
 
-**`payment_modes`** (REQ-MST-003): how money moves.
-| Column | Type | Notes |
-|---|---|---|
-| id | uuid PK | |
-| name | text | Cash, Bank Transfer, Cheque, UPI; unique per company |
-| kind | enum CASH / BANK | |
-| bank_account_id | uuid FK → company_bank_accounts, null | required when kind = BANK; Cash uses the company cash ledger |
-
 **`payment_terms_templates`** (REQ-MST-004)
 | Column | Type | Notes |
 |---|---|---|
@@ -134,21 +126,23 @@ Every table below has `company_id` (FK → companies), the standard sync columns
 | credit_days | integer | 0–365; 100% due that many days after the invoice date (instalments later if needed) |
 | is_default | boolean | at most one per company |
 
-**`master_list_entries`** (REQ-MST-005): one table for the simple lists.
+**`master_list_entries`** (REQ-MST-005, 009): one table for the simple lists.
 | Column | Type | Notes |
 |---|---|---|
 | id | uuid PK | |
-| list_type | enum CUSTOMER_GROUP / SUPPLIER_GROUP / ITEM_GROUP / TERRITORY / UOM / WAREHOUSE | |
+| list_type | enum CUSTOMER_GROUP / SUPPLIER_GROUP / ITEM_GROUP / TERRITORY / UOM / WAREHOUSE / TDS_CATEGORY | TDS_CATEGORY (REQ-MST-009): the ERPNext tax withholding categories the business uses (e.g. 194Q); ERPNext keeps the official rates and limits |
 | name | text | unique per company + list_type |
 | parent_name | text, null | for groups, territories, warehouses |
 | whole_number_only | boolean | UOM only (Roll, Piece = true; Meter, Kg = false) |
 | origin | enum ERPNEXT_DEFAULT / ADDED | ERPNext's own defaults are imported once so the API lists everything |
 
-**`company_settings`** (REQ-MST-005, 006, 007, 008): one row per company.
+**`company_settings`** (REQ-MST-003, 005, 006, 007, 008, 009): one row per company.
 | Column | Type | Notes |
 |---|---|---|
 | company_id | uuid PK, FK | |
 | default_customer_group, default_territory | text, null | sales defaults |
+| bank_transfer_account_id, cheque_account_id, upi_account_id | uuid FK → company_bank_accounts, null | MST-003: bank account behind each payment mode (Cash uses the company cash ledger) |
+| tds_payable_ledger | text, null | MST-009: ERPNext ledger for TDS deducted (only if Q-026 is yes) |
 | po_required_for_purchase_invoice | boolean, null | Q-021 (null = not decided) |
 | so_required_for_sales_invoice | boolean, null | Q-022 |
 | supplier_bill_no_unique | boolean, null | Q-023 |
@@ -159,15 +153,7 @@ Every table below has `company_id` (FK → companies), the standard sync columns
 | print_bank_account_id | uuid FK → company_bank_accounts, null | MST-008 bank details printed on the invoice |
 | logo_file, signature_file | text, null | MST-008: file stored in ERPNext (via the Wrapper); we keep its reference |
 
-**`tax_withholding_categories`** (REQ-MST-009): used only if Q-026 is yes.
-| Column | Type | Notes |
-|---|---|---|
-| id | uuid PK | |
-| name | text | e.g. "194Q Purchase of goods"; unique per company |
-| section | text | 194Q, 194C, … |
-| rate_percent | numeric(5,2) | |
-| single_threshold, cumulative_threshold | numeric(18,2) | per fiscal year |
-| applies_to | enum SUPPLIER / CUSTOMER | TDS or TCS |
+**Design choice (owner, 2026-12-14):** 4 typed tables instead of the first proposal's 6. `payment_modes` (always the same four rows) became three columns on `company_settings`; `tax_withholding_categories` was dropped because ERPNext already holds the official TDS sections and rates (a copy could drift when rates change). Generic JSON tables and "lists only in ERPNext" were rejected: no database checks, and the second breaks the ADR-007 sync standard.
 
 ## 3. Wrapper data store (ADR-011: APPROVED 2026-12-14, Option B chosen)
 

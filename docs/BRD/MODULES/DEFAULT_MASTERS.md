@@ -43,8 +43,8 @@ Before the first purchase or sale, the company needs a few basic records in acco
 - E-invoice and e-way bill: decided before sales invoices (Q-025). E-way bill is switched on in India Compliance (₹50,000 limit) but no GST API account is connected.
 - Advance-payment ledgers and other optional company ledgers: added if a later flow needs them.
 
-## Design (DRAFT, to be detailed and approved before building)
-- Tables: [DATABASE_DESIGN.md](../../DATABASE/DATABASE_DESIGN.md) §2.5 (PROPOSED, waiting for owner approval).
+## Design
+- Tables: [DATABASE_DESIGN.md](../../DATABASE/DATABASE_DESIGN.md) §2.5: 4 tables, approved by the owner 2026-12-14 (company_bank_accounts, payment_terms_templates, master_list_entries, company_settings).
 - Same standard as company setup: saved in our PostgreSQL, sent to accounting by the sync worker (ADR-007, REQ-ARC-014), each record shows its sync status.
 - Wrapper calls follow the owner's Postman collection (`docs/postman/`), which checks before it creates.
 
