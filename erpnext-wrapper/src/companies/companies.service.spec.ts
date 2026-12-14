@@ -86,6 +86,47 @@ describe('CompaniesService (Wrapper)', () => {
     });
   });
 
+  it('REQ-COM-004: on a new ERPNext site, runs ERPNext first-time setup once with the company details', async () => {
+    erp.setupComplete = false;
+    const r = await svc.setup('t1', DTO);
+    expect(r.status).toBe('READY');
+    expect(erp.setupArgs).toMatchObject({
+      country: 'India',
+      currency: 'INR',
+      timezone: 'Asia/Kolkata',
+      company_name: 'Shree Krishna Textiles',
+      company_abbr: 'SKT',
+      chart_of_accounts: 'Standard',
+      fy_start_date: '2026-04-01',
+      fy_end_date: '2027-03-31',
+      company_gstin: DTO.gstin,
+    });
+    // setup created the company and fiscal year; the Wrapper adds PAN/GSTIN and the address
+    expect(erp.writes).toEqual([
+      'setup:Shree Krishna Textiles',
+      'update:Company:Shree Krishna Textiles',
+      'insert:Address:Address-1',
+    ]);
+    expect(erp.docs.get('Company')!.get('Shree Krishna Textiles')).toMatchObject({
+      pan: DTO.pan,
+      gstin: DTO.gstin,
+    });
+    // a retry does not run setup again
+    await svc.setup('t1', DTO);
+    expect(erp.writes.filter((w) => w.startsWith('setup:'))).toHaveLength(1);
+  });
+
+  it('REQ-COM-007: if first-time setup fails, a retry runs it again and finishes', async () => {
+    erp.setupComplete = false;
+    erp.failOn = 'setup';
+    await expect(svc.setup('t1', DTO)).rejects.toThrow();
+    expect(prisma.rows.size).toBe(0);
+    erp.failOn = undefined;
+    await svc.setup('t1', DTO);
+    expect(erp.writes.filter((w) => w.startsWith('setup:'))).toHaveLength(1);
+    expect(prisma.rows.get('t1')).toMatchObject({ status: 'ACTIVE' });
+  });
+
   it('REQ-COM-007: a retry after a failure finishes without creating anything twice', async () => {
     erp.failOn = 'insert:Fiscal Year';
     await expect(svc.setup('t1', DTO)).rejects.toThrow();

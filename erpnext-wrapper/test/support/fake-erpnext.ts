@@ -26,6 +26,30 @@ export class FakeErpNext {
     return 'wrapper@test';
   }
 
+  setupComplete = true;
+  setupArgs?: Record<string, unknown>;
+
+  async isSetupComplete() {
+    return this.setupComplete;
+  }
+
+  /** Mimics ERPNext's setup wizard: fiscal year + company, once. */
+  async completeSetupWizard(args: Record<string, unknown>) {
+    this.maybeFail('setup');
+    if (this.setupComplete) return;
+    this.setupArgs = args;
+    const fyName = `${String(args.fy_start_date).slice(0, 4)}-${String(args.fy_end_date).slice(0, 4)}`;
+    this.table('Fiscal Year').set(fyName, { name: fyName, year: fyName });
+    const company = String(args.company_name);
+    this.table('Company').set(company, {
+      name: company,
+      company_name: company,
+      abbr: args.company_abbr,
+    });
+    this.writes.push(`setup:${company}`);
+    this.setupComplete = true;
+  }
+
   async getDoc<T>(doctype: string, name: string): Promise<T | null> {
     return (this.table(doctype).get(name) as T) ?? null;
   }

@@ -55,7 +55,7 @@ Pending decisions are presented to the owner one at a time with options and a re
   1. The business change and a `sync_jobs` row are saved in **one database transaction** (outbox). The API answers at once; it never waits for ERPNext.
   2. A **sync worker** in the Main Backend sends due jobs to the Wrapper. It claims jobs with `FOR UPDATE SKIP LOCKED`, so several backend instances can run safely, and keeps the jobs of one record **in order** (a later change waits for an earlier one).
   3. Standard statuses on jobs and on the record: **PENDING, PROCESSING, SUCCESS, RETRY_REQUIRED, FAILED**.
-  4. Temporary failures (Wrapper/ERPNext down, timeouts) are retried automatically with exponential backoff (5 s, 10 s, 20 s … capped at 15 min, ±20% jitter), up to 8 attempts. Permanent failures (validation, conflict) go straight to FAILED. Jobs left PROCESSING by a crashed worker are released after 5 minutes.
+  4. Temporary failures (Wrapper/ERPNext down, timeouts) are retried automatically with exponential backoff (5 s, 10 s, 20 s … capped at 15 min, ±20% jitter), up to 8 attempts. Permanent failures (validation, conflict) go straight to FAILED. Jobs left PROCESSING by a crashed worker are released after 10 minutes (was 5; raised 2026-12-14 because the first company setup can take several minutes).
   5. Every job carries a fixed **idempotency key**, so a retry never creates anything twice; Wrapper operations check before they create.
   6. Admins see the queue (`GET /api/sync-jobs`) and retry FAILED jobs (`POST /api/sync-jobs/{id}/retry`, or the record's own retry endpoint). Waiting edits to the same record are merged into one job.
 - **Rejected:** calling the Wrapper inside the user's request (the app would wait on ERPNext and fail when it is down).

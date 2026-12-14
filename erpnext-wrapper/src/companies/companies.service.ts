@@ -17,7 +17,8 @@ interface ErpCompany {
 }
 
 /**
- * Creates the company in ERPNext (REQ-COM-001, 004, 005). Every step checks before it creates,
+ * Creates the company in ERPNext (REQ-COM-001, 004, 005). On a new ERPNext site it first runs
+ * ERPNext's one-time setup with the company's details. Every step checks before it creates,
  * so a retry after a failure finishes the job without creating anything twice (REQ-COM-007).
  */
 @Injectable()
@@ -51,13 +52,41 @@ export class CompaniesService {
     }
 
     // 1. Company, with the standard chart of accounts for India (REQ-COM-004). ERPNext also creates default warehouses.
-    const existing = await this.erp.getDoc<ErpCompany>('Company', dto.companyName);
+    const fy = financialYearFor(dto.booksStartDate);
+    let existing = await this.erp.getDoc<ErpCompany>('Company', dto.companyName);
     if (existing && existing.abbr !== dto.abbreviation) {
       throw new WrapperError(
         ErrorCode.CONFLICT_STATE,
         'A company with this name already exists in accounting',
         HttpStatus.CONFLICT,
       );
+    }
+    if (!existing && !(await this.erp.isSetupComplete())) {
+      // 1a. A new ERPNext site: run ERPNext's first-time setup once, with this company's details.
+      //     It creates the basic masters, the fiscal year and the company (REQ-COM-004).
+      await this.erp.completeSetupWizard({
+        language: 'English',
+        country: 'India',
+        timezone: 'Asia/Kolkata',
+        currency: 'INR',
+        company_name: dto.companyName,
+        company_abbr: dto.abbreviation,
+        chart_of_accounts: 'Standard',
+        fy_start_date: fy.start,
+        fy_end_date: fy.end,
+        company_gstin: dto.gstin,
+        enable_audit_trail: 1,
+        enable_telemetry: 0,
+      });
+      this.logger.log(`Ran ERPNext first-time setup tenant=${tenantId}`);
+      existing = await this.erp.getDoc<ErpCompany>('Company', dto.companyName);
+      if (existing) {
+        await this.erp.updateDoc('Company', dto.companyName, {
+          pan: dto.pan,
+          gstin: dto.gstin,
+          gst_category: 'Registered Regular',
+        });
+      }
     }
     if (!existing) {
       await this.erp.insertDoc('Company', {
@@ -75,7 +104,6 @@ export class CompaniesService {
     }
 
     // 2. Financial year April–March covering the books start date (REQ-COM-004, 005).
-    const fy = financialYearFor(dto.booksStartDate);
     if (!(await this.erp.getDoc('Fiscal Year', fy.name))) {
       await this.erp.insertDoc('Fiscal Year', {
         year: fy.name,

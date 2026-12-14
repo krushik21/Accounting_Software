@@ -31,5 +31,6 @@ An admin sets up the textile company once, through our API (Swagger now, website
 - None blocking. Opening balances may come back as a separate feature later (Q-018 answered: start fresh).
 
 ## History
+- 2026-12-14: First real run on the iMac failed: a new ERPNext site has no basic masters until its first-time setup (setup wizard) has run ("Could not find Warehouse Type: Transit"). Owner chose: the Wrapper runs ERPNext's first-time setup once, with the company's details, on the first company create (India, INR, Asia/Kolkata, standard chart, fiscal year from the books start date, GST tax templates and audit trail from India Compliance). Requirement wording unchanged; this is how REQ-COM-004 is delivered.
 - 2026-12-14: Owner asked for a production-standard sync. Company create and contact updates now save at once and sync through the outbox + background worker (ADR-007, REQ-ARC-014). `setup_status/setup_error` replaced by the standard `sync_status/sync_error` + `accounting_ready_at`. Previous synchronous design kept in the register history.
 - 2026-12-14: Placeholder replaced. Owner answered: create from our app; start fresh; GSTIN required; ERPNext standard chart for India; only contact details editable. Owner approved requirements and tables ("Approve as shown").
