@@ -42,6 +42,12 @@ Pending decisions are presented to the owner one at a time with options and a re
 - **Plus:** the Wrapper stays on the internal network only.
 - **Rejected:** static shared API key.
 
+### ADR-009: User authentication in the Main Backend
+- **Status:** APPROVED BY PROJECT OWNER (2026-12-14, decision card "Short token + refresh")
+- **Decision:** Admin users live in our PostgreSQL. Login with email + password (Argon2id hash). Short-lived access JWT (15 min) plus a rotating refresh token (up to 7 days) stored hashed in `refresh_sessions`, so logout or disabling a user revokes access at once.
+- **Separate from:** ERPNext users (not used) and ADR-012 service tokens (backend to Wrapper only).
+- **Rejected:** a single 8-hour token (cannot be revoked before it expires).
+
 ## Pending
 
 | ID | Decision | Why it matters | Options | Recommendation | Status |
@@ -50,7 +56,6 @@ Pending decisions are presented to the owner one at a time with options and a re
 | ADR-003 (was 002) | Invoice totals / GST preview before saving | ERPNext calculates GST; the user needs totals while typing. | (a) Wrapper `POST /sales-invoices/calculate` runs ERPNext calculation without saving; (b) Main Backend estimates, ERPNext figures win | (a), to keep one source of tax logic | PENDING |
 | ADR-004 (was 003) | Tenant mapping: one ERPNext site with many companies, or one site per business | Isolation, backups, upgrades, cost. Now owned by the Wrapper. | (a) one site, many companies; (b) site per business; (c) mixed | Needs Q-001 answer first | PENDING |
 | ADR-007 (was 006) | Sync model Main Backend → Wrapper | UX when ERPNext is slow or down; retries; bulk. | (a) synchronous; (b) queued; (c) synchronous for user-facing postings, queued for master sync and bulk | (c) | PENDING |
-| ADR-009 (was 008) | User authentication method in Main Backend | Security, session handling in Next.js. | session cookie / JWT + refresh | Design phase | PENDING |
 | ADR-010 (was 009) | Edit / cancel rules for posted documents | ERPNext only allows cancel + amend after submit. Business rule (who, when) needed. | | Business question first | PENDING |
 | ADR-013 (new) | How Main Backend and Wrapper share the API contract | Avoid code coupling yet keep types in sync. | (a) OpenAPI spec published by Wrapper, client generated in Main Backend; (b) shared TypeScript package in monorepo | (a) | PENDING |
 | ADR-014 (new) | Wrapper port and runtime placement | Ports 3000/3001/8080 taken. | 3002 / other | 3002 | PENDING |

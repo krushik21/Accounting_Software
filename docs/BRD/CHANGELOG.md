@@ -20,3 +20,4 @@
 | 2026-12-14 | 0.16 | API testing tool changed from Postman to Swagger UI (owner). Swagger added to backend (/api/docs) and Wrapper (/api/v1/docs), development only. SETUP-010 now uses Swagger. | REQ-GEN-004 | Owner 2026-12-14 |
 | 2026-12-14 | 0.17 | SETUP-010 full-chain test run on the iMac: chain works (backend → Wrapper → ERPNext). Correlation ID was not logged; per-request logging added to both apps. Results in docs/TESTING/TEST_CASES.md. | REQ-ARC-010, REQ-SEC-003 | Test run (iMac thread) |
 | 2026-12-14 | 0.18 | SETUP-010 re-run PASSED (correlation ID in both logs). Phase 0 setup complete except SETUP-008 frontend (deferred). | REQ-GEN-004 | Test run (iMac thread) |
+| 2026-12-14 | 0.19 | AUTH requirements recorded: admin login in Main Backend + PostgreSQL only (REQ-AUTH-001..006 APPROVED), ADR-009 decided (15-min token + refresh). Password reset and lockout open (Q-019, Q-020; REQ-AUTH-007/008 DRAFT). | REQ-AUTH-001..008 | Owner decision cards |
