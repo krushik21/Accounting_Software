@@ -62,6 +62,8 @@ Tracks every requirement through business approval, development and testing. BRD
 | REQ-MST-005 | Default masters | Groups, territories, units (add Roll, Piece), warehouses, sales defaults | APPROVED | NOT_STARTED | PENDING | Owner decision card 2026-12-14 |
 | REQ-MST-006 | Default masters | Business rules: PO before PI, SO before SI, unique supplier bill no, negative stock (choices Q-021..Q-024) | APPROVED (choices OPEN) | NOT_STARTED | PENDING | Owner decision card 2026-12-14 |
 | REQ-MST-007 | Default masters | Optional standard terms and conditions | APPROVED | NOT_STARTED | PENDING | Owner decision card 2026-12-14 |
+| REQ-MST-008 | Default masters | Invoice print details: logo, signature, bank details, registrations | DRAFT | NOT_STARTED | PENDING | Docs check 2026-12-14 |
+| REQ-MST-009 | Default masters | TDS/TCS: tax withholding categories and ledger, assigned to parties (if applicable, Q-026) | DRAFT | NOT_STARTED | PENDING | Docs check 2026-12-14 |
 | REQ-CUS-001 | Customer | Create and maintain customers | DRAFT | NOT_STARTED | PENDING | Owner 2026-12-14 |
 | REQ-SUP-001 | Supplier | Create and maintain suppliers | DRAFT | NOT_STARTED | PENDING | Owner 2026-12-14 |
 | REQ-ITM-001 | Item | Create and maintain items | DRAFT | NOT_STARTED | PENDING | Owner 2026-12-14 |

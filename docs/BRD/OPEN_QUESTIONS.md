@@ -34,6 +34,7 @@ Questions are asked one at a time, in the order below. Answers are copied here a
 | Q-023 | Must a supplier's bill number be unique per supplier? | Stops the same bill being entered twice. Recommended yes. | MST (REQ-MST-006), PUR | OPEN | Asked when MST-006 is built |
 | Q-024 | May stock go below zero? | Currently not allowed in ERPNext. | MST (REQ-MST-006), INV | OPEN | Asked when MST-006 is built |
 | Q-025 | Will you use GST e-invoice and e-way bill from the software? | Needs a GST API account in India Compliance; e-way bill is switched on but not connected. | GST, SAL | OPEN | Before sales invoices |
+| Q-026 | Must the business deduct TDS on purchases (e.g. 194Q when buying goods above ₹50 lakh a year, if turnover is above ₹10 crore) or collect TCS? | Decides whether tax withholding is set up (REQ-MST-009). | MST, PUR, SAL | OPEN | Docs check 2026-12-14 |
 
 ## Pending architecture decisions
 See [../ARCHITECTURE/ARCHITECTURE_DECISIONS.md](../ARCHITECTURE/ARCHITECTURE_DECISIONS.md): ADR-002, 003, 004, 006–010, 012–015.

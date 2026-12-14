@@ -28,3 +28,4 @@
 20. Acceptance Criteria
 21. Dependencies
 22. Pending Clarifications (links to OPEN_QUESTIONS.md)
+23. Checked against the official documentation (owner rule 2026-12-14): the ERPNext v16 docs (docs.frappe.io/erpnext) and India Compliance docs (docs.indiacompliance.app) pages for this module, with links, and what they added

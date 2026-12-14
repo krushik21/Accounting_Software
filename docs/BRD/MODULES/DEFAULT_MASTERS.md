@@ -24,8 +24,17 @@ Before the first purchase or sale, the company needs a few basic records in acco
 | REQ-MST-003 | Payment modes | Cash, Bank Transfer, Cheque and UPI exist, each linked to the right ledger (Cash to the cash ledger, the others to a chosen bank account). An admin can change the link. | APPROVED |
 | REQ-MST-004 | Payment terms | An admin creates payment terms templates (e.g. "Net 30 Days": 100% due 30 days after the invoice date) and marks one as the default for customers and suppliers. | APPROVED |
 | REQ-MST-005 | Lists and sales defaults | An admin adds and edits customer groups, supplier groups, item groups, territories, units and extra warehouses. Roll and Piece are added to units (Meter and Kg exist). A default customer group and territory are set for sales. | APPROVED |
-| REQ-MST-006 | Business rules | The owner chooses: purchase order required before a purchase invoice (Q-021); sales order required before a sales invoice (Q-022); supplier bill number must be unique per supplier (Q-023, recommended yes); negative stock allowed or not (Q-024, currently not allowed). Our backend applies the choices in accounting. | APPROVED (choices OPEN) |
+| REQ-MST-006 | Business rules | The owner chooses: purchase order required before a purchase invoice (Q-021); sales order required before a sales invoice (Q-022); supplier bill number must be unique per supplier, and required on GST purchases (Q-023, recommended yes); negative stock allowed or not (Q-024, currently not allowed). Also checked with the owner: GST round-off per tax component (currently off). Our backend applies the choices in accounting. | APPROVED (choices OPEN) |
 | REQ-MST-007 | Terms and conditions | Optional standard terms and conditions text that can be printed on quotations and invoices. | APPROVED |
+| REQ-MST-008 | Invoice print details | Company logo, authorised signature, the company bank details and registrations (e.g. MSME/Udyam, LUT) set once so they print on the GST invoice (India Compliance company print options). | DRAFT (found in the docs check; needs owner OK) |
+| REQ-MST-009 | TDS / TCS on purchases and sales | Tax Withholding Categories (e.g. 194Q on purchase of goods, 194C on contracts) with the TDS payable ledger, assigned to suppliers/customers it applies to, so purchase invoices deduct TDS automatically. Needed only if the business must deduct TDS/TCS (Q-026). | DRAFT (found in the docs check; needs owner OK) |
+
+## Checked against the official documentation (standing practice, owner 2026-12-14)
+- ERPNext [Accounting Setup Checklist](https://docs.frappe.io/erpnext/accounting-setup-checklist): company and fiscal year (done in COM), chart of accounts and company defaults (present), bank and bank accounts with ledgers and modes of payment (MST-002/003), payment terms (MST-004), tax templates, tax categories and item tax templates (present), accounts settings, naming and print formats (MST-006/008; naming present), opening data (not needed: books start fresh, Q-018), test one full cycle before go-live (TESTING).
+- ERPNext [Setting Up](https://docs.frappe.io/erpnext/setting-up.md): company, fiscal year, system settings, global defaults (all set), warehouses (present), users and permissions (our own admin login; the Wrapper user's roles are in erpnext/README.md).
+- India Compliance [GST setup](https://docs.indiacompliance.app/docs/configuration/gst_setup): GST accounts (present: input, output, reverse charge; no cess, not needed for textiles), company GSTIN on company and address (done in COM), default sales/purchase and item tax templates (present), HSN on items (ITM), party GSTIN and GST state on addresses (CUS/SUP), reverse charge flag on suppliers (SUP), tax withholding (MST-009), company print options (MST-008).
+- India Compliance [TDS configuration](https://docs.indiacompliance.app/docs/configuration/tds_configuration) and [e-Waybill and e-Invoice settings](https://docs.indiacompliance.app/docs/ewaybill-and-einvoice/gst_settings) (Q-025, Q-026).
+- Later, not before the first transaction: period locking and closing, approval workflows, bank statement import and reconciliation (ACC / RPT modules).
 
 ## Out of scope here
 - Subcontracting / job-work setup (release 1 has no job work).
@@ -39,7 +48,8 @@ Before the first purchase or sale, the company needs a few basic records in acco
 - Wrapper calls follow the owner's Postman collection (`docs/postman/`), which checks before it creates.
 
 ## Pending Clarifications
-- Q-021..Q-024 (REQ-MST-006 choices), Q-025 (e-invoice / e-way bill).
+- Q-021..Q-024 (REQ-MST-006 choices), Q-025 (e-invoice / e-way bill), Q-026 (TDS/TCS). REQ-MST-008 and 009 need the owner's OK.
 
 ## History
 - 2026-12-14: First plan (MST-001..004) replaced after the owner asked "only this master setup is needed?". A full check of the live ERPNext added payment modes, sales defaults, business rules and terms. Owner approved MST-001..007 (decision card).
+- 2026-12-14: Owner asked to use the ERPNext and India Compliance documentation as a reference for every module. The docs check added REQ-MST-008 (invoice print details) and REQ-MST-009 (TDS/TCS) as DRAFT, and the GST purchase bill-number and round-off settings to MST-006.
