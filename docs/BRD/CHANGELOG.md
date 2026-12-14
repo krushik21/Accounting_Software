@@ -17,3 +17,4 @@
 | 2026-12-14 | 0.13 | Owner decisions: backend first with Postman testing, frontend deferred until backend testing complete (REQ-GEN-004); Authentication (admin login) comes before company setup (REQ-AUTH-001 DRAFT). SETUP-008 deferred; SETUP-009/010 adjusted. | REQ-GEN-004, REQ-AUTH-001 | Owner 2026-12-14 |
 | 2026-12-14 | 0.14 | ADR-006 decided: Prisma (REQ-INF-006). | REQ-INF-006 | Owner (decision card) |
 | 2026-12-14 | 0.15 | ADR-012 decided: Ed25519-signed short-lived JWT for service auth (REQ-SEC-003). Wrapper scaffold uses NestJS 12 in ESM mode with Vitest (NestJS 12 default; Jest cannot load its ESM packages reliably). | REQ-SEC-003 | Owner 2026-12-14 |
+| 2026-12-14 | 0.16 | API testing tool changed from Postman to Swagger UI (owner). Swagger added to backend (/api/docs) and Wrapper (/api/v1/docs), development only. SETUP-010 now uses Swagger. | REQ-GEN-004 | Owner 2026-12-14 |

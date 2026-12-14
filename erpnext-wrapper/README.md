@@ -14,6 +14,9 @@ cp .env.example .env       # fill in DB URL (port 5434), ERPNext key/secret, ser
 yarn start:dev
 ```
 
+## Testing with Swagger
+Set `SWAGGER_ENABLED=true` in `.env` (development only) and open http://localhost:3002/api/v1/docs. Click **Authorize** and paste a token from `yarn token:dev tenant-1`.
+
 ## Endpoints so far
 | Method | Path | Auth | Purpose |
 |---|---|---|---|
@@ -29,7 +32,7 @@ The Wrapper holds only the caller's **public** key; the Main Backend holds the p
 
 ```bash
 yarn keys:generate          # writes keys/ (git-ignored) and prints the public key for .env
-yarn token:dev tenant-1     # DEV ONLY: prints a 5-minute token for Postman
+yarn token:dev tenant-1     # DEV ONLY: prints a 5-minute token for Swagger "Authorize"
 ```
 
 ## Scripts

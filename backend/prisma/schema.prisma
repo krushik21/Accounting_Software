@@ -1,0 +1,13 @@
+// Main Backend database (accounting_db). Owned only by backend/.
+// Tables (users, roles, permissions, companies, customers, ...) are added module by module,
+// only after the module's requirements are APPROVED in docs/BRD and its design is documented.
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "esm"
+}
+
+datasource db {
+  provider = "postgresql"
+}

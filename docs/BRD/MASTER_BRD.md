@@ -76,7 +76,7 @@ Not yet defined. See Q-003 and Q-004.
 
 ### 5.0 First release scope (CONFIRMED by owner, 2026-12-14)
 
-**Delivery approach (owner, 2026-12-14):** backend first. Every feature is built in the Main Backend and Wrapper and tested with Postman. The frontend (Next.js screens) is built only after all backend testing is complete.
+**Delivery approach (owner, 2026-12-14):** backend first. Every feature is built in the Main Backend and Wrapper and tested with Swagger UI (changed from Postman, owner 2026-12-14). The frontend (Next.js screens) is built only after all backend testing is complete.
 
 The software will **not** track production operations (no manufacturing or job-work tracking). The first release covers buying and selling for **one textile company**, built in this order:
 
