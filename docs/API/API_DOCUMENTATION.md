@@ -1,0 +1,63 @@
+# API Documentation
+
+**Version:** 0.1 · **Status:** DRAFT. These are proposed contract *shapes*, not final endpoints. Each endpoint becomes final only when the module requirement that needs it is APPROVED (owner rule: "do not blindly implement all endpoints").
+
+Two APIs exist (ADR-001):
+1. **Main Backend API** – used by Next.js. Defined per module later.
+2. **ERPNext Wrapper API** – used only by the Main Backend. Internal, versioned, documented below.
+
+## 1. Wrapper API conventions (DRAFT)
+
+**Base path:** `/api/v1` (versioned in the URL; breaking changes → `/api/v2`).
+
+**Required headers**
+
+| Header | Purpose |
+|---|---|
+| `Authorization: Bearer <service token>` | Service-to-service auth (mechanism ADR-012) |
+| `X-Tenant-Id` | Which business; Wrapper resolves site + company |
+| `X-Correlation-Id` | Traces one user action across all three apps |
+| `X-Acting-User-Id` | For audit only; Wrapper does not authorise users |
+| `Idempotency-Key` | Required on create, submit, cancel, amend, bulk |
+
+**Success envelope**
+```json
+{ "success": true, "data": { }, "meta": { "correlationId": "…", "page": 1, "pageSize": 50, "total": 120 } }
+```
+
+**Error envelope**
+```json
+{ "success": false, "error": { "code": "VALIDATION_FAILED", "message": "Readable message", "details": [ { "field": "items[0].rate", "issue": "must be > 0" } ], "retryable": false }, "meta": { "correlationId": "…" } }
+```
+Proposed error codes: VALIDATION_FAILED, NOT_FOUND, DUPLICATE, CONFLICT_STATE (e.g. cancel an already cancelled doc), TENANT_NOT_FOUND, TENANT_INACTIVE, UNAUTHORIZED_SERVICE, ENGINE_VALIDATION_ERROR (ERPNext rejected it), ENGINE_UNAVAILABLE, TIMEOUT, IDEMPOTENCY_KEY_REUSED (same key, different body), INTERNAL_ERROR. ERPNext stack traces and internals are never returned.
+
+**List queries:** `?page=&pageSize=&sort=&filter[field]=value&fromDate=&toDate=`.
+
+**References:** Wrapper returns `externalRef` (opaque string). The Main Backend never parses it.
+
+## 2. Operations per resource (DRAFT analysis)
+
+Legend: C create · R read one · L list · U update (draft only) · S submit · X cancel · A amend · UP upsert by our id · B bulk · CALC calculate without saving
+
+| Resource | Proposed operations | Notes |
+|---|---|---|
+| health | GET `/health` (liveness), GET `/health/ready` (ERPNext reachable per tenant) | |
+| companies | C, R, L | create only if ADR-015 says Wrapper provisions companies |
+| customers | UP (`PUT /customers/{ourId}`), R, L, B | upsert keeps master sync idempotent; delete PENDING (ERPNext blocks delete once used; disable instead?) |
+| suppliers | same as customers | |
+| items | same as customers | |
+| sales-orders | C, R, L, U, S, X, A | only if Q-009 says orders are used |
+| sales-invoices | C (draft or submit-on-create), R, L, U, S, X, A, CALC | CALC per ADR-003 |
+| delivery-notes | C, R, L, S, X, A | depends on ADR-002 |
+| purchase-orders | C, R, L, U, S, X, A | depends on Q-009 |
+| purchase-invoices | C, R, L, U, S, X, A, CALC | |
+| purchase-receipts | C, R, L, S, X, A | depends on ADR-002 |
+| payment-entries | C, R, L, S, X | amend rare; PENDING |
+| journal-entries | C, R, L, S, X, A | |
+| ledgers | L (by account / party / date range) | read only |
+| reports | GET `/reports/{reportCode}?filters` | report catalogue per REPORTS module |
+
+Action endpoints style (PROPOSED): `POST /sales-invoices/{ref}/submit`, `/cancel`, `/amend`.
+
+## 3. Main Backend API
+Defined module by module after requirements approval. It will never expose Wrapper or ERPNext details to Next.js.

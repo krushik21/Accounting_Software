@@ -1,0 +1,32 @@
+# Open Questions and Pending Decisions
+
+**Last updated:** 2026-12-14
+
+**Parked (owner, 2026-12-14):** business questions are answered module by module when development of that module starts. Project setup (Phase 0) comes first; see ../DEVELOPMENT/PROJECT_SETUP_PLAN.md.
+
+Questions are asked one at a time, in the order below. Answers are copied here and then into the BRD.
+
+| ID | Question | Why it matters | Affects | Status | Answer |
+|---|---|---|---|---|---|
+| Q-000 | Please share the Project Understanding & Technical Setup Guide and the code repository (GitHub link), if one exists. | The guide defines the architecture; the repo shows what already exists. | All | ANSWERED | 2026-12-14: No repository exists yet; repos created only after BRD and architecture are approved. Setup guide shared 2026-12-14 and captured in ../ARCHITECTURE/ARCHITECTURE.md. |
+| Q-001 | Who will use this software: your own business, your clients' businesses, or will it be sold as a product (SaaS) to many businesses? | Decides multi-company / multi-tenant design, pricing, onboarding. | All | PARTLY ANSWERED | 2026-12-14: First version is for **textile businesses**; after building and testing, other kinds of businesses will be added. Still open: are these the owner's own businesses, clients, or paying sign-ups (SaaS)? |
+| Q-002 | What kind of business(es) will use it: trading, retail, manufacturing, services, or a mix? | Decides whether inventory, manufacturing, or service billing is needed. | ITM, INV, SAL, PUR | PARTLY ANSWERED | 2026-12-14: Textile industry first. See Q-015 for which part of the textile chain. |
+| Q-003 | Who are the users inside a business (owner, accountant, sales staff, storekeeper, auditor)? | Defines roles and permissions. | AUTH | OPEN | |
+| Q-004 | Should different users see or do different things (for example sales staff cannot see the Profit and Loss report)? | Permission design. | AUTH, all | OPEN | |
+| Q-005 | Will users only use our app, or will some also log in to ERPNext directly? | Decides whether ERPNext is fully hidden behind our backend. | AUTH, architecture | PARTLY ANSWERED | Guide: frontend never talks to ERPNext. Still open: may an admin or accountant ever use the ERPNext screens directly (e.g. for reports or corrections)? |
+| Q-006 | What data must live in PostgreSQL versus only in ERPNext? | Avoids duplicate data getting out of sync. | Architecture, DATABASE | ANSWERED (DRAFT) | Ownership table in the guide, see ARCHITECTURE.md §2. Updated by ADR-001: three stores. Stock ownership still open as ADR-002. |
+| Q-007 | Does one login need to handle more than one company? | Multi-company design. | COM | PARTLY ANSWERED | 2026-12-14: Start with one textile company; more businesses later (Q-001). |
+| Q-008 | Is the business in India and registered under GST? Are e-invoicing and e-way bills needed? | GST invoices, tax templates, compliance reports; India Compliance is now included (ADR-005). | SAL, PUR, ACC, RPT | PARTLY ANSWERED | Guide lists GST calculations and GST reports, so Indian GST is implied. E-invoice / e-way bill still open. |
+| Q-009 | Which sales steps are used: quotation, sales order, delivery, invoice, payment? Same question for purchases. | Defines the sales and purchase flows. | SAL, PUR | ANSWERED | 2026-12-14: Purchase: Purchase Order → Purchase Receipt → Purchase Invoice → Payment. Sales: Sales Order → Delivery Note → Sales Invoice → Payment. No quotation mentioned. |
+| Q-010 | Do you need to track stock quantities (inventory), and in one or several warehouses? | Inventory module in or out. | INV | PARTLY ANSWERED | Delivery notes and purchase receipts are used, which move stock, so stock is tracked (ASSUMPTION until confirmed). Number of warehouses still open. |
+| Q-011 | Are you moving from existing software or spreadsheets, and must old data be imported? | Data migration scope. | All | OPEN | |
+| Q-012 | What must be in the first release (MVP), and is there a target date? | Phase planning. | All | PARTLY ANSWERED | 2026-12-14: Order = company setup, masters (customers, suppliers, items), purchase cycle, sales cycle, payments, records/reports, GST. Target date open. |
+| Q-013 | Which reports matter most (ledgers, P&L, balance sheet, GST returns, outstanding payments)? | Report scope. | RPT | OPEN | |
+| Q-014 | Where will it be hosted (your own server, cloud) and how many users/transactions per month are expected? | Infrastructure sizing. | Architecture | OPEN | |
+| Q-015 | Which textile businesses come first? | Decides units, job work, lots. | ITM, INV, SAL, PUR, GST | ANSWERED | 2026-12-14: Not tracking production operations (no manufacturing or job-work tracking). One textile company doing buying and selling: company setup → masters → purchase cycle → sales cycle → records and GST. |
+| Q-016 | Should the Wrapper have its own small database? | Owner asked for analysis before any new DB. | Wrapper, DATABASE | ANSWERED | 2026-12-14: Yes, small separate DB/schema (ADR-011). |
+| Q-017 | Can ERPNext's own desk screens be used by anyone (admin, accountant), or is all access through our app only? | Affects security and whether data can change in ERPNext behind the Wrapper's back. | Security, Wrapper | OPEN | (refines Q-005) |
+| Q-018 | When the company is set up, will its books start fresh from a date, or must opening balances (party balances, stock, account balances) be brought in from earlier books such as Tally? | Decides the opening-balance and data-import requirements in Company Setup. | COM, ACC, INV | OPEN | |
+
+## Pending architecture decisions
+See [../ARCHITECTURE/ARCHITECTURE_DECISIONS.md](../ARCHITECTURE/ARCHITECTURE_DECISIONS.md): ADR-002, 003, 004, 006–010, 012–015.

@@ -1,0 +1,35 @@
+# Dependencies
+node_modules/
+.pnp.*
+.yarn/*
+!.yarn/patches
+!.yarn/plugins
+!.yarn/releases
+!.yarn/sdks
+!.yarn/versions
+
+# Builds
+dist/
+build/
+.next/
+out/
+coverage/
+
+# Environment and secrets (never commit)
+.env
+.env.*
+!.env.example
+
+# Logs
+*.log
+logs/
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# ERPNext build workspace (frappe_docker is cloned here by scripts, not committed)
+erpnext/.frappe_docker/

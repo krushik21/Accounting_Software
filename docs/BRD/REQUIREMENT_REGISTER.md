@@ -1,0 +1,89 @@
+# Requirement Register
+
+**Last updated:** 2026-12-14
+
+Tracks every requirement through business approval, development and testing. BRD status and development status are kept separate.
+
+## Module register
+
+| Module code | Module | Status |
+|---|---|---|
+| AUTH | Authentication | PROPOSED |
+| COM | Company management | FIRST RELEASE (owner, 2026-12-14) |
+| CUS | Customer management | FIRST RELEASE (owner, 2026-12-14) |
+| SUP | Supplier management | FIRST RELEASE (owner, 2026-12-14) |
+| ITM | Item management | FIRST RELEASE (owner, 2026-12-14) |
+| SAL | Sales management | FIRST RELEASE (owner, 2026-12-14) |
+| PUR | Purchase management | FIRST RELEASE (owner, 2026-12-14) |
+| INV | Inventory management | PROPOSED (implied by PR/DN, ASSUMPTION) |
+| ACC | Accounting | PROPOSED |
+| RPT | Reports | FIRST RELEASE (owner, 2026-12-14) |
+| GST | GST on transactions | FIRST RELEASE (owner, 2026-12-14) |
+
+## Requirement register
+
+| Requirement ID | Module | Description | BRD Status | Development Status | Test Status | Source |
+|---|---|---|---|---|---|---|
+| REQ-GEN-001 | General | Follow BRD-first workflow: no development without an APPROVED requirement | DRAFT | NOT_STARTED | NOT_APPLICABLE | Owner's master instructions, 2026-12-14 |
+| REQ-GEN-002 | General | Technology stack: Next.js, NestJS (Main Backend **and ERPNext Wrapper**), ERPNext v16 (Docker), PostgreSQL, MariaDB | DRAFT (v2) | NOT_STARTED | NOT_APPLICABLE | Owner, 2026-12-14; changed by ADR-001 |
+| REQ-GEN-003 | General | First release targets textile businesses; design must allow other industries later without rework | DRAFT | NOT_STARTED | NOT_APPLICABLE | Owner, 2026-12-14 |
+| REQ-ARC-001 | Architecture | Next.js communicates only with the Main Backend, never with the Wrapper or ERPNext | DRAFT (v2) | NOT_STARTED | PENDING | Guide §3; ADR-001 |
+| REQ-ARC-002 | Architecture | ~~All ERPNext communication goes through one NestJS integration module inside the backend~~ | DEPRECATED | NOT_STARTED | NOT_APPLICABLE | Superseded by REQ-ARC-010 (ADR-001) |
+| REQ-ARC-003 | Architecture | Neither NestJS app accesses ERPNext's MariaDB; only supported ERPNext APIs, and only from the Wrapper | DRAFT (v2) | NOT_STARTED | PENDING | Guide §4; ADR-001 |
+| REQ-ARC-004 | Architecture | Data ownership across main PostgreSQL, Wrapper store and MariaDB as per DATABASE_DESIGN.md §1 | DRAFT (v2) | NOT_STARTED | PENDING | Guide §4; ADR-001 |
+| REQ-ARC-005 | Architecture | Main Backend stores the engine-neutral external reference and application status of every synced record; Wrapper stores technical operation status | DRAFT (v2) | NOT_STARTED | PENDING | Guide §3, §5; ADR-001 |
+| REQ-ARC-006 | Architecture | Wrapper enforces timeouts, safe retries, idempotent create/submit/cancel/amend, redacted logs | DRAFT (v2) | NOT_STARTED | PENDING | Guide §5; ADR-001 |
+| REQ-ARC-007 | Architecture | Never mix accounting between businesses; Wrapper owns the explicit tenant → ERPNext site/company mapping | DRAFT (v2) | NOT_STARTED | PENDING | Guide §7; ADR-001 |
+| REQ-ARC-008 | Architecture | Accounting calculations (incl. GST) are done by ERPNext; neither NestJS app re-implements them | DRAFT (v2) | NOT_STARTED | PENDING | Guide §2C, §15; ADR-001 |
+| REQ-ARC-009 | Architecture | Three independently maintainable and deployable apps (frontend, backend, erpnext-wrapper); each a modular, layered TypeScript app; no microservices beyond these | DRAFT (v2) | NOT_STARTED | PENDING | Guide §9; ADR-001 |
+| REQ-ARC-010 | Architecture | ERPNext Wrapper is a separate, independent NestJS app and the only component that communicates with ERPNext | APPROVED | NOT_STARTED | PENDING | ADR-001, owner 2026-12-14 |
+| REQ-ARC-011 | Architecture | Main Backend is independent of ERPNext: no ERPNext URLs, credentials, DocTypes or payload formats; uses business-level contracts | DRAFT | NOT_STARTED | PENDING | Change request §2, §7 |
+| REQ-ARC-012 | Architecture | Wrapper contains no business rules and no accounting logic | DRAFT | NOT_STARTED | PENDING | Change request §1D |
+| REQ-API-001 | Wrapper API | Versioned REST API with standard request/response/error formats, validation, pagination/filtering, correlation ids, tenant id, idempotency keys | DRAFT | NOT_STARTED | PENDING | Change request §5 |
+| REQ-API-002 | Wrapper API | Wrapper endpoints are added only when an approved module requirement needs them | DRAFT | NOT_STARTED | NOT_APPLICABLE | Change request §5 |
+| REQ-ARC-013 | Architecture | Wrapper has its own small database (separate schema/DB) for tenant registry, idempotency and operation status; no master data copied | APPROVED | NOT_STARTED | PENDING | ADR-011, owner 2026-12-14 |
+| REQ-SEC-001 | Security | Main Backend: user authentication, RBAC, input validation, rate limiting, secure password hashing, audit log, secrets only in env | DRAFT (v2) | NOT_STARTED | PENDING | Guide §10; scoped to Main Backend by ADR-001 |
+| REQ-SEC-002 | Security | Wrapper: internal-only, service-to-service auth, independent tenant/site/company authorisation, rate limits, timeouts, audit logs, secure errors; ERPNext credentials held only by Wrapper | DRAFT | NOT_STARTED | PENDING | Change request §6 |
+| REQ-INF-001 | Infrastructure | ERPNext v16 + India Compliance installed **fresh** via frappe_docker; old setup removed without backup (owner choice) after owner confirms the deletion list; Docker config kept separate from Wrapper | DRAFT (v3) | NOT_STARTED | PENDING | Guide §6; ADR-001; owner 2026-12-14 (fresh start) |
+| REQ-INF-002 | Infrastructure | ERPNext v16 includes the India Compliance app for Indian GST | APPROVED | NOT_STARTED | PENDING | Owner 2026-12-14 (ADR-005, was ADR-004) |
+| REQ-COM-001 | Company | Set up the textile company (details, GST registration, financial year) | DRAFT | NOT_STARTED | PENDING | Owner 2026-12-14 |
+| REQ-CUS-001 | Customer | Create and maintain customers | DRAFT | NOT_STARTED | PENDING | Owner 2026-12-14 |
+| REQ-SUP-001 | Supplier | Create and maintain suppliers | DRAFT | NOT_STARTED | PENDING | Owner 2026-12-14 |
+| REQ-ITM-001 | Item | Create and maintain items | DRAFT | NOT_STARTED | PENDING | Owner 2026-12-14 |
+| REQ-PUR-001 | Purchase | Purchase Order | DRAFT | NOT_STARTED | PENDING | Owner 2026-12-14 |
+| REQ-PUR-002 | Purchase | Purchase Receipt (goods received against PO) | DRAFT | NOT_STARTED | PENDING | Owner 2026-12-14 |
+| REQ-PUR-003 | Purchase | Purchase Invoice (supplier bill) | DRAFT | NOT_STARTED | PENDING | Owner 2026-12-14 |
+| REQ-PUR-004 | Purchase | Payment to supplier | DRAFT | NOT_STARTED | PENDING | Owner 2026-12-14 |
+| REQ-SAL-001 | Sales | Sales Order | DRAFT | NOT_STARTED | PENDING | Owner 2026-12-14 |
+| REQ-SAL-002 | Sales | Delivery Note (goods sent against SO) | DRAFT | NOT_STARTED | PENDING | Owner 2026-12-14 |
+| REQ-SAL-003 | Sales | Sales Invoice | DRAFT | NOT_STARTED | PENDING | Owner 2026-12-14 |
+| REQ-SAL-004 | Sales | Payment received from customer | DRAFT | NOT_STARTED | PENDING | Owner 2026-12-14 |
+| REQ-GST-001 | GST | GST applied on purchase and sales documents | DRAFT | NOT_STARTED | PENDING | Owner 2026-12-14 |
+| REQ-RPT-001 | Reports | Accounting records and reports (which ones: Q-013) | DRAFT | NOT_STARTED | PENDING | Owner 2026-12-14 |
+| REQ-INF-003 | Infrastructure | One monorepo with frontend/, backend/, erpnext-wrapper/, erpnext/ (ERPNext v16 + India Compliance), docs/ | APPROVED | NOT_STARTED | PENDING | Owner 2026-12-14 (ADR-008) |
+| REQ-INF-005 | Infrastructure | Yarn is the package manager for frontend, backend and erpnext-wrapper (one lockfile per app) | APPROVED | NOT_STARTED | NOT_APPLICABLE | Owner 2026-12-14 |
+| REQ-INF-004 | Infrastructure | Standard GitHub process: ticket per requirement, branch + PR per ticket, owner review, CI per app | APPROVED | NOT_STARTED | PENDING | Owner 2026-12-14; detail in PROJECT_SETUP_PLAN.md |
+
+## Requirement change history
+
+| Date | Requirement | Old | New | Reason | Approval |
+|---|---|---|---|---|---|
+| 2026-12-14 | REQ-ARC-002 | All ERPNext communication through one integration module inside NestJS | DEPRECATED, replaced by REQ-ARC-010 | ADR-001 | Owner (ADR-001) |
+| 2026-12-14 | REQ-ARC-001 | Next.js only talks to NestJS | Next.js only talks to the Main Backend (not Wrapper, not ERPNext) | ADR-001 | Pending review |
+| 2026-12-14 | REQ-ARC-003 | No MariaDB access from NestJS | No MariaDB access from either NestJS app; ERPNext APIs only from Wrapper | ADR-001 | Pending review |
+| 2026-12-14 | REQ-ARC-004 | Split PostgreSQL / ERPNext | Three stores: main PostgreSQL, Wrapper store (ADR-011), MariaDB | ADR-001 | Pending review |
+| 2026-12-14 | REQ-ARC-005 | Store ERPNext document name and sync status (in backend) | Main Backend stores engine-neutral reference + business status; Wrapper stores technical status | ADR-001 | Pending review |
+| 2026-12-14 | REQ-ARC-006 | Integration resilience in backend module | Resilience owned by Wrapper | ADR-001 | Pending review |
+| 2026-12-14 | REQ-ARC-007 | App company ↔ ERPNext mapping (owner unspecified) | Mapping owned by Wrapper | ADR-001 | Pending review |
+| 2026-12-14 | REQ-ARC-008 | Not re-implemented in NestJS | Not re-implemented in either NestJS app | ADR-001 | Pending review |
+| 2026-12-14 | REQ-ARC-009 | One modular monolith | Three independently deployable apps, each modular | ADR-001 | Pending review |
+| 2026-12-14 | REQ-GEN-002 | One NestJS backend | Two NestJS apps | ADR-001 | Pending review |
+| 2026-12-14 | REQ-SEC-001 | All security in NestJS | Scoped to Main Backend; Wrapper security in REQ-SEC-002 | ADR-001 | Pending review |
+| 2026-12-14 | REQ-INF-001 | ERPNext via frappe_docker | + Docker config separate from Wrapper code | ADR-001 | Pending review |
+
+"DRAFT (v2)" = text changed by ADR-001; previous wording is in the change history above.
+
+Module requirements above are one-line placeholders for the owner's stated first-release flow. Their details (fields, rules, accounting/GST/stock impact) are written module by module, in the owner's order, and each stays DRAFT until approved.
+
+Note: REQ-GEN-001 and REQ-GEN-002 restate what the owner already said; they stay DRAFT until the owner marks them APPROVED.
+| 2026-12-14 | REQ-INF-001 | Preserve existing frappe_docker services, sites and volumes | Fresh start: remove old setup (no backup, owner choice) after owner confirms the deletion list; install ERPNext v16 + India Compliance new | Owner wants a clean start | Owner 2026-12-14 |
