@@ -76,9 +76,12 @@ Not yet defined. See Q-003 and Q-004.
 
 ### 5.0 First release scope (CONFIRMED by owner, 2026-12-14)
 
+**Delivery approach (owner, 2026-12-14):** backend first. Every feature is built in the Main Backend and Wrapper and tested with Postman. The frontend (Next.js screens) is built only after all backend testing is complete.
+
 The software will **not** track production operations (no manufacturing or job-work tracking). The first release covers buying and selling for **one textile company**, built in this order:
 
-1. **Company setup**: create the textile company.
+0. **Authentication (admin login)**: admin user, login, roles and permissions. Added by owner 2026-12-14 (comes before company setup, because company setup needs a logged-in admin).
+1. **Company setup**: create the textile company. Discussed with the owner after Authentication is done.
 2. **Masters**: customers, suppliers, items.
 3. **Purchase cycle**: Purchase Order → Purchase Receipt → Purchase Invoice → Payment to supplier.
 4. **Sales cycle**: Sales Order → Delivery Note → Sales Invoice → Payment from customer.
@@ -102,7 +105,7 @@ These come from the owner's suggested folder structure. Each one needs confirmat
 
 | Code | Module | Module BRD | Status |
 |---|---|---|---|
-| AUTH | Authentication and user access | [AUTHENTICATION.md](MODULES/AUTHENTICATION.md) | PROPOSED |
+| AUTH | Authentication and user access | [AUTHENTICATION.md](MODULES/AUTHENTICATION.md) | FIRST RELEASE, next after setup (owner, 2026-12-14) |
 | COM | Company management | [COMPANY_MANAGEMENT.md](MODULES/COMPANY_MANAGEMENT.md) | PROPOSED |
 | CUS | Customer management | [CUSTOMER_MANAGEMENT.md](MODULES/CUSTOMER_MANAGEMENT.md) | PROPOSED |
 | SUP | Supplier management | [SUPPLIER_MANAGEMENT.md](MODULES/SUPPLIER_MANAGEMENT.md) | PROPOSED |

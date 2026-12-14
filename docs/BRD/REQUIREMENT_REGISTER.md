@@ -8,7 +8,7 @@ Tracks every requirement through business approval, development and testing. BRD
 
 | Module code | Module | Status |
 |---|---|---|
-| AUTH | Authentication | PROPOSED |
+| AUTH | Authentication | FIRST RELEASE, next after setup (owner, 2026-12-14) |
 | COM | Company management | FIRST RELEASE (owner, 2026-12-14) |
 | CUS | Customer management | FIRST RELEASE (owner, 2026-12-14) |
 | SUP | Supplier management | FIRST RELEASE (owner, 2026-12-14) |
@@ -63,6 +63,9 @@ Tracks every requirement through business approval, development and testing. BRD
 | REQ-INF-003 | Infrastructure | One monorepo with frontend/, backend/, erpnext-wrapper/, erpnext/ (ERPNext v16 + India Compliance), docs/ | APPROVED | NOT_STARTED | PENDING | Owner 2026-12-14 (ADR-008) |
 | REQ-INF-005 | Infrastructure | Yarn is the package manager for frontend, backend and erpnext-wrapper (one lockfile per app) | APPROVED | NOT_STARTED | NOT_APPLICABLE | Owner 2026-12-14 |
 | REQ-INF-004 | Infrastructure | Standard GitHub process: ticket per requirement, branch + PR per ticket, owner review, CI per app | APPROVED | NOT_STARTED | PENDING | Owner 2026-12-14; detail in PROJECT_SETUP_PLAN.md |
+| REQ-GEN-004 | General | Backend first: Main Backend and Wrapper built and tested with Postman before any frontend work; frontend starts only after all backend testing is complete | APPROVED | NOT_STARTED | NOT_APPLICABLE | Owner 2026-12-14 |
+| REQ-INF-006 | Infrastructure | Prisma is the database library for backend and erpnext-wrapper (ADR-006) | APPROVED | NOT_STARTED | NOT_APPLICABLE | Owner 2026-12-14 |
+| REQ-AUTH-001 | Authentication | Admin user can log in to the Main Backend (users, roles, permissions tables in PostgreSQL). Detail to be written in AUTHENTICATION.md | DRAFT | NOT_STARTED | PENDING | Owner 2026-12-14 |
 
 ## Requirement change history
 
@@ -87,3 +90,5 @@ Module requirements above are one-line placeholders for the owner's stated first
 
 Note: REQ-GEN-001 and REQ-GEN-002 restate what the owner already said; they stay DRAFT until the owner marks them APPROVED.
 | 2026-12-14 | REQ-INF-001 | Preserve existing frappe_docker services, sites and volumes | Fresh start: remove old setup (no backup, owner choice) after owner confirms the deletion list; install ERPNext v16 + India Compliance new | Owner wants a clean start | Owner 2026-12-14 |
+| 2026-12-14 | Build order | Company setup first | Authentication (admin login) first, then company setup | Company setup needs a logged-in admin | Owner 2026-12-14 |
+| 2026-12-14 | REQ-GEN-004 (new) | Frontend scaffolded in Phase 0; E2E check via frontend | Backend first, Postman testing; frontend deferred | Owner preference | Owner 2026-12-14 |

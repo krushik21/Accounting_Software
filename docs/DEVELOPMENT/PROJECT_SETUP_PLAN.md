@@ -37,7 +37,7 @@ Choices (RECOMMENDED, change if you prefer):
 | ERPNext in repo | Do **not** copy frappe_docker into the repo. `erpnext/` holds only our config; the build script clones frappe_docker at a pinned version and builds a custom image with `apps.json` | frappe_docker is large and updated upstream; we keep only what is ours |
 | Existing ERPNext on your machine | **Fresh start (owner, 2026-12-14):** the existing Docker setup and its sites/companies (frontend, business-a.local, business-b.local) are removed and ERPNext v16 + India Compliance is installed fresh. **No backup** (owner, 2026-12-14). Before deleting, I show you the list of containers, volumes and sites that will be removed, and delete only after your go-ahead | clean base with India Compliance from day one |
 | Wrapper DB | Separate database `erp_wrapper_db` on the same PostgreSQL server (ADR-011) | |
-| ORM | Decide before the backend is scaffolded (ADR-006: Prisma vs TypeORM). I'll bring a short comparison | needed only at step 4 below |
+| ORM | **Prisma** (ADR-006, owner 2026-12-14) | typed queries, readable schema and migrations |
 
 ## 2. GitHub working process
 
@@ -110,11 +110,19 @@ Also: Dependabot for npm and GitHub Actions, GitHub secret scanning, branch prot
 | SETUP-005 | `infra/docker-compose.dev.yml`: PostgreSQL with `accounting_db` and `erp_wrapper_db` | SETUP-001 |
 | SETUP-006 | Scaffold `erpnext-wrapper/`: NestJS, config, health endpoints, response/error envelope, correlation-id, service-auth guard stub, ERPNext client with one read call, Wrapper DB connection | SETUP-004, SETUP-005, ADR-006, ADR-012 |
 | SETUP-007 | Scaffold `backend/`: NestJS, config, PostgreSQL + ORM, health endpoint, AccountingEngineClient calling Wrapper health | SETUP-006, ADR-006 |
-| SETUP-008 | Scaffold `frontend/`: Next.js, central API client, layout shell, health page calling backend | SETUP-007 |
-| SETUP-009 | CI workflows for all apps + docs | SETUP-006..008 |
-| SETUP-010 | End-to-end check: frontend → backend → wrapper → ERPNext round trip, same correlation id in all logs; record result in TESTING/ | all above |
+| SETUP-008 | **DEFERRED (owner, 2026-12-14)** until all backend testing is complete. Scaffold `frontend/`: Next.js, central API client, layout shell, health page calling backend | backend testing complete |
+| SETUP-009 | CI workflows for backend, wrapper, erpnext config and docs (frontend CI added with SETUP-008) | SETUP-006, SETUP-007 |
+| SETUP-010 | End-to-end check **with Postman**: backend → wrapper → ERPNext round trip, same correlation id in all logs; Postman collection and environment committed under `postman/`; result recorded in docs/TESTING/ | SETUP-004..007, SETUP-009 |
 
-Phase 0 is done when SETUP-010 passes. Feature work (Phase 1) starts only after that, beginning with the Company Setup BRD questions.
+Phase 0 is done when SETUP-010 passes.
+
+### 3.1 Backend-first approach (owner decision, 2026-12-14)
+- Build and test the **backend and Wrapper first**; all APIs are tested with **Postman** (collections kept in the repo).
+- The **frontend is built only after all backend testing is complete** (SETUP-008 and every UI screen deferred).
+- After Phase 0, the next work is **Authentication (admin login)**: the AUTH module BRD (first admin user, login, roles; `users`, `roles`, `permissions` tables) is written and approved before any code.
+- **Company setup** comes after Authentication and is discussed with the owner before it starts.
+
+Superseded wording (kept for history): "SETUP-010 End-to-end check: frontend → backend → wrapper → ERPNext round trip" and "Feature work (Phase 1) starts only after that, beginning with the Company Setup BRD questions." 
 
 ## 4. What I need from you
 1. Approve this plan (or tell me what to change).

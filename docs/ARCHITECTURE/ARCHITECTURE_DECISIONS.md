@@ -30,6 +30,11 @@ Pending decisions are presented to the owner one at a time with options and a re
 - **Status:** APPROVED BY PROJECT OWNER (2026-12-14)
 - **Decision:** One repository with frontend/, backend/, erpnext-wrapper/, erpnext/, docs/. Each app independently buildable and deployable (own package.json and lockfile). See ../DEVELOPMENT/PROJECT_SETUP_PLAN.md.
 
+### ADR-006: Prisma as the database library
+- **Status:** APPROVED BY PROJECT OWNER (2026-12-14, decision card)
+- **Decision:** Prisma for both the Main Backend (`accounting_db`) and the Wrapper (`erp_wrapper_db`), each with its own `schema.prisma` and migrations. Money amounts use `Decimal`, never floating point.
+- **Rejected:** TypeORM.
+
 ## Pending
 
 | ID | Decision | Why it matters | Options | Recommendation | Status |
@@ -37,7 +42,6 @@ Pending decisions are presented to the owner one at a time with options and a re
 | ADR-002 (was 001) | Source of truth for stock quantities and movements | Delivery notes and receipts are in PostgreSQL, but ERPNext keeps the stock ledger. ERPNext's stock value is only correct if it receives every stock document. The Wrapper API already lists delivery-notes and purchase-receipts, which suggests pushing them. | (a) Main Backend owns workflow, every stock movement pushed via Wrapper; (b) ERPNext owns stock, Main Backend reads; (c) no perpetual inventory | (a), but depends on Q-010 / Q-015 | PENDING |
 | ADR-003 (was 002) | Invoice totals / GST preview before saving | ERPNext calculates GST; the user needs totals while typing. | (a) Wrapper `POST /sales-invoices/calculate` runs ERPNext calculation without saving; (b) Main Backend estimates, ERPNext figures win | (a), to keep one source of tax logic | PENDING |
 | ADR-004 (was 003) | Tenant mapping: one ERPNext site with many companies, or one site per business | Isolation, backups, upgrades, cost. Now owned by the Wrapper. | (a) one site, many companies; (b) site per business; (c) mixed | Needs Q-001 answer first | PENDING |
-| ADR-006 (was 005) | ORM for Main Backend (and Wrapper if it gets a DB) | Guide requires a choice. | TypeORM / Prisma | To be compared in design phase | PENDING |
 | ADR-007 (was 006) | Sync model Main Backend → Wrapper | UX when ERPNext is slow or down; retries; bulk. | (a) synchronous; (b) queued; (c) synchronous for user-facing postings, queued for master sync and bulk | (c) | PENDING |
 | ADR-009 (was 008) | User authentication method in Main Backend | Security, session handling in Next.js. | session cookie / JWT + refresh | Design phase | PENDING |
 | ADR-010 (was 009) | Edit / cancel rules for posted documents | ERPNext only allows cancel + amend after submit. Business rule (who, when) needed. | | Business question first | PENDING |
