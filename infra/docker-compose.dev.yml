@@ -1,0 +1,31 @@
+# Local development PostgreSQL for the Main Backend and the ERPNext Wrapper.
+# Two databases, two users: each app can only reach its own database (REQ-ARC-004, ADR-011).
+# Usage (from infra/): docker compose -f docker-compose.dev.yml --env-file .env up -d
+name: accounting-dev
+
+services:
+  postgres:
+    image: postgres:18
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD:?set in infra/.env}
+      APP_DB_NAME: ${APP_DB_NAME:-accounting_db}
+      APP_DB_USER: ${APP_DB_USER:-accounting_app}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?set in infra/.env}
+      WRAPPER_DB_NAME: ${WRAPPER_DB_NAME:-erp_wrapper_db}
+      WRAPPER_DB_USER: ${WRAPPER_DB_USER:-erp_wrapper}
+      WRAPPER_DB_PASSWORD: ${WRAPPER_DB_PASSWORD:?set in infra/.env}
+    ports:
+      - "127.0.0.1:${POSTGRES_HOST_PORT:-5433}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  pgdata:
