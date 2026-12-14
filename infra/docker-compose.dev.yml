@@ -17,7 +17,7 @@ services:
       WRAPPER_DB_USER: ${WRAPPER_DB_USER:-erp_wrapper}
       WRAPPER_DB_PASSWORD: ${WRAPPER_DB_PASSWORD:?set in infra/.env}
     ports:
-      - "127.0.0.1:${POSTGRES_HOST_PORT:-5433}:5432"
+      - "127.0.0.1:${POSTGRES_HOST_PORT:-5434}:5432"
     volumes:
       - pgdata:/var/lib/postgresql
       - ./postgres/init:/docker-entrypoint-initdb.d:ro

@@ -46,5 +46,5 @@ Open http://accounting.localhost:8080 (or http://localhost:8080) and log in as A
 After the site exists: create a user (e.g. `wrapper-integration@…`), give it only the roles it needs, then *User → Settings → API Access → Generate Keys*. The key and secret go only into `erpnext-wrapper/.env`, never into the Main Backend or frontend.
 
 ## Notes
-- `FRAPPE_DOCKER_REF` defaults to `main`. After SETUP-004 works, pin it to the exact tag/commit used, so builds are repeatable.
+- `FRAPPE_DOCKER_REF` is pinned to frappe_docker commit `630d412` (verified in SETUP-004: frappe 16.65.0, ERPNext 16.63.0, India Compliance 16.12.0). Change it only through a PR, after testing.
 - MariaDB is never accessed by our applications (REQ-ARC-003).

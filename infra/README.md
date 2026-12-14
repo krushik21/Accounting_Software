@@ -19,11 +19,11 @@ docker compose -f docker-compose.dev.yml ps      # wait for "healthy"
 
 Connection strings (for `backend/.env` and `erpnext-wrapper/.env`):
 ```
-postgresql://accounting_app:<APP_DB_PASSWORD>@localhost:5433/accounting_db
-postgresql://erp_wrapper:<WRAPPER_DB_PASSWORD>@localhost:5433/erp_wrapper_db
+postgresql://accounting_app:<APP_DB_PASSWORD>@localhost:5434/accounting_db
+postgresql://erp_wrapper:<WRAPPER_DB_PASSWORD>@localhost:5434/erp_wrapper_db
 ```
 
-**Port 5433** is the default because a PostgreSQL may already be running on 5432 on the development machine. Change `POSTGRES_HOST_PORT` if needed. The port is bound to `127.0.0.1` only.
+**Port 5434** is the default because on the owner's iMac 5432 (Homebrew PostgreSQL) and 5433 are already in use. Any free port works: set `POSTGRES_HOST_PORT` and use the same port in the apps' `.env` files. Change `POSTGRES_HOST_PORT` if needed. The port is bound to `127.0.0.1` only.
 
 ## Notes
 - The init script runs only when the data volume is empty. To recreate the databases from scratch: `docker compose -f docker-compose.dev.yml down -v` (**this deletes all local data**).
