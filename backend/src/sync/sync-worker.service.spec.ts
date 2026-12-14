@@ -21,5 +21,6 @@ describe('sync retry rules (REQ-ARC-014, REQ-COM-007)', () => {
     expect(isRetryable(new AppError(ErrorCode.ENGINE_VALIDATION_ERROR, 'x', 422))).toBe(false);
     expect(isRetryable(new AppError(ErrorCode.VALIDATION_FAILED, 'x', 400))).toBe(false);
     expect(isRetryable(new AppError(ErrorCode.CONFLICT_STATE, 'x', 409))).toBe(false);
+    expect(isRetryable(new AppError(ErrorCode.ENGINE_PERMISSION_DENIED, 'x', 502))).toBe(false);
   });
 });

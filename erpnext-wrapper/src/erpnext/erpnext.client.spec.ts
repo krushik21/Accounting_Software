@@ -39,18 +39,28 @@ describe('ErpNextClient', () => {
     expect(fetchMock.mock.calls[0][1].headers.Authorization).toBe('token k:s');
   });
 
-  it('isSetupComplete reads the erpnext app flag from Installed Application', async () => {
-    const fetchMock = vi
-      .fn()
-      .mockResolvedValue(
-        new Response(JSON.stringify({ data: [{ is_setup_complete: 0 }] }), { status: 200 }),
+  it.each([
+    [0, false],
+    [1, true],
+  ])(
+    'isSetupComplete reads the erpnext flag (%i) from the Installed Applications single doc',
+    async (flag, expected) => {
+      const data = {
+        installed_applications: [
+          { app_name: 'frappe', is_setup_complete: 1 },
+          { app_name: 'erpnext', is_setup_complete: flag },
+        ],
+      };
+      const fetchMock = vi
+        .fn()
+        .mockResolvedValue(new Response(JSON.stringify({ data }), { status: 200 }));
+      global.fetch = fetchMock;
+      await expect(new ErpNextClient(config() as never).isSetupComplete()).resolves.toBe(expected);
+      expect(fetchMock.mock.calls[0][0]).toBe(
+        'http://erp.test/api/resource/Installed%20Applications/Installed%20Applications',
       );
-    global.fetch = fetchMock;
-    await expect(new ErpNextClient(config() as never).isSetupComplete()).resolves.toBe(false);
-    const url = decodeURIComponent(String(fetchMock.mock.calls[0][0]));
-    expect(url).toContain('/api/resource/Installed Application?');
-    expect(url).toContain('["app_name","=","erpnext"]');
-  });
+    },
+  );
 
   it('completeSetupWizard posts args to setup_complete', async () => {
     const fetchMock = vi
@@ -101,6 +111,7 @@ describe('ErpNextClient', () => {
 
   it.each([
     [401, ErrorCode.ENGINE_UNAVAILABLE],
+    [403, ErrorCode.ENGINE_PERMISSION_DENIED],
     [404, ErrorCode.NOT_FOUND],
     [417, ErrorCode.ENGINE_VALIDATION_ERROR],
     [503, ErrorCode.ENGINE_UNAVAILABLE],

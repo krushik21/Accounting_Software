@@ -19,6 +19,7 @@ const PERMANENT = new Set<string>([
   ErrorCode.TENANT_NOT_FOUND,
   ErrorCode.TENANT_INACTIVE,
   ErrorCode.IDEMPOTENCY_KEY_REUSED,
+  ErrorCode.ENGINE_PERMISSION_DENIED,
 ]);
 
 export function isRetryable(e: unknown): boolean {
