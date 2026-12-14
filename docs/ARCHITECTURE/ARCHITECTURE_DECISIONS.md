@@ -61,6 +61,17 @@ Pending decisions are presented to the owner one at a time with options and a re
 - **Rejected:** calling the Wrapper inside the user's request (the app would wait on ERPNext and fail when it is down).
 - **Supersedes:** company setup's first draft, which called the Wrapper synchronously (never merged).
 
+### ADR-017: ERPNext is the accounting engine only; operations and stock live in our app
+- **Status:** APPROVED BY PROJECT OWNER (2026-12-14, owner's own words: "the po, and purchase receipt, so, delivery note and etc all are create in our app and db only pi and si will create in both our app db and erpnext"; "we use erpnext as only accounting software ... stock inventory management we manage in our app backend not in erpnext"; returns: owner tapped "No, our app only" and 11 seconds later wrote "yes create credit/debit notes in ERPNext too", which is the answer recorded).
+- **Decision:**
+  1. Purchase orders, purchase receipts, sales orders, delivery notes and the goods side of returns are created and kept **only in our app and PostgreSQL**. They are never sent to ERPNext.
+  2. **Purchase invoices, sales invoices, credit notes (sales returns), debit notes (purchase returns) and payments** are saved in our database **and** posted to ERPNext (accounts and GST).
+  3. **Stock and inventory** (quantities, warehouses, movements, valuation) are managed **only in our backend**. In ERPNext, items are non-stock items, invoices do not update stock, and perpetual inventory is switched off for the company.
+  4. Returns: the goods movement stays in our app; the credit or debit note goes to ERPNext as well, so party balances and GST returns are complete.
+  5. Closing stock for the balance sheet and profit comes from our app and is posted to ERPNext periodically (periodic inventory); method and frequency open (Q-027).
+- **Supersedes:** MASTER_BRD §5.0 first-release flows as written on 2026-12-14 (PO → PR → PI → payment and SO → DN → SI → payment all in ERPNext). Kept in that file's history.
+- **Affects:** ADR-016 (now only invoices and payments need a sync model), REQ-PUR-001..004, REQ-SAL-001..004, REQ-MST-005/006, Q-021, Q-022, Q-024.
+
 ## Pending
 
 | ID | Decision | Why it matters | Options | Recommendation | Status |
@@ -68,7 +79,7 @@ Pending decisions are presented to the owner one at a time with options and a re
 | ADR-002 (was 001) | Source of truth for stock quantities and movements | Delivery notes and receipts are in PostgreSQL, but ERPNext keeps the stock ledger. ERPNext's stock value is only correct if it receives every stock document. The Wrapper API already lists delivery-notes and purchase-receipts, which suggests pushing them. | (a) Main Backend owns workflow, every stock movement pushed via Wrapper; (b) ERPNext owns stock, Main Backend reads; (c) no perpetual inventory | (a), but depends on Q-010 / Q-015 | PENDING |
 | ADR-003 (was 002) | Invoice totals / GST preview before saving | ERPNext calculates GST; the user needs totals while typing. | (a) Wrapper `POST /sales-invoices/calculate` runs ERPNext calculation without saving; (b) Main Backend estimates, ERPNext figures win | (a), to keep one source of tax logic | PENDING |
 | ADR-004 (was 003) | Tenant mapping: one ERPNext site with many companies, or one site per business | Isolation, backups, upgrades, cost. Now owned by the Wrapper. | (a) one site, many companies; (b) site per business; (c) mixed | Needs Q-001 answer first | PENDING |
-| ADR-016 (new) | Sync model for transactional documents (invoices, orders, receipts, payments) | The user usually needs the accounting answer (GST amounts, document number) right away; split out of ADR-007 when master-data sync was decided. | (a) synchronous call with outbox as fallback; (b) outbox only, UI shows posting status | Design when the purchase/sales modules start | PENDING |
+| ADR-016 (new) | Sync model for transactional documents sent to ERPNext: since ADR-017 only purchase/sales invoices, credit/debit notes and payments | The user usually needs the accounting answer (GST amounts, document number) right away; split out of ADR-007 when master-data sync was decided. | (a) synchronous call with outbox as fallback; (b) outbox only, UI shows posting status | Design when the purchase/sales modules start | PENDING |
 | ADR-010 (was 009) | Edit / cancel rules for posted documents | ERPNext only allows cancel + amend after submit. Business rule (who, when) needed. | | Business question first | PENDING |
 | ADR-013 (new) | How Main Backend and Wrapper share the API contract | Avoid code coupling yet keep types in sync. | (a) OpenAPI spec published by Wrapper, client generated in Main Backend; (b) shared TypeScript package in monorepo | (a) | PENDING |
 | ADR-014 (new) | Wrapper port and runtime placement | Ports 3000/3001/8080 taken. | 3002 / other | 3002 | PENDING |
