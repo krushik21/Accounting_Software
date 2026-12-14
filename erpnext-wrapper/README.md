@@ -40,7 +40,7 @@ yarn token:dev tenant-1     # DEV ONLY: prints a 5-minute token for Swagger "Aut
 ```
 
 ## Scripts
-`yarn lint` · `yarn typecheck` · `yarn test` (unit) · `yarn test:e2e` · `yarn build` · `yarn prisma:migrate`
+`yarn lint` · `yarn typecheck` · `yarn test` (unit) · `yarn test:e2e` · `yarn build` (also regenerates the Prisma client, so a pull that changes the schema builds without an extra step) · `yarn prisma:migrate`
 
 ## Rules
 - ERPNext URLs and the ERPNext auth header exist only in `src/erpnext/erpnext.client.ts`.
