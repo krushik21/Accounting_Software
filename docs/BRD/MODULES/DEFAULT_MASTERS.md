@@ -49,10 +49,11 @@ Before the first purchase or sale, the company needs a few basic records in acco
 - Wrapper calls follow the owner's Postman collection (`docs/postman/`), which checks before it creates.
 
 ## Pending Clarifications
-- Q-021/Q-022 answered by ADR-017 (not required); Q-023 answered (bill number unique per supplier); Q-024 moved to the stock module (ADR-017); GST round-off per component still to ask (REQ-MST-006), Q-025 (e-invoice / e-way bill), Q-026 (TDS/TCS).
+- Q-021/Q-022 answered by ADR-017 (not required); Q-023 answered (bill number unique per supplier); Q-024 moved to the stock module (ADR-017); GST round-off per component answered: off, keep paise (REQ-MST-006), Q-025 (e-invoice / e-way bill), Q-026 (TDS/TCS).
 
 ## History
 - 2026-12-14: ADR-017 (ERPNext accounting-only): warehouses are not sent to ERPNext; Q-021/Q-022 answered No (orders live in our app); perpetual inventory is switched off in ERPNext as part of MST-006; negative stock (Q-024) now concerns our app's stock.
 - 2026-12-14: First plan (MST-001..004) replaced after the owner asked "only this master setup is needed?". A full check of the live ERPNext added payment modes, sales defaults, business rules and terms. Owner approved MST-001..007 (decision card).
 - 2026-12-14: Owner asked to use the ERPNext and India Compliance documentation as a reference for every module. The docs check added REQ-MST-008 (invoice print details) and REQ-MST-009 (TDS/TCS) ; the owner approved both (decision card, 12:53 UTC). Also added: the GST purchase bill-number and round-off settings to MST-006.
 - 2026-12-14: Owner answered Q-023: supplier bill number must be unique per supplier (13:18 UTC). Applied in accounting through Accounts Settings when MST-006 is built.
+- 2026-12-14: Owner chose to keep GST round-off per tax component OFF: CGST/SGST/IGST keep paise, only the grand total is rounded (decision card, 13:19 UTC). All REQ-MST-006 choices are now settled.
