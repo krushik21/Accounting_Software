@@ -32,7 +32,7 @@ The Wrapper holds only the caller's **public** key; the Main Backend holds the p
 
 ```bash
 yarn keys:generate          # writes keys/ (git-ignored) and prints the public key for .env
-yarn token:dev tenant-1     # DEV ONLY: prints a 5-minute token for Swagger "Authorize"
+yarn token:dev tenant-1     # DEV ONLY: prints a 5-minute token for Swagger "Authorize" (Yarn 4 has no -s flag; do not add one)
 ```
 
 ## Scripts
