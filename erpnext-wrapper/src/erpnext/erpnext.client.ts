@@ -80,12 +80,13 @@ export class ErpNextClient {
    * Until then ERPNext has no basic masters (warehouse types, UOMs, groups) and no Company can be made.
    */
   async isSetupComplete(): Promise<boolean> {
-    const rows = await this.listDocs<{ is_setup_complete: number }>('Installed Application', {
-      filters: [['app_name', '=', 'erpnext']],
-      fields: ['is_setup_complete'],
-      limit: 1,
-    });
-    return rows[0]?.is_setup_complete === 1;
+    // "Installed Application" is a child table (not listable over REST); read its parent single doc.
+    const doc = await this.getDoc<{
+      installed_applications?: { app_name: string; is_setup_complete: number }[];
+    }>('Installed Applications', 'Installed Applications');
+    return (
+      doc?.installed_applications?.find((a) => a.app_name === 'erpnext')?.is_setup_complete === 1
+    );
   }
 
   /**
@@ -194,10 +195,18 @@ export function summariseErpNextError(body: string): string {
 
 /** Maps ERPNext HTTP failures to our codes. ERPNext's own message body is never passed through. */
 export function mapErpNextError(status: number): WrapperError {
-  if (status === 401 || status === 403) {
+  if (status === 401) {
     return new WrapperError(
       ErrorCode.ENGINE_UNAVAILABLE,
       'ERPNext rejected the integration credentials',
+      HttpStatus.BAD_GATEWAY,
+    );
+  }
+  if (status === 403) {
+    // Credentials are fine, but the integration user may not do this: retrying won't help.
+    return new WrapperError(
+      ErrorCode.ENGINE_PERMISSION_DENIED,
+      'ERPNext does not allow the integration user to do this',
       HttpStatus.BAD_GATEWAY,
     );
   }

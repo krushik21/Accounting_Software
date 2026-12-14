@@ -31,7 +31,7 @@ Two APIs exist (ADR-001):
 ```json
 { "success": false, "error": { "code": "VALIDATION_FAILED", "message": "Readable message", "details": [ { "field": "items[0].rate", "issue": "must be > 0" } ], "retryable": false }, "meta": { "correlationId": "…" } }
 ```
-Proposed error codes: VALIDATION_FAILED, NOT_FOUND, DUPLICATE, CONFLICT_STATE (e.g. cancel an already cancelled doc), TENANT_NOT_FOUND, TENANT_INACTIVE, UNAUTHORIZED_SERVICE, ENGINE_VALIDATION_ERROR (ERPNext rejected it), ENGINE_UNAVAILABLE, TIMEOUT, IDEMPOTENCY_KEY_REUSED (same key, different body), INTERNAL_ERROR. ERPNext stack traces and internals are never returned.
+Proposed error codes: VALIDATION_FAILED, NOT_FOUND, DUPLICATE, CONFLICT_STATE (e.g. cancel an already cancelled doc), TENANT_NOT_FOUND, TENANT_INACTIVE, UNAUTHORIZED_SERVICE, ENGINE_VALIDATION_ERROR (ERPNext rejected it), ENGINE_UNAVAILABLE, ENGINE_PERMISSION_DENIED (ERPNext refused the integration user; not retried), TIMEOUT, IDEMPOTENCY_KEY_REUSED (same key, different body), INTERNAL_ERROR. ERPNext stack traces and internals are never returned.
 
 **List queries:** `?page=&pageSize=&sort=&filter[field]=value&fromDate=&toDate=`.
 

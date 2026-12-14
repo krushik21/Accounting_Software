@@ -56,4 +56,5 @@ Automated: `backend/test/companies.e2e-spec.ts` (real PostgreSQL, Wrapper replac
 | 2026-12-14 | feature/COM-company-setup (first, synchronous draft) | PASS | Superseded by the outbox version below. |
 | 2026-12-14 | feature/COM-company-setup (outbox), sandbox PostgreSQL 16 | PASS | backend unit 22, e2e 38; Wrapper unit 30, e2e 8. Live: create → PENDING, SUCCESS within 2 s; contact edit → SUCCESS; ERPNext stopped → RETRY_REQUIRED "ENGINE_UNAVAILABLE: ERPNext is unreachable"; ERPNext back → SUCCESS on attempt 2. |
 | 2026-12-14 | main 1a29dde, iMac, real ERPNext 16 + India Compliance | FAIL | COMPANY_SETUP FAILED: ERPNext 417 "Could not find Warehouse Type: Transit" (first-time setup never ran on the site). Fixed in fix/COM-erpnext-first-setup. |
-| | iMac, after the fix | PENDING | Retry the failed sync with `POST /api/companies/current/retry-sync`. |
+| 2026-12-14 | main 7925b57, iMac | FAIL | Setup check got ERPNext 403 ("Installed Application" is a child table, not listable over REST); 403 was reported as "rejected credentials" and retried 7 times. Fixed in fix/COM-setup-check-permission: read the "Installed Applications" single doc; 403 is now ENGINE_PERMISSION_DENIED (not retried). |
+| | iMac, after the fix | PENDING | Retry the sync with `POST /api/companies/current/retry-sync`. |
