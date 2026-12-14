@@ -3,15 +3,27 @@ import type { AccountingEngineClient } from '../accounting-engine/accounting-eng
 
 /**
  * One handler per entity type (e.g. COMPANY). Modules register theirs with SyncRegistry.
- * `send` performs the accounting call; `applyStatus` mirrors the sync status onto the business record.
+ * `send` performs the accounting call and may return the engine's reply (e.g. the names ERPNext gave
+ * the documents); `applyStatus` mirrors the sync status onto the business record and, on success,
+ * receives that reply as `result` so it can store those names.
  */
 export interface SyncHandler {
   entityType: string;
-  send(job: SyncJob, engine: AccountingEngineClient): Promise<void>;
+  send(job: SyncJob, engine: AccountingEngineClient): Promise<unknown>;
   applyStatus(
     tx: Prisma.TransactionClient,
-    change: { entityId: string; status: SyncStatus; error: string | null; succeededJob?: SyncJob },
+    change: SyncStatusChange,
   ): Promise<void>;
+}
+
+export interface SyncStatusChange {
+  entityId: string;
+  status: SyncStatus;
+  error: string | null;
+  /** Set only when this change is the success of a job. */
+  succeededJob?: SyncJob;
+  /** What `send` returned for `succeededJob`. */
+  result?: unknown;
 }
 
 export interface EnqueueInput {

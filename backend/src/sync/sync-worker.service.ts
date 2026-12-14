@@ -103,8 +103,8 @@ export class SyncWorkerService implements OnApplicationBootstrap, OnModuleDestro
     try {
       if (!handler)
         throw new AppError(ErrorCode.INTERNAL_ERROR, `No sync handler for ${job.entityType}`, 500);
-      await handler.send(job, this.engine);
-      await this.finish(job, 'SUCCESS', null);
+      const result = await handler.send(job, this.engine);
+      await this.finish(job, 'SUCCESS', null, result);
       this.logger.log(`SUCCESS ${ctx}`);
     } catch (e) {
       const reason =
@@ -163,7 +163,12 @@ export class SyncWorkerService implements OnApplicationBootstrap, OnModuleDestro
     return job;
   }
 
-  private async finish(job: SyncJob, status: SyncStatus, error: string | null): Promise<void> {
+  private async finish(
+    job: SyncJob,
+    status: SyncStatus,
+    error: string | null,
+    result?: unknown,
+  ): Promise<void> {
     const base = this.config.get('SYNC_RETRY_BASE_MS', { infer: true });
     const max = this.config.get('SYNC_RETRY_MAX_MS', { infer: true });
     await this.prisma.$transaction(async (tx) => {
@@ -181,7 +186,7 @@ export class SyncWorkerService implements OnApplicationBootstrap, OnModuleDestro
               : job.nextAttemptAt,
         },
       });
-      await this.mirror(tx, done, status === 'SUCCESS' ? done : undefined);
+      await this.mirror(tx, done, status === 'SUCCESS' ? done : undefined, result);
     });
   }
 
@@ -193,6 +198,7 @@ export class SyncWorkerService implements OnApplicationBootstrap, OnModuleDestro
     tx: Prisma.TransactionClient,
     job: SyncJob,
     succeededJob?: SyncJob,
+    result?: unknown,
   ): Promise<void> {
     const handler = this.registry.get(job.entityType);
     if (!handler) return;
@@ -205,6 +211,7 @@ export class SyncWorkerService implements OnApplicationBootstrap, OnModuleDestro
       status: head?.status ?? 'SUCCESS',
       error: head?.lastError ?? null,
       succeededJob,
+      result,
     });
   }
 
