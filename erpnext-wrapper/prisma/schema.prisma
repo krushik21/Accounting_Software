@@ -1,0 +1,13 @@
+// ERPNext Wrapper database (ADR-011). Owned only by erpnext-wrapper.
+// Tables (tenant_erp_sites, idempotency_records, integration_operations) are added
+// when their design is approved — see docs/DATABASE/DATABASE_DESIGN.md §3. No master data here.
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "esm"
+}
+
+datasource db {
+  provider = "postgresql"
+}

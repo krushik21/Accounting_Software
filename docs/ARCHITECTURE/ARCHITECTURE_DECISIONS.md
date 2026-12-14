@@ -35,6 +35,13 @@ Pending decisions are presented to the owner one at a time with options and a re
 - **Decision:** Prisma for both the Main Backend (`accounting_db`) and the Wrapper (`erp_wrapper_db`), each with its own `schema.prisma` and migrations. Money amounts use `Decimal`, never floating point.
 - **Rejected:** TypeORM.
 
+### ADR-012: Service-to-service auth with short-lived signed tokens
+- **Status:** APPROVED BY PROJECT OWNER (2026-12-14)
+- **Decision:** The Main Backend signs a JWT for every Wrapper call with an **Ed25519** private key (`alg: EdDSA`). The Wrapper holds only the public key, so a leaked Wrapper config cannot mint tokens.
+- **Claims:** `iss` (caller id, allow-listed), `aud` = `erpnext-wrapper`, `iat`, `exp` (≤ 5 min), `jti`, `tid` (tenant, must match `X-Tenant-Id`), `uid` (acting user, audit only).
+- **Plus:** the Wrapper stays on the internal network only.
+- **Rejected:** static shared API key.
+
 ## Pending
 
 | ID | Decision | Why it matters | Options | Recommendation | Status |
@@ -45,7 +52,6 @@ Pending decisions are presented to the owner one at a time with options and a re
 | ADR-007 (was 006) | Sync model Main Backend → Wrapper | UX when ERPNext is slow or down; retries; bulk. | (a) synchronous; (b) queued; (c) synchronous for user-facing postings, queued for master sync and bulk | (c) | PENDING |
 | ADR-009 (was 008) | User authentication method in Main Backend | Security, session handling in Next.js. | session cookie / JWT + refresh | Design phase | PENDING |
 | ADR-010 (was 009) | Edit / cancel rules for posted documents | ERPNext only allows cancel + amend after submit. Business rule (who, when) needed. | | Business question first | PENDING |
-| ADR-012 (new) | Service-to-service authentication Main Backend → Wrapper | Owner requires it; Wrapper must check tenant independently. | (a) static API key per calling service; (b) short-lived signed token (JWT) carrying service id + tenant id; (c) mTLS | (b), plus internal-network-only | PENDING |
 | ADR-013 (new) | How Main Backend and Wrapper share the API contract | Avoid code coupling yet keep types in sync. | (a) OpenAPI spec published by Wrapper, client generated in Main Backend; (b) shared TypeScript package in monorepo | (a) | PENDING |
 | ADR-014 (new) | Wrapper port and runtime placement | Ports 3000/3001/8080 taken. | 3002 / other | 3002 | PENDING |
 | ADR-015 (new) | Who provisions a new business in ERPNext (company and, if needed, site) | Creating an ERPNext site is a server-side bench command, not a REST call. Creating a company is a REST call. | (a) Wrapper creates company via API, sites created by an ops script; (b) all manual | Depends on ADR-004 | PENDING |
