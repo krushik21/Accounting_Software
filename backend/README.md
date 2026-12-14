@@ -12,7 +12,7 @@ corepack enable            # once, with Node 24 active
 yarn install               # also runs `prisma generate`
 cp .env.example .env       # DATABASE_URL (port 5434), Wrapper URL, SERVICE_PRIVATE_KEY, AUTH_JWT_SECRET
 yarn prisma:deploy         # create/upgrade tables in accounting_db
-yarn admin:create          # ONCE: create the first admin (asks for email, name, password)
+yarn admin:create          # ONCE: create the first admin (asks for email, name, password; password is hidden)
 yarn start:dev
 ```
 `AUTH_JWT_SECRET`: any random string of 32+ characters, e.g. `openssl rand -base64 48`. Never commit it.

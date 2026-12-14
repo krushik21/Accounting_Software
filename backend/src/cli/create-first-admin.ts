@@ -48,22 +48,67 @@ export async function createFirstAdmin(
   });
 }
 
+/** Reads a line without echoing it (for the password). Falls back to a plain prompt when not a terminal. */
+async function askHidden(question: string): Promise<string> {
+  if (!stdin.isTTY) {
+    const rl = createInterface({ input: stdin, output: stdout });
+    try {
+      return await rl.question(question);
+    } finally {
+      rl.close();
+    }
+  }
+  stdout.write(question);
+  stdin.setRawMode(true);
+  stdin.resume();
+  stdin.setEncoding('utf8');
+  return new Promise((resolve, reject) => {
+    let value = '';
+    const onData = (chunk: string) => {
+      for (const ch of chunk) {
+        if (ch === '\r' || ch === '\n') {
+          done();
+          stdout.write('\n');
+          resolve(value);
+          return;
+        }
+        if (ch === '\u0003') {
+          done();
+          reject(new Error('Cancelled'));
+          return;
+        }
+        if (ch === '\u007f' || ch === '\b') value = value.slice(0, -1);
+        else value += ch;
+      }
+    };
+    const done = () => {
+      stdin.off('data', onData);
+      stdin.setRawMode(false);
+      stdin.pause();
+    };
+    stdin.on('data', onData);
+  });
+}
+
 async function ask(): Promise<FirstAdminInput> {
   const env = process.env;
   if (env.ADMIN_EMAIL && env.ADMIN_NAME && env.ADMIN_PASSWORD) {
     return { email: env.ADMIN_EMAIL, fullName: env.ADMIN_NAME, password: env.ADMIN_PASSWORD };
   }
   const rl = createInterface({ input: stdin, output: stdout });
+  let email: string;
+  let fullName: string;
   try {
-    const email = env.ADMIN_EMAIL ?? (await rl.question('Admin email: '));
-    const fullName = env.ADMIN_NAME ?? (await rl.question('Admin full name: '));
-    const password =
-      env.ADMIN_PASSWORD ??
-      (await rl.question(`Password (min ${MIN_PASSWORD_LENGTH} chars, shown as typed): `));
-    return { email, fullName, password };
+    email = env.ADMIN_EMAIL ?? (await rl.question('Admin email: '));
+    fullName = env.ADMIN_NAME ?? (await rl.question('Admin full name: '));
   } finally {
     rl.close();
   }
+  if (env.ADMIN_PASSWORD) return { email, fullName, password: env.ADMIN_PASSWORD };
+  const password = await askHidden(`Password (min ${MIN_PASSWORD_LENGTH} characters, not shown): `);
+  const again = await askHidden('Repeat password: ');
+  if (password !== again) throw new Error('Passwords do not match');
+  return { email, fullName, password };
 }
 
 async function main(): Promise<void> {
