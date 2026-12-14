@@ -102,6 +102,73 @@ No app reads another app's database. Data moves only through APIs.
 | created_at, updated_at, completed_at | timestamptz | |
 Indexes: (status, next_attempt_at), (entity_type, entity_id, created_at).
 
+### 2.5 DEFAULT MASTERS tables (PROPOSED 2026-12-14, waiting for owner approval; REQ-MST-001..009)
+
+Every table below has `company_id` (FK → companies), the standard sync columns from ADR-007 (`sync_status` PENDING / PROCESSING / SUCCESS / RETRY_REQUIRED / FAILED, `sync_error`), `erp_name` (the ERPNext record it maps to), `created_by_id`, `created_at`, `updated_at`. Records are disabled with `is_active = false`, never deleted. Each change is queued in `sync_jobs`. REQ-MST-001 (readiness check) needs no table: it reads ERPNext live.
+
+**`company_bank_accounts`** (REQ-MST-002): the company's own bank accounts.
+| Column | Type | Notes |
+|---|---|---|
+| id | uuid PK | |
+| bank_name | text | e.g. HDFC Bank → ERPNext Bank |
+| account_name | text | name of the ledger, e.g. "HDFC Current" → ledger "HDFC Current - SKT" under "Bank Accounts" |
+| account_number | text | unique per company |
+| ifsc | text | checked: 4 letters, 0, 6 letters/digits |
+| branch | text, null | |
+| is_default | boolean | at most one per company; becomes the company's default bank account |
+| erp_ledger, erp_bank_account | text, null | ERPNext Account and Bank Account names |
+
+**`payment_modes`** (REQ-MST-003): how money moves.
+| Column | Type | Notes |
+|---|---|---|
+| id | uuid PK | |
+| name | text | Cash, Bank Transfer, Cheque, UPI; unique per company |
+| kind | enum CASH / BANK | |
+| bank_account_id | uuid FK → company_bank_accounts, null | required when kind = BANK; Cash uses the company cash ledger |
+
+**`payment_terms_templates`** (REQ-MST-004)
+| Column | Type | Notes |
+|---|---|---|
+| id | uuid PK | |
+| name | text | e.g. "Net 30 Days"; unique per company |
+| credit_days | integer | 0–365; 100% due that many days after the invoice date (instalments later if needed) |
+| is_default | boolean | at most one per company |
+
+**`master_list_entries`** (REQ-MST-005): one table for the simple lists.
+| Column | Type | Notes |
+|---|---|---|
+| id | uuid PK | |
+| list_type | enum CUSTOMER_GROUP / SUPPLIER_GROUP / ITEM_GROUP / TERRITORY / UOM / WAREHOUSE | |
+| name | text | unique per company + list_type |
+| parent_name | text, null | for groups, territories, warehouses |
+| whole_number_only | boolean | UOM only (Roll, Piece = true; Meter, Kg = false) |
+| origin | enum ERPNEXT_DEFAULT / ADDED | ERPNext's own defaults are imported once so the API lists everything |
+
+**`company_settings`** (REQ-MST-005, 006, 007, 008): one row per company.
+| Column | Type | Notes |
+|---|---|---|
+| company_id | uuid PK, FK | |
+| default_customer_group, default_territory | text, null | sales defaults |
+| po_required_for_purchase_invoice | boolean, null | Q-021 (null = not decided) |
+| so_required_for_sales_invoice | boolean, null | Q-022 |
+| supplier_bill_no_unique | boolean, null | Q-023 |
+| negative_stock_allowed | boolean | Q-024; ERPNext default false |
+| gst_round_off_per_component | boolean | ERPNext default false |
+| terms_and_conditions | text, null | MST-007, printed on invoices |
+| msme_udyam_no, lut_no | text, null | MST-008 registrations printed on the invoice |
+| print_bank_account_id | uuid FK → company_bank_accounts, null | MST-008 bank details printed on the invoice |
+| logo_file, signature_file | text, null | MST-008: file stored in ERPNext (via the Wrapper); we keep its reference |
+
+**`tax_withholding_categories`** (REQ-MST-009): used only if Q-026 is yes.
+| Column | Type | Notes |
+|---|---|---|
+| id | uuid PK | |
+| name | text | e.g. "194Q Purchase of goods"; unique per company |
+| section | text | 194Q, 194C, … |
+| rate_percent | numeric(5,2) | |
+| single_threshold, cumulative_threshold | numeric(18,2) | per fiscal year |
+| applies_to | enum SUPPLIER / CUSTOMER | TDS or TCS |
+
 ## 3. Wrapper data store (ADR-011: APPROVED 2026-12-14, Option B chosen)
 
 What the Wrapper must remember:

@@ -44,6 +44,7 @@ Before the first purchase or sale, the company needs a few basic records in acco
 - Advance-payment ledgers and other optional company ledgers: added if a later flow needs them.
 
 ## Design (DRAFT, to be detailed and approved before building)
+- Tables: [DATABASE_DESIGN.md](../../DATABASE/DATABASE_DESIGN.md) §2.5 (PROPOSED, waiting for owner approval).
 - Same standard as company setup: saved in our PostgreSQL, sent to accounting by the sync worker (ADR-007, REQ-ARC-014), each record shows its sync status.
 - Wrapper calls follow the owner's Postman collection (`docs/postman/`), which checks before it creates.
 
