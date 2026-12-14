@@ -14,3 +14,4 @@
 | 2026-12-14 | 0.10 | ERPNext fresh start (old Docker setup and sites to be removed after backup + confirmation); REQ-INF-001 changed. Yarn chosen as package manager (REQ-INF-005). Setup plan updated. | REQ-INF-001, REQ-INF-005 | Owner 2026-12-14 |
 | 2026-12-14 | 0.11 | Owner: no backup needed before removing old ERPNext setup. Deletion still shown as a list and confirmed first. | REQ-INF-001 | Owner 2026-12-14 |
 | 2026-12-14 | 0.12 | Owner approved PROJECT_SETUP_PLAN.md (Phase 0). REQ-INF-004 APPROVED. | REQ-INF-004 | Owner 2026-12-14 |
+| 2026-12-14 | 0.13 | Owner decisions: backend first with Postman testing, frontend deferred until backend testing complete (REQ-GEN-004); Authentication (admin login) comes before company setup (REQ-AUTH-001 DRAFT). SETUP-008 deferred; SETUP-009/010 adjusted. | REQ-GEN-004, REQ-AUTH-001 | Owner 2026-12-14 |
