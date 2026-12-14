@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Variables here are used by the scripts that source this file; .env is local.
+# shellcheck disable=SC2034,SC1090
 # Shared helpers. Sourced by the other scripts.
 set -euo pipefail
 

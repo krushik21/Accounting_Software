@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Builds the ERPNext v16 + India Compliance image with the official frappe_docker "layered" Containerfile.
 # Usage: ./scripts/build-image.sh
+# shellcheck source=erpnext/scripts/_common.sh
 source "$(dirname "$0")/_common.sh"
 
 if [[ ! -d "$WORK_DIR/.git" ]]; then

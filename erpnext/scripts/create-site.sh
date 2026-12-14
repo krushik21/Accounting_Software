@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Creates the site and installs ERPNext + India Compliance. Run once after the stack is up.
+# shellcheck source=erpnext/scripts/_common.sh
 source "$(dirname "$0")/_common.sh"
 
 compose exec backend bench new-site "$SITE_NAME" \
