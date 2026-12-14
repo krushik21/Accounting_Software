@@ -1,0 +1,44 @@
+import { Controller, Get, HttpStatus, Req } from '@nestjs/common';
+import type { Request } from 'express';
+import { AccountingEngineClient } from '../accounting-engine/accounting-engine.client.js';
+import { AppError, ErrorCode } from '../common/error-codes.js';
+import { CORRELATION_HEADER } from '../common/correlation-id.middleware.js';
+import { PrismaService } from '../prisma/prisma.service.js';
+
+@Controller('health')
+export class HealthController {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly accounting: AccountingEngineClient,
+  ) {}
+
+  /** Liveness: the process is up. */
+  @Get()
+  live() {
+    return { status: 'ok', service: 'backend' };
+  }
+
+  /**
+   * Readiness of the whole chain: own DB, and Wrapper ready (Wrapper DB + ERPNext + ERPNext key).
+   * Public for now: user authentication arrives with the AUTH module (REQ-AUTH-001).
+   */
+  @Get('ready')
+  async ready(@Req() req: Request) {
+    const correlationId = String(req.headers[CORRELATION_HEADER] ?? '');
+    const database = await this.prisma.isReachable();
+    let accountingEngine = false;
+    let engineChecks: Record<string, boolean> | null = null;
+    try {
+      const r = await this.accounting.ready({ correlationId });
+      engineChecks = r.checks;
+      accountingEngine = r.status === 'ready';
+    } catch {
+      // reported below
+    }
+    const checks = { database, accountingEngine };
+    if (!database || !accountingEngine) {
+      throw new AppError(ErrorCode.ACCOUNTING_ENGINE_ERROR, `Not ready: ${JSON.stringify(checks)}`, HttpStatus.SERVICE_UNAVAILABLE, true);
+    }
+    return { status: 'ready', checks, accountingEngineChecks: engineChecks };
+  }
+}
