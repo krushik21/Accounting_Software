@@ -62,4 +62,19 @@ Legend: C create · R read one · L list · U update (draft only) · S submit ·
 Action endpoints style (PROPOSED): `POST /sales-invoices/{ref}/submit`, `/cancel`, `/amend`.
 
 ## 3. Main Backend API
-Defined module by module after requirements approval. It will never expose Wrapper or ERPNext details to Next.js.
+Defined module by module after requirements approval. It will never expose Wrapper or ERPNext details to Next.js. Live reference: Swagger UI at `/api/docs` (when `SWAGGER_ENABLED=true`).
+
+### 3.1 AUTH (REQ-AUTH-001..005)
+All endpoints need `Authorization: Bearer <accessToken>` except those marked public. Responses use the standard envelope `{ success, data | error, meta: { correlationId } }`.
+
+| Method | Path | Body | Result | Errors |
+|---|---|---|---|---|
+| POST | `/api/auth/login` (public) | `{ email, password }` | `{ accessToken, refreshToken, tokenType: "Bearer", expiresIn: 900, user }` | 400 VALIDATION_FAILED, 401 UNAUTHENTICATED (same message for unknown email, wrong password, disabled) |
+| POST | `/api/auth/refresh` (public) | `{ refreshToken }` | same as login; refresh token rotated | 401 UNAUTHENTICATED |
+| POST | `/api/auth/logout` | none | `{ loggedOut: true }`; session ends at once | 401 |
+| GET | `/api/auth/me` | | user | 401 |
+| GET | `/api/admin-users` | | list of users | 401 |
+| POST | `/api/admin-users` | `{ email, fullName, password (≥12) }` | user (201) | 400, 409 DUPLICATE |
+| PATCH | `/api/admin-users/{id}` | `{ isActive }` | user | 400, 404 NOT_FOUND, 409 CONFLICT_STATE (disable yourself / last admin) |
+
+`user` = `{ id, email, fullName, role, isActive, createdAt }`. Password hashes and tokens are never returned except the tokens issued by login/refresh.

@@ -1,6 +1,5 @@
 // Main Backend database (accounting_db). Owned only by backend/.
-// Tables (users, roles, permissions, companies, customers, ...) are added module by module,
-// only after the module's requirements are APPROVED in docs/BRD and its design is documented.
+// Tables are added module by module, only after the module's requirements are APPROVED in docs/BRD.
 
 generator client {
   provider     = "prisma-client"
@@ -10,4 +9,46 @@ generator client {
 
 datasource db {
   provider = "postgresql"
+}
+
+// ---- AUTH (docs/BRD/MODULES/AUTHENTICATION.md, REQ-AUTH-001..006, ADR-009) ----
+
+/// REQ-AUTH-002: only ADMIN in the first release; more roles can be added later.
+enum UserRole {
+  ADMIN
+}
+
+/// REQ-AUTH-001: our own application users. Not ERPNext users.
+model User {
+  id           String   @id @default(uuid()) @db.Uuid
+  email        String   @unique /// stored lower-case
+  passwordHash String   @map("password_hash")
+  fullName     String   @map("full_name")
+  role         UserRole @default(ADMIN)
+  isActive     Boolean  @default(true) @map("is_active")
+  createdById  String?  @map("created_by_id") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  createdBy User?            @relation("UserCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  created   User[]           @relation("UserCreatedBy")
+  sessions  RefreshSession[]
+
+  @@map("users")
+}
+
+/// REQ-AUTH-003: one row per login. Refresh tokens are stored only as SHA-256 hashes and rotated on use.
+model RefreshSession {
+  id          String    @id @default(uuid()) @db.Uuid
+  userId      String    @map("user_id") @db.Uuid
+  tokenHash   String    @unique @map("token_hash")
+  expiresAt   DateTime  @map("expires_at") @db.Timestamptz(3)
+  revokedAt   DateTime? @map("revoked_at") @db.Timestamptz(3)
+  lastUsedAt  DateTime? @map("last_used_at") @db.Timestamptz(3)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("refresh_sessions")
 }

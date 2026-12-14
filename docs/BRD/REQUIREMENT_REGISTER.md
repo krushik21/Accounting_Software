@@ -66,12 +66,12 @@ Tracks every requirement through business approval, development and testing. BRD
 | REQ-GEN-004 | General | Backend first: Main Backend and Wrapper built and tested with Swagger UI before any frontend work; frontend starts only after all backend testing is complete | APPROVED | NOT_STARTED | NOT_APPLICABLE | Owner 2026-12-14 |
 | REQ-INF-006 | Infrastructure | Prisma is the database library for backend and erpnext-wrapper (ADR-006) | APPROVED | NOT_STARTED | NOT_APPLICABLE | Owner 2026-12-14 |
 | REQ-SEC-003 | Security | Main Backend → Wrapper calls carry a ≤5-minute Ed25519-signed JWT (iss, aud, exp, iat, jti, tid, uid); Wrapper verifies with the caller's public key (ADR-012) | APPROVED | IN_PROGRESS | PENDING | Owner 2026-12-14 |
-| REQ-AUTH-001 | Authentication | Admin logs in to the Main Backend with email + password; users in PostgreSQL (not ERPNext, not Wrapper) | APPROVED | NOT_STARTED | PENDING | Owner decision cards 2026-12-14 |
-| REQ-AUTH-002 | Authentication | Admins only in first release; role field kept for later staff roles | APPROVED | NOT_STARTED | PENDING | Owner decision cards 2026-12-14 |
-| REQ-AUTH-003 | Authentication | 15-minute access token + refresh up to 7 days; logout/disable revokes at once | APPROVED | NOT_STARTED | PENDING | Owner decision cards 2026-12-14 |
-| REQ-AUTH-004 | Authentication | First admin created by a server setup command; no public sign-up | APPROVED | NOT_STARTED | PENDING | Owner decision cards 2026-12-14 |
-| REQ-AUTH-005 | Authentication | Admin can create, disable, re-enable other admins via API (not self, not last admin) | APPROVED | NOT_STARTED | PENDING | Owner decision cards 2026-12-14 |
-| REQ-AUTH-006 | Authentication | Audit log of logins, logouts and admin changes with correlation ID | APPROVED | NOT_STARTED | PENDING | Owner decision cards 2026-12-14 |
+| REQ-AUTH-001 | Authentication | Admin logs in to the Main Backend with email + password; users in PostgreSQL (not ERPNext, not Wrapper) | APPROVED | CODE_COMPLETED | TESTING | Owner decision cards 2026-12-14 |
+| REQ-AUTH-002 | Authentication | Admins only in first release; role field kept for later staff roles | APPROVED | CODE_COMPLETED | TESTING | Owner decision cards 2026-12-14 |
+| REQ-AUTH-003 | Authentication | 15-minute access token + refresh up to 7 days; logout/disable revokes at once | APPROVED | CODE_COMPLETED | TESTING | Owner decision cards 2026-12-14 |
+| REQ-AUTH-004 | Authentication | First admin created by a server setup command; no public sign-up | APPROVED | CODE_COMPLETED | TESTING | Owner decision cards 2026-12-14 |
+| REQ-AUTH-005 | Authentication | Admin can create, disable, re-enable other admins via API (not self, not last admin) | APPROVED | CODE_COMPLETED | TESTING | Owner decision cards 2026-12-14 |
+| REQ-AUTH-006 | Authentication | DEPRECATED: audit table dropped by owner; logins, logouts and admin changes go to the application log only | DEPRECATED | NOT_STARTED | PENDING | Owner 2026-12-14 |
 | REQ-AUTH-007 | Authentication | Forgotten password reset (open, Q-019) | DRAFT | NOT_STARTED | PENDING | Open question |
 | REQ-AUTH-008 | Authentication | Behaviour after repeated wrong passwords (open, Q-020) | DRAFT | NOT_STARTED | PENDING | Open question |
 
@@ -102,3 +102,4 @@ Note: REQ-GEN-001 and REQ-GEN-002 restate what the owner already said; they stay
 | 2026-12-14 | REQ-GEN-004 (new) | Frontend scaffolded in Phase 0; E2E check via frontend | Backend first, Postman testing; frontend deferred | Owner preference | Owner 2026-12-14 |
 | 2026-12-14 | REQ-GEN-004 | API testing with Postman collections | API testing with Swagger UI (OpenAPI) built into backend and Wrapper | Owner preference | Owner 2026-12-14 |
 | 2026-12-14 | REQ-AUTH-001 | DRAFT: admin login with users, roles, permissions tables | APPROVED: admin login, email + password, PostgreSQL only; split into REQ-AUTH-001..008 | Owner answered AUTH questions | Owner decision cards |
+| 2026-12-14 | REQ-AUTH-006 | APPROVED: audit log of logins, logouts and admin changes (table) | DEPRECATED: no audit table; events in the application log only | Owner: "audit_events not needed" | Owner 2026-12-14 |

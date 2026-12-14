@@ -5,8 +5,10 @@ import { AccountingEngineClient } from '../accounting-engine/accounting-engine.c
 import { AppError, ErrorCode } from '../common/error-codes.js';
 import { CORRELATION_HEADER } from '../common/correlation-id.middleware.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { Public } from '../auth/public.decorator.js';
 
 @ApiTags('health')
+@Public()
 @Controller('health')
 export class HealthController {
   constructor(
@@ -23,7 +25,7 @@ export class HealthController {
 
   /**
    * Readiness of the whole chain: own DB, and Wrapper ready (Wrapper DB + ERPNext + ERPNext key).
-   * Public for now: user authentication arrives with the AUTH module (REQ-AUTH-001).
+   * Public (no login) so monitoring can call it; it returns only true/false checks.
    */
   @ApiOperation({ summary: 'Readiness: own DB + Wrapper + ERPNext chain (SETUP-010)' })
   @Get('ready')
@@ -41,7 +43,12 @@ export class HealthController {
     }
     const checks = { database, accountingEngine };
     if (!database || !accountingEngine) {
-      throw new AppError(ErrorCode.ACCOUNTING_ENGINE_ERROR, `Not ready: ${JSON.stringify(checks)}`, HttpStatus.SERVICE_UNAVAILABLE, true);
+      throw new AppError(
+        ErrorCode.ACCOUNTING_ENGINE_ERROR,
+        `Not ready: ${JSON.stringify(checks)}`,
+        HttpStatus.SERVICE_UNAVAILABLE,
+        true,
+      );
     }
     return { status: 'ready', checks, accountingEngineChecks: engineChecks };
   }

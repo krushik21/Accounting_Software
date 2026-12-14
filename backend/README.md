@@ -10,27 +10,43 @@ Node.js 24 · TypeScript (ESM) · NestJS 12 · Prisma 7 (`@prisma/adapter-pg`) �
 cd backend
 corepack enable            # once, with Node 24 active
 yarn install               # also runs `prisma generate`
-cp .env.example .env       # DATABASE_URL (port 5434), Wrapper URL, SERVICE_PRIVATE_KEY
+cp .env.example .env       # DATABASE_URL (port 5434), Wrapper URL, SERVICE_PRIVATE_KEY, AUTH_JWT_SECRET
+yarn prisma:deploy         # create/upgrade tables in accounting_db
+yarn admin:create          # ONCE: create the first admin (asks for email, name, password)
 yarn start:dev
 ```
+`AUTH_JWT_SECRET`: any random string of 32+ characters, e.g. `openssl rand -base64 48`. Never commit it.
 `SERVICE_PRIVATE_KEY` is the private half of the key pair made by `erpnext-wrapper$ yarn keys:generate` (newlines escaped as `\n`). The Wrapper only gets the public half.
 
 ## Testing with Swagger
 Set `SWAGGER_ENABLED=true` in `.env` (development only) and open http://localhost:3001/api/docs.
+1. `POST /api/auth/login` with your admin email and password. Copy `data.accessToken`.
+2. Click **Authorize**, paste the token, and call any other endpoint. The token lasts 15 minutes; get a new one with `POST /api/auth/refresh` and `data.refreshToken`.
 
 ## Endpoints so far
 | Method | Path | Purpose |
 |---|---|---|
 | GET | `/api/health` | liveness |
 | GET | `/api/health/ready` | own DB reachable + Wrapper ready (Wrapper DB, ERPNext, ERPNext key) |
+| POST | `/api/auth/login` | admin login, returns access + refresh token (public) |
+| POST | `/api/auth/refresh` | new access token; refresh token rotated (public) |
+| POST | `/api/auth/logout` | ends this session at once |
+| GET | `/api/auth/me` | the logged-in admin |
+| GET | `/api/admin-users` | list admins |
+| POST | `/api/admin-users` | create an admin (password ≥ 12 characters) |
+| PATCH | `/api/admin-users/{id}` | `{ "isActive": false }` disables (sessions end at once), `true` re-enables |
 
-User authentication is not built yet: it comes with the AUTH module after REQ-AUTH-001 is approved.
+Every endpoint needs a login (`Authorization: Bearer <accessToken>`) except health, login and refresh. Admin login is ours only: not ERPNext users, not the Wrapper's service tokens (docs/BRD/MODULES/AUTHENTICATION.md).
+
+Logins, logouts and admin changes are written to the log as `[Security]` lines with the correlation ID. There is no audit table (owner decision 2026-12-14).
 
 ## Calling the accounting engine
 Feature modules inject `AccountingEngineClient` and call `request(method, path, ctx, body)`. It signs a 2-minute Ed25519 token per call (ADR-012) and sends `X-Tenant-Id`, `X-Correlation-Id`, `X-Acting-User-Id` and `Idempotency-Key`. It passes the Wrapper's standard error codes through.
 
 ## Scripts
-`yarn lint` · `yarn typecheck` · `yarn test` · `yarn test:e2e` · `yarn build` · `yarn prisma:migrate`
+`yarn lint` · `yarn typecheck` · `yarn test` · `yarn test:e2e` · `yarn build` · `yarn prisma:migrate` (dev) · `yarn prisma:deploy` · `yarn admin:create`
+
+The database e2e tests (`test/auth.e2e-spec.ts`) need `TEST_DATABASE_URL` pointing at an empty throw-away database with migrations applied; they are skipped without it. CI provides one.
 
 ## Rules
 - No ERPNext URLs, DocType names or credentials in this app.

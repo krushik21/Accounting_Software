@@ -16,6 +16,10 @@ export const envSchema = z.object({
   SERVICE_ID: z.string().min(1).default('main-backend'),
   SERVICE_PRIVATE_KEY: z.string().default(''),
   DEFAULT_TENANT_ID: z.string().min(1).default('dev-tenant'),
+  // Admin login (REQ-AUTH-001/003, ADR-009). Secret signs user access tokens; separate from SERVICE_PRIVATE_KEY.
+  AUTH_JWT_SECRET: z.string().min(32, 'AUTH_JWT_SECRET must be at least 32 characters'),
+  AUTH_ACCESS_TOKEN_TTL_SECONDS: z.coerce.number().int().positive().default(900),
+  AUTH_REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().positive().default(7),
 });
 
 export type Env = z.infer<typeof envSchema>;

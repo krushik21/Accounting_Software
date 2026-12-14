@@ -21,7 +21,7 @@ An admin logs in with email and password. The backend checks them against our us
 | REQ-AUTH-003 | Session length | Access token valid 15 minutes; refresh token renews it for up to 7 days. Logout, or disabling the admin, revokes access immediately. | APPROVED |
 | REQ-AUTH-004 | First admin | The first admin is created once with a server-side setup command. No public sign-up endpoint. | APPROVED |
 | REQ-AUTH-005 | Admin management | A logged-in admin can create, disable and re-enable other admins through the API. An admin cannot disable themselves or the last active admin. | APPROVED |
-| REQ-AUTH-006 | Audit log | Logins (success and failure), logouts, and every admin create/disable/enable are recorded with who, when and the correlation ID. | APPROVED |
+| REQ-AUTH-006 | Audit log | ~~Logins, logouts and admin changes recorded in an audit table.~~ Owner 2026-12-14: no audit table. These events are written to the application log only (`[Security]` lines with correlation ID). | DEPRECATED |
 | REQ-AUTH-007 | Forgotten password | How a forgotten password is reset. | DRAFT (open: Q-019) |
 | REQ-AUTH-008 | Repeated wrong passwords | What happens after repeated failed logins (lock, delay). | DRAFT (open: Q-020) |
 
@@ -29,10 +29,11 @@ An admin logs in with email and password. The backend checks them against our us
 - Passwords hashed with Argon2id; never stored or logged in plain text. Emails stored lower-case and unique.
 - Access token: JWT signed by the backend (separate key from ADR-012), claims `sub` (user id), `role`, `exp`.
 - Refresh token: random value, stored only as a hash in `refresh_sessions`, rotated on every use; reuse of an old one revokes that session.
-- Tables (Prisma, `accounting_db`): `users` (id, email, password_hash, role, is_active, created_at, updated_at), `refresh_sessions` (id, user_id, token_hash, expires_at, revoked_at), `audit_events` (id, actor_user_id, action, target_user_id, correlation_id, created_at, details).
+- Tables (Prisma, `accounting_db`): `users` and `refresh_sessions`, approved by the owner 2026-12-14. See [DATABASE_DESIGN.md](../../DATABASE/DATABASE_DESIGN.md).
 - Endpoints (prefix `/api`): `POST /auth/login`, `POST /auth/refresh`, `POST /auth/logout`, `GET /auth/me`, `GET /admin-users`, `POST /admin-users`, `PATCH /admin-users/{id}` (enable/disable).
 - All other backend endpoints require a valid access token, except health checks.
-- Setup command: `yarn admin:create` (prompts for email and password).
+- Setup command: `yarn admin:create` (prompts for email, name and password; refuses if any user exists).
+- Admin passwords set through the API or the setup command must be at least 12 characters.
 
 ## Pending Clarifications
 - Q-019: forgotten password reset (owner skipped the decision card 2026-12-14).
@@ -40,4 +41,5 @@ An admin logs in with email and password. The backend checks them against our us
 See [OPEN_QUESTIONS.md](../OPEN_QUESTIONS.md).
 
 ## History
+- 2026-12-14: Owner approved the schema, then removed `audit_events` ("audit_events not needed"). REQ-AUTH-006 DEPRECATED; security events go to the application log only.
 - 2026-12-14: Placeholder replaced with owner-approved requirements (decision cards: admins only, short token + refresh, admins add admins in the app; "record via a PR").
