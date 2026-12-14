@@ -87,7 +87,7 @@ Every piece of work has an issue, and every issue points to a BRD requirement ID
 Conventional style with ticket id: `feat(backend): REQ-CUS-001 add customer DTO validation`.
 
 ### 2.5 CI (GitHub Actions)
-Separate workflow per app, triggered only when that app's folder changes:
+One workflow (`.github/workflows/ci.yml`). Jobs run only for the areas a PR changes, and a final **`CI result`** job is the single required check for `main`:
 
 | Workflow | Runs |
 |---|---|

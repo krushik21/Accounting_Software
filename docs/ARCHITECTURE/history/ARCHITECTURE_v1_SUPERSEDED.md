@@ -2,7 +2,7 @@
 
 # Technical Architecture (DRAFT)
 
-**Status:** DRAFT, not approved. Source: owner's "Project Understanding & Technical Setup Guide" (shared 2026-12-14). Items marked DECISION PENDING are tracked in [ARCHITECTURE_DECISIONS.md](ARCHITECTURE_DECISIONS.md).
+**Status:** DRAFT, not approved. Source: owner's "Project Understanding & Technical Setup Guide" (shared 2026-12-14). Items marked DECISION PENDING are tracked in [ARCHITECTURE_DECISIONS.md](../ARCHITECTURE_DECISIONS.md).
 
 ## 1. Components (from the guide)
 

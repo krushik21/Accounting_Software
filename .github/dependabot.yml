@@ -3,4 +3,12 @@ updates:
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: weekly }
-  # npm entries for frontend/, backend/ and erpnext-wrapper/ are added when each app is scaffolded (SETUP-006..008).
+  - package-ecosystem: npm
+    directory: /backend
+    schedule: { interval: weekly }
+    open-pull-requests-limit: 5
+  - package-ecosystem: npm
+    directory: /erpnext-wrapper
+    schedule: { interval: weekly }
+    open-pull-requests-limit: 5
+  # frontend/ is added when it is scaffolded (SETUP-008, deferred).

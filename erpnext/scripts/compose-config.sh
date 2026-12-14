@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Generates compose.generated.yaml from frappe_docker's compose files plus our overrides.
 # Services: frontend, backend, websocket, db (MariaDB), redis-cache, redis-queue, queue-short, queue-long, scheduler.
+# shellcheck source=erpnext/scripts/_common.sh
 source "$(dirname "$0")/_common.sh"
 
 docker compose --env-file "$ENV_FILE" \
