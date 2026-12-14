@@ -27,6 +27,8 @@ Questions are asked one at a time, in the order below. Answers are copied here a
 | Q-016 | Should the Wrapper have its own small database? | Owner asked for analysis before any new DB. | Wrapper, DATABASE | ANSWERED | 2026-12-14: Yes, small separate DB/schema (ADR-011). |
 | Q-017 | Can ERPNext's own desk screens be used by anyone (admin, accountant), or is all access through our app only? | Affects security and whether data can change in ERPNext behind the Wrapper's back. | Security, Wrapper | OPEN | (refines Q-005) |
 | Q-018 | When the company is set up, will its books start fresh from a date, or must opening balances (party balances, stock, account balances) be brought in from earlier books such as Tally? | Decides the opening-balance and data-import requirements in Company Setup. | COM, ACC, INV | OPEN | |
+| Q-019 | If an admin forgets their password, how is it reset? (another admin sets a temporary one, or an email link) | Email reset needs an email service first. | AUTH (REQ-AUTH-007) | OPEN | Owner skipped 2026-12-14 |
+| Q-020 | After repeated wrong passwords, should the account lock for a while, or only slow down? | Protects admin accounts from password guessing. | AUTH (REQ-AUTH-008) | OPEN | Owner skipped 2026-12-14 |
 
 ## Pending architecture decisions
 See [../ARCHITECTURE/ARCHITECTURE_DECISIONS.md](../ARCHITECTURE/ARCHITECTURE_DECISIONS.md): ADR-002, 003, 004, 006–010, 012–015.
