@@ -4,7 +4,22 @@ type Doc = Record<string, unknown> & { name: string };
 
 /** In-memory stand-in for ErpNextClient's document methods. Records every write. */
 export class FakeErpNext {
-  docs = new Map<string, Map<string, Doc>>();
+  docs = FakeErpNext.freshDocs();
+
+  // ERPNext always has the Global Defaults single doc.
+  private static freshDocs() {
+    return new Map<string, Map<string, Doc>>([
+      ['Global Defaults', new Map([['Global Defaults', { name: 'Global Defaults' } as Doc]])],
+    ]);
+  }
+
+  /** Back to an empty, already set-up site. */
+  reset() {
+    this.docs = FakeErpNext.freshDocs();
+    this.writes = [];
+    this.failOn = undefined;
+    this.setupComplete = true;
+  }
   writes: string[] = [];
   failOn?: string; // e.g. 'insert:Fiscal Year'
   private seq = 0;
@@ -45,6 +60,10 @@ export class FakeErpNext {
       name: company,
       company_name: company,
       abbr: args.company_abbr,
+    });
+    Object.assign(this.table('Global Defaults').get('Global Defaults')!, {
+      default_company: company,
+      default_currency: args.currency,
     });
     this.writes.push(`setup:${company}`);
     this.setupComplete = true;

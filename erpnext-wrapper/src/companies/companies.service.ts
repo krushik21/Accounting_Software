@@ -103,6 +103,18 @@ export class CompaniesService {
       this.logger.log(`Created company tenant=${tenantId}`);
     }
 
+    // 1b. Make it ERPNext's default company when none is set (the setup wizard does this only on a new site).
+    const defaults = await this.erp.getDoc<{ default_company?: string | null }>(
+      'Global Defaults',
+      'Global Defaults',
+    );
+    if (!defaults?.default_company) {
+      await this.erp.updateDoc('Global Defaults', 'Global Defaults', {
+        default_company: dto.companyName,
+        default_currency: 'INR',
+      });
+    }
+
     // 2. Financial year April–March covering the books start date (REQ-COM-004, 005).
     if (!(await this.erp.getDoc('Fiscal Year', fy.name))) {
       await this.erp.insertDoc('Fiscal Year', {

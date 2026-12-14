@@ -116,6 +116,19 @@ describe('CompaniesService (Wrapper)', () => {
     expect(erp.writes.filter((w) => w.startsWith('setup:'))).toHaveLength(1);
   });
 
+  it('REQ-COM-004: sets ERPNext default company when empty, and leaves an existing one alone', async () => {
+    await svc.setup('t1', DTO);
+    expect(erp.docs.get('Global Defaults')!.get('Global Defaults')).toMatchObject({
+      default_company: 'Shree Krishna Textiles',
+      default_currency: 'INR',
+    });
+    erp.docs.get('Global Defaults')!.get('Global Defaults')!.default_company = 'Other Co';
+    await svc.setup('t1', DTO);
+    expect(erp.docs.get('Global Defaults')!.get('Global Defaults')!.default_company).toBe(
+      'Other Co',
+    );
+  });
+
   it('REQ-COM-007: if first-time setup fails, a retry runs it again and finishes', async () => {
     erp.setupComplete = false;
     erp.failOn = 'setup';
