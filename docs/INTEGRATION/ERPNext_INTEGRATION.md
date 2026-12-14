@@ -30,7 +30,8 @@ erpnext-wrapper/src/
 Business modules never call HTTP directly; they use `erpnext.client`.
 
 ## 3. ERPNext side (to be verified against v16 during design)
-- Auth: per-site API key/secret of a dedicated least-privilege ERPNext user (`Authorization: token key:secret`).
+- Auth: per-site API key/secret of a dedicated ERPNext user (`Authorization: token key:secret`). Roles (verified on ERPNext 16 + India Compliance, 2026-12-14): System Manager, Accounts Manager, Stock Manager, Sales Manager, Purchase Manager, Item Manager. With System Manager alone, ERPNext's one-time setup fails with 403 on Accounts Settings. Created by `erpnext/scripts/create-wrapper-user.sh`.
+- First-time setup: on a new site the Wrapper runs `frappe.desk.page.setup_wizard.setup_wizard.setup_complete` once, on the first company create (PR #35); the setup status is read from the `Installed Applications` single doc (PR #36).
 - CRUD: `/api/resource/<DocType>`; methods: `/api/method/<path>` (e.g. submit, cancel, report run). ERPNext v16 also offers a `/api/v2` style; which one to standardise on is a design-phase check.
 - Lifecycle: Draft (docstatus 0) → Submitted (1) → Cancelled (2); amendment creates a new document linked via `amended_from`.
 - India Compliance adds GST fields and reports that the mappers must fill and read.
