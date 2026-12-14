@@ -1,6 +1,7 @@
 /**
- * Company setup end-to-end against a real PostgreSQL (REQ-COM-001..007), with the accounting
- * engine (Wrapper) replaced by a recorder. Needs TEST_DATABASE_URL; skipped without it.
+ * Company setup + background sync end-to-end against a real PostgreSQL (REQ-COM-001..007,
+ * REQ-ARC-014). The accounting engine (Wrapper) is replaced by a scripted recorder; the sync
+ * worker's timer is off and the test drives it with drain(). Needs TEST_DATABASE_URL.
  */
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import { HttpStatus, INestApplication, ValidationPipe } from '@nestjs/common';
@@ -14,6 +15,7 @@ import {
 import { AppError, ErrorCode } from '../src/common/error-codes.js';
 import { PrismaClient } from '../src/generated/prisma/client.js';
 import { createFirstAdmin } from '../src/cli/create-first-admin.js';
+import { SyncWorkerService } from '../src/sync/sync-worker.service.js';
 
 const DB = process.env.TEST_DATABASE_URL;
 const ADMIN = { email: 'owner@example.com', fullName: 'Owner', password: 'owner-pass-1' };
@@ -38,12 +40,14 @@ interface Call {
   body: Record<string, unknown>;
 }
 
-describe.skipIf(!DB)('Company setup (e2e, real database)', () => {
+describe.skipIf(!DB)('Company setup + background sync (e2e, real database)', () => {
   let app: INestApplication;
   let db: PrismaClient;
+  let worker: SyncWorkerService;
   let auth: string;
   const calls: Call[] = [];
-  let engineDown = false;
+  /** What the engine does next: 'ok', 'down' (temporary) or 'reject' (permanent). */
+  let mode: 'ok' | 'down' | 'reject' = 'ok';
 
   const engine = {
     ready: async () => ({ status: 'ready', checks: {} }),
@@ -54,23 +58,37 @@ describe.skipIf(!DB)('Company setup (e2e, real database)', () => {
       body: Record<string, unknown>,
     ) => {
       calls.push({ method, path, ctx, body });
-      if (engineDown)
+      if (mode === 'down')
         throw new AppError(
           ErrorCode.ACCOUNTING_ENGINE_ERROR,
           'Accounting service is unreachable',
           HttpStatus.BAD_GATEWAY,
           true,
         );
+      if (mode === 'reject')
+        throw new AppError(
+          ErrorCode.ENGINE_VALIDATION_ERROR,
+          'Accounting engine rejected the request',
+          422,
+        );
       return { companyRef: body.companyName, status: 'READY' };
     },
   };
   const http = () => request(app.getHttpServer());
+  const company = () => db.company.findFirstOrThrow();
+  const jobs = () => db.syncJob.findMany({ orderBy: { createdAt: 'asc' } });
+  const dueNow = () =>
+    db.syncJob.updateMany({
+      where: { status: 'RETRY_REQUIRED' },
+      data: { nextAttemptAt: new Date(Date.now() - 1000) },
+    });
 
   beforeAll(async () => {
     Object.assign(process.env, {
       DATABASE_URL: DB,
       ACCOUNTING_ENGINE_URL: 'http://wrapper.test/api/v1',
       AUTH_JWT_SECRET: 'e2e-secret-e2e-secret-e2e-secret-1234',
+      SYNC_WORKER_ENABLED: 'false',
     });
     db = new PrismaClient({ adapter: new PrismaPg({ connectionString: DB! }) });
     const { AppModule } = await import('../src/app.module.js');
@@ -84,6 +102,7 @@ describe.skipIf(!DB)('Company setup (e2e, real database)', () => {
       new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }),
     );
     await app.init();
+    worker = app.get(SyncWorkerService);
   });
 
   afterAll(async () => {
@@ -92,6 +111,7 @@ describe.skipIf(!DB)('Company setup (e2e, real database)', () => {
   });
 
   beforeEach(async () => {
+    await db.syncJob.deleteMany();
     await db.company.deleteMany();
     await db.refreshSession.deleteMany();
     await db.user.deleteMany();
@@ -101,18 +121,20 @@ describe.skipIf(!DB)('Company setup (e2e, real database)', () => {
       .send({ email: ADMIN.email, password: ADMIN.password });
     auth = `Bearer ${res.body.data.accessToken}`;
     calls.length = 0;
-    engineDown = false;
+    mode = 'ok';
   });
 
   const create = (body: object = COMPANY) =>
     http().post('/api/companies').set('Authorization', auth).send(body);
+  const patch = (body: object) =>
+    http().patch('/api/companies/current').set('Authorization', auth).send(body);
 
-  describe('REQ-COM-001 admin creates the company; accounting is set up automatically', () => {
+  describe('REQ-COM-001 + REQ-ARC-014: saved at once, set up in accounting in the background', () => {
     it('needs a login', async () => {
       await http().post('/api/companies').send(COMPANY).expect(401);
     });
 
-    it('saves the company and calls the accounting engine with the company as tenant', async () => {
+    it('returns immediately with PENDING and one queued job; the worker makes it SUCCESS', async () => {
       const res = await create().expect(201);
       const c = res.body.data;
       expect(c).toMatchObject({
@@ -120,14 +142,24 @@ describe.skipIf(!DB)('Company setup (e2e, real database)', () => {
         abbreviation: 'SKT',
         gstin: '24AAPFU0939F1Z1',
         pan: 'AAPFU0939F',
-        stateCode: '24',
         email: 'accounts@example.com',
         booksStartDate: '2026-12-01',
         currency: 'INR',
-        setupStatus: 'READY',
-        setupError: null,
+        syncStatus: 'PENDING',
+        accountingReady: false,
       });
-      expect(calls).toHaveLength(1);
+      expect(calls).toHaveLength(0); // nothing sent during the request
+      const [job] = await jobs();
+      expect(job).toMatchObject({
+        entityType: 'COMPANY',
+        entityId: c.id,
+        tenantId: c.id,
+        operation: 'COMPANY_SETUP',
+        status: 'PENDING',
+        idempotencyKey: `company-setup:${c.id}`,
+      });
+
+      expect(await worker.drain()).toBe(1);
       expect(calls[0]).toMatchObject({
         method: 'POST',
         path: '/companies',
@@ -139,9 +171,16 @@ describe.skipIf(!DB)('Company setup (e2e, real database)', () => {
         pan: 'AAPFU0939F',
         booksStartDate: '2026-12-01',
       });
-      const me = await db.user.findUniqueOrThrow({ where: { email: ADMIN.email } });
-      expect((await db.company.findFirstOrThrow()).createdById).toBe(me.id);
-      await http().get('/api/companies/current').set('Authorization', auth).expect(200);
+      const after = await http()
+        .get('/api/companies/current')
+        .set('Authorization', auth)
+        .expect(200);
+      expect(after.body.data).toMatchObject({
+        syncStatus: 'SUCCESS',
+        syncError: null,
+        accountingReady: true,
+      });
+      expect((await jobs())[0]).toMatchObject({ status: 'SUCCESS', attempts: 1 });
     });
   });
 
@@ -150,6 +189,7 @@ describe.skipIf(!DB)('Company setup (e2e, real database)', () => {
     const res = await create({ ...COMPANY, name: 'Another', gstin: '24AAPFU0939F2Z0' }).expect(409);
     expect(res.body.error.code).toBe('CONFLICT_STATE');
     expect(await db.company.count()).toBe(1);
+    expect(await db.syncJob.count()).toBe(1);
   });
 
   describe('REQ-COM-003 GSTIN required and checked', () => {
@@ -158,7 +198,7 @@ describe.skipIf(!DB)('Company setup (e2e, real database)', () => {
       delete noGstin.gstin;
       await create(noGstin).expect(400);
     });
-    it('wrong check digit or state mismatch is 400 with reasons; nothing saved', async () => {
+    it('wrong check digit or state mismatch is 400 with reasons; nothing saved or queued', async () => {
       const bad = await create({ ...COMPANY, gstin: '24AAPFU0939F1Z2' }).expect(400);
       expect(bad.body.error.details[0].issue).toMatch(/check digit/);
       const mismatch = await create({ ...COMPANY, stateCode: '27' }).expect(400);
@@ -166,105 +206,190 @@ describe.skipIf(!DB)('Company setup (e2e, real database)', () => {
         'first 2 digits of the GSTIN must match the state code',
       );
       expect(await db.company.count()).toBe(0);
-      expect(calls).toHaveLength(0);
+      expect(await db.syncJob.count()).toBe(0);
     });
   });
 
-  it('REQ-COM-005: the books start date is required and stored as a date', async () => {
+  it('REQ-COM-005: the books start date is required, YYYY-MM-DD', async () => {
     const noDate: Partial<typeof COMPANY> = { ...COMPANY };
     delete noDate.booksStartDate;
     await create(noDate).expect(400);
     await create({ ...COMPANY, booksStartDate: '01-12-2026' }).expect(400);
   });
 
-  describe('REQ-COM-006 only contact details change', () => {
-    it('updates address/phone/email in accounting first, then here', async () => {
+  describe('REQ-COM-006 only contact details change; saved at once, synced in the background', () => {
+    it('saves immediately, queues one update, and sends it after setup', async () => {
       await create().expect(201);
+      await worker.drain();
       calls.length = 0;
-      const res = await http()
-        .patch('/api/companies/current')
-        .set('Authorization', auth)
-        .send({
-          addressLine1: 'New Road',
-          city: 'Surat',
-          pincode: '395007',
-          email: 'New@Example.com',
-        })
-        .expect(200);
+      const res = await patch({
+        addressLine1: 'New Road',
+        city: 'Surat',
+        pincode: '395007',
+        email: 'New@Example.com',
+      }).expect(200);
       expect(res.body.data).toMatchObject({
         addressLine1: 'New Road',
         pincode: '395007',
         email: 'new@example.com',
         phone: null,
-        name: 'Shree Krishna Textiles',
+        syncStatus: 'PENDING',
+        accountingReady: true,
       });
+      expect(calls).toHaveLength(0);
+      await worker.drain();
       expect(calls[0]).toMatchObject({ method: 'PUT', path: '/companies/current/contact' });
+      expect(calls[0].body).toEqual({
+        addressLine1: 'New Road',
+        city: 'Surat',
+        pincode: '395007',
+        email: 'new@example.com',
+      });
+      expect((await company()).syncStatus).toBe('SUCCESS');
+    });
+
+    it('several quick edits are merged into one update with the latest values', async () => {
+      await create().expect(201);
+      await worker.drain();
+      calls.length = 0;
+      await patch({ addressLine1: 'A', city: 'Surat', pincode: '395007' }).expect(200);
+      await patch({ addressLine1: 'B', city: 'Surat', pincode: '395008' }).expect(200);
+      expect(await db.syncJob.count({ where: { operation: 'COMPANY_CONTACT_UPDATE' } })).toBe(1);
+      await worker.drain();
+      expect(calls).toHaveLength(1);
+      expect(calls[0].body).toMatchObject({ addressLine1: 'B', pincode: '395008' });
     });
 
     it('locked fields cannot be sent', async () => {
       await create().expect(201);
-      await http()
-        .patch('/api/companies/current')
-        .set('Authorization', auth)
-        .send({ addressLine1: 'X', city: 'Surat', pincode: '395007', name: 'Renamed' })
-        .expect(400);
-      await http()
-        .patch('/api/companies/current')
-        .set('Authorization', auth)
-        .send({ addressLine1: 'X', city: 'Surat', pincode: '395007', gstin: '27AAPFU0939F1ZV' })
-        .expect(400);
-      expect((await db.company.findFirstOrThrow()).name).toBe('Shree Krishna Textiles');
+      await patch({ addressLine1: 'X', city: 'Surat', pincode: '395007', name: 'Renamed' }).expect(
+        400,
+      );
+      await patch({
+        addressLine1: 'X',
+        city: 'Surat',
+        pincode: '395007',
+        gstin: '27AAPFU0939F1ZV',
+      }).expect(400);
+      expect((await company()).name).toBe('Shree Krishna Textiles');
     });
 
-    it('if accounting refuses the change, nothing changes here', async () => {
+    it('an edit made while setup is still waiting is sent only after setup succeeds (order kept)', async () => {
+      mode = 'down';
       await create().expect(201);
-      engineDown = true;
-      await http()
-        .patch('/api/companies/current')
-        .set('Authorization', auth)
-        .send({ addressLine1: 'New Road', city: 'Surat', pincode: '395007' })
-        .expect(502);
-      expect((await db.company.findFirstOrThrow()).addressLine1).toBe('Plot 12, Ring Road');
+      await worker.drain();
+      await patch({ addressLine1: 'New Road', city: 'Surat', pincode: '395007' }).expect(200);
+      expect((await company()).syncStatus).toBe('RETRY_REQUIRED');
+      mode = 'ok';
+      await dueNow();
+      calls.length = 0;
+      await worker.drain();
+      expect(calls.map((c) => c.path)).toEqual(['/companies', '/companies/current/contact']);
+      expect(await company()).toMatchObject({ syncStatus: 'SUCCESS' });
     });
   });
 
-  describe('REQ-COM-007 failure is saved and can be retried', () => {
-    it('engine down → FAILED with reason; retry → READY with the same idempotency key', async () => {
-      engineDown = true;
-      const res = await create().expect(201);
-      expect(res.body.data).toMatchObject({
-        setupStatus: 'FAILED',
-        setupError: 'ACCOUNTING_ENGINE_ERROR: Accounting service is unreachable',
+  describe('REQ-COM-007 + REQ-ARC-014: automatic retries, FAILED, admin retry', () => {
+    it('temporary failure → RETRY_REQUIRED with a later next attempt; not picked early; succeeds when due', async () => {
+      mode = 'down';
+      await create().expect(201);
+      await worker.drain();
+      const [job] = await jobs();
+      expect(job).toMatchObject({
+        status: 'RETRY_REQUIRED',
+        attempts: 1,
+        lastError: 'ACCOUNTING_ENGINE_ERROR: Accounting service is unreachable',
       });
-      engineDown = false;
-      const retry = await http()
-        .post('/api/companies/current/retry-setup')
-        .set('Authorization', auth)
-        .expect(200);
-      expect(retry.body.data).toMatchObject({ setupStatus: 'READY', setupError: null });
-      expect(calls[0].ctx.idempotencyKey).toBe(calls[1].ctx.idempotencyKey);
-      await http()
-        .post('/api/companies/current/retry-setup')
-        .set('Authorization', auth)
-        .expect(409);
+      expect(job.nextAttemptAt.getTime()).toBeGreaterThan(Date.now());
+      expect(await company()).toMatchObject({
+        syncStatus: 'RETRY_REQUIRED',
+        syncError: 'ACCOUNTING_ENGINE_ERROR: Accounting service is unreachable',
+      });
+      mode = 'ok';
+      expect(await worker.drain()).toBe(0); // not due yet
+      await dueNow();
+      expect(await worker.drain()).toBe(1);
+      expect(await company()).toMatchObject({ syncStatus: 'SUCCESS', syncError: null });
+      expect(new Set(calls.map((c) => c.ctx.idempotencyKey)).size).toBe(1); // same key on every attempt
     });
 
-    it('contact changes while FAILED are saved here and sent with the retry', async () => {
-      engineDown = true;
+    it('gives up after max attempts → FAILED', async () => {
+      mode = 'down';
       await create().expect(201);
-      calls.length = 0;
-      await http()
-        .patch('/api/companies/current')
+      await db.syncJob.updateMany({ data: { maxAttempts: 2 } });
+      await worker.drain();
+      await dueNow();
+      await worker.drain();
+      expect((await jobs())[0]).toMatchObject({ status: 'FAILED', attempts: 2 });
+      expect((await company()).syncStatus).toBe('FAILED');
+    });
+
+    it('permanent rejection → FAILED at once; admin retry (company endpoint) runs it again', async () => {
+      mode = 'reject';
+      await create().expect(201);
+      await worker.drain();
+      expect((await jobs())[0]).toMatchObject({ status: 'FAILED', attempts: 1 });
+      mode = 'ok';
+      const r = await http()
+        .post('/api/companies/current/retry-sync')
         .set('Authorization', auth)
-        .send({ addressLine1: 'New Road', city: 'Surat', pincode: '395007' })
         .expect(200);
-      expect(calls).toHaveLength(0);
-      engineDown = false;
-      await http()
-        .post('/api/companies/current/retry-setup')
+      expect(r.body.data.syncStatus).toBe('PENDING');
+      await worker.drain();
+      expect(await company()).toMatchObject({ syncStatus: 'SUCCESS' });
+      await http().post('/api/companies/current/retry-sync').set('Authorization', auth).expect(409);
+    });
+
+    it('sync-jobs API lists jobs by status and retries one by id', async () => {
+      mode = 'reject';
+      await create().expect(201);
+      await worker.drain();
+      const list = await http()
+        .get('/api/sync-jobs?status=FAILED')
         .set('Authorization', auth)
         .expect(200);
-      expect(calls[0].body.addressLine1).toBe('New Road');
+      expect(list.body.data).toHaveLength(1);
+      expect(list.body.data[0].payload).toBeUndefined();
+      await http().get('/api/sync-jobs?status=NOPE').set('Authorization', auth).expect(400);
+      mode = 'ok';
+      await http()
+        .post(`/api/sync-jobs/${list.body.data[0].id}/retry`)
+        .set('Authorization', auth)
+        .expect(200);
+      await worker.drain();
+      await http()
+        .post(`/api/sync-jobs/${list.body.data[0].id}/retry`)
+        .set('Authorization', auth)
+        .expect(409);
+      await http()
+        .post('/api/sync-jobs/00000000-0000-4000-8000-000000000000/retry')
+        .set('Authorization', auth)
+        .expect(404);
+      await http().get('/api/sync-jobs').expect(401);
+    });
+
+    it('two workers at once never send the same job twice', async () => {
+      await create().expect(201);
+      const results = await Promise.all([
+        worker.processNext(),
+        worker.processNext(),
+        worker.processNext(),
+      ]);
+      expect(results.filter(Boolean)).toHaveLength(1);
+      expect(calls).toHaveLength(1);
+    });
+
+    it('a job left PROCESSING by a crashed worker is picked up again', async () => {
+      await create().expect(201);
+      await db.syncJob.updateMany({
+        data: {
+          status: 'PROCESSING',
+          lockedAt: new Date(Date.now() - 10 * 60_000),
+          lockedBy: 'dead',
+        },
+      });
+      await worker.drain();
+      expect((await jobs())[0].status).toBe('SUCCESS');
     });
   });
 

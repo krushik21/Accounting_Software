@@ -42,17 +42,18 @@ Tracks every requirement through business approval, development and testing. BRD
 | REQ-API-001 | Wrapper API | Versioned REST API with standard request/response/error formats, validation, pagination/filtering, correlation ids, tenant id, idempotency keys | DRAFT | NOT_STARTED | PENDING | Change request §5 |
 | REQ-API-002 | Wrapper API | Wrapper endpoints are added only when an approved module requirement needs them | DRAFT | NOT_STARTED | NOT_APPLICABLE | Change request §5 |
 | REQ-ARC-013 | Architecture | Wrapper has its own small database (separate schema/DB) for tenant registry, idempotency and operation status; no master data copied | APPROVED | NOT_STARTED | PENDING | ADR-011, owner 2026-12-14 |
+| REQ-ARC-014 | Architecture | Master data reaches accounting through a transactional outbox + background worker: saved at once, synced in the background with statuses PENDING/PROCESSING/SUCCESS/RETRY_REQUIRED/FAILED, automatic retries with backoff, idempotency, admin retry (ADR-007) | APPROVED | CODE_COMPLETED | TESTING | Owner 2026-12-14 |
 | REQ-SEC-001 | Security | Main Backend: user authentication, RBAC, input validation, rate limiting, secure password hashing, audit log, secrets only in env | DRAFT (v2) | NOT_STARTED | PENDING | Guide §10; scoped to Main Backend by ADR-001 |
 | REQ-SEC-002 | Security | Wrapper: internal-only, service-to-service auth, independent tenant/site/company authorisation, rate limits, timeouts, audit logs, secure errors; ERPNext credentials held only by Wrapper | DRAFT | NOT_STARTED | PENDING | Change request §6 |
 | REQ-INF-001 | Infrastructure | ERPNext v16 + India Compliance installed **fresh** via frappe_docker; old setup removed without backup (owner choice) after owner confirms the deletion list; Docker config kept separate from Wrapper | DRAFT (v3) | NOT_STARTED | PENDING | Guide §6; ADR-001; owner 2026-12-14 (fresh start) |
 | REQ-INF-002 | Infrastructure | ERPNext v16 includes the India Compliance app for Indian GST | APPROVED | NOT_STARTED | PENDING | Owner 2026-12-14 (ADR-005, was ADR-004) |
-| REQ-COM-001 | Company | Admin creates the company via our API; Wrapper creates it in ERPNext automatically | APPROVED | CODE_COMPLETED | TESTING | Owner decision cards 2026-12-14 |
+| REQ-COM-001 | Company | Admin creates the company via our API; saved at once, set up in ERPNext in the background (outbox, REQ-ARC-014) | APPROVED | CODE_COMPLETED | TESTING | Owner decision cards 2026-12-14 |
 | REQ-COM-002 | Company | First release: exactly one company | APPROVED | CODE_COMPLETED | TESTING | Owner decision cards 2026-12-14 |
 | REQ-COM-003 | Company | GSTIN required; format, check digit and state code checked; PAN taken from GSTIN | APPROVED | CODE_COMPLETED | TESTING | Owner decision cards 2026-12-14 |
 | REQ-COM-004 | Company | ERPNext: INR, standard India chart of accounts, April–March financial year, default warehouses | APPROVED | CODE_COMPLETED | TESTING | Owner decision cards 2026-12-14 |
 | REQ-COM-005 | Company | Books start fresh from a chosen date; no opening balances | APPROVED | CODE_COMPLETED | TESTING | Owner decision cards 2026-12-14 |
-| REQ-COM-006 | Company | After setup only address, phone, email change (also in ERPNext); other fields locked | APPROVED | CODE_COMPLETED | TESTING | Owner decision cards 2026-12-14 |
-| REQ-COM-007 | Company | Accounting setup failure saved as FAILED with reason; admin can retry; never duplicated | APPROVED | CODE_COMPLETED | TESTING | Owner decision cards 2026-12-14 |
+| REQ-COM-006 | Company | After setup only address, phone, email change; saved at once and synced to ERPNext in the background; other fields locked | APPROVED | CODE_COMPLETED | TESTING | Owner decision cards 2026-12-14 |
+| REQ-COM-007 | Company | Temporary accounting failures retried automatically with backoff; permanent ones (or retries used up) FAILED with reason; admin can retry; never duplicated | APPROVED | CODE_COMPLETED | TESTING | Owner decision cards 2026-12-14 |
 | REQ-CUS-001 | Customer | Create and maintain customers | DRAFT | NOT_STARTED | PENDING | Owner 2026-12-14 |
 | REQ-SUP-001 | Supplier | Create and maintain suppliers | DRAFT | NOT_STARTED | PENDING | Owner 2026-12-14 |
 | REQ-ITM-001 | Item | Create and maintain items | DRAFT | NOT_STARTED | PENDING | Owner 2026-12-14 |
@@ -111,3 +112,6 @@ Note: REQ-GEN-001 and REQ-GEN-002 restate what the owner already said; they stay
 | 2026-12-14 | REQ-AUTH-006 | APPROVED: audit log of logins, logouts and admin changes (table) | DEPRECATED: no audit table; events in the application log only | Owner: "audit_events not needed" | Owner 2026-12-14 |
 | 2026-12-14 | REQ-AUTH-004/005 (design detail) | Admin password at least 12 characters | At least 8 characters | Owner asked for shorter passwords | Owner message 2026-12-14 |
 | 2026-12-14 | REQ-COM-001 | DRAFT one-line: company setup | APPROVED, split into REQ-COM-001..007 | Owner answered COM questions | Owner decision cards |
+| 2026-12-14 | REQ-COM-001 | Backend saves the company, then calls the Wrapper in the same request | Saved at once; accounting setup by the background sync worker | Owner: production standard (outbox) | Owner 2026-12-14 |
+| 2026-12-14 | REQ-COM-006 | Contact change sent to ERPNext first, then saved | Saved at once; synced in the background | Owner: production standard (outbox) | Owner 2026-12-14 |
+| 2026-12-14 | REQ-COM-007 | FAILED status + manual retry | Automatic retries with backoff (RETRY_REQUIRED), FAILED only when permanent or retries used up; admin retry | Owner: production standard (outbox) | Owner 2026-12-14 |

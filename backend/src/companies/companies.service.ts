@@ -1,10 +1,12 @@
-import { HttpStatus, Injectable, Logger } from '@nestjs/common';
-import { AccountingEngineClient } from '../accounting-engine/accounting-engine.client.js';
+import { HttpStatus, Injectable } from '@nestjs/common';
 import { AuditAction, AuditService } from '../audit/audit.service.js';
 import type { RequestContext } from '../auth/auth.service.js';
 import { AppError, ErrorCode } from '../common/error-codes.js';
 import { Prisma, type Company } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { OutboxService } from '../sync/outbox.service.js';
+import { SyncWorkerService } from '../sync/sync-worker.service.js';
+import { COMPANY_CONTACT_UPDATE, COMPANY_ENTITY, COMPANY_SETUP } from './company-sync.handler.js';
 import type { CompanyContactDto, CreateCompanyDto } from './dto/company.dto.js';
 import { panFromGstin, validateGstin } from './gstin.js';
 
@@ -24,20 +26,25 @@ export interface CompanyView {
   email: string | null;
   booksStartDate: string;
   currency: string;
-  setupStatus: string;
-  setupError: string | null;
+  syncStatus: string;
+  syncError: string | null;
+  accountingReady: boolean;
+  accountingReadyAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }
 
-/** Company setup (REQ-COM-001..007). The company id is the tenant id for every accounting call. */
+/**
+ * Company setup (REQ-COM-001..007). Changes are saved at once together with a sync job (outbox,
+ * ADR-007 / REQ-ARC-014); the sync worker sends them to accounting in the background.
+ * The company id is the tenant id for every accounting call.
+ */
 @Injectable()
 export class CompaniesService {
-  private readonly logger = new Logger(CompaniesService.name);
-
   constructor(
     private readonly prisma: PrismaService,
-    private readonly accounting: AccountingEngineClient,
+    private readonly outbox: OutboxService,
+    private readonly worker: SyncWorkerService,
     private readonly audit: AuditService,
   ) {}
 
@@ -56,14 +63,8 @@ export class CompaniesService {
     try {
       company = await this.prisma.$transaction(async (tx) => {
         // REQ-COM-002: one company in the first release.
-        if ((await tx.company.count()) > 0) {
-          throw new AppError(
-            ErrorCode.CONFLICT_STATE,
-            'A company is already set up (first release allows one)',
-            HttpStatus.CONFLICT,
-          );
-        }
-        return tx.company.create({
+        if ((await tx.company.count()) > 0) throw oneCompanyOnly();
+        const c = await tx.company.create({
           data: {
             name: dto.name.trim(),
             abbreviation: dto.abbreviation,
@@ -71,25 +72,26 @@ export class CompaniesService {
             gstin: dto.gstin,
             pan: panFromGstin(dto.gstin),
             stateCode: dto.stateCode,
-            addressLine1: dto.addressLine1.trim(),
-            addressLine2: dto.addressLine2?.trim() || null,
-            city: dto.city.trim(),
-            pincode: dto.pincode,
-            phone: dto.phone?.trim() || null,
-            email: dto.email?.trim().toLowerCase() || null,
+            ...contactData(dto),
             booksStartDate: new Date(`${dto.booksStartDate}T00:00:00Z`),
             createdById: actorId,
           },
         });
+        await this.outbox.enqueue(tx, {
+          tenantId: c.id,
+          entityType: COMPANY_ENTITY,
+          entityId: c.id,
+          operation: COMPANY_SETUP,
+          idempotencyKey: `company-setup:${c.id}`,
+          payload: setupPayload(c),
+          correlationId: ctx.correlationId,
+          createdById: actorId,
+        });
+        return c;
       });
     } catch (e) {
-      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
-        throw new AppError(
-          ErrorCode.CONFLICT_STATE,
-          'A company is already set up (first release allows one)',
-          HttpStatus.CONFLICT,
-        );
-      }
+      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002')
+        throw oneCompanyOnly();
       throw e;
     }
     this.audit.record({
@@ -98,124 +100,77 @@ export class CompaniesService {
       correlationId: ctx.correlationId,
       details: { companyId: company.id },
     });
-    return this.runAccountingSetup(company, actorId, ctx);
+    this.worker.nudge();
+    return toView(company);
   }
 
   async current(): Promise<CompanyView> {
     return toView(await this.require());
   }
 
-  /** REQ-COM-007: retry the accounting setup after a failure. Safe to repeat. */
-  async retrySetup(actorId: string, ctx: RequestContext): Promise<CompanyView> {
-    const company = await this.require();
-    if (company.setupStatus === 'READY') {
-      throw new AppError(
-        ErrorCode.CONFLICT_STATE,
-        'Company setup is already complete',
-        HttpStatus.CONFLICT,
-      );
-    }
-    return this.runAccountingSetup(company, actorId, ctx);
-  }
-
-  /** REQ-COM-006: only address, phone and email. Sent to accounting first so both sides stay the same. */
+  /** REQ-COM-006: only address, phone and email. Saved now; sent to accounting in the background. */
   async updateContact(
     actorId: string,
     dto: CompanyContactDto,
     ctx: RequestContext,
   ): Promise<CompanyView> {
     const company = await this.require();
-    const data = {
-      addressLine1: dto.addressLine1.trim(),
-      addressLine2: dto.addressLine2?.trim() || null,
-      city: dto.city.trim(),
-      pincode: dto.pincode,
-      phone: dto.phone?.trim() || null,
-      email: dto.email?.trim().toLowerCase() || null,
-    };
-    if (company.setupStatus === 'READY') {
-      await this.accounting.request(
-        'PUT',
-        '/companies/current/contact',
-        this.callCtx(company, actorId, ctx),
-        {
-          addressLine1: data.addressLine1,
-          addressLine2: data.addressLine2 ?? undefined,
-          city: data.city,
-          pincode: data.pincode,
-          phone: data.phone ?? undefined,
-          email: data.email ?? undefined,
-        },
-      );
-    }
-    const updated = await this.prisma.company.update({ where: { id: company.id }, data });
+    const data = contactData(dto);
+    const updated = await this.prisma.$transaction(async (tx) => {
+      await tx.company.update({
+        where: { id: company.id },
+        data: { ...data, syncStatus: 'PENDING', syncError: null },
+      });
+      await this.outbox.enqueue(tx, {
+        tenantId: company.id,
+        entityType: COMPANY_ENTITY,
+        entityId: company.id,
+        operation: COMPANY_CONTACT_UPDATE,
+        payload: contactPayload(data),
+        correlationId: ctx.correlationId,
+        createdById: actorId,
+        coalesce: true,
+      });
+      // Status mirrors the oldest unfinished job (e.g. a setup still retrying).
+      const head = await tx.syncJob.findFirst({
+        where: { entityType: COMPANY_ENTITY, entityId: company.id, status: { not: 'SUCCESS' } },
+        orderBy: { createdAt: 'asc' },
+      });
+      return tx.company.update({
+        where: { id: company.id },
+        data: { syncStatus: head?.status ?? 'PENDING', syncError: head?.lastError ?? null },
+      });
+    });
     this.audit.record({
       action: AuditAction.COMPANY_CONTACT_UPDATED,
       actorUserId: actorId,
       correlationId: ctx.correlationId,
       details: { companyId: company.id },
     });
+    this.worker.nudge();
     return toView(updated);
   }
 
-  private async runAccountingSetup(
-    company: Company,
-    actorId: string,
-    ctx: RequestContext,
-  ): Promise<CompanyView> {
-    try {
-      await this.accounting.request(
-        'POST',
-        '/companies',
-        { ...this.callCtx(company, actorId, ctx), idempotencyKey: `company-setup:${company.id}` },
-        {
-          companyName: company.name,
-          abbreviation: company.abbreviation,
-          legalName: company.legalName,
-          gstin: company.gstin,
-          pan: company.pan,
-          stateCode: company.stateCode,
-          addressLine1: company.addressLine1,
-          addressLine2: company.addressLine2 ?? undefined,
-          city: company.city,
-          pincode: company.pincode,
-          phone: company.phone ?? undefined,
-          email: company.email ?? undefined,
-          booksStartDate: company.booksStartDate.toISOString().slice(0, 10),
-        },
+  /** REQ-COM-007: retry the company's FAILED sync jobs now. */
+  async retrySync(): Promise<CompanyView> {
+    const company = await this.require();
+    const failed = await this.prisma.syncJob.findMany({
+      where: {
+        entityType: COMPANY_ENTITY,
+        entityId: company.id,
+        status: { in: ['FAILED', 'RETRY_REQUIRED'] },
+      },
+      orderBy: { createdAt: 'asc' },
+    });
+    if (failed.length === 0) {
+      throw new AppError(
+        ErrorCode.CONFLICT_STATE,
+        'Nothing to retry: no failed sync for this company',
+        HttpStatus.CONFLICT,
       );
-      const ready = await this.prisma.company.update({
-        where: { id: company.id },
-        data: { setupStatus: 'READY', setupError: null },
-      });
-      this.audit.record({
-        action: AuditAction.COMPANY_SETUP_READY,
-        actorUserId: actorId,
-        correlationId: ctx.correlationId,
-        details: { companyId: company.id },
-      });
-      return toView(ready);
-    } catch (e) {
-      const reason = e instanceof AppError ? `${e.code}: ${e.message}` : 'Unexpected error';
-      this.logger.warn(
-        `Company accounting setup failed (${reason}) correlationId=${ctx.correlationId ?? '-'}`,
-      );
-      const failed = await this.prisma.company.update({
-        where: { id: company.id },
-        data: { setupStatus: 'FAILED', setupError: reason },
-      });
-      this.audit.record({
-        action: AuditAction.COMPANY_SETUP_FAILED,
-        actorUserId: actorId,
-        correlationId: ctx.correlationId,
-        details: { companyId: company.id },
-      });
-      return toView(failed);
     }
-  }
-
-  private callCtx(company: Company, actorId: string, ctx: RequestContext) {
-    return { correlationId: ctx.correlationId ?? '', tenantId: company.id, actingUserId: actorId };
+    for (const job of failed) await this.worker.retry(job.id);
+    return this.current();
   }
 
   private async require(): Promise<Company> {
@@ -228,6 +183,49 @@ export class CompaniesService {
       );
     return company;
   }
+}
+
+function oneCompanyOnly(): AppError {
+  return new AppError(
+    ErrorCode.CONFLICT_STATE,
+    'A company is already set up (first release allows one)',
+    HttpStatus.CONFLICT,
+  );
+}
+
+function contactData(dto: CompanyContactDto) {
+  return {
+    addressLine1: dto.addressLine1.trim(),
+    addressLine2: dto.addressLine2?.trim() || null,
+    city: dto.city.trim(),
+    pincode: dto.pincode,
+    phone: dto.phone?.trim() || null,
+    email: dto.email?.trim().toLowerCase() || null,
+  };
+}
+
+function contactPayload(c: ReturnType<typeof contactData>) {
+  return {
+    addressLine1: c.addressLine1,
+    ...(c.addressLine2 ? { addressLine2: c.addressLine2 } : {}),
+    city: c.city,
+    pincode: c.pincode,
+    ...(c.phone ? { phone: c.phone } : {}),
+    ...(c.email ? { email: c.email } : {}),
+  };
+}
+
+function setupPayload(c: Company) {
+  return {
+    companyName: c.name,
+    abbreviation: c.abbreviation,
+    legalName: c.legalName,
+    gstin: c.gstin,
+    pan: c.pan,
+    stateCode: c.stateCode,
+    booksStartDate: c.booksStartDate.toISOString().slice(0, 10),
+    ...contactPayload(c),
+  };
 }
 
 function toView(c: Company): CompanyView {
@@ -247,8 +245,10 @@ function toView(c: Company): CompanyView {
     email: c.email,
     booksStartDate: c.booksStartDate.toISOString().slice(0, 10),
     currency: c.currency,
-    setupStatus: c.setupStatus,
-    setupError: c.setupError,
+    syncStatus: c.syncStatus,
+    syncError: c.syncError,
+    accountingReady: c.accountingReadyAt !== null,
+    accountingReadyAt: c.accountingReadyAt,
     createdAt: c.createdAt,
     updatedAt: c.updatedAt,
   };

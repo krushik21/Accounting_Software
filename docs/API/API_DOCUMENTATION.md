@@ -84,12 +84,18 @@ All need an admin login.
 
 | Method | Path | Body | Result | Errors |
 |---|---|---|---|---|
-| POST | `/api/companies` | `{ name, abbreviation, legalName, gstin, stateCode, addressLine1, addressLine2?, city, pincode, phone?, email?, booksStartDate (YYYY-MM-DD) }` | company (201) with `setupStatus` READY, or FAILED + `setupError` | 400 VALIDATION_FAILED (incl. GSTIN reasons in `details`), 409 CONFLICT_STATE (a company already exists) |
+| POST | `/api/companies` | `{ name, abbreviation, legalName, gstin, stateCode, addressLine1, addressLine2?, city, pincode, phone?, email?, booksStartDate (YYYY-MM-DD) }` | company (201), `syncStatus` PENDING; accounting is set up in the background | 400 VALIDATION_FAILED (incl. GSTIN reasons in `details`), 409 CONFLICT_STATE (a company already exists) |
 | GET | `/api/companies/current` | | company | 404 NOT_FOUND |
-| PATCH | `/api/companies/current` | `{ addressLine1, addressLine2?, city, pincode, phone?, email? }` (other fields refused) | company | 400, 404, 502/504 if accounting is down (nothing changed) |
-| POST | `/api/companies/current/retry-setup` | | company | 404, 409 (already READY) |
+| PATCH | `/api/companies/current` | `{ addressLine1, addressLine2?, city, pincode, phone?, email? }` (other fields refused; send all contact fields) | company, saved at once, `syncStatus` PENDING | 400, 404 |
+| POST | `/api/companies/current/retry-sync` | | company | 404, 409 (nothing failed) |
 
-`company` = all columns of `companies` except `created_by_id`; `booksStartDate` as YYYY-MM-DD.
+`company` = all columns of `companies` except `created_by_id`, plus `accountingReady` (true once the company exists in accounting); `booksStartDate` as YYYY-MM-DD.
+
+### 3.3 Sync queue (ADR-007, REQ-ARC-014)
+| Method | Path | Result | Errors |
+|---|---|---|---|
+| GET | `/api/sync-jobs?status=&entityType=` | newest 100 jobs (without payload) | 400 bad status |
+| POST | `/api/sync-jobs/{id}/retry` | job, now PENDING with fresh attempts | 404, 409 (not FAILED/RETRY_REQUIRED) |
 
 ## 4. Wrapper API: companies (built)
 Service token (ADR-012) and `X-Tenant-Id` (= backend company id) required.

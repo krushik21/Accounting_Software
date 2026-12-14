@@ -107,8 +107,14 @@ Accounting engine: chart of accounts, general ledger, journal entries, sales and
 ### 3.2 Cancel / amend a posted document (DRAFT)
 ERPNext does not allow editing a submitted document. "Edit" of a posted invoice = cancel + amend (a new linked document). The Main Backend asks for `cancel` or `amend` on our standard API; the Wrapper performs the ERPNext steps. The business rule for *who may* cancel is pending (ADR-010, business question).
 
-### 3.3 Master sync (customer, supplier, item) (DRAFT)
-Main Backend saves the master in PostgreSQL → calls Wrapper `PUT /customers/{ourId}` (upsert) → Wrapper creates/updates in ERPNext → returns external reference → Main Backend stores it. Sync timing (immediately vs on first use) is PENDING (ADR-007).
+### 3.3 Master-data sync (company, customer, supplier, item) (DECIDED, ADR-007)
+```
+Admin → Main Backend: save record + sync_jobs row (one transaction) → 200/201 at once (syncStatus PENDING)
+Sync worker (background, Main Backend) → Wrapper → ERPNext
+  success → job SUCCESS, record SUCCESS
+  ERPNext down → RETRY_REQUIRED, automatic retry with backoff
+  rejected / retries used up → FAILED, admin retries via /api/sync-jobs
+```
 
 ### 3.4 Reports (DRAFT)
 Next.js → Main Backend (checks the user may see the report) → Wrapper `/reports/{reportCode}` → ERPNext report → Wrapper returns a standard tabular format → Main Backend → Next.js.

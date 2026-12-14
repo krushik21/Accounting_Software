@@ -21,13 +21,16 @@ export class CompaniesController {
     return this.companies.create(user.id, dto, requestContext(req));
   }
 
-  @ApiOperation({ summary: 'The company and its setup status' })
+  @ApiOperation({ summary: 'The company, its syncStatus and whether accounting is ready' })
   @Get('current')
   current() {
     return this.companies.current();
   }
 
-  @ApiOperation({ summary: 'Change address, phone, email only (REQ-COM-006)' })
+  @ApiOperation({
+    summary:
+      'Change address, phone, email only (REQ-COM-006). Saved at once; synced in the background.',
+  })
   @Patch('current')
   updateContact(
     @CurrentUser() user: AuthUser,
@@ -37,10 +40,10 @@ export class CompaniesController {
     return this.companies.updateContact(user.id, dto, requestContext(req));
   }
 
-  @ApiOperation({ summary: 'Retry the accounting setup after a FAILED status (REQ-COM-007)' })
-  @Post('current/retry-setup')
+  @ApiOperation({ summary: 'Retry the company sync now after FAILED (REQ-COM-007)' })
+  @Post('current/retry-sync')
   @HttpCode(200)
-  retry(@CurrentUser() user: AuthUser, @Req() req: Request) {
-    return this.companies.retrySetup(user.id, requestContext(req));
+  retry() {
+    return this.companies.retrySync();
   }
 }

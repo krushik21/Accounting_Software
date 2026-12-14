@@ -75,10 +75,32 @@ No app reads another app's database. Data moves only through APIs.
 | phone, email | text, nullable | editable |
 | books_start_date | date | books start fresh from here; locked |
 | currency | text, default INR | |
-| setup_status | enum PENDING / READY / FAILED | accounting-side setup |
-| setup_error | text, nullable | reason of the last failure |
+| sync_status | enum SyncStatus (PENDING / PROCESSING / SUCCESS / RETRY_REQUIRED / FAILED) | status of the oldest unfinished sync job, or SUCCESS |
+| sync_error | text, nullable | reason of the last failure |
+| accounting_ready_at | timestamptz, nullable | when the company was created in accounting |
 | created_by_id | UUID FK users.id, nullable (ON DELETE SET NULL) | |
 | created_at, updated_at | timestamptz(3) | |
+
+**History:** first draft (approved earlier the same day) had `setup_status` PENDING/READY/FAILED and `setup_error`; replaced by the standard sync columns when the owner chose the outbox standard (ADR-007).
+
+### 2.4 Sync outbox: `sync_jobs` (ADR-007, REQ-ARC-014; same migration)
+| Column | Type | Notes |
+|---|---|---|
+| id | UUID PK | |
+| tenant_id | text | company id sent to the Wrapper |
+| entity_type, entity_id | text | e.g. COMPANY + company id; jobs of one entity run in order |
+| operation | text | e.g. COMPANY_SETUP, COMPANY_CONTACT_UPDATE |
+| payload | jsonb | engine-neutral request body |
+| idempotency_key | text, unique | same on every attempt |
+| status | enum SyncStatus | PENDING, PROCESSING, SUCCESS, RETRY_REQUIRED, FAILED |
+| attempts, max_attempts | int (0, 8) | |
+| next_attempt_at | timestamptz | backoff schedule |
+| locked_at, locked_by | timestamptz, text | worker claim; stale after 5 min |
+| last_error | text | |
+| correlation_id | text | from the original request |
+| created_by_id | UUID | admin who made the change |
+| created_at, updated_at, completed_at | timestamptz | |
+Indexes: (status, next_attempt_at), (entity_type, entity_id, created_at).
 
 ## 3. Wrapper data store (ADR-011: APPROVED 2026-12-14, Option B chosen)
 

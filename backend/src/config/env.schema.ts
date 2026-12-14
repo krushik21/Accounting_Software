@@ -20,6 +20,15 @@ export const envSchema = z.object({
   AUTH_JWT_SECRET: z.string().min(32, 'AUTH_JWT_SECRET must be at least 32 characters'),
   AUTH_ACCESS_TOKEN_TTL_SECONDS: z.coerce.number().int().positive().default(900),
   AUTH_REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().positive().default(7),
+  // Sync worker (outbox, ADR-007 / REQ-ARC-014): sends queued changes to accounting in the background.
+  SYNC_WORKER_ENABLED: z
+    .enum(['true', 'false'])
+    .default('true')
+    .transform((v) => v === 'true'),
+  SYNC_POLL_INTERVAL_MS: z.coerce.number().int().positive().default(2000),
+  SYNC_RETRY_BASE_MS: z.coerce.number().int().positive().default(5000),
+  SYNC_RETRY_MAX_MS: z.coerce.number().int().positive().default(900000),
+  SYNC_STALE_LOCK_MS: z.coerce.number().int().positive().default(300000),
 });
 
 export type Env = z.infer<typeof envSchema>;

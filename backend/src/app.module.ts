@@ -11,6 +11,7 @@ import { AuthModule } from './auth/auth.module.js';
 import { CompaniesModule } from './companies/companies.module.js';
 import { HealthModule } from './health/health.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
+import { SyncModule } from './sync/sync.module.js';
 
 // AuthModule registers a global guard: every route needs an admin login unless marked @Public() (REQ-AUTH-001).
 @Module({
@@ -19,6 +20,7 @@ import { PrismaModule } from './prisma/prisma.module.js';
     PrismaModule,
     AuditModule,
     AuthModule,
+    SyncModule,
     AdminUsersModule,
     CompaniesModule,
     HealthModule,
