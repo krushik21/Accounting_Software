@@ -74,25 +74,49 @@ export class FakeErpNext {
   }
 
   async listDocs<T>(doctype: string, opts: { filters?: unknown[] } = {}): Promise<T[]> {
-    const linkName = (opts.filters ?? [])
-      .map((f) => f as unknown[])
-      .find((f) => f[1] === 'link_name')?.[3];
-    return [...this.table(doctype).values()].filter((d) =>
-      linkName === undefined
-        ? true
-        : (d.links as { link_name: string }[] | undefined)?.some((l) => l.link_name === linkName),
+    const filters = (opts.filters ?? []).map((f) => f as unknown[]);
+    const linkName = filters.find((f) => f[1] === 'link_name')?.[3];
+    // Plain [field, '=', value] filters on the document itself.
+    const plain = filters.filter((f) => f.length === 3 && f[1] === '=');
+    return [...this.table(doctype).values()].filter(
+      (d) =>
+        (linkName === undefined ||
+          (d.links as { link_name: string }[] | undefined)?.some(
+            (l) => l.link_name === linkName,
+          )) &&
+        plain.every((f) => (d[f[0] as string] ?? 0) === f[2]),
     ) as T[];
   }
 
   async insertDoc<T>(doctype: string, doc: Record<string, unknown>): Promise<T> {
     this.maybeFail(`insert:${doctype}`);
-    const name = String(doc.company_name ?? doc.year ?? `${doctype}-${++this.seq}`);
+    const name = this.nameFor(doctype, doc);
     if (this.table(doctype).has(name))
       throw new WrapperError(ErrorCode.CONFLICT_STATE, 'duplicate', 409);
     const saved = { ...doc, name };
     this.table(doctype).set(name, saved);
     this.writes.push(`insert:${doctype}:${name}`);
     return saved as unknown as T;
+  }
+
+  /** ERPNext's naming rules for the doctypes the Wrapper creates. */
+  private nameFor(doctype: string, doc: Record<string, unknown>): string {
+    switch (doctype) {
+      case 'Bank':
+        return String(doc.bank_name);
+      case 'Account': {
+        const abbr = (this.table('Company').get(String(doc.company)) as { abbr?: string })?.abbr;
+        return `${String(doc.account_name)} - ${abbr}`;
+      }
+      case 'Bank Account':
+        return `${String(doc.account_name)} - ${String(doc.bank)}`;
+      case 'Payment Term':
+        return String(doc.payment_term_name);
+      case 'Payment Terms Template':
+        return String(doc.template_name);
+      default:
+        return String(doc.company_name ?? doc.year ?? `${doctype}-${++this.seq}`);
+    }
   }
 
   async updateDoc<T>(doctype: string, name: string, patch: Record<string, unknown>): Promise<T> {

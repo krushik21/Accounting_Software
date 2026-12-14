@@ -140,7 +140,7 @@ Every table below has `company_id` (FK → companies), the standard sync columns
 | Column | Type | Notes |
 |---|---|---|
 | company_id | uuid PK, FK | |
-| default_customer_group, default_territory | text, null | sales defaults |
+| default_customer_group_id, default_territory_id | uuid FK → master_list_entries, null | sales defaults. Each has a companion `*_type` column so the FK (id, list_type) only accepts a CUSTOMER_GROUP / TERRITORY entry (CHECK) |
 | bank_transfer_account_id, cheque_account_id, upi_account_id | uuid FK → company_bank_accounts, null | MST-003: bank account behind each payment mode (Cash uses the company cash ledger) |
 | tds_payable_ledger | text, null | MST-009: ERPNext ledger for TDS deducted (only if Q-026 is yes) |
 | po_required_for_purchase_invoice | boolean, null | Q-021 (null = not decided) |
@@ -152,6 +152,9 @@ Every table below has `company_id` (FK → companies), the standard sync columns
 | msme_udyam_no, lut_no | text, null | MST-008 registrations printed on the invoice |
 | print_bank_account_id | uuid FK → company_bank_accounts, null | MST-008 bank details printed on the invoice |
 | logo_file, signature_file | text, null | MST-008: file stored in ERPNext (via the Wrapper); we keep its reference |
+
+**Database rules (migration `20261214120000_default_masters`, built 2026-12-14):** partial unique indexes allow one `is_default` bank account and one default payment terms per company; CHECK on the IFSC format; CHECK `credit_days` 0–365; the sales-default type checks above. Plain unique keys: bank account number and account name per company, payment terms name per company, list entry name per company + list type.
+History: the first version of this section (2026-12-14) had `default_customer_group` / `default_territory` as text names; changed to typed FKs during the build so a deleted or renamed entry cannot leave a dangling name.
 
 **Design choice (owner, 2026-12-14):** 4 typed tables instead of the first proposal's 6. `payment_modes` (always the same four rows) became three columns on `company_settings`; `tax_withholding_categories` was dropped because ERPNext already holds the official TDS sections and rates (a copy could drift when rates change). Generic JSON tables and "lists only in ERPNext" were rejected: no database checks, and the second breaks the ADR-007 sync standard.
 
