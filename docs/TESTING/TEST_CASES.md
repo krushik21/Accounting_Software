@@ -45,7 +45,7 @@ Automated: `backend/test/companies.e2e-spec.ts` (real PostgreSQL, Wrapper replac
 | REQ-COM-001 / REQ-ARC-014 | Login required; create answers at once with PENDING and sends nothing; one COMPANY_SETUP job with tenant = company id and key `company-setup:<id>`; worker sends it, company SUCCESS + accountingReady |
 | REQ-COM-002 | Second company refused (409); one row, one job |
 | REQ-COM-003 | GSTIN missing 400; wrong check digit and state mismatch 400 with reasons; nothing saved or queued; known valid GSTINs pass |
-| REQ-COM-004 | Wrapper: ERPNext company INR, India, standard chart; fiscal year April–March; state name from code |
+| REQ-COM-004 | Wrapper: ERPNext company INR, India, standard chart; fiscal year April–March; state name from code. On a new ERPNext site, first-time setup runs once with the company details (country, currency, time zone, chart, fiscal year, GSTIN) and is not repeated on retry; a failed setup is retried and finishes |
 | REQ-COM-005 | Start date required, YYYY-MM-DD only |
 | REQ-COM-006 | Contact edit saved at once (PENDING), sent later; quick edits merged into one job with the latest values; locked fields refused; an edit made while setup is retrying is sent after setup (order kept) |
 | REQ-COM-007 / REQ-ARC-014 | Temporary failure → RETRY_REQUIRED with later next attempt, not picked early, succeeds when due, same idempotency key; max attempts → FAILED; permanent rejection → FAILED at once; company retry and `/sync-jobs/{id}/retry` work (409 when nothing to retry, 404 unknown); 3 concurrent workers send a job once; stale PROCESSING job recovered; backoff and retryable rules unit-tested |
@@ -55,4 +55,5 @@ Automated: `backend/test/companies.e2e-spec.ts` (real PostgreSQL, Wrapper replac
 |---|---|---|---|
 | 2026-12-14 | feature/COM-company-setup (first, synchronous draft) | PASS | Superseded by the outbox version below. |
 | 2026-12-14 | feature/COM-company-setup (outbox), sandbox PostgreSQL 16 | PASS | backend unit 22, e2e 38; Wrapper unit 30, e2e 8. Live: create → PENDING, SUCCESS within 2 s; contact edit → SUCCESS; ERPNext stopped → RETRY_REQUIRED "ENGINE_UNAVAILABLE: ERPNext is unreachable"; ERPNext back → SUCCESS on attempt 2. |
-| | iMac, real ERPNext 16 + India Compliance | PENDING | Run after merge (first test against real ERPNext). |
+| 2026-12-14 | main 1a29dde, iMac, real ERPNext 16 + India Compliance | FAIL | COMPANY_SETUP FAILED: ERPNext 417 "Could not find Warehouse Type: Transit" (first-time setup never ran on the site). Fixed in fix/COM-erpnext-first-setup. |
+| | iMac, after the fix | PENDING | Retry the failed sync with `POST /api/companies/current/retry-sync`. |

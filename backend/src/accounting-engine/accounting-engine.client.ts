@@ -10,6 +10,8 @@ export interface CallContext {
   tenantId?: string;
   actingUserId?: string;
   idempotencyKey?: string;
+  /** Overrides ACCOUNTING_ENGINE_TIMEOUT_MS for a call known to be slow (e.g. first company setup). */
+  timeoutMs?: number;
 }
 
 interface WrapperEnvelope<T> {
@@ -59,7 +61,9 @@ export class AccountingEngineClient {
         method,
         headers,
         body: body === undefined ? undefined : JSON.stringify(body),
-        signal: AbortSignal.timeout(this.config.get('ACCOUNTING_ENGINE_TIMEOUT_MS', { infer: true })),
+        signal: AbortSignal.timeout(
+          ctx.timeoutMs ?? this.config.get('ACCOUNTING_ENGINE_TIMEOUT_MS', { infer: true }),
+        ),
       });
     } catch (err) {
       const timedOut = (err as Error).name === 'TimeoutError';

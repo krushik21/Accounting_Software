@@ -1,5 +1,7 @@
 import { Injectable, OnModuleInit } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import type { AccountingEngineClient } from '../accounting-engine/accounting-engine.client.js';
+import type { Env } from '../config/env.schema.js';
 import type { Prisma, SyncJob, SyncStatus } from '../generated/prisma/client.js';
 import { SyncRegistry } from '../sync/sync.registry.js';
 import type { SyncHandler } from '../sync/sync.types.js';
@@ -13,7 +15,10 @@ export const COMPANY_CONTACT_UPDATE = 'COMPANY_CONTACT_UPDATE';
 export class CompanySyncHandler implements SyncHandler, OnModuleInit {
   readonly entityType = COMPANY_ENTITY;
 
-  constructor(private readonly registry: SyncRegistry) {}
+  constructor(
+    private readonly registry: SyncRegistry,
+    private readonly config: ConfigService<Env, true>,
+  ) {}
 
   onModuleInit(): void {
     this.registry.register(this);
@@ -27,7 +32,16 @@ export class CompanySyncHandler implements SyncHandler, OnModuleInit {
       idempotencyKey: job.idempotencyKey,
     };
     if (job.operation === COMPANY_SETUP) {
-      await engine.request('POST', '/companies', ctx, job.payload);
+      // The first company on a new ERPNext site also runs ERPNext's first-time setup: allow minutes.
+      await engine.request(
+        'POST',
+        '/companies',
+        {
+          ...ctx,
+          timeoutMs: this.config.get('ACCOUNTING_ENGINE_SETUP_TIMEOUT_MS', { infer: true }),
+        },
+        job.payload,
+      );
     } else if (job.operation === COMPANY_CONTACT_UPDATE) {
       await engine.request('PUT', '/companies/current/contact', ctx, job.payload);
     } else {

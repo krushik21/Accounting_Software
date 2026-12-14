@@ -15,10 +15,17 @@ export const envSchema = z.object({
   ERPNEXT_API_KEY: z.string().default(''),
   ERPNEXT_API_SECRET: z.string().default(''),
   ERPNEXT_TIMEOUT_MS: z.coerce.number().int().positive().default(15000),
+  // ERPNext's first-time setup builds the chart of accounts and masters: allow longer than a normal call.
+  ERPNEXT_SETUP_TIMEOUT_MS: z.coerce.number().int().positive().default(300000),
   SERVICE_AUTH_ALLOWED_ISSUERS: z
     .string()
     .min(1)
-    .transform((v) => v.split(',').map((s) => s.trim()).filter(Boolean)),
+    .transform((v) =>
+      v
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean),
+    ),
   SERVICE_AUTH_AUDIENCE: z.string().min(1).default('erpnext-wrapper'),
   SERVICE_AUTH_PUBLIC_KEY_MAIN_BACKEND: z.string().default(''),
 });

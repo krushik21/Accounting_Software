@@ -39,6 +39,39 @@ describe('ErpNextClient', () => {
     expect(fetchMock.mock.calls[0][1].headers.Authorization).toBe('token k:s');
   });
 
+  it('isSetupComplete reads the erpnext app flag from Installed Application', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(
+        new Response(JSON.stringify({ data: [{ is_setup_complete: 0 }] }), { status: 200 }),
+      );
+    global.fetch = fetchMock;
+    await expect(new ErpNextClient(config() as never).isSetupComplete()).resolves.toBe(false);
+    const url = decodeURIComponent(String(fetchMock.mock.calls[0][0]));
+    expect(url).toContain('/api/resource/Installed Application?');
+    expect(url).toContain('["app_name","=","erpnext"]');
+  });
+
+  it('completeSetupWizard posts args to setup_complete', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(
+        new Response(JSON.stringify({ message: { status: 'ok' } }), { status: 200 }),
+      );
+    global.fetch = fetchMock;
+    await new ErpNextClient(
+      config({ ERPNEXT_SETUP_TIMEOUT_MS: 5000 }) as never,
+    ).completeSetupWizard({
+      country: 'India',
+    });
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe(
+      'http://erp.test/api/method/frappe.desk.page.setup_wizard.setup_wizard.setup_complete',
+    );
+    expect(init.method).toBe('POST');
+    expect(JSON.parse(init.body)).toEqual({ args: { country: 'India' } });
+  });
+
   it('refuses authenticated calls when credentials are missing', async () => {
     global.fetch = vi.fn();
     await expect(

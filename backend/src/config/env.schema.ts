@@ -12,6 +12,8 @@ export const envSchema = z.object({
   DATABASE_URL: z.string().startsWith('postgresql://'),
   ACCOUNTING_ENGINE_URL: z.url(),
   ACCOUNTING_ENGINE_TIMEOUT_MS: z.coerce.number().int().positive().default(20000),
+  // Company setup may run ERPNext's first-time setup (a few minutes); must exceed the Wrapper's ERPNEXT_SETUP_TIMEOUT_MS.
+  ACCOUNTING_ENGINE_SETUP_TIMEOUT_MS: z.coerce.number().int().positive().default(330000),
   ACCOUNTING_ENGINE_AUDIENCE: z.string().min(1).default('erpnext-wrapper'),
   SERVICE_ID: z.string().min(1).default('main-backend'),
   SERVICE_PRIVATE_KEY: z.string().default(''),
@@ -28,7 +30,7 @@ export const envSchema = z.object({
   SYNC_POLL_INTERVAL_MS: z.coerce.number().int().positive().default(2000),
   SYNC_RETRY_BASE_MS: z.coerce.number().int().positive().default(5000),
   SYNC_RETRY_MAX_MS: z.coerce.number().int().positive().default(900000),
-  SYNC_STALE_LOCK_MS: z.coerce.number().int().positive().default(300000),
+  SYNC_STALE_LOCK_MS: z.coerce.number().int().positive().default(600000),
 });
 
 export type Env = z.infer<typeof envSchema>;

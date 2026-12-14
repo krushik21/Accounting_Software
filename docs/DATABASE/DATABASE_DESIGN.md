@@ -95,7 +95,7 @@ No app reads another app's database. Data moves only through APIs.
 | status | enum SyncStatus | PENDING, PROCESSING, SUCCESS, RETRY_REQUIRED, FAILED |
 | attempts, max_attempts | int (0, 8) | |
 | next_attempt_at | timestamptz | backoff schedule |
-| locked_at, locked_by | timestamptz, text | worker claim; stale after 5 min |
+| locked_at, locked_by | timestamptz, text | worker claim; stale after 10 min (`SYNC_STALE_LOCK_MS`) |
 | last_error | text | |
 | correlation_id | text | from the original request |
 | created_by_id | UUID | admin who made the change |

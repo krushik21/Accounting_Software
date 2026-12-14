@@ -75,10 +75,40 @@ export class ErpNextClient {
     return body.data;
   }
 
+  /**
+   * True once ERPNext's first-time setup (the "setup wizard") has run for the erpnext app.
+   * Until then ERPNext has no basic masters (warehouse types, UOMs, groups) and no Company can be made.
+   */
+  async isSetupComplete(): Promise<boolean> {
+    const rows = await this.listDocs<{ is_setup_complete: number }>('Installed Application', {
+      filters: [['app_name', '=', 'erpnext']],
+      fields: ['is_setup_complete'],
+      limit: 1,
+    });
+    return rows[0]?.is_setup_complete === 1;
+  }
+
+  /**
+   * Runs ERPNext's first-time setup once (frappe setup_complete): basic masters, System Settings,
+   * Fiscal Year, the Company with its chart of accounts, defaults, and India Compliance's setup
+   * (GST tax templates, audit trail). ERPNext returns ok without doing anything if setup already ran,
+   * and rolls everything back if a step fails.
+   */
+  async completeSetupWizard(args: Record<string, unknown>): Promise<void> {
+    await this.request(
+      'POST',
+      '/api/method/frappe.desk.page.setup_wizard.setup_wizard.setup_complete',
+      {
+        body: { args },
+        timeoutMs: this.config.get('ERPNEXT_SETUP_TIMEOUT_MS', { infer: true }),
+      },
+    );
+  }
+
   async request<T>(
     method: 'GET' | 'POST' | 'PUT' | 'DELETE',
     path: string,
-    opts: { auth?: boolean; body?: unknown } = {},
+    opts: { auth?: boolean; body?: unknown; timeoutMs?: number } = {},
   ): Promise<T> {
     const base = this.config.get('ERPNEXT_BASE_URL', { infer: true }).replace(/\/+$/, '');
     const headers: Record<string, string> = {
@@ -107,7 +137,9 @@ export class ErpNextClient {
         method,
         headers,
         body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
-        signal: AbortSignal.timeout(this.config.get('ERPNEXT_TIMEOUT_MS', { infer: true })),
+        signal: AbortSignal.timeout(
+          opts.timeoutMs ?? this.config.get('ERPNEXT_TIMEOUT_MS', { infer: true }),
+        ),
       });
     } catch (err) {
       const timedOut = (err as Error).name === 'TimeoutError';
