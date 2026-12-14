@@ -1,0 +1,10 @@
+# Our additions on top of frappe_docker's compose files.
+# Keeps MariaDB and Redis on the internal network only; only the ERPNext frontend publishes a port
+# (HTTP_PUBLISH_PORT, default 8080), used by the ERPNext Wrapper.
+services:
+  frontend:
+    restart: unless-stopped
+  backend:
+    restart: unless-stopped
+  db:
+    restart: unless-stopped
