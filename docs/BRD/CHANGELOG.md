@@ -19,3 +19,4 @@
 | 2026-12-14 | 0.15 | ADR-012 decided: Ed25519-signed short-lived JWT for service auth (REQ-SEC-003). Wrapper scaffold uses NestJS 12 in ESM mode with Vitest (NestJS 12 default; Jest cannot load its ESM packages reliably). | REQ-SEC-003 | Owner 2026-12-14 |
 | 2026-12-14 | 0.16 | API testing tool changed from Postman to Swagger UI (owner). Swagger added to backend (/api/docs) and Wrapper (/api/v1/docs), development only. SETUP-010 now uses Swagger. | REQ-GEN-004 | Owner 2026-12-14 |
 | 2026-12-14 | 0.17 | SETUP-010 full-chain test run on the iMac: chain works (backend → Wrapper → ERPNext). Correlation ID was not logged; per-request logging added to both apps. Results in docs/TESTING/TEST_CASES.md. | REQ-ARC-010, REQ-SEC-003 | Test run (iMac thread) |
+| 2026-12-14 | 0.18 | SETUP-010 re-run PASSED (correlation ID in both logs). Phase 0 setup complete except SETUP-008 frontend (deferred). | REQ-GEN-004 | Test run (iMac thread) |

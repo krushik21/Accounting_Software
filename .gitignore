@@ -34,3 +34,6 @@ Thumbs.db
 # ERPNext build workspace (frappe_docker is cloned here by scripts, not committed)
 erpnext/.frappe_docker/
 erpnext/compose.generated.yaml
+
+# Python build artifacts
+*.whl

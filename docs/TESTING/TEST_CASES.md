@@ -16,4 +16,4 @@ Each test case maps to a requirement or setup ticket. Results are recorded with 
 | Date | Commit | Result | Notes |
 |---|---|---|---|
 | 2026-12-14 | 8bdd32a (main) | PARTIAL | Backend ready 200, all checks true (database, accountingEngine, Wrapper database, erpnext, erpnextAuth), correlationId echoed. Both Swagger pages 200. Wrapper: no token → 401 UNAUTHORIZED_SERVICE; dev token → 200, ERPNext user erpnext-wrapper@accounting.local, caller main-backend. **Failed:** neither app logged the correlation ID. Fix: per-request log line with correlation ID in both apps (this PR). |
-| | | | Re-run after this PR merges: expect `correlationId=setup-010` in both logs. |
+| 2026-12-14 | a8baa88 (main) | PASS | Re-run after PR #20. Backend 200, all checks true, correlationId echoed. Logs: backend `GET /api/health/ready 200 275.4ms correlationId=setup-010`; Wrapper `GET /api/v1/health/ready 200 167.6ms correlationId=setup-010`. Both Swagger pages 200. |
