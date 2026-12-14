@@ -1,0 +1,47 @@
+# Architecture Decisions Register (ADR)
+
+**Last updated:** 2026-12-14
+
+Pending decisions are presented to the owner one at a time with options and a recommendation; nothing is decided silently.
+
+> **Renumbering note (2026-12-14):** The owner asked that the Wrapper decision be ADR-001. The earlier pending items were shifted by one (old ADR-001 → ADR-002 … old ADR-009 → ADR-010). The pre-renumbering register is kept in [history/ARCHITECTURE_DECISIONS_pre-ADR001.md](history/ARCHITECTURE_DECISIONS_pre-ADR001.md). India Compliance, formerly ADR-004, is now **ADR-005**.
+
+## Decided
+
+### ADR-001: Adopt Separate NestJS ERPNext Wrapper – Architecture 1
+- **Status:** APPROVED BY PROJECT OWNER (krunal suresh, 2026-12-14)
+- **Decision:** Four components: Next.js → Main Backend (NestJS) → ERPNext Wrapper (separate, independent NestJS app) → ERPNext. The Main Backend never calls ERPNext. All ERPNext-specific knowledge (endpoints, auth, payloads, DocTypes, site mapping, retries, idempotency, integration logs) lives in the Wrapper, which exposes its own versioned REST API.
+- **Reason:** Isolate ERPNext, keep credentials in one place, allow ERPNext upgrade or replacement with limited impact on the Main Backend, let the Wrapper be built, tested and deployed independently.
+- **Supersedes:** v1 design in which an `integrations/erpnext` module lived inside the single NestJS backend (setup guide §5). See [history/ARCHITECTURE_v1_SUPERSEDED.md](history/ARCHITECTURE_v1_SUPERSEDED.md).
+- **Consequences:** extra network hop; need for service-to-service auth (ADR-012), contract versioning and sharing (ADR-013), Wrapper data store decision (ADR-011), distributed idempotency (see ARCHITECTURE.md §3.1).
+
+### ADR-005: GST support via India Compliance (was ADR-004)
+- **Status:** APPROVED BY PROJECT OWNER (2026-12-14)
+- **Decision:** ERPNext v16 runs with the India Compliance app. Needs a custom frappe_docker image. Installing it on existing sites needs owner go-ahead and a backup first. E-invoice / e-way bill use still open (Q-008).
+- **Effect of ADR-001:** GST field mapping (GSTIN, HSN/SAC, tax templates) lives in the Wrapper; the Main Backend uses neutral field names (e.g. `taxId`, `hsnCode`).
+
+### ADR-011: Wrapper has its own small database
+- **Status:** APPROVED BY PROJECT OWNER (2026-12-14, decision card)
+- **Decision:** Option B. A separate database or schema on the same PostgreSQL server at first, owned only by the Wrapper. It holds the tenant → ERPNext site/company registry, idempotency records, and operation status (plus integration logs if they don't go to a log system). It holds **no copy of master data**. Credentials stay in a secret store or env, referenced by `secret_ref`.
+- **Rejected:** Option A (no DB: config + logs + ERPNext reference field). Kept as an extra safety check: our reference is also written onto ERPNext documents.
+- **Detail:** [../DATABASE/DATABASE_DESIGN.md](../DATABASE/DATABASE_DESIGN.md) §3. Table columns are finalised in the design phase.
+
+### ADR-008: Monorepo
+- **Status:** APPROVED BY PROJECT OWNER (2026-12-14)
+- **Decision:** One repository with frontend/, backend/, erpnext-wrapper/, erpnext/, docs/. Each app independently buildable and deployable (own package.json and lockfile). See ../DEVELOPMENT/PROJECT_SETUP_PLAN.md.
+
+## Pending
+
+| ID | Decision | Why it matters | Options | Recommendation | Status |
+|---|---|---|---|---|---|
+| ADR-002 (was 001) | Source of truth for stock quantities and movements | Delivery notes and receipts are in PostgreSQL, but ERPNext keeps the stock ledger. ERPNext's stock value is only correct if it receives every stock document. The Wrapper API already lists delivery-notes and purchase-receipts, which suggests pushing them. | (a) Main Backend owns workflow, every stock movement pushed via Wrapper; (b) ERPNext owns stock, Main Backend reads; (c) no perpetual inventory | (a), but depends on Q-010 / Q-015 | PENDING |
+| ADR-003 (was 002) | Invoice totals / GST preview before saving | ERPNext calculates GST; the user needs totals while typing. | (a) Wrapper `POST /sales-invoices/calculate` runs ERPNext calculation without saving; (b) Main Backend estimates, ERPNext figures win | (a), to keep one source of tax logic | PENDING |
+| ADR-004 (was 003) | Tenant mapping: one ERPNext site with many companies, or one site per business | Isolation, backups, upgrades, cost. Now owned by the Wrapper. | (a) one site, many companies; (b) site per business; (c) mixed | Needs Q-001 answer first | PENDING |
+| ADR-006 (was 005) | ORM for Main Backend (and Wrapper if it gets a DB) | Guide requires a choice. | TypeORM / Prisma | To be compared in design phase | PENDING |
+| ADR-007 (was 006) | Sync model Main Backend → Wrapper | UX when ERPNext is slow or down; retries; bulk. | (a) synchronous; (b) queued; (c) synchronous for user-facing postings, queued for master sync and bulk | (c) | PENDING |
+| ADR-009 (was 008) | User authentication method in Main Backend | Security, session handling in Next.js. | session cookie / JWT + refresh | Design phase | PENDING |
+| ADR-010 (was 009) | Edit / cancel rules for posted documents | ERPNext only allows cancel + amend after submit. Business rule (who, when) needed. | | Business question first | PENDING |
+| ADR-012 (new) | Service-to-service authentication Main Backend → Wrapper | Owner requires it; Wrapper must check tenant independently. | (a) static API key per calling service; (b) short-lived signed token (JWT) carrying service id + tenant id; (c) mTLS | (b), plus internal-network-only | PENDING |
+| ADR-013 (new) | How Main Backend and Wrapper share the API contract | Avoid code coupling yet keep types in sync. | (a) OpenAPI spec published by Wrapper, client generated in Main Backend; (b) shared TypeScript package in monorepo | (a) | PENDING |
+| ADR-014 (new) | Wrapper port and runtime placement | Ports 3000/3001/8080 taken. | 3002 / other | 3002 | PENDING |
+| ADR-015 (new) | Who provisions a new business in ERPNext (company and, if needed, site) | Creating an ERPNext site is a server-side bench command, not a REST call. Creating a company is a REST call. | (a) Wrapper creates company via API, sites created by an ops script; (b) all manual | Depends on ADR-004 | PENDING |

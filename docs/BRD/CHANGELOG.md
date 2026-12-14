@@ -1,0 +1,16 @@
+# BRD Changelog
+
+| Date | Version | Change | Requirement IDs | Approved by |
+|---|---|---|---|---|
+| 2026-12-14 | 0.1 | Initial BRD skeleton, module placeholders, requirement register, open questions. All content DRAFT/PROPOSED. | REQ-GEN-001, REQ-GEN-002 | Not yet approved |
+| 2026-12-14 | 0.2 | Recorded project phase: no repository yet; finalize BRD, technical architecture, DB architecture, module structure and stack before creating repos. Q-000 partly answered. | REQ-GEN-002 (stack now pending final approval) | Owner statement (not a requirement approval) |
+| 2026-12-14 | 0.3 | Captured the Project Understanding & Technical Setup Guide: ARCHITECTURE.md, ARCHITECTURE_DECISIONS.md (ADR-001..009), REQ-ARC-001..009, REQ-SEC-001, REQ-INF-001 (all DRAFT). Q-000, Q-006 answered; Q-001, Q-005, Q-008 partly answered. | REQ-ARC-*, REQ-SEC-001, REQ-INF-001 | Not yet approved |
+| 2026-12-14 | 0.4 | Owner decided to include the India Compliance app in ERPNext (was ADR-004, renumbered ADR-005 in v0.6). Added REQ-INF-002. | REQ-INF-002 | krunal suresh, 2026-12-14 |
+| 2026-12-14 | 0.5 | Target industry: textile first, other industries later. Added REQ-GEN-003 and Q-015. Q-001, Q-002 partly answered. | REQ-GEN-003 | Owner statement; requirement still DRAFT |
+| 2026-12-14 | 0.6 | **Architecture change: ADR-001 Separate NestJS ERPNext Wrapper (APPROVED BY PROJECT OWNER).** v1 architecture marked SUPERSEDED and archived. Rewrote ARCHITECTURE.md; created DATABASE_DESIGN.md, INTEGRATION/ERPNext_INTEGRATION.md, API_DOCUMENTATION.md, DEVELOPMENT_SETUP.md; renumbered pending ADRs (old 001–009 → 002–010), added ADR-011..015. REQ-ARC-002 DEPRECATED; REQ-ARC-001,003–009, REQ-GEN-002, REQ-SEC-001, REQ-INF-001 changed; added REQ-ARC-010 (APPROVED), REQ-ARC-011, REQ-ARC-012, REQ-API-001, REQ-API-002, REQ-SEC-002. | see register change history | ADR-001: owner. Rest: pending review |
+| 2026-12-14 | 0.7 | ADR-011 decided: Wrapper gets its own small database (Option B). Added REQ-ARC-013. Q-016 answered. | REQ-ARC-013 | krunal suresh (decision card) |
+| 2026-12-14 | 0.8 | First release scope confirmed by owner: one textile company, no production/job-work tracking; company setup → masters → PO/PR/PI/payment → SO/DN/SI/payment → records and GST. Added one-line DRAFT requirements REQ-COM-001, CUS-001, SUP-001, ITM-001, PUR-001..004, SAL-001..004, GST-001, RPT-001. Q-015, Q-009 answered; Q-007, Q-010, Q-012 partly; Q-018 added. | listed | Scope stated by owner; requirements DRAFT |
+| 2026-12-14 | 0.9 | Owner parked business questions until each module's development; moved to project setup. Monorepo confirmed (ADR-008, REQ-INF-003). Added PROJECT_SETUP_PLAN.md and REQ-INF-004 (DRAFT). | REQ-INF-003, REQ-INF-004 | ADR-008: owner. Setup plan: pending |
+| 2026-12-14 | 0.10 | ERPNext fresh start (old Docker setup and sites to be removed after backup + confirmation); REQ-INF-001 changed. Yarn chosen as package manager (REQ-INF-005). Setup plan updated. | REQ-INF-001, REQ-INF-005 | Owner 2026-12-14 |
+| 2026-12-14 | 0.11 | Owner: no backup needed before removing old ERPNext setup. Deletion still shown as a list and confirmed first. | REQ-INF-001 | Owner 2026-12-14 |
+| 2026-12-14 | 0.12 | Owner approved PROJECT_SETUP_PLAN.md (Phase 0). REQ-INF-004 APPROVED. | REQ-INF-004 | Owner 2026-12-14 |
