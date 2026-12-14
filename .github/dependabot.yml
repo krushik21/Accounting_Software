@@ -1,0 +1,6 @@
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly }
+  # npm entries for frontend/, backend/ and erpnext-wrapper/ are added when each app is scaffolded (SETUP-006..008).

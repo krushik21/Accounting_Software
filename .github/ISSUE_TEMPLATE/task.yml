@@ -1,0 +1,22 @@
+name: Task
+description: Setup or technical work
+labels: ["type:task"]
+body:
+  - type: input
+    id: ref
+    attributes:
+      label: Ticket / related requirement or ADR
+      placeholder: SETUP-003 / REQ-INF-002 / ADR-005
+    validations: { required: true }
+  - type: textarea
+    id: what
+    attributes:
+      label: What needs to be done
+    validations: { required: true }
+  - type: textarea
+    id: done
+    attributes:
+      label: Done when
+      value: |
+        - [ ] 
+    validations: { required: true }

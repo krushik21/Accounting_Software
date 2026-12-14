@@ -1,0 +1,27 @@
+name: Bug
+description: Something does not behave as the BRD says
+labels: ["type:bug"]
+body:
+  - type: input
+    id: req
+    attributes:
+      label: Affected requirement ID
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+    validations: { required: true }
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected (per BRD)
+    validations: { required: true }
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual
+    validations: { required: true }
+  - type: textarea
+    id: ledger
+    attributes:
+      label: Accounting impact observed (ledger / stock / GST), if any
