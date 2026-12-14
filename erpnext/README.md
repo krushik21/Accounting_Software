@@ -15,6 +15,7 @@ Related: ADR-005 (India Compliance), REQ-INF-001, REQ-INF-002, `docs/DEVELOPMENT
 | `scripts/build-image.sh` | Builds `accounting-erpnext:16` using frappe_docker's `images/layered/Containerfile`. |
 | `scripts/compose-config.sh` | Generates `compose.generated.yaml` (frappe_docker compose + MariaDB + Redis + no-proxy + our override). |
 | `scripts/create-site.sh` | Creates the site and installs ERPNext + India Compliance. |
+| `scripts/create-wrapper-user.sh` | Creates or updates the Wrapper's ERPNext user with its roles. Safe to re-run. |
 | `scripts/backup-site.sh` | Backs up the site (database + files). |
 
 ## Services (from frappe_docker)
@@ -43,7 +44,17 @@ docker compose -p accounting-erpnext -f compose.generated.yaml up -d
 Open http://accounting.localhost:8080 (or http://localhost:8080) and log in as Administrator.
 
 ## API user for the ERPNext Wrapper
-After the site exists: create a user (e.g. `wrapper-integration@…`), give it only the roles it needs, then *User → Settings → API Access → Generate Keys*. The key and secret go only into `erpnext-wrapper/.env`, never into the Main Backend or frontend.
+After the site exists, run `./scripts/create-wrapper-user.sh`. It creates `WRAPPER_USER` (default `erpnext-wrapper@accounting.local`) with these roles, or adds any that are missing:
+
+| Role | Why |
+|---|---|
+| System Manager | System Settings, site-level masters, reading the setup status |
+| Accounts Manager | ERPNext's one-time setup (Accounts Settings, chart of accounts, GST templates); later invoices and payments |
+| Stock Manager | Setup (Stock Settings, warehouses); later stock documents |
+| Sales Manager, Purchase Manager | Setup (Selling/Buying settings, price lists); later sales and purchase flows |
+| Item Manager | Setup (item groups, UOMs); later items |
+
+Do **not** run ERPNext's setup wizard by hand: the Wrapper runs it once, with the company's details, when the first company is created. Then generate keys: *User → Settings → API Access → Generate Keys*. The key and secret go only into `erpnext-wrapper/.env`, never into the Main Backend or frontend.
 
 ## Notes
 - `FRAPPE_DOCKER_REF` is pinned to frappe_docker commit `630d412` (verified in SETUP-004: frappe 16.65.0, ERPNext 16.63.0, India Compliance 16.12.0). Change it only through a PR, after testing.
