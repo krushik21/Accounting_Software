@@ -14,7 +14,7 @@ Two APIs exist (ADR-001):
 
 | Header | Purpose |
 |---|---|
-| `Authorization: Bearer <service token>` | Service-to-service auth (mechanism ADR-012) |
+| `Authorization: Bearer <service token>` | Ed25519-signed JWT, max 5 minutes (ADR-012) |
 | `X-Tenant-Id` | Which business; Wrapper resolves site + company |
 | `X-Correlation-Id` | Traces one user action across all three apps |
 | `X-Acting-User-Id` | For audit only; Wrapper does not authorise users |

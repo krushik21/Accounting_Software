@@ -1,0 +1,28 @@
+import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
+import { ConfigModule } from '@nestjs/config';
+import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
+import { ServiceAuthGuard } from './auth/service-auth.guard.js';
+import { CorrelationIdMiddleware } from './common/correlation-id.middleware.js';
+import { HttpExceptionFilter } from './common/http-exception.filter.js';
+import { ResponseEnvelopeInterceptor } from './common/response-envelope.interceptor.js';
+import { validateEnv } from './config/env.schema.js';
+import { HealthModule } from './health/health.module.js';
+import { PrismaModule } from './prisma/prisma.module.js';
+
+@Module({
+  imports: [
+    ConfigModule.forRoot({ isGlobal: true, cache: true, validate: validateEnv }),
+    PrismaModule,
+    HealthModule,
+  ],
+  providers: [
+    { provide: APP_GUARD, useClass: ServiceAuthGuard },
+    { provide: APP_INTERCEPTOR, useClass: ResponseEnvelopeInterceptor },
+    { provide: APP_FILTER, useClass: HttpExceptionFilter },
+  ],
+})
+export class AppModule implements NestModule {
+  configure(consumer: MiddlewareConsumer): void {
+    consumer.apply(CorrelationIdMiddleware).forRoutes('*path');
+  }
+}

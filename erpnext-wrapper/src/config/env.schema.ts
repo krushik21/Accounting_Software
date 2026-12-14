@@ -1,0 +1,30 @@
+import { z } from 'zod';
+
+/** Validated environment. The app refuses to start if anything required is missing or malformed. */
+export const envSchema = z.object({
+  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  PORT: z.coerce.number().int().positive().default(3002),
+  WRAPPER_DATABASE_URL: z.string().startsWith('postgresql://'),
+  ERPNEXT_BASE_URL: z.url(),
+  ERPNEXT_SITE_NAME: z.string().min(1),
+  ERPNEXT_API_KEY: z.string().default(''),
+  ERPNEXT_API_SECRET: z.string().default(''),
+  ERPNEXT_TIMEOUT_MS: z.coerce.number().int().positive().default(15000),
+  SERVICE_AUTH_ALLOWED_ISSUERS: z
+    .string()
+    .min(1)
+    .transform((v) => v.split(',').map((s) => s.trim()).filter(Boolean)),
+  SERVICE_AUTH_AUDIENCE: z.string().min(1).default('erpnext-wrapper'),
+  SERVICE_AUTH_PUBLIC_KEY_MAIN_BACKEND: z.string().default(''),
+});
+
+export type Env = z.infer<typeof envSchema>;
+
+export function validateEnv(raw: Record<string, unknown>): Env {
+  const parsed = envSchema.safeParse(raw);
+  if (!parsed.success) {
+    const issues = parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ');
+    throw new Error(`Invalid environment configuration: ${issues}`);
+  }
+  return parsed.data;
+}
