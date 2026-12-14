@@ -14,6 +14,8 @@ export interface CompanySetupResult {
 interface ErpCompany {
   name: string;
   abbr: string;
+  phone_no?: string | null;
+  email?: string | null;
 }
 
 /**
@@ -89,7 +91,7 @@ export class CompaniesService {
       }
     }
     if (!existing) {
-      await this.erp.insertDoc('Company', {
+      existing = await this.erp.insertDoc<ErpCompany>('Company', {
         company_name: dto.companyName,
         abbr: dto.abbreviation,
         default_currency: 'INR',
@@ -99,8 +101,25 @@ export class CompaniesService {
         pan: dto.pan,
         gstin: dto.gstin,
         gst_category: 'Registered Regular',
+        phone_no: dto.phone ?? '',
+        email: dto.email ?? '',
       });
       this.logger.log(`Created company tenant=${tenantId}`);
+    }
+
+    // 1a'. Phone and email also on the Company itself (ERPNext shows them on the company form).
+    await this.syncCompanyContact(dto.companyName, dto, existing);
+
+    // 1b. Make it ERPNext's default company when none is set (the setup wizard does this only on a new site).
+    const defaults = await this.erp.getDoc<{ default_company?: string | null }>(
+      'Global Defaults',
+      'Global Defaults',
+    );
+    if (!defaults?.default_company) {
+      await this.erp.updateDoc('Global Defaults', 'Global Defaults', {
+        default_company: dto.companyName,
+        default_currency: 'INR',
+      });
     }
 
     // 2. Financial year April–March covering the books start date (REQ-COM-004, 005).
@@ -152,6 +171,7 @@ export class CompaniesService {
       phone: dto.phone ?? '',
       email_id: dto.email ?? '',
     });
+    await this.syncCompanyContact(tenant.erpCompany, dto, null);
     return { companyRef: tenant.erpCompany, updated: true };
   }
 
@@ -175,6 +195,22 @@ export class CompaniesService {
         HttpStatus.FORBIDDEN,
       );
     return tenant;
+  }
+
+  /** Sets Company phone_no / email to the given values when they differ (empty clears them). */
+  private async syncCompanyContact(
+    company: string,
+    dto: { phone?: string; email?: string },
+    current: ErpCompany | null,
+  ): Promise<void> {
+    const want = { phone_no: dto.phone ?? '', email: dto.email ?? '' };
+    if (
+      current &&
+      (current.phone_no ?? '') === want.phone_no &&
+      (current.email ?? '') === want.email
+    )
+      return;
+    await this.erp.updateDoc('Company', company, want);
   }
 
   private async upsertAddress(company: string, fields: Record<string, unknown>): Promise<void> {

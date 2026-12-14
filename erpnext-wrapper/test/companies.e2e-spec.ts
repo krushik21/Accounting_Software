@@ -90,9 +90,7 @@ describe.skipIf(!DB)('Companies (Wrapper e2e)', () => {
 
   beforeEach(async () => {
     await db.tenant.deleteMany();
-    erp.docs.clear();
-    erp.writes = [];
-    erp.failOn = undefined;
+    erp.reset();
   });
 
   it('needs a service token', async () => {
