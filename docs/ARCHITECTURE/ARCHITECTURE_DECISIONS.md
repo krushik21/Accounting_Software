@@ -48,6 +48,19 @@ Pending decisions are presented to the owner one at a time with options and a re
 - **Separate from:** ERPNext users (not used) and ADR-012 service tokens (backend to Wrapper only).
 - **Rejected:** a single 8-hour token (cannot be revoked before it expires).
 
+### ADR-007: Master-data sync to accounting = transactional outbox + background worker
+- **Status:** APPROVED BY PROJECT OWNER (2026-12-14, "yes update": production standard, not temporary)
+- **Scope:** master data and setup: company, customers, suppliers, items (and similar). Transactional documents are ADR-016 (pending).
+- **Decision:**
+  1. The business change and a `sync_jobs` row are saved in **one database transaction** (outbox). The API answers at once; it never waits for ERPNext.
+  2. A **sync worker** in the Main Backend sends due jobs to the Wrapper. It claims jobs with `FOR UPDATE SKIP LOCKED`, so several backend instances can run safely, and keeps the jobs of one record **in order** (a later change waits for an earlier one).
+  3. Standard statuses on jobs and on the record: **PENDING, PROCESSING, SUCCESS, RETRY_REQUIRED, FAILED**.
+  4. Temporary failures (Wrapper/ERPNext down, timeouts) are retried automatically with exponential backoff (5 s, 10 s, 20 s … capped at 15 min, ±20% jitter), up to 8 attempts. Permanent failures (validation, conflict) go straight to FAILED. Jobs left PROCESSING by a crashed worker are released after 5 minutes.
+  5. Every job carries a fixed **idempotency key**, so a retry never creates anything twice; Wrapper operations check before they create.
+  6. Admins see the queue (`GET /api/sync-jobs`) and retry FAILED jobs (`POST /api/sync-jobs/{id}/retry`, or the record's own retry endpoint). Waiting edits to the same record are merged into one job.
+- **Rejected:** calling the Wrapper inside the user's request (the app would wait on ERPNext and fail when it is down).
+- **Supersedes:** company setup's first draft, which called the Wrapper synchronously (never merged).
+
 ## Pending
 
 | ID | Decision | Why it matters | Options | Recommendation | Status |
@@ -55,7 +68,7 @@ Pending decisions are presented to the owner one at a time with options and a re
 | ADR-002 (was 001) | Source of truth for stock quantities and movements | Delivery notes and receipts are in PostgreSQL, but ERPNext keeps the stock ledger. ERPNext's stock value is only correct if it receives every stock document. The Wrapper API already lists delivery-notes and purchase-receipts, which suggests pushing them. | (a) Main Backend owns workflow, every stock movement pushed via Wrapper; (b) ERPNext owns stock, Main Backend reads; (c) no perpetual inventory | (a), but depends on Q-010 / Q-015 | PENDING |
 | ADR-003 (was 002) | Invoice totals / GST preview before saving | ERPNext calculates GST; the user needs totals while typing. | (a) Wrapper `POST /sales-invoices/calculate` runs ERPNext calculation without saving; (b) Main Backend estimates, ERPNext figures win | (a), to keep one source of tax logic | PENDING |
 | ADR-004 (was 003) | Tenant mapping: one ERPNext site with many companies, or one site per business | Isolation, backups, upgrades, cost. Now owned by the Wrapper. | (a) one site, many companies; (b) site per business; (c) mixed | Needs Q-001 answer first | PENDING |
-| ADR-007 (was 006) | Sync model Main Backend → Wrapper | UX when ERPNext is slow or down; retries; bulk. | (a) synchronous; (b) queued; (c) synchronous for user-facing postings, queued for master sync and bulk | (c) | PENDING |
+| ADR-016 (new) | Sync model for transactional documents (invoices, orders, receipts, payments) | The user usually needs the accounting answer (GST amounts, document number) right away; split out of ADR-007 when master-data sync was decided. | (a) synchronous call with outbox as fallback; (b) outbox only, UI shows posting status | Design when the purchase/sales modules start | PENDING |
 | ADR-010 (was 009) | Edit / cancel rules for posted documents | ERPNext only allows cancel + amend after submit. Business rule (who, when) needed. | | Business question first | PENDING |
 | ADR-013 (new) | How Main Backend and Wrapper share the API contract | Avoid code coupling yet keep types in sync. | (a) OpenAPI spec published by Wrapper, client generated in Main Backend; (b) shared TypeScript package in monorepo | (a) | PENDING |
 | ADR-014 (new) | Wrapper port and runtime placement | Ports 3000/3001/8080 taken. | 3002 / other | 3002 | PENDING |

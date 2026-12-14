@@ -106,7 +106,7 @@ These come from the owner's suggested folder structure. Each one needs confirmat
 | Code | Module | Module BRD | Status |
 |---|---|---|---|
 | AUTH | Authentication and user access | [AUTHENTICATION.md](MODULES/AUTHENTICATION.md) | FIRST RELEASE, requirements recorded (REQ-AUTH-001..008) |
-| COM | Company management | [COMPANY_MANAGEMENT.md](MODULES/COMPANY_MANAGEMENT.md) | PROPOSED |
+| COM | Company management | [COMPANY_MANAGEMENT.md](MODULES/COMPANY_MANAGEMENT.md) | FIRST RELEASE, requirements approved (REQ-COM-001..007) |
 | CUS | Customer management | [CUSTOMER_MANAGEMENT.md](MODULES/CUSTOMER_MANAGEMENT.md) | PROPOSED |
 | SUP | Supplier management | [SUPPLIER_MANAGEMENT.md](MODULES/SUPPLIER_MANAGEMENT.md) | PROPOSED |
 | ITM | Item management | [ITEM_MANAGEMENT.md](MODULES/ITEM_MANAGEMENT.md) | PROPOSED |

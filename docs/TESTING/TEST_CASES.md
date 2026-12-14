@@ -36,3 +36,23 @@ Automated: `backend/test/auth.e2e-spec.ts` (real PostgreSQL), `backend/test/heal
 | 2026-12-14 | feature/AUTH-admin-login, sandbox PostgreSQL 16 | PASS | backend unit 16/16, e2e 21/21. Live check: `admin:create` created the first admin and refused a second; login → `/auth/me` 200; no token 401; Swagger 200; `[Security]` log lines with correlation ID. |
 | 2026-12-14 | bb5c4c2 (main), owner's iMac | PASS | After PR #30: argon2 built on install; `/health/ready` 200; `/auth/me` without token 401. Owner ran `yarn admin:create` (password hidden), logged in via Swagger and called `/auth/me`: "yes working" (owner). |
 
+## TC-COM: Company setup (REQ-COM-001..007) and sync standard (REQ-ARC-014)
+
+Automated: `backend/test/companies.e2e-spec.ts` (real PostgreSQL, Wrapper replaced by a scripted recorder, sync worker driven by the test), `backend/src/sync/*.spec.ts`, `backend/src/companies/gstin.spec.ts`, `erpnext-wrapper/test/companies.e2e-spec.ts` (real Wrapper DB, fake ERPNext, real service tokens), `erpnext-wrapper/src/companies/*.spec.ts`.
+
+| Requirement | What is checked |
+|---|---|
+| REQ-COM-001 / REQ-ARC-014 | Login required; create answers at once with PENDING and sends nothing; one COMPANY_SETUP job with tenant = company id and key `company-setup:<id>`; worker sends it, company SUCCESS + accountingReady |
+| REQ-COM-002 | Second company refused (409); one row, one job |
+| REQ-COM-003 | GSTIN missing 400; wrong check digit and state mismatch 400 with reasons; nothing saved or queued; known valid GSTINs pass |
+| REQ-COM-004 | Wrapper: ERPNext company INR, India, standard chart; fiscal year April–March; state name from code |
+| REQ-COM-005 | Start date required, YYYY-MM-DD only |
+| REQ-COM-006 | Contact edit saved at once (PENDING), sent later; quick edits merged into one job with the latest values; locked fields refused; an edit made while setup is retrying is sent after setup (order kept) |
+| REQ-COM-007 / REQ-ARC-014 | Temporary failure → RETRY_REQUIRED with later next attempt, not picked early, succeeds when due, same idempotency key; max attempts → FAILED; permanent rejection → FAILED at once; company retry and `/sync-jobs/{id}/retry` work (409 when nothing to retry, 404 unknown); 3 concurrent workers send a job once; stale PROCESSING job recovered; backoff and retryable rules unit-tested |
+
+### Results
+| Date | Commit / env | Result | Notes |
+|---|---|---|---|
+| 2026-12-14 | feature/COM-company-setup (first, synchronous draft) | PASS | Superseded by the outbox version below. |
+| 2026-12-14 | feature/COM-company-setup (outbox), sandbox PostgreSQL 16 | PASS | backend unit 22, e2e 38; Wrapper unit 30, e2e 8. Live: create → PENDING, SUCCESS within 2 s; contact edit → SUCCESS; ERPNext stopped → RETRY_REQUIRED "ENGINE_UNAVAILABLE: ERPNext is unreachable"; ERPNext back → SUCCESS on attempt 2. |
+| | iMac, real ERPNext 16 + India Compliance | PENDING | Run after merge (first test against real ERPNext). |

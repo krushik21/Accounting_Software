@@ -33,6 +33,7 @@ model User {
   createdBy User?            @relation("UserCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   created   User[]           @relation("UserCreatedBy")
   sessions  RefreshSession[]
+  companies Company[]
 
   @@map("users")
 }
@@ -51,4 +52,73 @@ model RefreshSession {
 
   @@index([userId])
   @@map("refresh_sessions")
+}
+
+// ---- SYNC OUTBOX (ADR-007, REQ-ARC-014): standard way master data reaches accounting ----
+
+/// Standard sync statuses for every synced record and job.
+enum SyncStatus {
+  PENDING /// waiting to be sent
+  PROCESSING /// a worker is sending it now
+  SUCCESS /// accounting confirmed
+  RETRY_REQUIRED /// temporary failure; retried automatically at next_attempt_at
+  FAILED /// permanent failure or retries used up; needs an admin retry
+}
+
+/// Outbox: written in the SAME transaction as the business change, sent later by the sync worker.
+model SyncJob {
+  id             String     @id @default(uuid()) @db.Uuid
+  tenantId       String     @map("tenant_id") /// company id = tenant id sent to the Wrapper
+  entityType     String     @map("entity_type") /// e.g. COMPANY
+  entityId       String     @map("entity_id")
+  operation      String /// e.g. COMPANY_SETUP, COMPANY_CONTACT_UPDATE
+  payload        Json /// engine-neutral request body
+  idempotencyKey String     @unique @map("idempotency_key")
+  status         SyncStatus @default(PENDING)
+  attempts       Int        @default(0)
+  maxAttempts    Int        @default(8) @map("max_attempts")
+  nextAttemptAt  DateTime   @default(now()) @map("next_attempt_at") @db.Timestamptz(3)
+  lockedAt       DateTime?  @map("locked_at") @db.Timestamptz(3)
+  lockedBy       String?    @map("locked_by")
+  lastError      String?    @map("last_error")
+  correlationId  String?    @map("correlation_id")
+  createdById    String?    @map("created_by_id") @db.Uuid
+  createdAt      DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+  completedAt    DateTime?  @map("completed_at") @db.Timestamptz(3)
+
+  @@index([status, nextAttemptAt])
+  @@index([entityType, entityId, createdAt])
+  @@map("sync_jobs")
+}
+
+// ---- COMPANY (docs/BRD/MODULES/COMPANY_MANAGEMENT.md, REQ-COM-001..007) ----
+
+/// REQ-COM-001..006. First release: exactly one company (REQ-COM-002). Its id is the tenant id sent to the Wrapper.
+model Company {
+  id                String     @id @default(uuid()) @db.Uuid
+  name              String     @unique /// also the company name in accounting; locked
+  abbreviation      String /// short code added to ledger names; locked
+  legalName         String     @map("legal_name")
+  gstin             String     @unique /// locked
+  pan               String /// taken from GSTIN; locked
+  stateCode         String     @map("state_code") /// GST state code, first 2 digits of GSTIN; locked
+  addressLine1      String     @map("address_line1")
+  addressLine2      String?    @map("address_line2")
+  city              String
+  pincode           String
+  phone             String?
+  email             String?
+  booksStartDate    DateTime   @map("books_start_date") @db.Date /// locked
+  currency          String     @default("INR")
+  syncStatus        SyncStatus @default(PENDING) @map("sync_status") /// status of the latest sync to accounting
+  syncError         String?    @map("sync_error")
+  accountingReadyAt DateTime?  @map("accounting_ready_at") @db.Timestamptz(3) /// set when the company exists in accounting
+  createdById       String?    @map("created_by_id") @db.Uuid
+  createdAt         DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  createdBy User? @relation(fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@map("companies")
 }

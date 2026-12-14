@@ -52,7 +52,7 @@ jobs:
           - app: erpnext-wrapper
             changed: wrapper
     runs-on: ubuntu-latest
-    # Throw-away PostgreSQL for the backend's database e2e tests (test/auth.e2e-spec.ts).
+    # Throw-away PostgreSQL for the database e2e tests of both apps.
     services:
       postgres:
         image: postgres:18
@@ -95,10 +95,11 @@ jobs:
         if: needs.changes.outputs[matrix.changed] == 'true'
         run: yarn test
       - name: Apply migrations to the test database
-        if: needs.changes.outputs[matrix.changed] == 'true' && matrix.app == 'backend'
+        if: needs.changes.outputs[matrix.changed] == 'true'
         run: yarn prisma migrate deploy
         env:
           DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
+          WRAPPER_DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
       - name: E2E tests
         if: needs.changes.outputs[matrix.changed] == 'true'
         run: yarn test:e2e

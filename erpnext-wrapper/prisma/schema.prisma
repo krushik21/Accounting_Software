@@ -11,3 +11,20 @@ generator client {
 datasource db {
   provider = "postgresql"
 }
+
+/// Tenant registry (ADR-011, REQ-COM-001). tenant_id = the Main Backend's company id.
+/// First release: one ERPNext site (from .env); site per tenant is decided later (ADR-004).
+enum TenantStatus {
+  ACTIVE
+  INACTIVE
+}
+
+model Tenant {
+  tenantId   String       @id @map("tenant_id")
+  erpCompany String       @unique @map("erp_company")
+  status     TenantStatus @default(ACTIVE)
+  createdAt  DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("tenants")
+}

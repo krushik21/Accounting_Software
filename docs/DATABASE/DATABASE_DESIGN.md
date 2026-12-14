@@ -59,6 +59,49 @@ No app reads another app's database. Data moves only through APIs.
 
 **History:** the approved draft also had `audit_events`; the owner removed it the same day ("audit_events not needed"). Security events go to the application log.
 
+### 2.3 COMPANY table (APPROVED by owner 2026-12-14; migration `20261214110000_company_setup`)
+
+**`companies`** (REQ-COM-001..007). First release holds one row. Its `id` is the tenant id sent to the Wrapper.
+| Column | Type | Notes |
+|---|---|---|
+| id | UUID PK | tenant id for accounting calls |
+| name | text, unique | also the ERPNext company name; locked |
+| abbreviation | text | 2–10 capitals/digits; ERPNext adds it to ledger names; locked |
+| legal_name | text | locked |
+| gstin | text, unique | checked (format, check digit, state); locked |
+| pan | text | characters 3–12 of GSTIN; locked |
+| state_code | text | GST state code; locked |
+| address_line1, address_line2, city, pincode | text | editable |
+| phone, email | text, nullable | editable |
+| books_start_date | date | books start fresh from here; locked |
+| currency | text, default INR | |
+| sync_status | enum SyncStatus (PENDING / PROCESSING / SUCCESS / RETRY_REQUIRED / FAILED) | status of the oldest unfinished sync job, or SUCCESS |
+| sync_error | text, nullable | reason of the last failure |
+| accounting_ready_at | timestamptz, nullable | when the company was created in accounting |
+| created_by_id | UUID FK users.id, nullable (ON DELETE SET NULL) | |
+| created_at, updated_at | timestamptz(3) | |
+
+**History:** first draft (approved earlier the same day) had `setup_status` PENDING/READY/FAILED and `setup_error`; replaced by the standard sync columns when the owner chose the outbox standard (ADR-007).
+
+### 2.4 Sync outbox: `sync_jobs` (ADR-007, REQ-ARC-014; same migration)
+| Column | Type | Notes |
+|---|---|---|
+| id | UUID PK | |
+| tenant_id | text | company id sent to the Wrapper |
+| entity_type, entity_id | text | e.g. COMPANY + company id; jobs of one entity run in order |
+| operation | text | e.g. COMPANY_SETUP, COMPANY_CONTACT_UPDATE |
+| payload | jsonb | engine-neutral request body |
+| idempotency_key | text, unique | same on every attempt |
+| status | enum SyncStatus | PENDING, PROCESSING, SUCCESS, RETRY_REQUIRED, FAILED |
+| attempts, max_attempts | int (0, 8) | |
+| next_attempt_at | timestamptz | backoff schedule |
+| locked_at, locked_by | timestamptz, text | worker claim; stale after 5 min |
+| last_error | text | |
+| correlation_id | text | from the original request |
+| created_by_id | UUID | admin who made the change |
+| created_at, updated_at, completed_at | timestamptz | |
+Indexes: (status, next_attempt_at), (entity_type, entity_id, created_at).
+
 ## 3. Wrapper data store (ADR-011: APPROVED 2026-12-14, Option B chosen)
 
 What the Wrapper must remember:
@@ -87,6 +130,16 @@ Also, belt and braces in both options: write our reference into the ERPNext docu
 **Relationships across stores:** tenant_id and entity ids are plain values passed in API calls; there are no cross-database foreign keys.
 
 **Sync responsibility:** Main Backend decides *when* to sync and holds the business truth; the Wrapper holds the technical truth of each call. A reconciliation job (design phase) compares them.
+
+### 3.1 Built: `tenants` (APPROVED 2026-12-14; migration `20261214110000_tenants` in erpnext-wrapper)
+| Column | Type | Notes |
+|---|---|---|
+| tenant_id | text PK | the Main Backend's company id |
+| erp_company | text, unique | company name in ERPNext |
+| status | enum ACTIVE / INACTIVE | |
+| created_at, updated_at | timestamptz(3) | |
+
+Site URL and credentials stay in the Wrapper's `.env` for the first release (one site). `idempotency_records` and `integration_operations` are not built yet: company setup is idempotent by checking ERPNext before each create.
 
 ## 4. MariaDB – ERPNext
 Holds companies, chart of accounts, GL entries, vouchers, stock ledger, GST data (India Compliance), reports. Managed only by ERPNext. Backups via frappe_docker / bench procedures.

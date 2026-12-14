@@ -35,6 +35,15 @@ Set `SWAGGER_ENABLED=true` in `.env` (development only) and open http://localhos
 | GET | `/api/admin-users` | list admins |
 | POST | `/api/admin-users` | create an admin (password ≥ 8 characters) |
 | PATCH | `/api/admin-users/{id}` | `{ "isActive": false }` disables (sessions end at once), `true` re-enables |
+| POST | `/api/companies` | set up the company (one only). Saved at once; accounting is set up in the background |
+| GET | `/api/companies/current` | the company, `syncStatus` and `accountingReady` |
+| PATCH | `/api/companies/current` | change address, phone, email only (send all contact fields; missing optional ones are cleared). Synced in the background |
+| POST | `/api/companies/current/retry-sync` | retry the company's FAILED sync now |
+| GET | `/api/sync-jobs?status=FAILED` | the sync queue |
+| POST | `/api/sync-jobs/{id}/retry` | retry one job |
+
+### Background sync (ADR-007)
+Changes that must reach accounting are saved together with a row in `sync_jobs` and sent by the **sync worker** inside this app (every `SYNC_POLL_INTERVAL_MS`). Temporary failures are retried with backoff (`RETRY_REQUIRED`); permanent ones become `FAILED` and need a retry. Log lines: `[SyncWorker] SUCCESS|RETRY_REQUIRED|FAILED job=… op=… correlationId=…`. Turn the worker off with `SYNC_WORKER_ENABLED=false` (tests do).
 
 Every endpoint needs a login (`Authorization: Bearer <accessToken>`) except health, login and refresh. Admin login is ours only: not ERPNext users, not the Wrapper's service tokens (docs/BRD/MODULES/AUTHENTICATION.md).
 

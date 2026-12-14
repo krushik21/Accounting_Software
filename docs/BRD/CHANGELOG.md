@@ -24,3 +24,5 @@
 | 2026-12-14 | 0.20 | AUTH schema approved (users, refresh_sessions); audit_events removed by owner, REQ-AUTH-006 DEPRECATED. Admin login built (REQ-AUTH-001..005 CODE_COMPLETED). | REQ-AUTH-001..006 | Owner decision cards + message |
 | 2026-12-14 | 0.21 | Admin password minimum changed from 12 to 8 characters (owner). | REQ-AUTH-004, REQ-AUTH-005 | Owner message |
 | 2026-12-14 | 0.22 | Admin login verified on the owner's iMac (owner confirmed). REQ-AUTH-001..005 COMPLETED / PASSED. | REQ-AUTH-001..005 | Owner message |
+| 2026-12-14 | 0.23 | Company setup requirements approved (REQ-COM-001..007), Q-018 answered (start fresh). Built: backend `companies` + Wrapper `tenants` and ERPNext company setup. | REQ-COM-001..007 | Owner decision cards |
+| 2026-12-14 | 0.24 | Owner chose a production sync standard: ADR-007 decided (transactional outbox + background worker for master data), REQ-ARC-014 added, REQ-COM-001/006/007 changed (history kept). ADR-016 opened for transactional documents. | REQ-ARC-014, REQ-COM-001/006/007 | Owner message |

@@ -14,9 +14,10 @@
     "lint": "eslint \"src/**/*.ts\" \"test/**/*.ts\"",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run src",
-    "test:e2e": "vitest run test",
+    "test:e2e": "vitest run test --no-file-parallelism",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",
+    "prisma:deploy": "prisma migrate deploy",
     "keys:generate": "bash scripts/generate-service-keys.sh",
     "token:dev": "node scripts/dev-token.ts",
     "postinstall": "prisma generate"

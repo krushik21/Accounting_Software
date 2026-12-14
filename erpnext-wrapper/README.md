@@ -11,6 +11,7 @@ cd erpnext-wrapper
 corepack enable            # once, with Node 24 active
 yarn install               # also runs `prisma generate`
 cp .env.example .env       # fill in DB URL (port 5434), ERPNext key/secret, service public key
+yarn prisma:deploy         # create/upgrade the Wrapper's tables (tenants) in erp_wrapper_db
 yarn start:dev
 ```
 
@@ -22,6 +23,9 @@ Set `SWAGGER_ENABLED=true` in `.env` (development only) and open http://localhos
 |---|---|---|---|
 | GET | `/api/v1/health` | none | liveness |
 | GET | `/api/v1/health/ready` | service token | own DB reachable, ERPNext reachable, ERPNext API key valid |
+| POST | `/api/v1/companies` | service token + `X-Tenant-Id` | create the company in ERPNext: company (INR, standard India chart, default warehouses), April–March fiscal year, company address with GSTIN; then registers the tenant. Idempotent, safe to retry |
+| GET | `/api/v1/companies/current` | service token + `X-Tenant-Id` | this tenant's company reference |
+| PUT | `/api/v1/companies/current/contact` | service token + `X-Tenant-Id` | update address, phone, email on the company address |
 
 Every response uses the standard envelope (`docs/API/API_DOCUMENTATION.md` §1) and echoes `X-Correlation-Id`.
 
