@@ -47,7 +47,7 @@ Automated: `backend/test/companies.e2e-spec.ts` (real PostgreSQL, Wrapper replac
 | REQ-COM-003 | GSTIN missing 400; wrong check digit and state mismatch 400 with reasons; nothing saved or queued; known valid GSTINs pass |
 | REQ-COM-004 | Wrapper: ERPNext company INR, India, standard chart; fiscal year April–March; state name from code. Sets ERPNext's default company (Global Defaults) when empty, never overwrites one. On a new ERPNext site, first-time setup runs once with the company details (country, currency, time zone, chart, fiscal year, GSTIN) and is not repeated on retry; a failed setup is retried and finishes |
 | REQ-COM-005 | Start date required, YYYY-MM-DD only |
-| REQ-COM-006 | Contact edit saved at once (PENDING), sent later; quick edits merged into one job with the latest values; locked fields refused; an edit made while setup is retrying is sent after setup (order kept) |
+| REQ-COM-006 | Contact edit (address, and phone/email on the ERPNext Company too) saved at once (PENDING), sent later; quick edits merged into one job with the latest values; locked fields refused; an edit made while setup is retrying is sent after setup (order kept) |
 | REQ-COM-007 / REQ-ARC-014 | Temporary failure → RETRY_REQUIRED with later next attempt, not picked early, succeeds when due, same idempotency key; max attempts → FAILED; permanent rejection → FAILED at once; company retry and `/sync-jobs/{id}/retry` work (409 when nothing to retry, 404 unknown); 3 concurrent workers send a job once; stale PROCESSING job recovered; backoff and retryable rules unit-tested |
 
 ### Results

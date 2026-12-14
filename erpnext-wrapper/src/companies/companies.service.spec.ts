@@ -170,7 +170,7 @@ describe('CompaniesService (Wrapper)', () => {
     });
   });
 
-  it('REQ-COM-006: updates only the address contact fields', async () => {
+  it('REQ-COM-006: updates the address contact fields and the company phone/email', async () => {
     await svc.setup('t1', DTO);
     await svc.updateContact('t1', {
       addressLine1: 'New Road',
@@ -187,6 +187,28 @@ describe('CompaniesService (Wrapper)', () => {
       email_id: 'a@b.in',
       state: 'Gujarat',
       gstin: DTO.gstin,
+    });
+    expect(erp.docs.get('Company')!.get('Shree Krishna Textiles')).toMatchObject({
+      phone_no: '999',
+      email: 'a@b.in',
+    });
+  });
+
+  it('REQ-COM-001: phone and email are set on the ERPNext company too', async () => {
+    await svc.setup('t1', { ...DTO, phone: '+91 98250 00000', email: 'accounts@example.com' });
+    expect(erp.docs.get('Company')!.get('Shree Krishna Textiles')).toMatchObject({
+      phone_no: '+91 98250 00000',
+      email: 'accounts@example.com',
+    });
+    expect(erp.writes.filter((w) => w.startsWith('update:Company'))).toHaveLength(0);
+    // on a new site the setup wizard makes the company, so they are added by an update
+    erp.reset();
+    erp.setupComplete = false;
+    prisma.rows.clear();
+    await svc.setup('t1', { ...DTO, phone: '+91 98250 00000', email: 'accounts@example.com' });
+    expect(erp.docs.get('Company')!.get('Shree Krishna Textiles')).toMatchObject({
+      phone_no: '+91 98250 00000',
+      email: 'accounts@example.com',
     });
   });
 
