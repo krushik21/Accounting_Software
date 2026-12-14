@@ -1,7 +1,7 @@
 # Default Masters – Module BRD
 
 **Module code:** MST
-**Module status:** FIRST RELEASE. Scope (REQ-MST-001..007) APPROVED by the owner on 2026-12-14 (decision card). The choices in REQ-MST-006 are open (Q-021..Q-024).
+**Module status:** FIRST RELEASE. Scope (REQ-MST-001..009) APPROVED by the owner on 2026-12-14 (decision cards). The choices in REQ-MST-006 are open (Q-021..Q-024).
 **Last updated:** 2026-12-14
 
 ## Plain-language summary
@@ -26,8 +26,8 @@ Before the first purchase or sale, the company needs a few basic records in acco
 | REQ-MST-005 | Lists and sales defaults | An admin adds and edits customer groups, supplier groups, item groups, territories, units and extra warehouses. Roll and Piece are added to units (Meter and Kg exist). A default customer group and territory are set for sales. | APPROVED |
 | REQ-MST-006 | Business rules | The owner chooses: purchase order required before a purchase invoice (Q-021); sales order required before a sales invoice (Q-022); supplier bill number must be unique per supplier, and required on GST purchases (Q-023, recommended yes); negative stock allowed or not (Q-024, currently not allowed). Also checked with the owner: GST round-off per tax component (currently off). Our backend applies the choices in accounting. | APPROVED (choices OPEN) |
 | REQ-MST-007 | Terms and conditions | Optional standard terms and conditions text that can be printed on quotations and invoices. | APPROVED |
-| REQ-MST-008 | Invoice print details | Company logo, authorised signature, the company bank details and registrations (e.g. MSME/Udyam, LUT) set once so they print on the GST invoice (India Compliance company print options). | DRAFT (found in the docs check; needs owner OK) |
-| REQ-MST-009 | TDS / TCS on purchases and sales | Tax Withholding Categories (e.g. 194Q on purchase of goods, 194C on contracts) with the TDS payable ledger, assigned to suppliers/customers it applies to, so purchase invoices deduct TDS automatically. Needed only if the business must deduct TDS/TCS (Q-026). | DRAFT (found in the docs check; needs owner OK) |
+| REQ-MST-008 | Invoice print details | Company logo, authorised signature, the company bank details and registrations (e.g. MSME/Udyam, LUT) set once so they print on the GST invoice (India Compliance company print options). | APPROVED |
+| REQ-MST-009 | TDS / TCS on purchases and sales | Tax Withholding Categories (e.g. 194Q on purchase of goods, 194C on contracts) with the TDS payable ledger, assigned to suppliers/customers it applies to, so purchase invoices deduct TDS automatically. Needed only if the business must deduct TDS/TCS (Q-026). | APPROVED |
 
 ## Checked against the official documentation (standing practice, owner 2026-12-14)
 - ERPNext [Accounting Setup Checklist](https://docs.frappe.io/erpnext/accounting-setup-checklist): company and fiscal year (done in COM), chart of accounts and company defaults (present), bank and bank accounts with ledgers and modes of payment (MST-002/003), payment terms (MST-004), tax templates, tax categories and item tax templates (present), accounts settings, naming and print formats (MST-006/008; naming present), opening data (not needed: books start fresh, Q-018), test one full cycle before go-live (TESTING).
@@ -48,8 +48,8 @@ Before the first purchase or sale, the company needs a few basic records in acco
 - Wrapper calls follow the owner's Postman collection (`docs/postman/`), which checks before it creates.
 
 ## Pending Clarifications
-- Q-021..Q-024 (REQ-MST-006 choices), Q-025 (e-invoice / e-way bill), Q-026 (TDS/TCS). REQ-MST-008 and 009 need the owner's OK.
+- Q-021..Q-024 (REQ-MST-006 choices), Q-025 (e-invoice / e-way bill), Q-026 (TDS/TCS).
 
 ## History
 - 2026-12-14: First plan (MST-001..004) replaced after the owner asked "only this master setup is needed?". A full check of the live ERPNext added payment modes, sales defaults, business rules and terms. Owner approved MST-001..007 (decision card).
-- 2026-12-14: Owner asked to use the ERPNext and India Compliance documentation as a reference for every module. The docs check added REQ-MST-008 (invoice print details) and REQ-MST-009 (TDS/TCS) as DRAFT, and the GST purchase bill-number and round-off settings to MST-006.
+- 2026-12-14: Owner asked to use the ERPNext and India Compliance documentation as a reference for every module. The docs check added REQ-MST-008 (invoice print details) and REQ-MST-009 (TDS/TCS) ; the owner approved both (decision card, 12:53 UTC). Also added: the GST purchase bill-number and round-off settings to MST-006.
