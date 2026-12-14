@@ -40,13 +40,13 @@ model User {
 
 /// REQ-AUTH-003: one row per login. Refresh tokens are stored only as SHA-256 hashes and rotated on use.
 model RefreshSession {
-  id          String    @id @default(uuid()) @db.Uuid
-  userId      String    @map("user_id") @db.Uuid
-  tokenHash   String    @unique @map("token_hash")
-  expiresAt   DateTime  @map("expires_at") @db.Timestamptz(3)
-  revokedAt   DateTime? @map("revoked_at") @db.Timestamptz(3)
-  lastUsedAt  DateTime? @map("last_used_at") @db.Timestamptz(3)
-  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  id         String    @id @default(uuid()) @db.Uuid
+  userId     String    @map("user_id") @db.Uuid
+  tokenHash  String    @unique @map("token_hash")
+  expiresAt  DateTime  @map("expires_at") @db.Timestamptz(3)
+  revokedAt  DateTime? @map("revoked_at") @db.Timestamptz(3)
+  lastUsedAt DateTime? @map("last_used_at") @db.Timestamptz(3)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -120,5 +120,146 @@ model Company {
 
   createdBy User? @relation(fields: [createdById], references: [id], onDelete: SetNull)
 
+  bankAccounts CompanyBankAccount[]
+  paymentTerms PaymentTermsTemplate[]
+  listEntries  MasterListEntry[]
+  settings     CompanySettings?
+
   @@map("companies")
+}
+
+// ---- DEFAULT MASTERS (docs/BRD/MODULES/DEFAULT_MASTERS.md, REQ-MST-001..009; DATABASE_DESIGN 2.5) ----
+// Every record: company, ADR-007 sync status, ERPNext name, disabled (never deleted), who/when.
+
+/// REQ-MST-002: the company's own bank accounts. Each gets a bank ledger under "Bank Accounts" in accounting.
+model CompanyBankAccount {
+  id             String     @id @default(uuid()) @db.Uuid
+  companyId      String     @map("company_id") @db.Uuid
+  bankName       String     @map("bank_name")
+  accountName    String     @map("account_name") /// ledger name in accounting (ERPNext adds " - ABBR")
+  accountNumber  String     @map("account_number")
+  ifsc           String /// checked by the DB: 4 letters, 0, 6 letters/digits
+  branch         String?
+  isDefault      Boolean    @default(false) @map("is_default") /// at most one per company (partial unique index)
+  isActive       Boolean    @default(true) @map("is_active")
+  erpLedger      String?    @map("erp_ledger")
+  erpBankAccount String?    @map("erp_bank_account")
+  syncStatus     SyncStatus @default(PENDING) @map("sync_status")
+  syncError      String?    @map("sync_error")
+  createdById    String?    @map("created_by_id") @db.Uuid
+  createdAt      DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  company           Company           @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  bankTransferFor   CompanySettings[] @relation("BankTransferAccount")
+  chequeFor         CompanySettings[] @relation("ChequeAccount")
+  upiFor            CompanySettings[] @relation("UpiAccount")
+  printedOnInvoices CompanySettings[] @relation("PrintBankAccount")
+
+  @@unique([companyId, accountNumber])
+  @@unique([companyId, accountName])
+  @@map("company_bank_accounts")
+}
+
+/// REQ-MST-004: payment terms, e.g. "Net 30 Days" = 100% due 30 days after the invoice date.
+model PaymentTermsTemplate {
+  id          String     @id @default(uuid()) @db.Uuid
+  companyId   String     @map("company_id") @db.Uuid
+  name        String
+  creditDays  Int        @map("credit_days") /// 0-365 (DB check)
+  isDefault   Boolean    @default(false) @map("is_default") /// at most one per company (partial unique index)
+  isActive    Boolean    @default(true) @map("is_active")
+  erpName     String?    @map("erp_name")
+  syncStatus  SyncStatus @default(PENDING) @map("sync_status")
+  syncError   String?    @map("sync_error")
+  createdById String?    @map("created_by_id") @db.Uuid
+  createdAt   DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
+
+  @@unique([companyId, name])
+  @@map("payment_terms_templates")
+}
+
+enum MasterListType {
+  CUSTOMER_GROUP
+  SUPPLIER_GROUP
+  ITEM_GROUP
+  TERRITORY
+  UOM
+  WAREHOUSE
+  TDS_CATEGORY
+}
+
+enum MasterListOrigin {
+  ERPNEXT_DEFAULT
+  ADDED
+}
+
+/// REQ-MST-005, 009: the simple lists. Links to an entry also carry its list_type, so the DB
+/// checks that e.g. a default customer group really is a CUSTOMER_GROUP (composite FK on id + list_type).
+model MasterListEntry {
+  id              String           @id @default(uuid()) @db.Uuid
+  companyId       String           @map("company_id") @db.Uuid
+  listType        MasterListType   @map("list_type")
+  name            String
+  parentName      String?          @map("parent_name")
+  wholeNumberOnly Boolean          @default(false) @map("whole_number_only") /// UOM only
+  origin          MasterListOrigin @default(ADDED)
+  isActive        Boolean          @default(true) @map("is_active")
+  erpName         String?          @map("erp_name")
+  syncStatus      SyncStatus       @default(PENDING) @map("sync_status")
+  syncError       String?          @map("sync_error")
+  createdById     String?          @map("created_by_id") @db.Uuid
+  createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  company                Company           @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  defaultCustomerGroupOf CompanySettings[] @relation("DefaultCustomerGroup")
+  defaultTerritoryOf     CompanySettings[] @relation("DefaultTerritory")
+
+  @@unique([companyId, listType, name])
+  @@unique([id, listType])
+  @@index([companyId, listType])
+  @@map("master_list_entries")
+}
+
+/// REQ-MST-003, 005-009: one row per company.
+model CompanySettings {
+  companyId                    String          @id @map("company_id") @db.Uuid
+  defaultCustomerGroupId       String?         @map("default_customer_group_id") @db.Uuid
+  defaultCustomerGroupType     MasterListType? @map("default_customer_group_type") /// always CUSTOMER_GROUP (DB check)
+  defaultTerritoryId           String?         @map("default_territory_id") @db.Uuid
+  defaultTerritoryType         MasterListType? @map("default_territory_type") /// always TERRITORY (DB check)
+  bankTransferAccountId        String?         @map("bank_transfer_account_id") @db.Uuid
+  chequeAccountId              String?         @map("cheque_account_id") @db.Uuid
+  upiAccountId                 String?         @map("upi_account_id") @db.Uuid
+  poRequiredForPurchaseInvoice Boolean?        @map("po_required_for_purchase_invoice") /// Q-021; null = not decided
+  soRequiredForSalesInvoice    Boolean?        @map("so_required_for_sales_invoice") /// Q-022
+  supplierBillNoUnique         Boolean?        @map("supplier_bill_no_unique") /// Q-023
+  negativeStockAllowed         Boolean         @default(false) @map("negative_stock_allowed") /// Q-024
+  gstRoundOffPerComponent      Boolean         @default(false) @map("gst_round_off_per_component")
+  termsAndConditions           String?         @map("terms_and_conditions") /// MST-007
+  msmeUdyamNo                  String?         @map("msme_udyam_no") /// MST-008
+  lutNo                        String?         @map("lut_no") /// MST-008
+  printBankAccountId           String?         @map("print_bank_account_id") @db.Uuid /// MST-008
+  logoFile                     String?         @map("logo_file") /// MST-008: file kept in ERPNext
+  signatureFile                String?         @map("signature_file")
+  tdsPayableLedger             String?         @map("tds_payable_ledger") /// MST-009 (only if Q-026 yes)
+  syncStatus                   SyncStatus      @default(PENDING) @map("sync_status")
+  syncError                    String?         @map("sync_error")
+  updatedById                  String?         @map("updated_by_id") @db.Uuid
+  createdAt                    DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt                    DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  company              Company             @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  defaultCustomerGroup MasterListEntry?    @relation("DefaultCustomerGroup", fields: [defaultCustomerGroupId, defaultCustomerGroupType], references: [id, listType], onDelete: Restrict)
+  defaultTerritory     MasterListEntry?    @relation("DefaultTerritory", fields: [defaultTerritoryId, defaultTerritoryType], references: [id, listType], onDelete: Restrict)
+  bankTransferAccount  CompanyBankAccount? @relation("BankTransferAccount", fields: [bankTransferAccountId], references: [id], onDelete: Restrict)
+  chequeAccount        CompanyBankAccount? @relation("ChequeAccount", fields: [chequeAccountId], references: [id], onDelete: Restrict)
+  upiAccount           CompanyBankAccount? @relation("UpiAccount", fields: [upiAccountId], references: [id], onDelete: Restrict)
+  printBankAccount     CompanyBankAccount? @relation("PrintBankAccount", fields: [printBankAccountId], references: [id], onDelete: Restrict)
+
+  @@map("company_settings")
 }
