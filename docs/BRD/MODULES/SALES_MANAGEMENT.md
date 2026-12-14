@@ -33,7 +33,7 @@ How selling works: a customer orders, we send the goods, we raise the GST invoic
 | (later) | Sales return + credit note | Flow steps R1/R2. A requirement ID is given when this module is detailed. | – |
 
 ## Pending Clarifications (asked one at a time when this module starts)
-- Are quotations needed before the sales order (Q-009)?
+- No quotation step (Q-009 answered: SO → DN → invoice → payment).
 - Can a delivery be partial? Can one invoice cover several deliveries?
 - Can an invoice be raised without an SO or delivery note (e.g. direct counter sale)?
 - E-invoice and e-way bill (Q-025).
