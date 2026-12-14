@@ -1,10 +1,12 @@
 import { Controller, Get, HttpStatus, Req } from '@nestjs/common';
+import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Request } from 'express';
 import { AccountingEngineClient } from '../accounting-engine/accounting-engine.client.js';
 import { AppError, ErrorCode } from '../common/error-codes.js';
 import { CORRELATION_HEADER } from '../common/correlation-id.middleware.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
+@ApiTags('health')
 @Controller('health')
 export class HealthController {
   constructor(
@@ -13,6 +15,7 @@ export class HealthController {
   ) {}
 
   /** Liveness: the process is up. */
+  @ApiOperation({ summary: 'Liveness: the backend process is up' })
   @Get()
   live() {
     return { status: 'ok', service: 'backend' };
@@ -22,6 +25,7 @@ export class HealthController {
    * Readiness of the whole chain: own DB, and Wrapper ready (Wrapper DB + ERPNext + ERPNext key).
    * Public for now: user authentication arrives with the AUTH module (REQ-AUTH-001).
    */
+  @ApiOperation({ summary: 'Readiness: own DB + Wrapper + ERPNext chain (SETUP-010)' })
   @Get('ready')
   async ready(@Req() req: Request) {
     const correlationId = String(req.headers[CORRELATION_HEADER] ?? '');

@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module.js';
 import type { Env } from './config/env.schema.js';
+import { setupSwagger, SWAGGER_PATH } from './swagger.js';
 
 export const API_PREFIX = 'api';
 
@@ -11,7 +12,12 @@ async function bootstrap(): Promise<void> {
   app.setGlobalPrefix(API_PREFIX);
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
   app.enableShutdownHooks();
-  const port = app.get(ConfigService<Env, true>).get('PORT', { infer: true });
+  const config = app.get(ConfigService<Env, true>);
+  const port = config.get('PORT', { infer: true });
+  if (config.get('SWAGGER_ENABLED', { infer: true })) {
+    setupSwagger(app);
+    new Logger('Bootstrap').log(`Swagger UI at http://localhost:${port}/${SWAGGER_PATH}`);
+  }
   await app.listen(port);
   new Logger('Bootstrap').log(`backend listening on :${port}/${API_PREFIX}`);
 }

@@ -1,5 +1,5 @@
 /**
- * DEV ONLY: mints a 5-minute service token as if from the Main Backend, for Postman testing.
+ * DEV ONLY: mints a 5-minute service token as if from the Main Backend, for Swagger UI testing ("Authorize" button).
  * Usage: yarn token:dev [tenantId]   (reads keys/main-backend.private.pem)
  */
 import { readFileSync } from 'node:fs';

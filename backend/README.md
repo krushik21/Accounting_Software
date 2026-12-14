@@ -15,6 +15,9 @@ yarn start:dev
 ```
 `SERVICE_PRIVATE_KEY` is the private half of the key pair made by `erpnext-wrapper$ yarn keys:generate` (newlines escaped as `\n`). The Wrapper only gets the public half.
 
+## Testing with Swagger
+Set `SWAGGER_ENABLED=true` in `.env` (development only) and open http://localhost:3001/api/docs.
+
 ## Endpoints so far
 | Method | Path | Purpose |
 |---|---|---|

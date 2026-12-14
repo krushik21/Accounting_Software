@@ -3,6 +3,11 @@ import { z } from 'zod';
 /** Validated environment. The app refuses to start if anything required is missing or malformed. */
 export const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  // Swagger UI for API testing. Off unless explicitly enabled.
+  SWAGGER_ENABLED: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((v) => v === 'true'),
   PORT: z.coerce.number().int().positive().default(3001),
   DATABASE_URL: z.string().startsWith('postgresql://'),
   ACCOUNTING_ENGINE_URL: z.url(),

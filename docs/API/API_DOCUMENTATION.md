@@ -2,6 +2,8 @@
 
 **Version:** 0.1 · **Status:** DRAFT. These are proposed contract *shapes*, not final endpoints. Each endpoint becomes final only when the module requirement that needs it is APPROVED (owner rule: "do not blindly implement all endpoints").
 
+**Live API docs / testing (owner decision 2026-12-14):** Swagger UI at `http://localhost:3001/api/docs` (Main Backend) and `http://localhost:3002/api/v1/docs` (Wrapper, internal), enabled with `SWAGGER_ENABLED=true`. The OpenAPI JSON is at `…/docs-json`.
+
 Two APIs exist (ADR-001):
 1. **Main Backend API** – used by Next.js. Defined per module later.
 2. **ERPNext Wrapper API** – used only by the Main Backend. Internal, versioned, documented below.

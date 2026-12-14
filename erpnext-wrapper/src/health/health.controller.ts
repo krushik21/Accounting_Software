@@ -1,10 +1,12 @@
 import { Controller, Get, HttpStatus, Req } from '@nestjs/common';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Public } from '../auth/public.decorator.js';
 import type { AuthedRequest } from '../auth/service-auth.guard.js';
 import { ErrorCode, WrapperError } from '../common/error-codes.js';
 import { ErpNextClient } from '../erpnext/erpnext.client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
+@ApiTags('health')
 @Controller('health')
 export class HealthController {
   constructor(
@@ -13,6 +15,7 @@ export class HealthController {
   ) {}
 
   /** Liveness: the process is up. No auth, no dependencies. */
+  @ApiOperation({ summary: 'Liveness (no token needed)' })
   @Public()
   @Get()
   live() {
@@ -20,6 +23,8 @@ export class HealthController {
   }
 
   /** Readiness: own database + ERPNext reachable + ERPNext credentials valid. Needs a service token. */
+  @ApiOperation({ summary: 'Readiness: Wrapper DB, ERPNext reachable, ERPNext API key valid' })
+  @ApiBearerAuth('service')
   @Get('ready')
   async ready(@Req() req: AuthedRequest) {
     const database = await this.prisma.isReachable();

@@ -29,6 +29,8 @@ describe('Health (e2e)', () => {
       .compile();
     app = moduleRef.createNestApplication();
     app.setGlobalPrefix('api');
+    const { setupSwagger } = await import('../src/swagger.js');
+    setupSwagger(app);
     await app.init();
   });
 
@@ -50,5 +52,11 @@ describe('Health (e2e)', () => {
     const res = await request(app.getHttpServer()).get('/api/health/ready').expect(503);
     expect(res.body.success).toBe(false);
     expect(res.body.error.retryable).toBe(true);
+  });
+
+  it('serves the OpenAPI document for Swagger UI', async () => {
+    const res = await request(app.getHttpServer()).get('/api/docs-json').expect(200);
+    expect(res.body.openapi).toMatch(/^3\./);
+    expect(Object.keys(res.body.paths)).toContain('/api/health/ready');
   });
 });
