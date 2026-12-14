@@ -9,7 +9,7 @@
 | Next.js frontend | frontend/ | 3000 | |
 | Main Backend (NestJS) | backend/ | 3001 | |
 | ERPNext Wrapper (NestJS) | erpnext-wrapper/ | 3002 (ADR-014) | new under ADR-001 |
-| PostgreSQL (main) | – | 5432 | |
+| PostgreSQL (main + wrapper DBs) | infra/ | 5434 (configurable, `POSTGRES_HOST_PORT`) | |
 | Wrapper DB | – | same server, separate DB/schema (ADR-011) | |
 | ERPNext | erpnext/ (frappe_docker) | 8080 | existing setup; custom image with India Compliance (ADR-005) |
 | MariaDB | inside frappe_docker | existing config | |
@@ -23,14 +23,14 @@ NEXT_PUBLIC_API_URL=http://localhost:3001/api
 backend/.env (no ERPNext settings any more, changed by ADR-001)
 ```
 PORT=3001
-DATABASE_URL=postgresql://USER:PASSWORD@localhost:5432/accounting_db
+DATABASE_URL=postgresql://USER:PASSWORD@localhost:5434/accounting_db
 ACCOUNTING_ENGINE_URL=http://localhost:3002/api/v1
 ACCOUNTING_ENGINE_SERVICE_CREDENTIAL=...   # mechanism per ADR-012
 ```
 erpnext-wrapper/.env
 ```
 PORT=3002
-WRAPPER_DATABASE_URL=postgresql://USER:PASSWORD@localhost:5432/erp_wrapper_db   # if ADR-011 option B
+WRAPPER_DATABASE_URL=postgresql://USER:PASSWORD@localhost:5434/erp_wrapper_db   # if ADR-011 option B
 ERPNEXT_DEFAULT_BASE_URL=http://localhost:8080
 ERPNEXT_API_KEY=...        # per site; moves to secret store / tenant registry later
 ERPNEXT_API_SECRET=...
