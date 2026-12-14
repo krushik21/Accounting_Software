@@ -5,14 +5,20 @@ import { CorrelationIdMiddleware } from './common/correlation-id.middleware.js';
 import { HttpExceptionFilter } from './common/http-exception.filter.js';
 import { ResponseEnvelopeInterceptor } from './common/response-envelope.interceptor.js';
 import { validateEnv } from './config/env.schema.js';
+import { AdminUsersModule } from './admin-users/admin-users.module.js';
+import { AuditModule } from './audit/audit.module.js';
+import { AuthModule } from './auth/auth.module.js';
 import { HealthModule } from './health/health.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 
-// User authentication (guards, users/roles) is added with the AUTH module after REQ-AUTH-001 is approved.
+// AuthModule registers a global guard: every route needs an admin login unless marked @Public() (REQ-AUTH-001).
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true, cache: true, validate: validateEnv }),
     PrismaModule,
+    AuditModule,
+    AuthModule,
+    AdminUsersModule,
     HealthModule,
   ],
   providers: [

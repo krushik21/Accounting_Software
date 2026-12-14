@@ -18,7 +18,7 @@ No app reads another app's database. Data moves only through APIs.
 
 | Area | Candidate tables (from guide) | Notes |
 |---|---|---|
-| Identity | users, roles, permissions | |
+| Identity | users, refresh_sessions (APPROVED, built: §2.2). roles/permissions tables deferred until staff roles exist | audit_events dropped by owner 2026-12-14 |
 | Tenancy | companies | business-level company; ERPNext site/company details are *not* stored here (Wrapper owns them) |
 | Masters | customers, suppliers, items, item_groups, units_of_measure, warehouses | GST fields stored with neutral names (e.g. tax_id, hsn_code) |
 | Workflows | sales_orders, sales_order_items, purchase_orders, purchase_order_items, delivery_notes, purchase_receipts | invoices and payments tables to be added when their requirements are written |
@@ -31,6 +31,33 @@ No app reads another app's database. Data moves only through APIs.
   - `accounting_references`: entity_type, entity_id, external_ref (opaque string returned by the Wrapper), external_status, last_synced_at, idempotency_key. Engine-neutral names so the Main Backend does not depend on ERPNext.
   - Application-level status lives on the business record itself (e.g. invoice.accounting_status = NOT_POSTED / POSTING / POSTED / POSTING_FAILED / CANCELLED). Exact statuses are set per module requirement.
   - Detailed HTTP request/response logs move to the Wrapper. The Main Backend keeps only business audit entries.
+
+### 2.2 AUTH tables (APPROVED by owner 2026-12-14; migration `20261214100000_auth_admin_login`)
+
+**`users`** (REQ-AUTH-001, 002)
+| Column | Type | Notes |
+|---|---|---|
+| id | UUID PK | |
+| email | text, unique | lower-case |
+| password_hash | text | Argon2id; plain password never stored |
+| full_name | text | |
+| role | enum `UserRole` (`ADMIN`), default ADMIN | more roles later |
+| is_active | boolean, default true | false blocks login and ends sessions |
+| created_by_id | UUID, nullable, FK users.id (ON DELETE SET NULL) | empty for the first admin |
+| created_at, updated_at | timestamptz(3) | |
+
+**`refresh_sessions`** (REQ-AUTH-003)
+| Column | Type | Notes |
+|---|---|---|
+| id | UUID PK | carried as `sid` in the access token |
+| user_id | UUID, FK users.id (ON DELETE CASCADE), indexed | |
+| token_hash | text, unique | SHA-256 of the refresh token; replaced on every refresh |
+| expires_at | timestamptz(3) | 7 days after login |
+| revoked_at | timestamptz(3), nullable | logout or admin disabled |
+| last_used_at | timestamptz(3), nullable | last refresh |
+| created_at | timestamptz(3) | |
+
+**History:** the approved draft also had `audit_events`; the owner removed it the same day ("audit_events not needed"). Security events go to the application log.
 
 ## 3. Wrapper data store (ADR-011: APPROVED 2026-12-14, Option B chosen)
 
