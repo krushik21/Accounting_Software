@@ -34,5 +34,5 @@ Automated: `backend/test/auth.e2e-spec.ts` (real PostgreSQL), `backend/test/heal
 | Date | Commit / env | Result | Notes |
 |---|---|---|---|
 | 2026-12-14 | feature/AUTH-admin-login, sandbox PostgreSQL 16 | PASS | backend unit 16/16, e2e 21/21. Live check: `admin:create` created the first admin and refused a second; login → `/auth/me` 200; no token 401; Swagger 200; `[Security]` log lines with correlation ID. |
-| | iMac | PENDING | Owner/iMac run via Swagger after merge. |
+| 2026-12-14 | bb5c4c2 (main), owner's iMac | PASS | After PR #30: argon2 built on install; `/health/ready` 200; `/auth/me` without token 401. Owner ran `yarn admin:create` (password hidden), logged in via Swagger and called `/auth/me`: "yes working" (owner). |
 

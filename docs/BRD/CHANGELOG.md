@@ -23,3 +23,4 @@
 | 2026-12-14 | 0.19 | AUTH requirements recorded: admin login in Main Backend + PostgreSQL only (REQ-AUTH-001..006 APPROVED), ADR-009 decided (15-min token + refresh). Password reset and lockout open (Q-019, Q-020; REQ-AUTH-007/008 DRAFT). | REQ-AUTH-001..008 | Owner decision cards |
 | 2026-12-14 | 0.20 | AUTH schema approved (users, refresh_sessions); audit_events removed by owner, REQ-AUTH-006 DEPRECATED. Admin login built (REQ-AUTH-001..005 CODE_COMPLETED). | REQ-AUTH-001..006 | Owner decision cards + message |
 | 2026-12-14 | 0.21 | Admin password minimum changed from 12 to 8 characters (owner). | REQ-AUTH-004, REQ-AUTH-005 | Owner message |
+| 2026-12-14 | 0.22 | Admin login verified on the owner's iMac (owner confirmed). REQ-AUTH-001..005 COMPLETED / PASSED. | REQ-AUTH-001..005 | Owner message |
