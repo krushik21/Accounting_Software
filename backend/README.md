@@ -53,7 +53,7 @@ Logins, logouts and admin changes are written to the log as `[Security]` lines w
 Feature modules inject `AccountingEngineClient` and call `request(method, path, ctx, body)`. It signs a 2-minute Ed25519 token per call (ADR-012) and sends `X-Tenant-Id`, `X-Correlation-Id`, `X-Acting-User-Id` and `Idempotency-Key`. It passes the Wrapper's standard error codes through.
 
 ## Scripts
-`yarn lint` · `yarn typecheck` · `yarn test` · `yarn test:e2e` · `yarn build` · `yarn prisma:migrate` (dev) · `yarn prisma:deploy` · `yarn admin:create`
+`yarn lint` · `yarn typecheck` · `yarn test` · `yarn test:e2e` · `yarn build` (also regenerates the Prisma client, so a pull that changes the schema builds without an extra step) · `yarn prisma:migrate` (dev) · `yarn prisma:deploy` · `yarn admin:create`
 
 The database e2e tests (`test/auth.e2e-spec.ts`) need `TEST_DATABASE_URL` pointing at an empty throw-away database with migrations applied; they are skipped without it. CI provides one.
 
