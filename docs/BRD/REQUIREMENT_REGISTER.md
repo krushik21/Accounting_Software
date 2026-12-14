@@ -103,3 +103,4 @@ Note: REQ-GEN-001 and REQ-GEN-002 restate what the owner already said; they stay
 | 2026-12-14 | REQ-GEN-004 | API testing with Postman collections | API testing with Swagger UI (OpenAPI) built into backend and Wrapper | Owner preference | Owner 2026-12-14 |
 | 2026-12-14 | REQ-AUTH-001 | DRAFT: admin login with users, roles, permissions tables | APPROVED: admin login, email + password, PostgreSQL only; split into REQ-AUTH-001..008 | Owner answered AUTH questions | Owner decision cards |
 | 2026-12-14 | REQ-AUTH-006 | APPROVED: audit log of logins, logouts and admin changes (table) | DEPRECATED: no audit table; events in the application log only | Owner: "audit_events not needed" | Owner 2026-12-14 |
+| 2026-12-14 | REQ-AUTH-004/005 (design detail) | Admin password at least 12 characters | At least 8 characters | Owner asked for shorter passwords | Owner message 2026-12-14 |

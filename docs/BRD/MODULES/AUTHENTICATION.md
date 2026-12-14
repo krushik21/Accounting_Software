@@ -33,7 +33,7 @@ An admin logs in with email and password. The backend checks them against our us
 - Endpoints (prefix `/api`): `POST /auth/login`, `POST /auth/refresh`, `POST /auth/logout`, `GET /auth/me`, `GET /admin-users`, `POST /admin-users`, `PATCH /admin-users/{id}` (enable/disable).
 - All other backend endpoints require a valid access token, except health checks.
 - Setup command: `yarn admin:create` (prompts for email, name and password; refuses if any user exists).
-- Admin passwords set through the API or the setup command must be at least 12 characters.
+- Admin passwords set through the API or the setup command must be at least 8 characters (owner 2026-12-14; first draft said 12).
 
 ## Pending Clarifications
 - Q-019: forgotten password reset (owner skipped the decision card 2026-12-14).

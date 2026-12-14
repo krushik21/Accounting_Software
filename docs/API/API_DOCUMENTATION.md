@@ -74,7 +74,7 @@ All endpoints need `Authorization: Bearer <accessToken>` except those marked pub
 | POST | `/api/auth/logout` | none | `{ loggedOut: true }`; session ends at once | 401 |
 | GET | `/api/auth/me` | | user | 401 |
 | GET | `/api/admin-users` | | list of users | 401 |
-| POST | `/api/admin-users` | `{ email, fullName, password (≥12) }` | user (201) | 400, 409 DUPLICATE |
+| POST | `/api/admin-users` | `{ email, fullName, password (≥8) }` | user (201) | 400, 409 DUPLICATE |
 | PATCH | `/api/admin-users/{id}` | `{ isActive }` | user | 400, 404 NOT_FOUND, 409 CONFLICT_STATE (disable yourself / last admin) |
 
 `user` = `{ id, email, fullName, role, isActive, createdAt }`. Password hashes and tokens are never returned except the tokens issued by login/refresh.

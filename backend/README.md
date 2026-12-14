@@ -12,7 +12,7 @@ corepack enable            # once, with Node 24 active
 yarn install               # also runs `prisma generate`
 cp .env.example .env       # DATABASE_URL (port 5434), Wrapper URL, SERVICE_PRIVATE_KEY, AUTH_JWT_SECRET
 yarn prisma:deploy         # create/upgrade tables in accounting_db
-yarn admin:create          # ONCE: create the first admin (asks for email, name, password)
+yarn admin:create          # ONCE: create the first admin (asks for email, name, password; password is hidden)
 yarn start:dev
 ```
 `AUTH_JWT_SECRET`: any random string of 32+ characters, e.g. `openssl rand -base64 48`. Never commit it.
@@ -33,7 +33,7 @@ Set `SWAGGER_ENABLED=true` in `.env` (development only) and open http://localhos
 | POST | `/api/auth/logout` | ends this session at once |
 | GET | `/api/auth/me` | the logged-in admin |
 | GET | `/api/admin-users` | list admins |
-| POST | `/api/admin-users` | create an admin (password ≥ 12 characters) |
+| POST | `/api/admin-users` | create an admin (password ≥ 8 characters) |
 | PATCH | `/api/admin-users/{id}` | `{ "isActive": false }` disables (sessions end at once), `true` re-enables |
 
 Every endpoint needs a login (`Authorization: Bearer <accessToken>`) except health, login and refresh. Admin login is ours only: not ERPNext users, not the Wrapper's service tokens (docs/BRD/MODULES/AUTHENTICATION.md).
