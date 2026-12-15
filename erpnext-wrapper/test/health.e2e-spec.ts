@@ -19,7 +19,11 @@ describe('Health (e2e)', () => {
     const { AppModule } = await import('../src/app.module.js');
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
       .overrideProvider(PrismaService)
-      .useValue({ isReachable: async () => true, $disconnect: async () => undefined, onModuleDestroy: async () => undefined })
+      .useValue({
+        isReachable: async () => true,
+        $disconnect: async () => undefined,
+        onModuleDestroy: async () => undefined,
+      })
       .overrideProvider(ErpNextClient)
       .useValue({ ping: async () => true, getLoggedUser: async () => 'wrapper@test' })
       .compile();
@@ -33,8 +37,15 @@ describe('Health (e2e)', () => {
   afterAll(async () => app.close());
 
   it('GET /api/v1/health is public and enveloped, echoing the correlation id', async () => {
-    const res = await request(app.getHttpServer()).get('/api/v1/health').set('X-Correlation-Id', 'abc-123').expect(200);
-    expect(res.body).toEqual({ success: true, data: { status: 'ok', service: 'erpnext-wrapper' }, meta: { correlationId: 'abc-123' } });
+    const res = await request(app.getHttpServer())
+      .get('/api/v1/health')
+      .set('X-Correlation-Id', 'abc-123')
+      .expect(200);
+    expect(res.body).toEqual({
+      success: true,
+      data: { status: 'ok', service: 'erpnext-wrapper' },
+      meta: { correlationId: 'abc-123' },
+    });
     expect(res.headers['x-correlation-id']).toBe('abc-123');
   });
 

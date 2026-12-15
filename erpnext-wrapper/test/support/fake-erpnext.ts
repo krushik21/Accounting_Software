@@ -73,19 +73,25 @@ export class FakeErpNext {
     return (this.table(doctype).get(name) as T) ?? null;
   }
 
-  async listDocs<T>(doctype: string, opts: { filters?: unknown[] } = {}): Promise<T[]> {
+  async listDocs<T>(
+    doctype: string,
+    opts: { filters?: unknown[]; limit?: number; start?: number; orderBy?: string } = {},
+  ): Promise<T[]> {
     const filters = (opts.filters ?? []).map((f) => f as unknown[]);
     const linkName = filters.find((f) => f[1] === 'link_name')?.[3];
     // Plain [field, '=', value] filters on the document itself.
     const plain = filters.filter((f) => f.length === 3 && f[1] === '=');
-    return [...this.table(doctype).values()].filter(
-      (d) =>
-        (linkName === undefined ||
-          (d.links as { link_name: string }[] | undefined)?.some(
-            (l) => l.link_name === linkName,
-          )) &&
-        plain.every((f) => (d[f[0] as string] ?? 0) === f[2]),
-    ) as T[];
+    return [...this.table(doctype).values()]
+      .filter(
+        (d) =>
+          (linkName === undefined ||
+            (d.links as { link_name: string }[] | undefined)?.some(
+              (l) => l.link_name === linkName,
+            )) &&
+          plain.every((f) => (d[f[0] as string] ?? 0) === f[2]),
+      )
+      .sort((a, b) => (opts.orderBy ? a.name.localeCompare(b.name) : 0))
+      .slice(opts.start ?? 0, (opts.start ?? 0) + (opts.limit ?? 1_000_000)) as T[];
   }
 
   async insertDoc<T>(doctype: string, doc: Record<string, unknown>): Promise<T> {

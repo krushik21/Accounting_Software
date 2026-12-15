@@ -71,6 +71,23 @@ describe.skipIf(!DB)('Items (e2e, real database)', () => {
       if (path.startsWith('/item-attributes/'))
         return { erpName: body.isNumeric || (body.values as unknown[]).length ? body.name : null };
       if (path.startsWith('/items/')) return { erpName: body.itemCode };
+      if (path.startsWith('/hsn-codes?'))
+        return path.includes('start=0&')
+          ? {
+              codes: [
+                { code: '52', description: 'Cotton' },
+                { code: '520812', description: 'Plain weave, of cotton' },
+                { code: '620520', description: 'Of cotton' },
+              ],
+              next: 500,
+            }
+          : {
+              codes: [
+                { code: '620530', description: 'Of synthetic fibres' },
+                { code: '996511', description: 'Road transport services of goods' },
+              ],
+              next: null,
+            };
       return {};
     },
   };
@@ -92,6 +109,7 @@ describe.skipIf(!DB)('Items (e2e, real database)', () => {
     await db.itemAttribute.deleteMany();
     await db.hsnTaxRate.deleteMany();
     await db.hsnCode.deleteMany();
+    await db.hsnCatalogEntry.deleteMany();
   }
 
   beforeAll(async () => {
@@ -307,6 +325,48 @@ describe.skipIf(!DB)('Items (e2e, real database)', () => {
         gstRate: 0,
         gstTreatment: 'TAXABLE',
       }).expect(400);
+    });
+
+    it('REQ-ITM-011: shared list imported from accounting in pages (safe to repeat), searched, used when adding a code', async () => {
+      const r = await post('/api/hsn-catalog/import').expect(200);
+      expect(r.body.data).toEqual({ total: 5, added: 5, updated: 0 });
+      expect(calls.map((c) => c.path)).toEqual([
+        '/hsn-codes?start=0&limit=500',
+        '/hsn-codes?start=500&limit=500',
+      ]);
+      expect((await post('/api/hsn-catalog/import').expect(200)).body.data).toEqual({
+        total: 5,
+        added: 0,
+        updated: 0,
+      });
+      const byDigits = (await get('/api/hsn-catalog?search=6205').expect(200)).body.data;
+      expect(byDigits.codes.map((c: { code: string }) => c.code)).toEqual(['620520', '620530']);
+      const byWords = (await get('/api/hsn-catalog?search=COTTON').expect(200)).body.data;
+      expect(byWords.codes).toEqual([
+        { code: '52', description: 'Cotton', kind: 'GOODS', usableOnItems: false },
+        {
+          code: '520812',
+          description: 'Plain weave, of cotton',
+          kind: 'GOODS',
+          usableOnItems: true,
+        },
+        { code: '620520', description: 'Of cotton', kind: 'GOODS', usableOnItems: true },
+      ]);
+      expect((await get('/api/hsn-catalog?kind=SERVICE').expect(200)).body.data.total).toBe(1);
+      const h = await post('/api/hsn-codes', {
+        code: '620530',
+        rates: [{ validFrom: '2025-09-22', gstRate: 5, gstTreatment: 'TAXABLE' }],
+      }).expect(201);
+      expect(h.body.data.description).toBe('Of synthetic fibres');
+      const missing = await post('/api/hsn-codes', { code: '620599', description: 'Typed' }).expect(
+        400,
+      );
+      expect(missing.body.error.details[0].issue).toContain('not in the official HSN/SAC list');
+    });
+
+    it('before the shared list is imported, a typed code needs a description', async () => {
+      const r = await post('/api/hsn-codes', { code: '540233' }).expect(400);
+      expect(r.body.error.details[0].field).toBe('description');
     });
 
     it('a new rate row sends every item with the code again, with all its rows', async () => {

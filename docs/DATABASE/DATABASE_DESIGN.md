@@ -191,6 +191,8 @@ Same standard as §2.5: `company_id`, sync columns (ADR-007) where the record go
 
 **`hsn_tax_rates`**: id, hsn_code_id FK, valid_from date, min_net_rate, max_net_rate numeric(18,2) null, gst_rate numeric(5,2) (0/5/18/40), gst_treatment enum TAXABLE / NIL_RATED / EXEMPT / NON_GST, created_by_id, created_at; CHECKs: treatment vs rate, max > min; unique (hsn_code_id, valid_from, min_net_rate); overlapping bands on one date refused by the service. Rows are never edited; a new dated row replaces an old one from its date.
 
+**`hsn_catalog`** (REQ-ITM-011, owner 2026-12-15 06:23 UTC): the official HSN/SAC list shared by all companies (no company_id). code text PK (2–8 digits), description, kind GOODS / SERVICE, imported_at. Filled by the import call from ERPNext; read-only otherwise. `hsn_codes.code` must be in it once it has rows.
+
 Sync entity types added to `sync_jobs`: ITEM_ATTRIBUTE, ITEM. An HSN rate row queues one ITEM job per item using that code.
 
 ## 3. Wrapper data store (ADR-011: APPROVED 2026-12-14, Option B chosen)

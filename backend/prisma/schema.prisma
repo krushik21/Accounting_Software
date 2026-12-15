@@ -440,3 +440,14 @@ model HsnTaxRate {
   @@unique([hsnCodeId, validFrom, minNetRate])
   @@map("hsn_tax_rates")
 }
+
+/// REQ-ITM-011: the official HSN/SAC list copied from ERPNext (India Compliance's GST HSN Code), shared by all companies.
+model HsnCatalogEntry {
+  code        String   @id /// 2–8 digits (chapters and headings included)
+  description String
+  kind        ItemType /// SERVICE when the code starts with 99
+  importedAt  DateTime @default(now()) @map("imported_at") @db.Timestamptz(3)
+
+  @@index([description])
+  @@map("hsn_catalog")
+}

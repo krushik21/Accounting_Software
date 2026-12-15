@@ -40,12 +40,13 @@ export class HsnService {
       if (clash) throw invalid('rates', overlapMessage(row, clash));
       rows.push(row);
     }
+    const description = await this.catalogDescription(dto.code, dto.description);
     const id = await this.sync.write(async (tx) => {
       const h = await tx.hsnCode.create({
         data: {
           companyId: company.id,
           code: dto.code,
-          description: dto.description,
+          description,
           kind: dto.code.startsWith('99') ? 'SERVICE' : 'GOODS',
           createdById: actorId,
           rates: { create: rows.map((r) => ({ ...toDb(r), createdById: actorId })) },
@@ -106,6 +107,23 @@ export class HsnService {
     }, 'A rate row with this date and price band already exists');
     this.sync.worker.nudge();
     return this.get(id);
+  }
+
+  /**
+   * REQ-ITM-011: once the shared list is imported, the code must be in it; its description is used
+   * unless the admin gives one. Before the import, codes are typed with a description.
+   */
+  private async catalogDescription(code: string, given?: string): Promise<string> {
+    const entry = await this.sync.prisma.hsnCatalogEntry.findUnique({ where: { code } });
+    if (!entry && (await this.sync.prisma.hsnCatalogEntry.count()) > 0)
+      throw invalid('code', `${code} is not in the official HSN/SAC list: check the code`);
+    const description = given || entry?.description;
+    if (!description)
+      throw invalid(
+        'description',
+        'give a description (the shared HSN/SAC list is not imported yet)',
+      );
+    return description.slice(0, 300);
   }
 
   private async resendItems(

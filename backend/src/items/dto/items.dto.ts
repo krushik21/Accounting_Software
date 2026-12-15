@@ -142,12 +142,16 @@ export class CreateHsnCodeDto {
   @Transform(trim)
   @Matches(/^([0-9]{6}|[0-9]{8})$/, { message: 'code must be 6 or 8 digits' })
   code!: string;
-  @ApiProperty({ example: 'Men’s or boys’ shirts of cotton' })
+  @ApiPropertyOptional({
+    example: 'Men’s or boys’ shirts of cotton',
+    description: 'Default: the description in the shared HSN/SAC list',
+  })
+  @IsOptional()
   @Transform(trim)
   @Matches(/^[^<>"\\]{2,300}$/, {
     message: 'description must be 2–300 characters without < > " \\',
   })
-  description!: string;
+  description?: string;
   @ApiPropertyOptional({ type: [RateRowDto], description: 'First GST rate rows' })
   @IsOptional()
   @IsArray()
@@ -383,6 +387,36 @@ export class ListItemsQuery {
   @IsOptional()
   @IsIn(['PENDING', 'PROCESSING', 'SUCCESS', 'RETRY_REQUIRED', 'FAILED'])
   syncStatus?: string;
+  @ApiPropertyOptional({ default: 1 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  page?: number;
+  @ApiPropertyOptional({ default: 50, maximum: 200 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(200)
+  pageSize?: number;
+}
+
+/** REQ-ITM-011: search the shared HSN/SAC list. */
+export class HsnCatalogQuery {
+  @ApiPropertyOptional({
+    example: '6205',
+    description: 'Digits: codes starting with them; words: in the description',
+  })
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @MaxLength(100)
+  search?: string;
+  @ApiPropertyOptional({ enum: ['GOODS', 'SERVICE'], description: 'GOODS = HSN, SERVICE = SAC' })
+  @IsOptional()
+  @IsIn(['GOODS', 'SERVICE'])
+  kind?: 'GOODS' | 'SERVICE';
   @ApiPropertyOptional({ default: 1 })
   @IsOptional()
   @Type(() => Number)

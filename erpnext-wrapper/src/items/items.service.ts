@@ -157,6 +157,29 @@ export class ItemsService {
     return { erpName: dto.itemCode };
   }
 
+  /**
+   * REQ-ITM-011: one page of the official HSN/SAC list (India Compliance's GST HSN Code), in code order.
+   * `next` is the start of the following page, or null after the last one.
+   */
+  async hsnCatalog(
+    tenantId: string,
+    start: number,
+    limit: number,
+  ): Promise<{ codes: { code: string; description: string }[]; next: number | null }> {
+    await this.company(tenantId);
+    const rows = await this.erp.listDocs<{ name: string; hsn_code?: string; description?: string }>(
+      'GST HSN Code',
+      { fields: ['name', 'hsn_code', 'description'], start, limit, orderBy: 'name asc' },
+    );
+    const codes = rows
+      .map((r) => ({
+        code: String(r.hsn_code ?? r.name).trim(),
+        description: (r.description ?? '').trim(),
+      }))
+      .filter((r) => /^[0-9]{2,8}$/.test(r.code));
+    return { codes, next: rows.length === limit ? start + limit : null };
+  }
+
   /** India Compliance ships the official HSN/SAC list; add the code if this site lacks it. */
   private async ensureHsn(code: string, description: string) {
     if (await this.erp.getDoc('GST HSN Code', code)) return;

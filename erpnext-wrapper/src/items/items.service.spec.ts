@@ -280,6 +280,31 @@ describe('ItemsService (Wrapper)', () => {
       expect(await erp.getDoc('Item', 'SHIRT-CTN')).not.toBeNull();
     });
 
+    it('REQ-ITM-011: reads the HSN/SAC list page by page in code order', async () => {
+      erp.docs.set(
+        'GST HSN Code',
+        new Map(
+          [
+            { name: '620520', hsn_code: '620520', description: 'Of cotton ' },
+            { name: '52', hsn_code: '52', description: 'Cotton' },
+            { name: '996511', hsn_code: '996511', description: 'Road transport of goods' },
+          ].map((d) => [d.name, d]),
+        ),
+      );
+      const p1 = await svc.hsnCatalog('t1', 0, 2);
+      expect(p1).toEqual({
+        codes: [
+          { code: '52', description: 'Cotton' },
+          { code: '620520', description: 'Of cotton' },
+        ],
+        next: 2,
+      });
+      expect(await svc.hsnCatalog('t1', 2, 2)).toEqual({
+        codes: [{ code: '996511', description: 'Road transport of goods' }],
+        next: null,
+      });
+    });
+
     it('unknown tenant is refused', async () => {
       await expect(svc.upsertItem('nope', MAIN)).rejects.toMatchObject({
         code: 'TENANT_NOT_FOUND',

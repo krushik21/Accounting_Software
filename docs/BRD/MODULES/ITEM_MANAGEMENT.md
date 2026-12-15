@@ -1,7 +1,7 @@
 # Item Management – Module BRD
 
 **Module code:** ITM
-**Module status:** FIRST RELEASE. Requirements REQ-ITM-001..010, the rules in §6 and the tables in DATABASE_DESIGN §2.6 **APPROVED** by the owner on 2026-12-15 06:05 UTC (decision card "Approve, build all in PR 47"). Written from the owner's answers (decision cards, 05:22–06:05 UTC).
+**Module status:** FIRST RELEASE. Requirements REQ-ITM-001..010 (and REQ-ITM-011, 06:23 UTC), the rules in §6 and the tables in DATABASE_DESIGN §2.6 **APPROVED** by the owner on 2026-12-15 06:05 UTC (decision card "Approve, build all in PR 47"). Written from the owner's answers (decision cards, 05:22–06:05 UTC).
 **Last updated:** 2026-12-15
 
 > Every requirement carries an ID `REQ-ITM-NNN` and a BRD status. Anything not decided by the owner is labelled **DRAFT** or **ASSUMPTION**.
@@ -38,6 +38,7 @@ Admins only (release 1, as in AUTH). Every create/edit/disable is written to the
 | REQ-ITM-007 | Standard prices | Each item/variant may store one standard selling and one standard buying rate, **before GST**. They fill in on orders and bills and can be changed there. Kept in our app only. | APPROVED |
 | REQ-ITM-008 | Lot tracking switch | Each goods item has a "track lots" switch. For those items, receipts and deliveries record a lot/roll number (built with the stock module). | APPROVED |
 | REQ-ITM-009 | Edit and disable rules | Code never changes. Once an item is used on any document: stock unit, type (goods/service), variant options and lot switch lock. Name, description, group, HSN, prices, buy/sell flags stay editable. To change a locked field, disable the item and create a new one. Disabling a main item disables its variants. Disabled items stay in history and cannot be picked on new documents. | APPROVED |
+| REQ-ITM-011 | Shared HSN/SAC list | The official HSN/SAC list (code + description) is copied once from ERPNext (India Compliance's GST HSN Code list) into one shared table for all companies, by an import call that is safe to repeat. A search API finds codes by digits or words. When the admin adds an HSN/SAC code with its GST rates, the code is picked from this list and its description fills in. GST rates are not taken from the list: they stay in our HSN rate rows (REQ-ITM-006). | APPROVED |
 | REQ-ITM-010 | Sync to ERPNext | Every item change is queued in the sync outbox (ADR-007) and sent to ERPNext by the worker as a non-stock item with its GST rows; the item shows its sync status and an admin can retry a failed sync. | APPROVED |
 
 ## 6. Business rules (APPROVED 2026-12-15 06:05 UTC with the BRD)
@@ -101,7 +102,9 @@ See [DATABASE_DESIGN.md §2.6](../../DATABASE/DATABASE_DESIGN.md) (DRAFT): `item
 | POST | /item-attributes/defaults | Create Colour, Size, Design (safe to repeat) |
 | GET / POST | /item-attributes | List / create options |
 | GET / PATCH | /item-attributes/:id | Read / add values, rename value text, disable |
-| GET / POST | /hsn-codes | List / add HSN/SAC codes |
+| POST | /hsn-catalog/import | Copy the official HSN/SAC list from accounting (safe to repeat) |
+| GET | /hsn-catalog | Search the shared list (digits or words, paged) |
+| GET / POST | /hsn-codes | List / add HSN/SAC codes (picked from the shared list) |
 | GET / PATCH | /hsn-codes/:id | Read / edit description, disable |
 | POST | /hsn-codes/:id/rates | Add a dated rate row (re-syncs the code's items) |
 | GET / POST | /items | List (filters: search, group, type, active, main/variant, sync status) / create |
@@ -155,15 +158,18 @@ Company setup (COM), item groups and units (REQ-MST-005), sync outbox (ADR-007),
 6. A variant (or an item using an option) waits until its main item and options are in accounting; meanwhile it shows RETRY_REQUIRED with "Waiting for … to reach accounting" and is retried automatically.
 7. Editing an HSN description re-sends its items (the description is stored on the ERPNext GST HSN Code only when the code is missing there).
 8. Allowed GST rates on a row: 0, 5, 18, 40 (as in §8). Old 12% / 28% templates in ERPNext are left unused.
+9. Shared HSN list (REQ-ITM-011): it keeps every code ERPNext has (2 to 8 digits, chapters included, so searches show the headings), but only 6- or 8-digit codes can be added for items (Q-028). Once the list is imported, a code must be in it; before the import, codes can still be typed with a description. The import reads 500 codes per page and updates descriptions that changed.
 
 ## Built (2026-12-15, PR 47)
 - Database: migration `20261215100000_items` (7 tables, checks for codes, HSN digits, treatment vs rate, bands, unit conversions, service rules).
 - Main Backend: `/api/item-attributes`, `/api/hsn-codes`, `/api/items` (§18), every response documented in Swagger; sync handlers ITEM_ATTRIBUTE and ITEM on the outbox.
 - Wrapper: `PUT /api/v1/item-attributes/:ref` (Item Attribute) and `PUT /api/v1/items/:ref` (Item, non-stock, HSN, GST rows; GST HSN Code created if missing). Check-before-create, writes only what differs.
 - Tests: unit tests for the rules and Wrapper calls, end-to-end tests against PostgreSQL.
+- Shared HSN/SAC list (REQ-ITM-011): migration `20261215110000_hsn_catalog`, `/api/hsn-catalog` (search) and `/api/hsn-catalog/import`; Wrapper `GET /api/v1/hsn-codes?start=&limit=` reads ERPNext's GST HSN Code list in pages.
 - Still to do: test on the iMac against the real ERPNext (steps in the PR).
 
 ## History
 - 2026-12-14: placeholder; one-line DRAFT REQ-ITM-001 "Create and maintain items".
 - 2026-12-15: Owner answers (decision cards): mix of fabric, yarn and garments (05:22); variants under one main item (05:23); buy/sell in different units, roll length varies (05:23); codes typed by admin (05:25); GST from HSN automatically (05:25); service items for charges (05:28); one standard selling and buying price (05:49); prices before GST (05:50); asked for more questions before the draft (05:55); options admin-defined starting with Colour, Size, Design (05:55); lot tracking switch on items (05:55); lock key fields once used (05:56). Postman Item folder analysed (05:58 request) and docs checked (05:59 request). REQ-ITM-001 replaced by REQ-ITM-001..010 (DRAFT).
+- 2026-12-15 06:23 UTC: Owner asked for a shared HSN/SAC list fetched from ERPNext to pick from, for all companies; approved by decision card ("Yes, add it to PR 47"). Added REQ-ITM-011 (APPROVED).
 - 2026-12-15 06:05 UTC: Owner approved the whole draft (REQ-ITM-001..010, rules, tables) and asked for the full module in PR 47.

@@ -22,12 +22,14 @@ import {
   CreateHsnCodeDto,
   CreateItemDto,
   CreateVariantsDto,
+  HsnCatalogQuery,
   ListItemsQuery,
   RateRowDto,
   UpdateAttributeDto,
   UpdateHsnCodeDto,
   UpdateItemDto,
 } from './dto/items.dto.js';
+import { HsnCatalogService } from './hsn-catalog.service.js';
 import { HsnService } from './hsn.service.js';
 import { ItemsService } from './items.service.js';
 
@@ -151,6 +153,58 @@ export class ItemAttributesController {
   }
 }
 
+// ---------------- shared HSN / SAC list (REQ-ITM-011) ----------------
+
+@ApiTags('items')
+@ApiBearerAuth('user')
+@ApiError(401, 'Not logged in, or the access token has expired or was revoked', 'UNAUTHENTICATED')
+@Controller('hsn-catalog')
+export class HsnCatalogController {
+  constructor(private readonly catalog: HsnCatalogService) {}
+
+  @ApiOperation({
+    summary:
+      'Search the official HSN/SAC list shared by all companies (digits = code starts with, words = description). Pick a code from here when adding an HSN code.',
+  })
+  @ApiSuccess(200, 'One page of codes, by code; usableOnItems = 6 or 8 digits', {
+    codes: [
+      { code: '6205', description: "Men's or boys' shirts", kind: 'GOODS', usableOnItems: false },
+      { code: '620520', description: 'Of cotton', kind: 'GOODS', usableOnItems: true },
+    ],
+    total: 2,
+    page: 1,
+    pageSize: 50,
+  })
+  @ApiValidationError()
+  @Get()
+  search(@Query() q: HsnCatalogQuery) {
+    return this.catalog.search(q);
+  }
+
+  @ApiOperation({
+    summary:
+      'Copy the official HSN/SAC list from accounting (India Compliance) into the shared list, 500 codes per page. Safe to repeat: adds new codes and updates changed descriptions. GST rates are not copied.',
+  })
+  @ApiSuccess(200, 'How many codes were read, added and updated', {
+    total: 21345,
+    added: 21345,
+    updated: 0,
+  })
+  @ApiNotFound('Company (none set up yet)')
+  @NOT_READY()
+  @ApiError(
+    502,
+    'The accounting service could not be reached or answered with an error',
+    'ACCOUNTING_ENGINE_ERROR',
+  )
+  @ApiError(504, 'The accounting service did not answer in time', 'TIMEOUT')
+  @Post('import')
+  @HttpCode(200)
+  import(@Req() req: Request) {
+    return this.catalog.import(requestContext(req));
+  }
+}
+
 // ---------------- HSN / SAC (REQ-ITM-006) ----------------
 
 @ApiTags('items')
@@ -171,7 +225,7 @@ export class HsnCodesController {
 
   @ApiOperation({
     summary:
-      'Add an HSN (goods) or SAC (services, starts with 99) code, 6 or 8 digits, with its first GST rate rows. Kept in our app; sent to accounting with each item.',
+      'Add an HSN (goods) or SAC (services, starts with 99) code, 6 or 8 digits, picked from the shared list (description fills in), with its first GST rate rows. Kept in our app; sent to accounting with each item.',
   })
   @ApiSuccess(201, 'Saved', { ...EX_HSN, itemCount: 0 })
   @ApiError(

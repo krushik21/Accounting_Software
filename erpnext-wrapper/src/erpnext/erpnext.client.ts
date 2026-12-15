@@ -46,12 +46,20 @@ export class ErpNextClient {
 
   async listDocs<T>(
     doctype: string,
-    opts: { filters?: unknown[]; fields?: string[]; limit?: number } = {},
+    opts: {
+      filters?: unknown[];
+      fields?: string[];
+      limit?: number;
+      start?: number;
+      orderBy?: string;
+    } = {},
   ): Promise<T[]> {
     const q = new URLSearchParams();
     if (opts.filters) q.set('filters', JSON.stringify(opts.filters));
     q.set('fields', JSON.stringify(opts.fields ?? ['name']));
     q.set('limit_page_length', String(opts.limit ?? 20));
+    if (opts.start) q.set('limit_start', String(opts.start));
+    if (opts.orderBy) q.set('order_by', opts.orderBy);
     const body = await this.request<{ data: T[] }>(
       'GET',
       `/api/resource/${enc(doctype)}?${q.toString()}`,

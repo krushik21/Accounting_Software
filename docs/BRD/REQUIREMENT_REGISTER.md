@@ -77,6 +77,7 @@ Tracks every requirement through business approval, development and testing. BRD
 | REQ-ITM-007 | Item | One standard selling and buying rate, before GST, our app only | APPROVED | CODE_COMPLETED | PENDING | Owner decision cards 2026-12-15; approved 06:05 UTC |
 | REQ-ITM-008 | Item | Lot tracking switch per item | APPROVED | CODE_COMPLETED | PENDING | Owner decision cards 2026-12-15; approved 06:05 UTC |
 | REQ-ITM-009 | Item | Edit and disable rules: key fields lock once used | APPROVED | CODE_COMPLETED | PENDING | Owner decision cards 2026-12-15; approved 06:05 UTC |
+| REQ-ITM-011 | Item | Shared HSN/SAC list imported from ERPNext; HSN codes picked from it (rates stay ours) | APPROVED | CODE_COMPLETED | PENDING | Owner decision card 2026-12-15 06:23 UTC |
 | REQ-ITM-010 | Item | Sync items and options to ERPNext as non-stock items (outbox, status, retry) | APPROVED | CODE_COMPLETED | PENDING | Owner decision cards 2026-12-15; approved 06:05 UTC |
 | REQ-PUR-001 | Purchase | Purchase Order, in our app only (ADR-017) | DRAFT | NOT_STARTED | PENDING | Owner 2026-12-14 |
 | REQ-PUR-002 | Purchase | Purchase Receipt (goods received; stock in our app), our app only (ADR-017) | DRAFT | NOT_STARTED | PENDING | Owner 2026-12-14 |
