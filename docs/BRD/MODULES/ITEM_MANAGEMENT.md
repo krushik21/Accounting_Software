@@ -1,7 +1,7 @@
 # Item Management – Module BRD
 
 **Module code:** ITM
-**Module status:** FIRST RELEASE. Requirements REQ-ITM-001..010 written as **DRAFT** on 2026-12-15 from the owner's answers (decision cards, 05:22–05:57 UTC). Waiting for the owner's approval. Nothing is built before that.
+**Module status:** FIRST RELEASE. Requirements REQ-ITM-001..010, the rules in §6 and the tables in DATABASE_DESIGN §2.6 **APPROVED** by the owner on 2026-12-15 06:05 UTC (decision card "Approve, build all in PR 47"). Written from the owner's answers (decision cards, 05:22–06:05 UTC).
 **Last updated:** 2026-12-15
 
 > Every requirement carries an ID `REQ-ITM-NNN` and a BRD status. Anything not decided by the owner is labelled **DRAFT** or **ASSUMPTION**.
@@ -29,18 +29,18 @@ Admins only (release 1, as in AUTH). Every create/edit/disable is written to the
 ## 5. Functional requirements
 | ID | Title | Description | BRD Status |
 |---|---|---|---|
-| REQ-ITM-001 | Goods items | An admin creates, edits, lists, searches and disables goods items: code (typed by the admin), name, description, item group, stock unit, HSN code, can be bought / can be sold. | DRAFT |
-| REQ-ITM-002 | Service (charge) items | An admin creates service items such as Freight, Packing, Cartage: no stock, SAC code (starts with 99) and GST from the SAC rate list, used as lines on bills. | DRAFT |
-| REQ-ITM-003 | Variant options | Admin-defined options with their values and short forms (e.g. Colour: Red = RED). Colour, Size and Design are created ready to use; the admin adds more (Width, GSM, Count…). An option may be a number range (from, to, step), e.g. Width 44–60 step 2. | DRAFT |
-| REQ-ITM-004 | Main items and variants | A main item lists which options it uses. The admin creates variants by choosing values (one or all combinations). Variant code = main code + value short forms (SHIRT-CTN-RED-M); variant name = main name + values. Variants take group, unit, HSN, type, lot switch and units from the main item; each has its own prices. Only variants go on bills, never the main item. | DRAFT |
-| REQ-ITM-005 | Units | Each item has one stock unit (metre, kg, piece…). Extra units can be added for buying/selling, either with a fixed conversion (1 Box = 10 Piece) or marked "varies" (Roll: the actual metres are entered on each receipt or delivery). | DRAFT |
-| REQ-ITM-006 | HSN/SAC codes and GST rates | An admin keeps HSN/SAC codes with a dated GST rate list: each row has a from-date, an optional price band (e.g. up to ₹2,500 per piece = 5%, above = 18%), the GST rate and the GST treatment (Taxable, Nil-Rated, Exempt, Non-GST). Items take their GST from their HSN code automatically; no per-item override (owner, 05:25 UTC). Adding a rate row re-applies it to all items with that code. | DRAFT |
-| REQ-ITM-007 | Standard prices | Each item/variant may store one standard selling and one standard buying rate, **before GST**. They fill in on orders and bills and can be changed there. Kept in our app only. | DRAFT |
-| REQ-ITM-008 | Lot tracking switch | Each goods item has a "track lots" switch. For those items, receipts and deliveries record a lot/roll number (built with the stock module). | DRAFT |
-| REQ-ITM-009 | Edit and disable rules | Code never changes. Once an item is used on any document: stock unit, type (goods/service), variant options and lot switch lock. Name, description, group, HSN, prices, buy/sell flags stay editable. To change a locked field, disable the item and create a new one. Disabling a main item disables its variants. Disabled items stay in history and cannot be picked on new documents. | DRAFT |
-| REQ-ITM-010 | Sync to ERPNext | Every item change is queued in the sync outbox (ADR-007) and sent to ERPNext by the worker as a non-stock item with its GST rows; the item shows its sync status and an admin can retry a failed sync. | DRAFT |
+| REQ-ITM-001 | Goods items | An admin creates, edits, lists, searches and disables goods items: code (typed by the admin), name, description, item group, stock unit, HSN code, can be bought / can be sold. | APPROVED |
+| REQ-ITM-002 | Service (charge) items | An admin creates service items such as Freight, Packing, Cartage: no stock, SAC code (starts with 99) and GST from the SAC rate list, used as lines on bills. | APPROVED |
+| REQ-ITM-003 | Variant options | Admin-defined options with their values and short forms (e.g. Colour: Red = RED). Colour, Size and Design are created ready to use; the admin adds more (Width, GSM, Count…). An option may be a number range (from, to, step), e.g. Width 44–60 step 2. | APPROVED |
+| REQ-ITM-004 | Main items and variants | A main item lists which options it uses. The admin creates variants by choosing values (one or all combinations). Variant code = main code + value short forms (SHIRT-CTN-RED-M); variant name = main name + values. Variants take group, unit, HSN, type, lot switch and units from the main item; each has its own prices. Only variants go on bills, never the main item. | APPROVED |
+| REQ-ITM-005 | Units | Each item has one stock unit (metre, kg, piece…). Extra units can be added for buying/selling, either with a fixed conversion (1 Box = 10 Piece) or marked "varies" (Roll: the actual metres are entered on each receipt or delivery). | APPROVED |
+| REQ-ITM-006 | HSN/SAC codes and GST rates | An admin keeps HSN/SAC codes with a dated GST rate list: each row has a from-date, an optional price band (e.g. up to ₹2,500 per piece = 5%, above = 18%), the GST rate and the GST treatment (Taxable, Nil-Rated, Exempt, Non-GST). Items take their GST from their HSN code automatically; no per-item override (owner, 05:25 UTC). Adding a rate row re-applies it to all items with that code. | APPROVED |
+| REQ-ITM-007 | Standard prices | Each item/variant may store one standard selling and one standard buying rate, **before GST**. They fill in on orders and bills and can be changed there. Kept in our app only. | APPROVED |
+| REQ-ITM-008 | Lot tracking switch | Each goods item has a "track lots" switch. For those items, receipts and deliveries record a lot/roll number (built with the stock module). | APPROVED |
+| REQ-ITM-009 | Edit and disable rules | Code never changes. Once an item is used on any document: stock unit, type (goods/service), variant options and lot switch lock. Name, description, group, HSN, prices, buy/sell flags stay editable. To change a locked field, disable the item and create a new one. Disabling a main item disables its variants. Disabled items stay in history and cannot be picked on new documents. | APPROVED |
+| REQ-ITM-010 | Sync to ERPNext | Every item change is queued in the sync outbox (ADR-007) and sent to ERPNext by the worker as a non-stock item with its GST rows; the item shows its sync status and an admin can retry a failed sync. | APPROVED |
 
-## 6. Business rules (DRAFT unless marked as an owner answer)
+## 6. Business rules (APPROVED 2026-12-15 06:05 UTC with the BRD)
 1. **Codes:** typed by the admin for main and plain items (owner, 05:25 UTC); upper-case letters, digits and `-`, max 40 characters (ERPNext item code limit is 140; we keep it short for print). Unique per company. Variant codes are generated and cannot be typed.
 2. **HSN digits:** at least 6 digits, 6 or 8 (owner, Q-028, 06:05 UTC). Goods codes must not start with 99; service codes (SAC) must start with 99.
 3. **GST from HSN only** (owner). Rate rows of one HSN may not overlap: the same from-date + price band cannot appear twice, and price bands on one date must not overlap. The ERPNext doc warns that overlapping rows make the chosen rate unpredictable.
@@ -149,3 +149,4 @@ Company setup (COM), item groups and units (REQ-MST-005), sync outbox (ADR-007),
 ## History
 - 2026-12-14: placeholder; one-line DRAFT REQ-ITM-001 "Create and maintain items".
 - 2026-12-15: Owner answers (decision cards): mix of fabric, yarn and garments (05:22); variants under one main item (05:23); buy/sell in different units, roll length varies (05:23); codes typed by admin (05:25); GST from HSN automatically (05:25); service items for charges (05:28); one standard selling and buying price (05:49); prices before GST (05:50); asked for more questions before the draft (05:55); options admin-defined starting with Colour, Size, Design (05:55); lot tracking switch on items (05:55); lock key fields once used (05:56). Postman Item folder analysed (05:58 request) and docs checked (05:59 request). REQ-ITM-001 replaced by REQ-ITM-001..010 (DRAFT).
+- 2026-12-15 06:05 UTC: Owner approved the whole draft (REQ-ITM-001..010, rules, tables) and asked for the full module in PR 47.

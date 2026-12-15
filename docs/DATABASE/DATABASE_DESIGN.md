@@ -158,7 +158,7 @@ History: the first version of this section (2026-12-14) had `default_customer_gr
 
 **Design choice (owner, 2026-12-14):** 4 typed tables instead of the first proposal's 6. `payment_modes` (always the same four rows) became three columns on `company_settings`; `tax_withholding_categories` was dropped because ERPNext already holds the official TDS sections and rates (a copy could drift when rates change). Generic JSON tables and "lists only in ERPNext" were rejected: no database checks, and the second breaks the ADR-007 sync standard.
 
-### 2.6 ITEM tables (DRAFT 2026-12-15, waiting for owner approval; REQ-ITM-001..010)
+### 2.6 ITEM tables (APPROVED by owner 2026-12-15 06:05 UTC; REQ-ITM-001..010)
 
 Same standard as §2.5: `company_id`, sync columns (ADR-007) where the record goes to ERPNext, `erp_name`, `created_by_id`, timestamps, `is_active` instead of delete.
 
