@@ -15,6 +15,8 @@ export enum ErrorCode {
   ENGINE_PERMISSION_DENIED = 'ENGINE_PERMISSION_DENIED',
   TIMEOUT = 'TIMEOUT',
   IDEMPOTENCY_KEY_REUSED = 'IDEMPOTENCY_KEY_REUSED',
+  /** Sync only: a record this one needs (main item, option) is not in accounting yet; retried later. */
+  DEPENDENCY_PENDING = 'DEPENDENCY_PENDING',
   INTERNAL_ERROR = 'INTERNAL_ERROR',
 }
 

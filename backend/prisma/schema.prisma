@@ -125,6 +125,10 @@ model Company {
   listEntries  MasterListEntry[]
   settings     CompanySettings?
 
+  items          Item[]
+  itemAttributes ItemAttribute[]
+  hsnCodes       HsnCode[]
+
   @@map("companies")
 }
 
@@ -218,6 +222,9 @@ model MasterListEntry {
   company                Company           @relation(fields: [companyId], references: [id], onDelete: Restrict)
   defaultCustomerGroupOf CompanySettings[] @relation("DefaultCustomerGroup")
   defaultTerritoryOf     CompanySettings[] @relation("DefaultTerritory")
+  itemsInGroup           Item[]            @relation("ItemGroup")
+  itemsWithStockUom      Item[]            @relation("ItemStockUom")
+  itemUnits              ItemUnit[]
 
   @@unique([companyId, listType, name])
   @@unique([id, listType])
@@ -262,4 +269,174 @@ model CompanySettings {
   printBankAccount     CompanyBankAccount? @relation("PrintBankAccount", fields: [printBankAccountId], references: [id], onDelete: Restrict)
 
   @@map("company_settings")
+}
+
+// ---- ITEMS (docs/BRD/MODULES/ITEM_MANAGEMENT.md, REQ-ITM-001..010; DATABASE_DESIGN 2.6) ----
+// ADR-017: items go to ERPNext only as non-stock items with HSN + GST rows. Units, prices and lots stay here.
+
+enum ItemType {
+  GOODS
+  SERVICE
+}
+
+enum GstTreatment {
+  TAXABLE
+  NIL_RATED
+  EXEMPT
+  NON_GST
+}
+
+/// REQ-ITM-001, 002, 004, 005, 007, 008, 009. A main item (has_variants) only groups its variants and is never on a bill.
+model Item {
+  id                  String         @id @default(uuid()) @db.Uuid
+  companyId           String         @map("company_id") @db.Uuid
+  itemCode            String         @map("item_code") /// typed (plain/main) or generated (variant); never changes
+  itemName            String         @map("item_name")
+  description         String?
+  itemType            ItemType       @map("item_type") /// locks once used
+  itemGroupId         String         @map("item_group_id") @db.Uuid
+  itemGroupType       MasterListType @default(ITEM_GROUP) @map("item_group_type") /// always ITEM_GROUP (DB check)
+  stockUomId          String         @map("stock_uom_id") @db.Uuid /// locks once used
+  stockUomType        MasterListType @default(UOM) @map("stock_uom_type") /// always UOM (DB check)
+  hsnCodeId           String         @map("hsn_code_id") @db.Uuid
+  canBuy              Boolean        @default(true) @map("can_buy")
+  canSell             Boolean        @default(true) @map("can_sell")
+  hasVariants         Boolean        @default(false) @map("has_variants")
+  variantOfId         String?        @map("variant_of_id") @db.Uuid
+  trackLots           Boolean        @default(false) @map("track_lots") /// GOODS only; locks once used
+  standardSellingRate Decimal?       @map("standard_selling_rate") @db.Decimal(18, 2) /// before GST; our app only
+  standardBuyingRate  Decimal?       @map("standard_buying_rate") @db.Decimal(18, 2)
+  isUsed              Boolean        @default(false) @map("is_used") /// set when a document first uses the item
+  isActive            Boolean        @default(true) @map("is_active")
+  erpName             String?        @map("erp_name")
+  syncStatus          SyncStatus     @default(PENDING) @map("sync_status")
+  syncError           String?        @map("sync_error")
+  createdById         String?        @map("created_by_id") @db.Uuid
+  createdAt           DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  company   Company         @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  itemGroup MasterListEntry @relation("ItemGroup", fields: [itemGroupId, itemGroupType], references: [id, listType], onDelete: Restrict)
+  stockUom  MasterListEntry @relation("ItemStockUom", fields: [stockUomId, stockUomType], references: [id, listType], onDelete: Restrict)
+  hsnCode   HsnCode         @relation(fields: [hsnCodeId], references: [id], onDelete: Restrict)
+  variantOf Item?           @relation("Variants", fields: [variantOfId], references: [id], onDelete: Restrict)
+  variants  Item[]          @relation("Variants")
+
+  units      ItemUnit[]
+  attributes ItemAttributeLink[]
+
+  @@unique([companyId, itemCode])
+  @@index([companyId, isActive])
+  @@index([variantOfId])
+  @@index([hsnCodeId])
+  @@map("items")
+}
+
+/// REQ-ITM-005: extra buying/selling units. Fixed conversion (1 Box = 10 Piece) or varies (Roll: actual metres entered on each document).
+model ItemUnit {
+  id               String         @id @default(uuid()) @db.Uuid
+  itemId           String         @map("item_id") @db.Uuid
+  uomId            String         @map("uom_id") @db.Uuid
+  uomType          MasterListType @default(UOM) @map("uom_type") /// always UOM (DB check)
+  conversionFactor Decimal?       @map("conversion_factor") @db.Decimal(18, 6) /// stock units in one of this unit
+  isVariable       Boolean        @default(false) @map("is_variable")
+
+  item Item            @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  uom  MasterListEntry @relation(fields: [uomId, uomType], references: [id, listType], onDelete: Restrict)
+
+  @@unique([itemId, uomId])
+  @@map("item_units")
+}
+
+/// REQ-ITM-003: variant options (Colour, Size, Design preset; admin adds more). Synced as ERPNext Item Attribute.
+model ItemAttribute {
+  id          String     @id @default(uuid()) @db.Uuid
+  companyId   String     @map("company_id") @db.Uuid
+  name        String /// never changes (it names the ERPNext record)
+  isNumeric   Boolean    @default(false) @map("is_numeric")
+  fromRange   Decimal?   @map("from_range") @db.Decimal(18, 3)
+  toRange     Decimal?   @map("to_range") @db.Decimal(18, 3)
+  increment   Decimal?   @db.Decimal(18, 3)
+  isActive    Boolean    @default(true) @map("is_active")
+  erpName     String?    @map("erp_name")
+  syncStatus  SyncStatus @default(PENDING) @map("sync_status")
+  syncError   String?    @map("sync_error")
+  createdById String?    @map("created_by_id") @db.Uuid
+  createdAt   DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  company Company              @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  values  ItemAttributeValue[]
+  links   ItemAttributeLink[]
+
+  @@unique([companyId, name])
+  @@map("item_attributes")
+}
+
+/// Values of a non-numeric option, each with the short form added to variant codes (Red = RED).
+model ItemAttributeValue {
+  id           String @id @default(uuid()) @db.Uuid
+  attributeId  String @map("attribute_id") @db.Uuid
+  value        String
+  abbreviation String
+  sortOrder    Int    @default(0) @map("sort_order")
+
+  attribute ItemAttribute @relation(fields: [attributeId], references: [id], onDelete: Cascade)
+
+  @@unique([attributeId, value])
+  @@unique([attributeId, abbreviation])
+  @@map("item_attribute_values")
+}
+
+/// REQ-ITM-004: on a main item, value is null ("uses this option"); on a variant, value is its value.
+model ItemAttributeLink {
+  id          String  @id @default(uuid()) @db.Uuid
+  itemId      String  @map("item_id") @db.Uuid
+  attributeId String  @map("attribute_id") @db.Uuid
+  value       String?
+  sortOrder   Int     @default(0) @map("sort_order")
+
+  item      Item          @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  attribute ItemAttribute @relation(fields: [attributeId], references: [id], onDelete: Restrict)
+
+  @@unique([itemId, attributeId])
+  @@map("item_attribute_links")
+}
+
+/// REQ-ITM-006: HSN (goods) / SAC (services, starts with 99) codes used by the business; 6 or 8 digits (owner, Q-028).
+model HsnCode {
+  id          String   @id @default(uuid()) @db.Uuid
+  companyId   String   @map("company_id") @db.Uuid
+  code        String
+  description String
+  kind        ItemType /// SERVICE when the code starts with 99
+  isActive    Boolean  @default(true) @map("is_active")
+  createdById String?  @map("created_by_id") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  company Company      @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  rates   HsnTaxRate[]
+  items   Item[]
+
+  @@unique([companyId, code])
+  @@map("hsn_codes")
+}
+
+/// Dated GST rate rows of an HSN code, optionally for a price band (net rate per stock unit). Never edited: a newer row takes over from its date.
+model HsnTaxRate {
+  id           String       @id @default(uuid()) @db.Uuid
+  hsnCodeId    String       @map("hsn_code_id") @db.Uuid
+  validFrom    DateTime     @map("valid_from") @db.Date
+  minNetRate   Decimal      @default(0) @map("min_net_rate") @db.Decimal(18, 2)
+  maxNetRate   Decimal?     @map("max_net_rate") @db.Decimal(18, 2) /// null = no upper limit
+  gstRate      Decimal      @map("gst_rate") @db.Decimal(5, 2)
+  gstTreatment GstTreatment @map("gst_treatment")
+  createdById  String?      @map("created_by_id") @db.Uuid
+  createdAt    DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  hsnCode HsnCode @relation(fields: [hsnCodeId], references: [id], onDelete: Cascade)
+
+  @@unique([hsnCodeId, validFrom, minNetRate])
+  @@map("hsn_tax_rates")
 }
