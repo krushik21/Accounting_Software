@@ -186,7 +186,6 @@ export const EX_ATTRIBUTE = {
 
 export const EX_HSN = {
   id: 'b1c2d3e4-0000-4b1c-9d2e-3f4a5b6c7d01',
-  companyId: ID,
   code: '620520',
   description: 'Men’s or boys’ shirts of cotton',
   kind: 'GOODS',

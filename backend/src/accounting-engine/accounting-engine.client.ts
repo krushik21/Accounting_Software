@@ -36,7 +36,12 @@ export class AccountingEngineClient {
     return this.request('GET', '/health/ready', ctx);
   }
 
-  async request<T>(method: 'GET' | 'POST' | 'PUT', path: string, ctx: CallContext, body?: unknown): Promise<T> {
+  async request<T>(
+    method: 'GET' | 'POST' | 'PUT',
+    path: string,
+    ctx: CallContext,
+    body?: unknown,
+  ): Promise<T> {
     const base = this.config.get('ACCOUNTING_ENGINE_URL', { infer: true }).replace(/\/+$/, '');
     const tenantId = ctx.tenantId ?? this.config.get('DEFAULT_TENANT_ID', { infer: true });
     const token = await signServiceToken(await this.privateKey(), {
@@ -67,10 +72,14 @@ export class AccountingEngineClient {
       });
     } catch (err) {
       const timedOut = (err as Error).name === 'TimeoutError';
-      this.logger.warn(`Wrapper ${method} ${path} failed: ${(err as Error).name} correlationId=${ctx.correlationId}`);
+      this.logger.warn(
+        `Wrapper ${method} ${path} failed: ${(err as Error).name} correlationId=${ctx.correlationId}`,
+      );
       throw new AppError(
         timedOut ? ErrorCode.TIMEOUT : ErrorCode.ACCOUNTING_ENGINE_ERROR,
-        timedOut ? 'Accounting service did not respond in time' : 'Accounting service is unreachable',
+        timedOut
+          ? 'Accounting service did not respond in time'
+          : 'Accounting service is unreachable',
         timedOut ? HttpStatus.GATEWAY_TIMEOUT : HttpStatus.BAD_GATEWAY,
         true,
       );
@@ -95,7 +104,11 @@ export class AccountingEngineClient {
     if (!this.key) {
       const pem = this.config.get('SERVICE_PRIVATE_KEY', { infer: true });
       if (!pem) {
-        throw new AppError(ErrorCode.ACCOUNTING_ENGINE_ERROR, 'Service key is not configured', HttpStatus.SERVICE_UNAVAILABLE);
+        throw new AppError(
+          ErrorCode.ACCOUNTING_ENGINE_ERROR,
+          'Service key is not configured',
+          HttpStatus.SERVICE_UNAVAILABLE,
+        );
       }
       this.key = loadPrivateKey(pem);
     }

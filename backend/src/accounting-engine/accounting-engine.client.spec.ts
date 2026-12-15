@@ -25,13 +25,19 @@ describe('AccountingEngineClient', () => {
   });
   afterEach(() => (global.fetch = realFetch));
 
-  const ok = (data: unknown) => new Response(JSON.stringify({ success: true, data, meta: {} }), { status: 200 });
+  const ok = (data: unknown) =>
+    new Response(JSON.stringify({ success: true, data, meta: {} }), { status: 200 });
 
   it('sends a valid signed token plus tenant, correlation and idempotency headers', async () => {
     const fetchMock = vi.fn().mockResolvedValue(ok({ status: 'ready', checks: {} }));
     global.fetch = fetchMock;
     const client = new AccountingEngineClient(config as never);
-    await client.request('POST', '/things', { correlationId: 'c-1', tenantId: 't-9', actingUserId: 'u-1', idempotencyKey: 'k-1' }, { a: 1 });
+    await client.request(
+      'POST',
+      '/things',
+      { correlationId: 'c-1', tenantId: 't-9', actingUserId: 'u-1', idempotencyKey: 'k-1' },
+      { a: 1 },
+    );
 
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toBe('http://wrapper.test/api/v1/things');
@@ -39,7 +45,10 @@ describe('AccountingEngineClient', () => {
     expect(init.headers['X-Correlation-Id']).toBe('c-1');
     expect(init.headers['Idempotency-Key']).toBe('k-1');
     const token = init.headers.Authorization.replace('Bearer ', '');
-    const { payload } = await jwtVerify(token, publicKey, { issuer: 'main-backend', audience: 'erpnext-wrapper' });
+    const { payload } = await jwtVerify(token, publicKey, {
+      issuer: 'main-backend',
+      audience: 'erpnext-wrapper',
+    });
     expect(payload).toMatchObject({ tid: 't-9', uid: 'u-1' });
     expect(payload.jti).toBeTruthy();
     expect((payload.exp as number) - (payload.iat as number)).toBeLessThanOrEqual(120);
@@ -53,10 +62,20 @@ describe('AccountingEngineClient', () => {
   });
 
   it('passes through a standard Wrapper error code', async () => {
-    global.fetch = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ success: false, error: { code: 'ENGINE_VALIDATION_ERROR', message: 'bad' } }), { status: 422 }),
-    );
-    await expect(new AccountingEngineClient(config as never).ready({ correlationId: 'c' })).rejects.toMatchObject({
+    global.fetch = vi
+      .fn()
+      .mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            success: false,
+            error: { code: 'ENGINE_VALIDATION_ERROR', message: 'bad' },
+          }),
+          { status: 422 },
+        ),
+      );
+    await expect(
+      new AccountingEngineClient(config as never).ready({ correlationId: 'c' }),
+    ).rejects.toMatchObject({
       code: ErrorCode.ENGINE_VALIDATION_ERROR,
       httpStatus: 422,
     });
@@ -64,7 +83,9 @@ describe('AccountingEngineClient', () => {
 
   it('maps an unreachable Wrapper to a retryable ACCOUNTING_ENGINE_ERROR', async () => {
     global.fetch = vi.fn().mockRejectedValue(Object.assign(new Error('x'), { name: 'TypeError' }));
-    await expect(new AccountingEngineClient(config as never).ready({ correlationId: 'c' })).rejects.toMatchObject({
+    await expect(
+      new AccountingEngineClient(config as never).ready({ correlationId: 'c' }),
+    ).rejects.toMatchObject({
       code: ErrorCode.ACCOUNTING_ENGINE_ERROR,
       retryable: true,
     });

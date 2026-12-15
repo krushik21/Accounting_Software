@@ -159,6 +159,7 @@ Company setup (COM), item groups and units (REQ-MST-005), sync outbox (ADR-007),
 7. Editing an HSN description re-sends its items (the description is stored on the ERPNext GST HSN Code only when the code is missing there).
 8. Allowed GST rates on a row: 0, 5, 18, 40 (as in §8). Old 12% / 28% templates in ERPNext are left unused.
 9. Shared HSN list (REQ-ITM-011): it keeps every code ERPNext has (2 to 8 digits, chapters included, so searches show the headings), but only 6- or 8-digit codes can be added for items (Q-028). Once the list is imported, a code must be in it; before the import, codes can still be typed with a description. The import reads 500 codes per page and updates descriptions that changed.
+10. HSN/SAC codes with their GST rate rows are shared by all companies (ADR-018, owner 06:27 UTC): GST law is the same everywhere, so a rate row added once applies to the items of every company. Items, units, options and values stay per company.
 
 ## Built (2026-12-15, PR 47)
 - Database: migration `20261215100000_items` (7 tables, checks for codes, HSN digits, treatment vs rate, bands, unit conversions, service rules).
@@ -171,5 +172,6 @@ Company setup (COM), item groups and units (REQ-MST-005), sync outbox (ADR-007),
 ## History
 - 2026-12-14: placeholder; one-line DRAFT REQ-ITM-001 "Create and maintain items".
 - 2026-12-15: Owner answers (decision cards): mix of fabric, yarn and garments (05:22); variants under one main item (05:23); buy/sell in different units, roll length varies (05:23); codes typed by admin (05:25); GST from HSN automatically (05:25); service items for charges (05:28); one standard selling and buying price (05:49); prices before GST (05:50); asked for more questions before the draft (05:55); options admin-defined starting with Colour, Size, Design (05:55); lot tracking switch on items (05:55); lock key fields once used (05:56). Postman Item folder analysed (05:58 request) and docs checked (05:59 request). REQ-ITM-001 replaced by REQ-ITM-001..010 (DRAFT).
+- 2026-12-15 06:27 UTC: Owner set the standing rule for shared reference tables (ADR-018). HSN/SAC codes and GST rate rows became global (were per company); items, units, options stay per company.
 - 2026-12-15 06:23 UTC: Owner asked for a shared HSN/SAC list fetched from ERPNext to pick from, for all companies; approved by decision card ("Yes, add it to PR 47"). Added REQ-ITM-011 (APPROVED).
 - 2026-12-15 06:05 UTC: Owner approved the whole draft (REQ-ITM-001..010, rules, tables) and asked for the full module in PR 47.

@@ -30,8 +30,8 @@ export class HsnService {
     return this.view(this.sync.prisma, id);
   }
 
+  /** HSN codes are global (ADR-018): one row with its GST rates serves every company. */
   async create(actorId: string, dto: CreateHsnCodeDto): Promise<HsnView> {
-    const company = await this.sync.readyCompany();
     const rows: RateRow[] = [];
     for (const r of dto.rates ?? []) {
       const row = toRow(r);
@@ -44,7 +44,6 @@ export class HsnService {
     const id = await this.sync.write(async (tx) => {
       const h = await tx.hsnCode.create({
         data: {
-          companyId: company.id,
           code: dto.code,
           description,
           kind: dto.code.startsWith('99') ? 'SERVICE' : 'GOODS',

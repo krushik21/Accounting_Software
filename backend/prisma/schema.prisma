@@ -127,7 +127,6 @@ model Company {
 
   items          Item[]
   itemAttributes ItemAttribute[]
-  hsnCodes       HsnCode[]
 
   @@map("companies")
 }
@@ -403,10 +402,10 @@ model ItemAttributeLink {
   @@map("item_attribute_links")
 }
 
-/// REQ-ITM-006: HSN (goods) / SAC (services, starts with 99) codes used by the business; 6 or 8 digits (owner, Q-028).
+/// REQ-ITM-006: HSN (goods) / SAC (services, starts with 99) codes set up with GST rates; 6 or 8 digits (owner, Q-028).
+/// GLOBAL reference data (ADR-018): GST law is the same for every company, so one row serves all companies.
 model HsnCode {
   id          String   @id @default(uuid()) @db.Uuid
-  companyId   String   @map("company_id") @db.Uuid
   code        String
   description String
   kind        ItemType /// SERVICE when the code starts with 99
@@ -415,15 +414,14 @@ model HsnCode {
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  company Company      @relation(fields: [companyId], references: [id], onDelete: Restrict)
-  rates   HsnTaxRate[]
-  items   Item[]
+  rates HsnTaxRate[]
+  items Item[]
 
-  @@unique([companyId, code])
+  @@unique([code])
   @@map("hsn_codes")
 }
 
-/// Dated GST rate rows of an HSN code, optionally for a price band (net rate per stock unit). Never edited: a newer row takes over from its date.
+/// GLOBAL (ADR-018). Dated GST rate rows of an HSN code, optionally for a price band (net rate per stock unit). Never edited: a newer row takes over from its date.
 model HsnTaxRate {
   id           String       @id @default(uuid()) @db.Uuid
   hsnCodeId    String       @map("hsn_code_id") @db.Uuid
@@ -441,7 +439,7 @@ model HsnTaxRate {
   @@map("hsn_tax_rates")
 }
 
-/// REQ-ITM-011: the official HSN/SAC list copied from ERPNext (India Compliance's GST HSN Code), shared by all companies.
+/// REQ-ITM-011, GLOBAL (ADR-018): the official HSN/SAC list copied from ERPNext (India Compliance's GST HSN Code), shared by all companies.
 model HsnCatalogEntry {
   code        String   @id /// 2–8 digits (chapters and headings included)
   description String

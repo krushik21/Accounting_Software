@@ -227,16 +227,14 @@ export class HsnCodesController {
     summary:
       'Add an HSN (goods) or SAC (services, starts with 99) code, 6 or 8 digits, picked from the shared list (description fills in), with its first GST rate rows. Kept in our app; sent to accounting with each item.',
   })
-  @ApiSuccess(201, 'Saved', { ...EX_HSN, itemCount: 0 })
+  @ApiSuccess(201, 'Saved (shared by all companies)', { ...EX_HSN, itemCount: 0 })
   @ApiError(
     400,
-    'A field is not valid (digits, treatment vs rate, overlapping price bands)',
+    'A field is not valid (digits, code not in the shared list, no description, treatment vs rate, overlapping price bands)',
     'VALIDATION_FAILED',
-    'Invalid rates',
+    'Invalid code',
   )
-  @ApiNotFound('Company (none set up yet)')
   @ApiError(409, 'This code exists already', 'DUPLICATE', 'This HSN/SAC code already exists')
-  @NOT_READY()
   @Post()
   create(@CurrentUser() u: AuthUser, @Body() dto: CreateHsnCodeDto) {
     return this.hsn.create(u.id, dto);

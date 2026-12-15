@@ -49,3 +49,4 @@
 | 2026-12-15 | 0.45 | Owner approved the Items BRD (REQ-ITM-001..010, rules, item tables) and asked for the whole module in one PR. Q-028 answered: HSN at least 6 digits. | REQ-ITM-001..010 | Owner decision cards 06:05 UTC |
 | 2026-12-15 | 0.46 | Items module built in PR 47 (REQ-ITM-001..010 CODE_COMPLETED): tables, Main Backend APIs, Wrapper calls, sync. Rules chosen while building listed as DRAFT in ITEM_MANAGEMENT.md. | REQ-ITM-001..010 | Code PR (rules pending owner) |
 | 2026-12-15 | 0.47 | Owner asked for a shared HSN/SAC list from ERPNext to pick codes from, for all companies: REQ-ITM-011 APPROVED; table hsn_catalog. | REQ-ITM-011 | Owner decision card 06:23 UTC |
+| 2026-12-15 | 0.48 | ADR-018 (owner): reference data that is the same for every company goes in global tables without company_id, for this and future modules. Applied: hsn_catalog, hsn_codes, hsn_tax_rates are global; item tables stay per company. | REQ-ITM-006, 011; ADR-018 | Owner 06:27 UTC |

@@ -72,6 +72,16 @@ Pending decisions are presented to the owner one at a time with options and a re
 - **Supersedes:** MASTER_BRD §5.0 first-release flows as written on 2026-12-14 (PO → PR → PI → payment and SO → DN → SI → payment all in ERPNext). Kept in that file's history.
 - **Affects:** ADR-016 (now only invoices and payments need a sync model), REQ-PUR-001..004, REQ-SAL-001..004, REQ-MST-005/006, Q-021, Q-022, Q-024.
 
+### ADR-018: Shared (global) reference tables for data that is the same for every company
+- **Status:** APPROVED BY PROJECT OWNER (2026-12-15 06:27 UTC, owner's words: "make our db structure like the masters table like hsn or others that will use for all company and same not changed than we have create that one one db and use for all company ... and also for future consideration").
+- **Decision:**
+  1. Reference data that is the same for every company and is not changed per company (it comes from law or an official list) is kept **once**, in global tables **without `company_id`**, and used by all companies.
+  2. Data a company owns or chooses (its items, customers, groups, options and values, bank accounts, settings, documents) stays company-scoped with `company_id`.
+  3. Global tables are changed only by an admin or an import from the official source; a change applies to every company (for example a new GST rate row re-sends the items of every company that use the code).
+  4. Each new module's DB design says for every new table whether it is GLOBAL or COMPANY, and why.
+- **Applied now (PR 47):** `hsn_catalog` (official HSN/SAC list), `hsn_codes` and `hsn_tax_rates` (HSN/SAC codes with their dated GST rates; GST law is national). Company-scoped: `items`, `item_units`, `item_attributes` and values (each company defines its own colours, sizes).
+- **Future candidates (decided when their module starts):** Indian states with GST state codes, countries, GST UQC units for e-way bill/GSTR-1, TDS sections and rates (today read live from ERPNext, REQ-MST-009), banks/IFSC list. The existing company-scoped `master_list_entries` UOM list (REQ-MST-005, merged) stays as it is unless the owner asks to change it.
+
 ## Pending
 
 | ID | Decision | Why it matters | Options | Recommendation | Status |

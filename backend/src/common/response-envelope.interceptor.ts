@@ -15,6 +15,8 @@ export class ResponseEnvelopeInterceptor<T> implements NestInterceptor<T, Succes
   intercept(context: ExecutionContext, next: CallHandler<T>): Observable<SuccessEnvelope<T>> {
     const req = context.switchToHttp().getRequest<Request>();
     const correlationId = String(req.headers[CORRELATION_HEADER] ?? '');
-    return next.handle().pipe(map((data) => ({ success: true as const, data, meta: { correlationId } })));
+    return next
+      .handle()
+      .pipe(map((data) => ({ success: true as const, data, meta: { correlationId } })));
   }
 }

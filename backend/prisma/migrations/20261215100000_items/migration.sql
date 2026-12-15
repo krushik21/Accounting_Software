@@ -93,7 +93,6 @@ CREATE TABLE "item_attribute_links" (
 -- CreateTable
 CREATE TABLE "hsn_codes" (
     "id" UUID NOT NULL,
-    "company_id" UUID NOT NULL,
     "code" TEXT NOT NULL,
     "description" TEXT NOT NULL,
     "kind" "ItemType" NOT NULL,
@@ -148,7 +147,7 @@ CREATE UNIQUE INDEX "item_attribute_values_attribute_id_abbreviation_key" ON "it
 CREATE UNIQUE INDEX "item_attribute_links_item_id_attribute_id_key" ON "item_attribute_links"("item_id", "attribute_id");
 
 -- CreateIndex
-CREATE UNIQUE INDEX "hsn_codes_company_id_code_key" ON "hsn_codes"("company_id", "code");
+CREATE UNIQUE INDEX "hsn_codes_code_key" ON "hsn_codes"("code");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "hsn_tax_rates_hsn_code_id_valid_from_min_net_rate_key" ON "hsn_tax_rates"("hsn_code_id", "valid_from", "min_net_rate");
@@ -186,8 +185,6 @@ ALTER TABLE "item_attribute_links" ADD CONSTRAINT "item_attribute_links_item_id_
 -- AddForeignKey
 ALTER TABLE "item_attribute_links" ADD CONSTRAINT "item_attribute_links_attribute_id_fkey" FOREIGN KEY ("attribute_id") REFERENCES "item_attributes"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
--- AddForeignKey
-ALTER TABLE "hsn_codes" ADD CONSTRAINT "hsn_codes_company_id_fkey" FOREIGN KEY ("company_id") REFERENCES "companies"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "hsn_tax_rates" ADD CONSTRAINT "hsn_tax_rates_hsn_code_id_fkey" FOREIGN KEY ("hsn_code_id") REFERENCES "hsn_codes"("id") ON DELETE CASCADE ON UPDATE CASCADE;
@@ -195,6 +192,7 @@ ALTER TABLE "hsn_tax_rates" ADD CONSTRAINT "hsn_tax_rates_hsn_code_id_fkey" FORE
 
 -- ---------------------------------------------------------------------------
 -- Hand-written rules Prisma cannot express (REQ-ITM-001..010, DATABASE_DESIGN §2.6)
+-- hsn_codes and hsn_tax_rates are GLOBAL reference data (ADR-018): no company_id.
 -- ---------------------------------------------------------------------------
 
 -- Typed links: the group must be an ITEM_GROUP entry and the units UOM entries.
