@@ -100,6 +100,36 @@ describe('MastersService (Wrapper)', () => {
       });
     });
 
+    it('renames ledger and bank account when name fields change (unused account), and updates the number', async () => {
+      const first = await svc.upsertBankAccount('t1', BANK);
+      const r = await svc.upsertBankAccount('t1', {
+        ...BANK,
+        bankName: 'HDFC Bank Ltd',
+        accountName: 'HDFC Main',
+        accountNumber: '50200099999999',
+        ...first,
+      });
+      expect(r).toEqual({
+        erpLedger: 'HDFC Main - SKT',
+        erpBankAccount: 'HDFC Main - HDFC Bank Ltd',
+      });
+      expect(await erp.getDoc('Account', 'HDFC Current - SKT')).toBeNull();
+      expect(await erp.getDoc('Account', 'HDFC Main - SKT')).toMatchObject({
+        account_type: 'Bank',
+      });
+      expect(await erp.getDoc('Bank Account', 'HDFC Current - HDFC Bank')).toBeNull();
+      expect(await erp.getDoc('Bank Account', 'HDFC Main - HDFC Bank Ltd')).toMatchObject({
+        account: 'HDFC Main - SKT',
+        bank: 'HDFC Bank Ltd',
+        bank_account_no: '50200099999999',
+      });
+      expect(await erp.getDoc('Bank', 'HDFC Bank Ltd')).not.toBeNull();
+      expect(await erp.getDoc('Company', CO)).toMatchObject({
+        default_bank_account: 'HDFC Main - SKT',
+      });
+      expect(erp.writes.filter((w) => w.startsWith('insert:Account'))).toHaveLength(1);
+    });
+
     it('unknown tenant is refused', async () => {
       await expect(svc.upsertBankAccount('nope', BANK)).rejects.toMatchObject({
         code: 'TENANT_NOT_FOUND',
@@ -166,6 +196,151 @@ describe('MastersService (Wrapper)', () => {
       const byKey = Object.fromEntries(items.map((i) => [i.key, i]));
       expect(byKey.bank_account).toMatchObject({ ok: true, detail: 'HDFC Current - SKT' });
       expect(byKey.payment_terms).toMatchObject({ ok: true, detail: 'Net 30 Days' });
+    });
+  });
+
+  describe('REQ-MST-005 lists', () => {
+    it('lists ERPNext leaf groups, territories and enabled units for import', async () => {
+      erp.docs.set(
+        'Customer Group',
+        new Map([
+          ['All Customer Groups', { name: 'All Customer Groups', is_group: 1 }],
+          ['Commercial', { name: 'Commercial', is_group: 0 }],
+        ]),
+      );
+      erp.docs.set(
+        'UOM',
+        new Map([
+          ['Nos', { name: 'Nos', enabled: 1, must_be_whole_number: 1 }],
+          ['Meter', { name: 'Meter', enabled: 1, must_be_whole_number: 0 }],
+          ['Old', { name: 'Old', enabled: 0 }],
+        ]),
+      );
+      const d = await svc.listDefaults('t1');
+      expect(d.CUSTOMER_GROUP).toEqual([{ name: 'Commercial' }]);
+      expect(d.UOM).toEqual([
+        { name: 'Nos', wholeNumberOnly: true },
+        { name: 'Meter', wholeNumberOnly: false },
+      ]);
+    });
+
+    it('creates a group under its root once; a unit with whole-number rule; disabling a unit', async () => {
+      const g = {
+        listType: 'CUSTOMER_GROUP',
+        name: 'Wholesale',
+        parentName: null,
+        wholeNumberOnly: false,
+        isActive: true,
+      };
+      expect(await svc.upsertListEntry('t1', 'CUSTOMER_GROUP', g)).toEqual({
+        erpName: 'Wholesale',
+      });
+      expect(await erp.getDoc('Customer Group', 'Wholesale')).toMatchObject({
+        parent_customer_group: 'All Customer Groups',
+        is_group: 0,
+      });
+      erp.writes = [];
+      await svc.upsertListEntry('t1', 'CUSTOMER_GROUP', g);
+      expect(erp.writes).toEqual([]);
+
+      const roll = {
+        listType: 'UOM',
+        name: 'Roll',
+        parentName: null,
+        wholeNumberOnly: true,
+        isActive: true,
+      };
+      await svc.upsertListEntry('t1', 'UOM', roll);
+      expect(await erp.getDoc('UOM', 'Roll')).toMatchObject({
+        must_be_whole_number: 1,
+        enabled: 1,
+      });
+      await svc.upsertListEntry('t1', 'UOM', { ...roll, isActive: false });
+      expect(await erp.getDoc('UOM', 'Roll')).toMatchObject({ enabled: 0 });
+    });
+
+    it('warehouses are refused (kept in our app, ADR-017)', async () => {
+      await expect(
+        svc.upsertListEntry('t1', 'WAREHOUSE', {
+          listType: 'UOM',
+          name: 'Godown',
+          parentName: null,
+          wholeNumberOnly: false,
+          isActive: true,
+        }),
+      ).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+    });
+  });
+
+  describe('REQ-MST-003 payment modes + sales defaults', () => {
+    beforeEach(() => {
+      Object.assign(erp.docs.get('Company')!.get(CO)!, { default_cash_account: 'Cash - SKT' });
+      erp.docs.set(
+        'Mode of Payment',
+        new Map([
+          ['Cash', { name: 'Cash', type: 'Cash', enabled: 1, accounts: [] }],
+          [
+            'Cheque',
+            {
+              name: 'Cheque',
+              type: 'Bank',
+              enabled: 1,
+              accounts: [{ company: 'Other Co', default_account: 'X - OC' }],
+            },
+          ],
+        ]),
+      );
+      erp.docs.set(
+        'Selling Settings',
+        new Map([['Selling Settings', { name: 'Selling Settings' }]]),
+      );
+    });
+
+    it('links Cash to the cash ledger, the bank modes to the chosen ledgers, and creates Bank Transfer and UPI', async () => {
+      await svc.applySettings('t1', {
+        paymentModes: {
+          bankTransfer: 'HDFC Current - SKT',
+          cheque: 'HDFC Current - SKT',
+          upi: 'SBI CC - SKT',
+        },
+        salesDefaults: { customerGroup: 'Wholesale', territory: 'India' },
+      });
+      expect(await erp.getDoc('Mode of Payment', 'Cash')).toMatchObject({
+        accounts: [{ company: CO, default_account: 'Cash - SKT' }],
+      });
+      expect(await erp.getDoc('Mode of Payment', 'Cheque')).toMatchObject({
+        accounts: [
+          { company: 'Other Co', default_account: 'X - OC' },
+          { company: CO, default_account: 'HDFC Current - SKT' },
+        ],
+      });
+      expect(await erp.getDoc('Mode of Payment', 'Bank Transfer')).toMatchObject({
+        type: 'Bank',
+        enabled: 1,
+      });
+      expect(await erp.getDoc('Mode of Payment', 'UPI')).toMatchObject({
+        type: 'Bank',
+        accounts: [{ company: CO, default_account: 'SBI CC - SKT' }],
+      });
+      expect(await erp.getDoc('Selling Settings', 'Selling Settings')).toMatchObject({
+        customer_group: 'Wholesale',
+        territory: 'India',
+      });
+
+      erp.writes = [];
+      await svc.applySettings('t1', {
+        paymentModes: {
+          bankTransfer: 'HDFC Current - SKT',
+          cheque: 'HDFC Current - SKT',
+          upi: 'SBI CC - SKT',
+        },
+        salesDefaults: { customerGroup: 'Wholesale', territory: 'India' },
+      });
+      expect(erp.writes).toEqual([]);
+
+      const { items } = await svc.readiness('t1');
+      expect(items.find((i) => i.key === 'payment_modes')).toMatchObject({ ok: true });
+      expect(items.find((i) => i.key === 'sales_defaults')).toMatchObject({ ok: true });
     });
   });
 });

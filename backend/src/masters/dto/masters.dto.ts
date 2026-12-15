@@ -5,6 +5,7 @@ import {
   IsInt,
   IsOptional,
   IsString,
+  IsUUID,
   Length,
   Matches,
   Max,
@@ -19,7 +20,7 @@ const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? val
 const IFSC = /^[A-Z]{4}0[A-Z0-9]{6}$/;
 const IFSC_MSG = 'ifsc must be 11 characters: 4 letters, a zero, then 6 letters or digits';
 
-/** REQ-MST-002. Bank, account name and number cannot change later (they name the ERPNext records). */
+/** REQ-MST-002. */
 export class CreateBankAccountDto {
   @ApiProperty({ example: 'HDFC Bank' })
   @Transform(trim)
@@ -53,7 +54,33 @@ export class CreateBankAccountDto {
   isDefault?: boolean;
 }
 
+/**
+ * Owner rule 2026-12-15: every field can change until the account is used by a payment or entry;
+ * after that bank name, account name and account number are locked (IFSC and branch stay editable).
+ */
 export class UpdateBankAccountDto {
+  @ApiPropertyOptional({ example: 'HDFC Bank', description: 'Only while the account is unused' })
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @Length(2, 100)
+  bankName?: string;
+  @ApiPropertyOptional({
+    example: 'HDFC Current A/c',
+    description: 'Only while the account is unused',
+  })
+  @IsOptional()
+  @Transform(trim)
+  @Matches(/^[^<>"\\]{2,80}$/, { message: 'accountName must be 2–80 characters without < > " \\' })
+  accountName?: string;
+  @ApiPropertyOptional({
+    example: '50200012345678',
+    description: 'Only while the account is unused',
+  })
+  @IsOptional()
+  @Transform(trim)
+  @Matches(/^[0-9]{6,20}$/, { message: 'accountNumber must be 6–20 digits' })
+  accountNumber?: string;
   @ApiPropertyOptional({ example: 'HDFC0001234' })
   @IsOptional()
   @Transform(trimUpper)
@@ -103,4 +130,65 @@ export class UpdatePaymentTermsDto {
   @IsOptional()
   @IsBoolean()
   isActive?: boolean;
+}
+
+/** REQ-MST-005 lists sent to accounting in this part. WAREHOUSE stays in our app (ADR-017); TDS_CATEGORY comes with MST-009. */
+export const LIST_TYPES = [
+  'CUSTOMER_GROUP',
+  'SUPPLIER_GROUP',
+  'ITEM_GROUP',
+  'TERRITORY',
+  'UOM',
+  'WAREHOUSE',
+] as const;
+export type ListTypeParam = (typeof LIST_TYPES)[number];
+
+export class CreateListEntryDto {
+  @ApiProperty({ example: 'Wholesale' })
+  @Transform(trim)
+  @Matches(/^[^<>"\\/]{1,80}$/, { message: 'name must be 1–80 characters without < > " \\ /' })
+  name!: string;
+  @ApiPropertyOptional({
+    description: 'Units only: quantities must be whole numbers (e.g. Roll, Piece)',
+  })
+  @IsOptional()
+  @IsBoolean()
+  wholeNumberOnly?: boolean;
+}
+
+export class UpdateListEntryDto {
+  @ApiPropertyOptional({ description: 'Units only' })
+  @IsOptional()
+  @IsBoolean()
+  wholeNumberOnly?: boolean;
+  @ApiPropertyOptional({
+    description: 'false disables it (not allowed while it is a sales default)',
+  })
+  @IsOptional()
+  @IsBoolean()
+  isActive?: boolean;
+}
+
+/** REQ-MST-003 payment modes + REQ-MST-005 sales defaults. Omitted fields keep their value. */
+export class UpdateSettingsDto {
+  @ApiPropertyOptional({ description: 'Bank account behind "Bank Transfer" (NEFT/RTGS/IMPS)' })
+  @IsOptional()
+  @IsUUID('4')
+  bankTransferAccountId?: string;
+  @ApiPropertyOptional({ description: 'Bank account behind "Cheque"' })
+  @IsOptional()
+  @IsUUID('4')
+  chequeAccountId?: string;
+  @ApiPropertyOptional({ description: 'Bank account behind "UPI"' })
+  @IsOptional()
+  @IsUUID('4')
+  upiAccountId?: string;
+  @ApiPropertyOptional({ description: 'Customer group used when a customer has none' })
+  @IsOptional()
+  @IsUUID('4')
+  defaultCustomerGroupId?: string;
+  @ApiPropertyOptional({ description: 'Territory used when a customer has none' })
+  @IsOptional()
+  @IsUUID('4')
+  defaultTerritoryId?: string;
 }

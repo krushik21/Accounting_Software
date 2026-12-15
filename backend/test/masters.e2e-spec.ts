@@ -2,7 +2,7 @@
  * Default masters end-to-end against a real PostgreSQL (REQ-MST-001, 002, 004; ADR-007 outbox).
  * The Wrapper is replaced by a recorder; the worker is driven with drain(). Needs TEST_DATABASE_URL.
  */
-import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest';
 import { HttpStatus, INestApplication, ValidationPipe } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { PrismaPg } from '@prisma/adapter-pg';
@@ -13,6 +13,7 @@ import {
 } from '../src/accounting-engine/accounting-engine.client.js';
 import { AppError, ErrorCode } from '../src/common/error-codes.js';
 import { createFirstAdmin } from '../src/cli/create-first-admin.js';
+import { BankAccountUsage } from '../src/masters/bank-account-usage.js';
 import { PrismaClient } from '../src/generated/prisma/client.js';
 import { SyncWorkerService } from '../src/sync/sync-worker.service.js';
 
@@ -75,6 +76,17 @@ describe.skipIf(!DB)('Default masters (e2e, real database)', () => {
           erpBankAccount: `${String(body.accountName)} - ${String(body.bankName)}`,
         };
       if (path.startsWith('/masters/payment-terms/')) return { erpName: body.name };
+      if (path === '/masters/lists/defaults')
+        return {
+          CUSTOMER_GROUP: [{ name: 'Commercial' }, { name: 'Individual' }],
+          TERRITORY: [{ name: 'India' }],
+          UOM: [
+            { name: 'Nos', wholeNumberOnly: true },
+            { name: 'Meter', wholeNumberOnly: false },
+          ],
+        };
+      if (path.startsWith('/masters/lists/')) return { erpName: body.name };
+      if (path === '/masters/settings') return { applied: true };
       if (path === '/masters/readiness')
         return {
           items: [{ key: 'bank_account', label: 'Default company bank account', ok: true }],
@@ -112,6 +124,12 @@ describe.skipIf(!DB)('Default masters (e2e, real database)', () => {
   });
 
   afterAll(async () => {
+    // Leave no master rows behind: other e2e files delete companies, which these rows reference.
+    await db?.syncJob.deleteMany();
+    await db?.companySettings.deleteMany();
+    await db?.companyBankAccount.deleteMany();
+    await db?.paymentTermsTemplate.deleteMany();
+    await db?.masterListEntry.deleteMany();
     await app?.close();
     await db?.$disconnect();
   });
@@ -208,9 +226,44 @@ describe.skipIf(!DB)('Default masters (e2e, real database)', () => {
       expect(sent.at(-1)?.body).toMatchObject({ isDefault: false, isActive: false });
     });
 
-    it('name fields cannot change after creation', async () => {
+    it('name fields and number can change while unused (sent with the old ERPNext names); locked once used', async () => {
       const a = (await post('/api/masters/bank-accounts', HDFC).expect(201)).body.data;
-      await patch(`/api/masters/bank-accounts/${a.id}`, { accountName: 'New' }).expect(400);
+      await worker.drain();
+      calls.length = 0;
+      const r = await patch(`/api/masters/bank-accounts/${a.id}`, {
+        accountName: 'HDFC Main',
+        accountNumber: '50200099999999',
+      }).expect(200);
+      expect(r.body.data).toMatchObject({
+        accountName: 'HDFC Main',
+        accountNumber: '50200099999999',
+      });
+      await worker.drain();
+      expect(calls[0].body).toMatchObject({
+        accountName: 'HDFC Main',
+        accountNumber: '50200099999999',
+        erpLedger: 'HDFC Current - SKT',
+        erpBankAccount: 'HDFC Current - HDFC Bank',
+      });
+      expect((await get(`/api/masters/bank-accounts/${a.id}`)).body.data).toMatchObject({
+        erpLedger: 'HDFC Main - SKT',
+        erpBankAccount: 'HDFC Main - HDFC Bank',
+      });
+
+      const usage = app.get(BankAccountUsage);
+      const spy = vi.spyOn(usage, 'isInUse').mockResolvedValue(true);
+      try {
+        const locked = await patch(`/api/masters/bank-accounts/${a.id}`, {
+          accountNumber: '11111111',
+        }).expect(409);
+        expect(locked.body.error.message).toContain('accountNumber cannot change');
+        await patch(`/api/masters/bank-accounts/${a.id}`, {
+          ifsc: 'HDFC0009999',
+          branch: 'Adajan',
+        }).expect(200);
+      } finally {
+        spy.mockRestore();
+      }
     });
 
     it('accounting down → RETRY_REQUIRED, then retry-sync succeeds', async () => {
@@ -280,6 +333,107 @@ describe.skipIf(!DB)('Default masters (e2e, real database)', () => {
         'sync',
         'bank_account',
       ]);
+    });
+  });
+
+  describe('REQ-MST-005 lists', () => {
+    it('imports accounting defaults once (safe to repeat) as already synced', async () => {
+      const r = await post('/api/masters/lists/import-defaults', {}).expect(200);
+      expect(r.body.data.imported).toMatchObject({ CUSTOMER_GROUP: 2, TERRITORY: 1, UOM: 2 });
+      const again = await post('/api/masters/lists/import-defaults', {}).expect(200);
+      expect(again.body.data.imported).toMatchObject({ CUSTOMER_GROUP: 0, UOM: 0 });
+      const uoms = (await get('/api/masters/lists/UOM').expect(200)).body.data;
+      expect(uoms.map((u: { name: string }) => u.name)).toEqual(['Meter', 'Nos']);
+      expect(uoms[1]).toMatchObject({
+        origin: 'ERPNEXT_DEFAULT',
+        syncStatus: 'SUCCESS',
+        wholeNumberOnly: true,
+      });
+    });
+
+    it('adds a group under its root and a unit; synced in the background', async () => {
+      const g = (await post('/api/masters/lists/CUSTOMER_GROUP', { name: 'Wholesale' }).expect(201))
+        .body.data;
+      expect(g).toMatchObject({ parentName: 'All Customer Groups', syncStatus: 'PENDING' });
+      const roll = (
+        await post('/api/masters/lists/UOM', { name: 'Roll', wholeNumberOnly: true }).expect(201)
+      ).body.data;
+      await worker.drain();
+      expect(calls.map((c) => c.path)).toEqual([
+        `/masters/lists/CUSTOMER_GROUP/${g.id}`,
+        `/masters/lists/UOM/${roll.id}`,
+      ]);
+      expect(calls[1].body).toMatchObject({ listType: 'UOM', name: 'Roll', wholeNumberOnly: true });
+      const list = (await get('/api/masters/lists/CUSTOMER_GROUP').expect(200)).body.data;
+      expect(list[0]).toMatchObject({
+        name: 'Wholesale',
+        syncStatus: 'SUCCESS',
+        erpName: 'Wholesale',
+      });
+    });
+
+    it('warehouses stay in our app (no sync); bad input refused', async () => {
+      const w = (await post('/api/masters/lists/WAREHOUSE', { name: 'Main Godown' }).expect(201))
+        .body.data;
+      expect(w.syncStatus).toBe('SUCCESS');
+      await worker.drain();
+      expect(calls).toHaveLength(0);
+      await post('/api/masters/lists/WAREHOUSE', { name: 'Main Godown' }).expect(409);
+      await post('/api/masters/lists/CUSTOMER_GROUP', { name: 'X', wholeNumberOnly: true }).expect(
+        400,
+      );
+      await post('/api/masters/lists/TDS_CATEGORY', { name: '194Q' }).expect(400);
+      await get('/api/masters/lists/nonsense').expect(400);
+    });
+  });
+
+  describe('REQ-MST-003 payment modes + REQ-MST-005 sales defaults', () => {
+    it('payment modes default to the default bank; sales defaults need synced entries; default cannot be disabled', async () => {
+      expect((await get('/api/masters/settings').expect(200)).body.data.syncStatus).toBe('NOT_SET');
+      const bank = (await post('/api/masters/bank-accounts', HDFC).expect(201)).body.data;
+      // Not in accounting yet → cannot be used.
+      expect(
+        (await http().put('/api/masters/settings').set('Authorization', auth).send({}).expect(409))
+          .body.error.code,
+      ).toBe('CONFLICT_STATE');
+      await worker.drain();
+      await post('/api/masters/lists/import-defaults', {}).expect(200);
+      const groups = (await get('/api/masters/lists/CUSTOMER_GROUP')).body.data;
+      const india = (await get('/api/masters/lists/TERRITORY')).body.data[0];
+      calls.length = 0;
+      const s = (
+        await http()
+          .put('/api/masters/settings')
+          .set('Authorization', auth)
+          .send({ defaultCustomerGroupId: groups[0].id, defaultTerritoryId: india.id })
+          .expect(200)
+      ).body.data;
+      expect(s).toMatchObject({
+        bankTransferAccountId: bank.id,
+        chequeAccountId: bank.id,
+        upiAccountId: bank.id,
+        defaultCustomerGroupId: groups[0].id,
+        syncStatus: 'PENDING',
+      });
+      await worker.drain();
+      expect(calls[0]).toMatchObject({
+        path: '/masters/settings',
+        body: {
+          paymentModes: {
+            bankTransfer: 'HDFC Current - SKT',
+            cheque: 'HDFC Current - SKT',
+            upi: 'HDFC Current - SKT',
+          },
+          salesDefaults: { customerGroup: 'Commercial', territory: 'India' },
+        },
+      });
+      expect((await get('/api/masters/settings')).body.data.syncStatus).toBe('SUCCESS');
+      await patch(`/api/masters/lists/TERRITORY/${india.id}`, { isActive: false }).expect(409);
+      await http()
+        .put('/api/masters/settings')
+        .set('Authorization', auth)
+        .send({ defaultTerritoryId: groups[1].id })
+        .expect(400);
     });
   });
 });

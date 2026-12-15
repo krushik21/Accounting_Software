@@ -13,8 +13,16 @@ export function setupSwagger(app: INestApplication): void {
     .setTitle('ERPNext Wrapper API (internal)')
     .setDescription('Standard accounting-engine contract used only by the Main Backend (ADR-001).')
     .setVersion('0.1.0')
-    .addBearerAuth({ type: 'http', scheme: 'bearer', bearerFormat: 'JWT (Ed25519, ADR-012)' }, 'service')
-    .addGlobalParameters({ name: 'X-Tenant-Id', in: 'header', required: false, schema: { type: 'string' } })
+    .addBearerAuth(
+      { type: 'http', scheme: 'bearer', bearerFormat: 'JWT (Ed25519, ADR-012)' },
+      'service',
+    )
+    .addGlobalParameters({
+      name: 'X-Tenant-Id',
+      in: 'header',
+      required: false,
+      schema: { type: 'string' },
+    })
     .build();
   SwaggerModule.setup(SWAGGER_PATH, app, () => SwaggerModule.createDocument(app, config), {
     jsonDocumentUrl: `${SWAGGER_PATH}-json`,

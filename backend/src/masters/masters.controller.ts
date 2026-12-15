@@ -4,10 +4,13 @@ import {
   Get,
   HttpCode,
   Param,
+  ParseEnumPipe,
   ParseUUIDPipe,
   Patch,
   Post,
+  Put,
   Req,
+  BadRequestException,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Request } from 'express';
@@ -15,14 +18,24 @@ import { CurrentUser, type AuthUser } from '../auth/auth-user.js';
 import { requestContext } from '../auth/request-context.js';
 import {
   CreateBankAccountDto,
+  CreateListEntryDto,
+  LIST_TYPES,
+  type ListTypeParam,
+  UpdateListEntryDto,
+  UpdateSettingsDto,
   CreatePaymentTermsDto,
   UpdateBankAccountDto,
   UpdatePaymentTermsDto,
 } from './dto/masters.dto.js';
+import { ListsSettingsService } from './lists-settings.service.js';
 import { MastersService } from './masters.service.js';
 import { ReadinessService } from './readiness.service.js';
 
 const uuid = new ParseUUIDPipe({ version: '4' });
+const listType = new ParseEnumPipe(Object.fromEntries(LIST_TYPES.map((t) => [t, t])), {
+  exceptionFactory: () =>
+    new BadRequestException(`list type must be one of ${LIST_TYPES.join(', ')}`),
+});
 
 @ApiTags('masters')
 @ApiBearerAuth('user')
@@ -31,6 +44,7 @@ export class MastersController {
   constructor(
     private readonly masters: MastersService,
     private readonly readiness: ReadinessService,
+    private readonly lists: ListsSettingsService,
   ) {}
 
   @ApiOperation({
@@ -65,7 +79,7 @@ export class MastersController {
 
   @ApiOperation({
     summary:
-      'Change IFSC/branch, make default, or disable. Bank, account name and number cannot change.',
+      'Edit, make default, or disable. Bank, account name and number can change only while no payment or entry uses the account.',
   })
   @Patch('bank-accounts/:id')
   updateBank(
@@ -124,5 +138,83 @@ export class MastersController {
   @HttpCode(200)
   retryTerms(@Param('id', uuid) id: string) {
     return this.masters.retryPaymentTerms(id);
+  }
+
+  // ---- payment modes + sales defaults (REQ-MST-003, 005)
+  @ApiOperation({ summary: 'Payment mode bank accounts and sales defaults' })
+  @Get('settings')
+  getSettings() {
+    return this.lists.getSettings();
+  }
+
+  @ApiOperation({
+    summary:
+      'Choose the bank account behind Bank Transfer, Cheque and UPI (default bank account if never chosen; Cash uses the cash ledger) and the default customer group and territory. Omitted fields keep their value.',
+  })
+  @Put('settings')
+  updateSettings(@CurrentUser() u: AuthUser, @Body() dto: UpdateSettingsDto, @Req() req: Request) {
+    return this.lists.updateSettings(u.id, dto, requestContext(req));
+  }
+
+  @ApiOperation({ summary: 'Retry a failed sync of the settings now' })
+  @Post('settings/retry-sync')
+  @HttpCode(200)
+  retrySettings() {
+    return this.lists.retrySettings();
+  }
+
+  // ---- lists (REQ-MST-005)
+  @ApiOperation({
+    summary:
+      "Copy accounting's existing groups, territories and units into our lists (safe to repeat)",
+  })
+  @Post('lists/import-defaults')
+  @HttpCode(200)
+  importDefaults(@Req() req: Request) {
+    return this.lists.importDefaults(requestContext(req));
+  }
+
+  @ApiOperation({
+    summary:
+      'Entries of one list (CUSTOMER_GROUP, SUPPLIER_GROUP, ITEM_GROUP, TERRITORY, UOM, WAREHOUSE)',
+  })
+  @Get('lists/:type')
+  listEntries(@Param('type', listType) type: ListTypeParam) {
+    return this.lists.list(type);
+  }
+
+  @ApiOperation({
+    summary:
+      'Add an entry. Groups, territories and units go to accounting; warehouses stay in our app (ADR-017).',
+  })
+  @Post('lists/:type')
+  createEntry(
+    @CurrentUser() u: AuthUser,
+    @Param('type', listType) type: ListTypeParam,
+    @Body() dto: CreateListEntryDto,
+    @Req() req: Request,
+  ) {
+    return this.lists.create(u.id, type, dto, requestContext(req));
+  }
+
+  @ApiOperation({
+    summary: 'Disable or enable an entry; units: whole numbers only. The name cannot change.',
+  })
+  @Patch('lists/:type/:id')
+  updateEntry(
+    @CurrentUser() u: AuthUser,
+    @Param('type', listType) type: ListTypeParam,
+    @Param('id', uuid) id: string,
+    @Body() dto: UpdateListEntryDto,
+    @Req() req: Request,
+  ) {
+    return this.lists.update(u.id, type, id, dto, requestContext(req));
+  }
+
+  @ApiOperation({ summary: 'Retry a failed sync of this entry now' })
+  @Post('lists/:type/:id/retry-sync')
+  @HttpCode(200)
+  retryEntry(@Param('type', listType) type: ListTypeParam, @Param('id', uuid) id: string) {
+    return this.lists.retryEntry(type, id);
   }
 }

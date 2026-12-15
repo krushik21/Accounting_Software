@@ -2,7 +2,7 @@ import { Body, Controller, Get, Param, ParseUUIDPipe, Put, Req } from '@nestjs/c
 import { ApiBearerAuth, ApiHeader, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { AuthedRequest } from '../auth/service-auth.guard.js';
 import { tenantOf } from '../companies/companies.controller.js';
-import { BankAccountDto, PaymentTermsDto } from './dto/masters.dto.js';
+import { BankAccountDto, ListEntryDto, PaymentTermsDto, SettingsDto } from './dto/masters.dto.js';
 import { MastersService } from './masters.service.js';
 
 @ApiTags('masters')
@@ -42,5 +42,36 @@ export class MastersController {
     @Body() dto: PaymentTermsDto,
   ) {
     return this.masters.upsertPaymentTerms(tenantOf(req), dto);
+  }
+
+  @ApiOperation({
+    summary:
+      "ERPNext's existing groups, territories and units, for a one-time import – REQ-MST-005",
+  })
+  @Get('lists/defaults')
+  listDefaults(@Req() req: AuthedRequest) {
+    return this.masters.listDefaults(tenantOf(req));
+  }
+
+  @ApiOperation({
+    summary: 'Make one group / territory / unit match this state (idempotent) – REQ-MST-005',
+  })
+  @Put('lists/:type/:ref')
+  listEntry(
+    @Req() req: AuthedRequest,
+    @Param('type') type: string,
+    @Param('ref', ParseUUIDPipe) _ref: string,
+    @Body() dto: ListEntryDto,
+  ) {
+    return this.masters.upsertListEntry(tenantOf(req), type, dto);
+  }
+
+  @ApiOperation({
+    summary:
+      'Payment mode ledgers (Cash, Bank Transfer, Cheque, UPI) and sales defaults – REQ-MST-003, 005',
+  })
+  @Put('settings')
+  settings(@Req() req: AuthedRequest, @Body() dto: SettingsDto) {
+    return this.masters.applySettings(tenantOf(req), dto);
   }
 }

@@ -114,9 +114,46 @@ export class FakeErpNext {
         return String(doc.payment_term_name);
       case 'Payment Terms Template':
         return String(doc.template_name);
+      case 'Mode of Payment':
+        return String(doc.mode_of_payment);
+      case 'UOM':
+        return String(doc.uom_name);
+      case 'Customer Group':
+        return String(doc.customer_group_name);
+      case 'Supplier Group':
+        return String(doc.supplier_group_name);
+      case 'Item Group':
+        return String(doc.item_group_name);
+      case 'Territory':
+        return String(doc.territory_name);
       default:
         return String(doc.company_name ?? doc.year ?? `${doctype}-${++this.seq}`);
     }
+  }
+
+  async renameAccount(name: string, accountName: string): Promise<string> {
+    const cur = this.table('Account').get(name);
+    if (!cur) throw new WrapperError(ErrorCode.NOT_FOUND, 'not found', 404);
+    const abbr = name.slice(name.lastIndexOf(' - ') + 3);
+    const next = `${accountName} - ${abbr}`;
+    this.table('Account').delete(name);
+    this.table('Account').set(next, { ...cur, name: next, account_name: accountName });
+    // ERPNext updates every link; the fake does it for the links the Wrapper sets.
+    for (const ba of this.table('Bank Account').values())
+      if (ba.account === name) ba.account = next;
+    for (const c of this.table('Company').values())
+      if (c.default_bank_account === name) c.default_bank_account = next;
+    this.writes.push(`rename:Account:${name}->${next}`);
+    return next;
+  }
+
+  async renameDoc(doctype: string, oldName: string, newName: string): Promise<string> {
+    const cur = this.table(doctype).get(oldName);
+    if (!cur) throw new WrapperError(ErrorCode.NOT_FOUND, 'not found', 404);
+    this.table(doctype).delete(oldName);
+    this.table(doctype).set(newName, { ...cur, name: newName });
+    this.writes.push(`rename:${doctype}:${oldName}->${newName}`);
+    return newName;
   }
 
   async updateDoc<T>(doctype: string, name: string, patch: Record<string, unknown>): Promise<T> {

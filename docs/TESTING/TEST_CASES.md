@@ -75,3 +75,20 @@ Automated: `backend/test/masters.e2e-spec.ts` (real PostgreSQL, Wrapper replaced
 | Date | Commit / env | Result | Notes |
 |---|---|---|---|
 | 2026-12-14 | feature/MST-default-masters, sandbox PostgreSQL 16 | PASS | backend unit 22, e2e 46 (8 new); Wrapper unit 48 (10 new), e2e 8. Real ERPNext run on the iMac after merge. |
+| 2026-12-15 | main 69ab97a, iMac, real ERPNext 16 + India Compliance | **PASS** | Bank account and payment terms each synced on attempt 1. ERPNext: Bank "HDFC Bank"; ledger "HDFC Current A/c - SKT" under "Bank Accounts - SKT" (Bank, INR, leaf); Bank Account "HDFC Current A/c - HDFC Bank" (company account, default, IFSC set); Company default_bank_account and payment_terms = Net 30 Days; Payment Term 30 days 100% after invoice date, template with 1 row. Readiness not yet called. Gaps for part 2 confirmed: Cheque, Credit Card, Wire Transfer, Bank Draft without accounts; no UPI mode. |
+
+## TC-MST part 2: Payment modes and lists (REQ-MST-003, 005)
+
+Automated: `backend/test/masters.e2e-spec.ts`, `erpnext-wrapper/src/masters/masters.service.spec.ts`.
+
+| Requirement | What is checked |
+|---|---|
+| REQ-MST-005 | Import of accounting defaults (leaf groups, territories, enabled units) stored as synced, repeat imports nothing; new group under its root and new unit with whole-number rule synced in the background; warehouse kept in our app with no sync; duplicate 409; whole-number on a group 400; TDS category and unknown types 400. Wrapper: creates group once under the root, unit with rule, disabling a unit, warehouse refused |
+| REQ-MST-003 | Payment modes default to the default bank account; a bank account not yet in accounting refused (409); payload carries ledger names. Wrapper: Cash → cash ledger, Cheque row added next to other companies' rows, Bank Transfer and UPI created (type Bank); repeat writes nothing; readiness payment modes and sales defaults turn green |
+| REQ-MST-002 edit rule (2026-12-15) | Unused account: account name and number changed, sent with the old ERPNext names, new names stored; used account (hook): number change 409, IFSC/branch still editable. Wrapper: ledger renamed (no second ledger), bank account renamed and relinked, number updated, new bank created, company default follows |
+| REQ-MST-005 sales defaults | Default customer group and territory saved and sent as ERPNext names; wrong list type 400; the territory in use cannot be disabled |
+
+### Results
+| Date | Commit / env | Result | Notes |
+|---|---|---|---|
+| 2026-12-15 | feature/MST-part2, sandbox PostgreSQL 16 | PASS | backend unit 22, e2e 50; Wrapper unit 53 (5 new incl. rename), e2e 8. Real ERPNext run on the iMac after merge. |

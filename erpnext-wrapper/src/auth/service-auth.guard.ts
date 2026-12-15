@@ -96,7 +96,9 @@ export class ServiceAuthGuard implements CanActivate {
 
 function decodeIssuer(token: string): string | undefined {
   try {
-    const payload = JSON.parse(Buffer.from(token.split('.')[1] ?? '', 'base64url').toString('utf8'));
+    const payload = JSON.parse(
+      Buffer.from(token.split('.')[1] ?? '', 'base64url').toString('utf8'),
+    );
     return typeof payload.iss === 'string' ? payload.iss : undefined;
   } catch {
     return undefined;
