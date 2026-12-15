@@ -113,6 +113,18 @@ All need an admin login and a company that is ready in accounting (409 CONFLICT_
 | GET / PATCH | `/api/masters/payment-terms/{id}` | PATCH `{ creditDays?, isDefault?, isActive? }`; name cannot change | template incl. `erpName` | 400, 404, 409 |
 | POST | `/api/masters/payment-terms/{id}/retry-sync` | | template | 404, 409 |
 
+### 3.5 MASTERS part 2 (REQ-MST-003, 005; built 2026-12-15)
+| Method | Path | Body | Result | Errors |
+|---|---|---|---|---|
+| GET | `/api/masters/settings` | | `{ bankTransferAccountId, chequeAccountId, upiAccountId, defaultCustomerGroupId, defaultTerritoryId, syncStatus (NOT_SET until first saved), syncError, updatedAt }` | 404 no company |
+| PUT | `/api/masters/settings` | any of `{ bankTransferAccountId, chequeAccountId, upiAccountId, defaultCustomerGroupId, defaultTerritoryId }`; omitted fields keep their value; a payment mode never chosen uses the default bank account; Cash always uses the company cash ledger | settings, PENDING | 400 (unknown, disabled or wrong-type entry), 409 (bank account or entry not in accounting yet; company not ready) |
+| POST | `/api/masters/settings/retry-sync` | | settings | 404, 409 |
+| POST | `/api/masters/lists/import-defaults` | | `{ imported: { CUSTOMER_GROUP: n, ... } }`: accounting's existing leaf groups, territories and enabled units, stored as ERPNEXT_DEFAULT and already synced; safe to repeat | 409 company not ready |
+| GET | `/api/masters/lists/{type}` | | entries; type = CUSTOMER_GROUP, SUPPLIER_GROUP, ITEM_GROUP, TERRITORY, UOM, WAREHOUSE | 400 bad type |
+| POST | `/api/masters/lists/{type}` | `{ name, wholeNumberOnly? (units only) }` | entry (201) under the list's root ("All Customer Groups" ...). WAREHOUSE is kept only in our app (ADR-017) and is SUCCESS at once | 400, 409 DUPLICATE |
+| PATCH | `/api/masters/lists/{type}/{id}` | `{ wholeNumberOnly?, isActive? }`; name cannot change | entry | 400, 404, 409 (sales default cannot be disabled) |
+| POST | `/api/masters/lists/{type}/{id}/retry-sync` | | entry | 404, 409 |
+
 ## 4. Wrapper API: companies (built)
 Service token (ADR-012) and `X-Tenant-Id` (= backend company id) required.
 
@@ -129,6 +141,8 @@ Service token and `X-Tenant-Id` required. `{ref}` = the backend record id. Each 
 
 | Method | Path | Body | Result | ERPNext steps |
 |---|---|---|---|---|
-| GET | `/api/v1/masters/readiness` | | `{ items }` | reads Company, Mode of Payment (Cash, Wire Transfer, Cheque, UPI), Selling Settings, GST Settings |
+| GET | `/api/v1/masters/readiness` | | `{ items }` | reads Company, Mode of Payment (Cash, Bank Transfer, Cheque, UPI), Selling Settings, GST Settings |
 | PUT | `/api/v1/masters/bank-accounts/{ref}` | `{ bankName, accountName, accountNumber, ifsc, branch?, isDefault, isActive }` | `{ erpLedger, erpBankAccount }` | Bank; Account `<accountName> - <ABBR>` under "Bank Accounts - ABBR" (type Bank, INR; disabled when inactive); Bank Account `<accountName> - <bankName>` (is_company_account, bank_account_no, branch_code = IFSC, is_default, disabled; other defaults cleared); Company.default_bank_account when default |
-| PUT | `/api/v1/masters/payment-terms/{ref}` | `{ name, creditDays, isDefault, isActive }` | `{ erpName }` | Payment Term (100%, "Day(s) after invoice date", credit_days); Payment Terms Template with that one row; Company.payment_terms set when default, cleared when no longer default |
+| PUT | `/api/v1/masters/payment-terms/{ref}` | `{ name, creditDays, isDefault, isActive }` | `{ erpName }` | Payment Term (100%, "Day(s) after invoice date", credit_days); Payment Terms Template with that one row; Company.payment_terms set when default, cleared when no longer default || GET | `/api/v1/masters/lists/defaults` | | `{ CUSTOMER_GROUP: [{name}], SUPPLIER_GROUP, ITEM_GROUP, TERRITORY, UOM: [{name, wholeNumberOnly}] }` | leaf (is_group 0) Customer/Supplier/Item Groups and Territories; enabled UOMs |
+| PUT | `/api/v1/masters/lists/{type}/{ref}` | `{ listType, name, parentName?, wholeNumberOnly, isActive }` | `{ erpName }` | Customer/Supplier/Item Group or Territory (is_group 0, under parent or root; created once, ERPNext has no disabled flag for these), UOM (must_be_whole_number, enabled). Other types 400 |
+| PUT | `/api/v1/masters/settings` | `{ paymentModes?: { bankTransfer?, cheque?, upi? } (ledger names), salesDefaults?: { customerGroup?, territory? } }` | `{ applied: true }` | Mode of Payment Cash → company default_cash_account; Bank Transfer, Cheque, UPI → given ledger (row for this company; Bank Transfer and UPI created as type Bank if missing); Selling Settings customer_group / territory |

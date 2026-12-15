@@ -114,6 +114,18 @@ export class FakeErpNext {
         return String(doc.payment_term_name);
       case 'Payment Terms Template':
         return String(doc.template_name);
+      case 'Mode of Payment':
+        return String(doc.mode_of_payment);
+      case 'UOM':
+        return String(doc.uom_name);
+      case 'Customer Group':
+        return String(doc.customer_group_name);
+      case 'Supplier Group':
+        return String(doc.supplier_group_name);
+      case 'Item Group':
+        return String(doc.item_group_name);
+      case 'Territory':
+        return String(doc.territory_name);
       default:
         return String(doc.company_name ?? doc.year ?? `${doctype}-${++this.seq}`);
     }

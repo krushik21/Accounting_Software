@@ -2,7 +2,14 @@ import { Injectable } from '@nestjs/common';
 import { ErpNextClient } from '../erpnext/erpnext.client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { requireActiveTenant } from '../tenants/active-tenant.js';
-import type { BankAccountDto, PaymentTermsDto } from './dto/masters.dto.js';
+import { HttpStatus } from '@nestjs/common';
+import { ErrorCode, WrapperError } from '../common/error-codes.js';
+import type {
+  BankAccountDto,
+  ListEntryDto,
+  PaymentTermsDto,
+  SettingsDto,
+} from './dto/masters.dto.js';
 
 interface ErpCompany {
   name: string;
@@ -53,8 +60,44 @@ const DEFAULT_LEDGERS: Record<string, string> = {
   round_off_account: 'Round off',
   cost_center: 'Cost center',
 };
-/** Payment modes REQ-MST-003 links to ledgers (names as in ERPNext; UPI is added by MST-003). */
-const PAYMENT_MODES = ['Cash', 'Wire Transfer', 'Cheque', 'UPI'];
+/** REQ-MST-003: the payment modes we use, with their ERPNext type. Bank Transfer and UPI are created if missing. */
+const PAYMENT_MODES: Record<string, 'Cash' | 'Bank'> = {
+  Cash: 'Cash',
+  'Bank Transfer': 'Bank',
+  Cheque: 'Bank',
+  UPI: 'Bank',
+};
+/** REQ-MST-005: our list type → ERPNext doctype, name field, parent field and root. */
+const LISTS: Record<
+  string,
+  { doctype: string; nameField: string; parentField?: string; root?: string }
+> = {
+  CUSTOMER_GROUP: {
+    doctype: 'Customer Group',
+    nameField: 'customer_group_name',
+    parentField: 'parent_customer_group',
+    root: 'All Customer Groups',
+  },
+  SUPPLIER_GROUP: {
+    doctype: 'Supplier Group',
+    nameField: 'supplier_group_name',
+    parentField: 'parent_supplier_group',
+    root: 'All Supplier Groups',
+  },
+  ITEM_GROUP: {
+    doctype: 'Item Group',
+    nameField: 'item_group_name',
+    parentField: 'parent_item_group',
+    root: 'All Item Groups',
+  },
+  TERRITORY: {
+    doctype: 'Territory',
+    nameField: 'territory_name',
+    parentField: 'parent_territory',
+    root: 'All Territories',
+  },
+  UOM: { doctype: 'UOM', nameField: 'uom_name' },
+};
 
 /**
  * Default masters in ERPNext (REQ-MST-001, 002, 004). Each call receives the full state of one record
@@ -184,6 +227,129 @@ export class MastersService {
     return { erpName: dto.name };
   }
 
+  /** REQ-MST-005: ERPNext's existing leaf groups, territories and enabled units, for a one-time import. */
+  async listDefaults(
+    tenantId: string,
+  ): Promise<Record<string, { name: string; wholeNumberOnly?: boolean }[]>> {
+    await this.company(tenantId);
+    const out: Record<string, { name: string; wholeNumberOnly?: boolean }[]> = {};
+    for (const [type, l] of Object.entries(LISTS)) {
+      if (type === 'UOM') {
+        const rows = await this.erp.listDocs<{ name: string; must_be_whole_number?: 0 | 1 }>(
+          'UOM',
+          {
+            filters: [['enabled', '=', 1]],
+            fields: ['name', 'must_be_whole_number'],
+            limit: 1000,
+          },
+        );
+        out[type] = rows.map((r) => ({ name: r.name, wholeNumberOnly: !!r.must_be_whole_number }));
+      } else {
+        const rows = await this.erp.listDocs<{ name: string }>(l.doctype, {
+          filters: [['is_group', '=', 0]],
+          limit: 1000,
+        });
+        out[type] = rows.map((r) => ({ name: r.name }));
+      }
+    }
+    return out;
+  }
+
+  /** REQ-MST-005: one group / territory / unit, made to match (check before create). */
+  async upsertListEntry(
+    tenantId: string,
+    type: string,
+    dto: ListEntryDto,
+  ): Promise<{ erpName: string }> {
+    await this.company(tenantId);
+    const l = LISTS[type];
+    if (!l)
+      throw new WrapperError(
+        ErrorCode.VALIDATION_FAILED,
+        `List type ${type} is not kept in accounting`,
+        HttpStatus.BAD_REQUEST,
+      );
+    const existing = await this.erp.getDoc<Record<string, unknown>>(l.doctype, dto.name);
+    if (type === 'UOM') {
+      const want = {
+        must_be_whole_number: dto.wholeNumberOnly ? 1 : 0,
+        enabled: dto.isActive ? 1 : 0,
+      };
+      if (!existing) await this.erp.insertDoc('UOM', { uom_name: dto.name, ...want });
+      else if (
+        (existing.must_be_whole_number ?? 0) !== want.must_be_whole_number ||
+        (existing.enabled ?? 1) !== want.enabled
+      )
+        await this.erp.updateDoc('UOM', dto.name, want);
+    } else if (!existing) {
+      // Groups and territories have no "disabled" flag in ERPNext: inactive ones are simply not offered by our app.
+      await this.erp.insertDoc(l.doctype, {
+        [l.nameField]: dto.name,
+        [l.parentField!]: dto.parentName || l.root,
+        is_group: 0,
+      });
+    }
+    return { erpName: dto.name };
+  }
+
+  /** REQ-MST-003 payment modes and REQ-MST-005 sales defaults. Only fields that are set are applied. */
+  async applySettings(tenantId: string, dto: SettingsDto): Promise<{ applied: true }> {
+    const company = await this.company(tenantId);
+    const ledgers: Record<string, string | null | undefined> = {
+      Cash: (company.default_cash_account as string | null) ?? null,
+      'Bank Transfer': dto.paymentModes?.bankTransfer,
+      Cheque: dto.paymentModes?.cheque,
+      UPI: dto.paymentModes?.upi,
+    };
+    for (const [mode, ledger] of Object.entries(ledgers)) {
+      if (!ledger) continue;
+      await this.linkPaymentMode(company.name, mode, PAYMENT_MODES[mode], ledger);
+    }
+
+    const sd = dto.salesDefaults ?? {};
+    if (sd.customerGroup || sd.territory) {
+      const selling = await this.erp.getDoc<{
+        customer_group?: string | null;
+        territory?: string | null;
+      }>('Selling Settings', 'Selling Settings');
+      const patch: Record<string, string> = {};
+      if (sd.customerGroup && selling?.customer_group !== sd.customerGroup)
+        patch.customer_group = sd.customerGroup;
+      if (sd.territory && selling?.territory !== sd.territory) patch.territory = sd.territory;
+      if (Object.keys(patch).length)
+        await this.erp.updateDoc('Selling Settings', 'Selling Settings', patch);
+    }
+    return { applied: true };
+  }
+
+  private async linkPaymentMode(
+    company: string,
+    mode: string,
+    type: 'Cash' | 'Bank',
+    ledger: string,
+  ) {
+    const doc = await this.erp.getDoc<ErpModeOfPayment & { enabled?: 0 | 1 }>(
+      'Mode of Payment',
+      mode,
+    );
+    if (!doc) {
+      await this.erp.insertDoc('Mode of Payment', {
+        mode_of_payment: mode,
+        type,
+        enabled: 1,
+        accounts: [{ company, default_account: ledger }],
+      });
+      return;
+    }
+    const rows = doc.accounts ?? [];
+    const mine = rows.find((r) => r.company === company);
+    if (mine?.default_account === ledger && doc.enabled !== 0) return;
+    const accounts = mine
+      ? rows.map((r) => (r.company === company ? { ...r, default_account: ledger } : r))
+      : [...rows, { company, default_account: ledger }];
+    await this.erp.updateDoc('Mode of Payment', mode, { accounts, enabled: 1 });
+  }
+
   /** REQ-MST-001: what ERPNext still lacks for this company before the first invoice. */
   async readiness(tenantId: string): Promise<{ items: ReadinessItem[] }> {
     const company = await this.company(tenantId);
@@ -197,7 +363,7 @@ export class MastersService {
     });
 
     const modes: string[] = [];
-    for (const m of PAYMENT_MODES) {
+    for (const m of Object.keys(PAYMENT_MODES)) {
       const doc = await this.erp.getDoc<ErpModeOfPayment>('Mode of Payment', m);
       const linked = doc?.accounts?.some((a) => a.company === company.name && !!a.default_account);
       if (!linked) modes.push(doc ? `${m} has no ledger` : `${m} missing`);

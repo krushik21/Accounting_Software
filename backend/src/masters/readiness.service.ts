@@ -38,18 +38,23 @@ export class ReadinessService {
         detail: company.accountingReadyAt ? undefined : `Company sync is ${company.syncStatus}`,
       },
     ];
-    const unsynced = await Promise.all([
+    const [banks, terms, lists, settings] = await Promise.all([
       this.prisma.companyBankAccount.count({ where: { syncStatus: { not: 'SUCCESS' } } }),
       this.prisma.paymentTermsTemplate.count({ where: { syncStatus: { not: 'SUCCESS' } } }),
+      this.prisma.masterListEntry.count({ where: { syncStatus: { not: 'SUCCESS' } } }),
+      this.prisma.companySettings.count({ where: { syncStatus: { not: 'SUCCESS' } } }),
     ]);
+    const waiting = [
+      banks && `${banks} bank account(s)`,
+      terms && `${terms} payment terms`,
+      lists && `${lists} list entr${lists === 1 ? 'y' : 'ies'}`,
+      settings && 'the settings',
+    ].filter(Boolean);
     items.push({
       key: 'sync',
       label: 'All default masters sent to accounting',
-      ok: unsynced[0] + unsynced[1] === 0,
-      detail:
-        unsynced[0] + unsynced[1] === 0
-          ? undefined
-          : `${unsynced[0]} bank account(s) and ${unsynced[1]} payment terms not synced yet`,
+      ok: waiting.length === 0,
+      detail: waiting.length ? `Not synced yet: ${waiting.join(', ')}` : undefined,
     });
     if (company.accountingReadyAt) {
       const engine = await this.engine.request<{ items: ReadinessItem[] }>(

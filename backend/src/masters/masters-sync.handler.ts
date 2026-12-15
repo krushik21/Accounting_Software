@@ -69,3 +69,59 @@ export class PaymentTermsSyncHandler implements SyncHandler, OnModuleInit {
     });
   }
 }
+
+export const LIST_ENTRY_ENTITY = 'LIST_ENTRY';
+export const SETTINGS_ENTITY = 'COMPANY_SETTINGS';
+
+/** Sends a group / territory / unit to accounting (REQ-MST-005). */
+@Injectable()
+export class ListEntrySyncHandler implements SyncHandler, OnModuleInit {
+  readonly entityType = LIST_ENTRY_ENTITY;
+  constructor(private readonly registry: SyncRegistry) {}
+  onModuleInit(): void {
+    this.registry.register(this);
+  }
+
+  send(job: SyncJob, engine: AccountingEngineClient): Promise<unknown> {
+    const p = job.payload as { listType: string };
+    return engine.request(
+      'PUT',
+      `/masters/lists/${p.listType}/${job.entityId}`,
+      ctxOf(job),
+      job.payload,
+    );
+  }
+
+  async applyStatus(tx: Prisma.TransactionClient, change: SyncStatusChange): Promise<void> {
+    const r = change.result as { erpName?: string } | undefined;
+    await tx.masterListEntry.update({
+      where: { id: change.entityId },
+      data: {
+        syncStatus: change.status,
+        syncError: change.error,
+        ...(r?.erpName ? { erpName: r.erpName } : {}),
+      },
+    });
+  }
+}
+
+/** Sends the company settings (payment modes, sales defaults; later business rules) to accounting. */
+@Injectable()
+export class SettingsSyncHandler implements SyncHandler, OnModuleInit {
+  readonly entityType = SETTINGS_ENTITY;
+  constructor(private readonly registry: SyncRegistry) {}
+  onModuleInit(): void {
+    this.registry.register(this);
+  }
+
+  send(job: SyncJob, engine: AccountingEngineClient): Promise<unknown> {
+    return engine.request('PUT', '/masters/settings', ctxOf(job), job.payload);
+  }
+
+  async applyStatus(tx: Prisma.TransactionClient, change: SyncStatusChange): Promise<void> {
+    await tx.companySettings.update({
+      where: { companyId: change.entityId },
+      data: { syncStatus: change.status, syncError: change.error },
+    });
+  }
+}

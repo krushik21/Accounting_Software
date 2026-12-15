@@ -54,6 +54,13 @@ Before the first purchase or sale, the company needs a few basic records in acco
 - Payment terms: the name cannot change after saving (it names the ERPNext template); credit days, default and active can. The default cannot be disabled. One rule per template: 100% due N days after the invoice date.
 - Readiness (REQ-MST-001) checks the "Wire Transfer" payment mode for bank transfers (ERPNext's name) until REQ-MST-003 is built; units and lists are added with REQ-MST-005.
 
+## Rules chosen while building part 2 (DRAFT, for the owner's review in the code PR)
+- Payment modes: Bank Transfer (NEFT/RTGS/IMPS) and UPI are created in accounting as bank-type modes (ERPNext has neither by default; its Wire Transfer, Bank Draft and Credit Card are left unused). A mode never chosen uses the default bank account; Cash always uses the company cash ledger. A bank account must be in accounting before it can be chosen.
+- Lists: new groups and territories go directly under the list's root (e.g. "All Customer Groups"); sub-groups can be added later if needed. Names cannot change after saving. Groups and territories cannot be switched off in ERPNext, so "disabled" ones are only hidden in our app; disabled units are switched off in ERPNext too.
+- ERPNext's own groups, territories and units are copied into our lists by one import call (safe to repeat), so the API lists everything. Roll and Piece are added by the admin as units (whole numbers only).
+- Warehouses are kept only in our app (ADR-017). Tax withholding categories come with REQ-MST-009.
+- The readiness check now looks for Bank Transfer instead of Wire Transfer.
+
 ## Pending Clarifications
 - Q-021/Q-022 answered by ADR-017 (not required); Q-023 answered (bill number unique per supplier); Q-024 moved to the stock module (ADR-017); GST round-off per component answered: off, keep paise (REQ-MST-006), Q-025 (e-invoice / e-way bill), Q-026 (TDS/TCS).
 
