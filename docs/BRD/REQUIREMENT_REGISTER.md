@@ -12,7 +12,7 @@ Tracks every requirement through business approval, development and testing. BRD
 | COM | Company management | FIRST RELEASE, requirements approved 2026-12-14 (REQ-COM-001..007) |
 | MST | Default masters | FIRST RELEASE, scope approved 2026-12-14 (REQ-MST-001..009) |
 | CUS | Customer management | FIRST RELEASE (owner, 2026-12-14) |
-| SUP | Supplier management | FIRST RELEASE (owner, 2026-12-14) |
+| SUP | Supplier management | FIRST RELEASE, REQ-SUP-001..011 APPROVED 2026-12-15 |
 | ITM | Item management | FIRST RELEASE, REQ-ITM-001..010 APPROVED 2026-12-15 |
 | SAL | Sales management | FIRST RELEASE (owner, 2026-12-14) |
 | PUR | Purchase management | FIRST RELEASE (owner, 2026-12-14) |
@@ -67,17 +67,17 @@ Tracks every requirement through business approval, development and testing. BRD
 | REQ-MST-008 | Default masters | Invoice print details: logo, signature, bank details, registrations | APPROVED | NOT_STARTED | PENDING | Docs check; owner decision card 2026-12-14 |
 | REQ-MST-009 | Default masters | TDS/TCS: tax withholding categories and ledger, assigned to parties (if applicable, Q-026) | APPROVED | NOT_STARTED | PENDING | Docs check; owner decision card 2026-12-14 |
 | REQ-CUS-001 | Customer | Create and maintain customers | DRAFT | NOT_STARTED | PENDING | Owner 2026-12-14 |
-| REQ-SUP-001 | Supplier | Suppliers: code, name, type, group, GST category, GSTIN, PAN | DRAFT | NOT_STARTED | PENDING | Owner decision cards 2026-12-15 09:17-09:22 UTC |
-| REQ-SUP-002 | Supplier | Supplier addresses: main billing + extra billing/shipping (shared rule) | DRAFT | NOT_STARTED | PENDING | Owner decision cards 2026-12-15 09:17-09:22 UTC |
-| REQ-SUP-003 | Supplier | Supplier contacts (shared rule) | DRAFT | NOT_STARTED | PENDING | Owner decision cards 2026-12-15 09:17-09:22 UTC |
-| REQ-SUP-004 | Supplier | Supplier bank accounts, one or more, one default | DRAFT | NOT_STARTED | PENDING | Owner decision cards 2026-12-15 09:17-09:22 UTC |
-| REQ-SUP-005 | Supplier | Payment terms per supplier, empty = company default | DRAFT | NOT_STARTED | PENDING | Owner decision cards 2026-12-15 09:17-09:22 UTC |
-| REQ-SUP-006 | Supplier | TDS section per supplier (PAN required) | DRAFT | NOT_STARTED | PENDING | Owner decision cards 2026-12-15 09:17-09:22 UTC |
-| REQ-SUP-007 | Supplier | TDS sections list imported from ERPNext + TDS payable ledger (REQ-MST-009 TDS part) | DRAFT | NOT_STARTED | PENDING | Owner decision cards 2026-12-15 09:17-09:22 UTC |
-| REQ-SUP-008 | Supplier | Reverse charge switch per supplier | DRAFT | NOT_STARTED | PENDING | Owner decision cards 2026-12-15 09:17-09:22 UTC |
-| REQ-SUP-009 | Supplier | MSME type + Udyam number | DRAFT | NOT_STARTED | PENDING | Owner decision cards 2026-12-15 09:17-09:22 UTC |
-| REQ-SUP-010 | Supplier | Edit and disable rules (shared) | DRAFT | NOT_STARTED | PENDING | Owner decision cards 2026-12-15 09:17-09:22 UTC |
-| REQ-SUP-011 | Supplier | Sync suppliers and bank accounts to ERPNext (outbox) | DRAFT | NOT_STARTED | PENDING | Owner decision cards 2026-12-15 09:17-09:22 UTC |
+| REQ-SUP-001 | Supplier | Suppliers: code, name, type, group, GST category, GSTIN, PAN | APPROVED | IN_PROGRESS | PENDING | Owner decision cards 2026-12-15 09:17-09:22 UTC; approved 09:29 UTC |
+| REQ-SUP-002 | Supplier | Supplier addresses: main billing + extra billing/shipping (shared rule) | APPROVED | IN_PROGRESS | PENDING | Owner decision cards 2026-12-15 09:17-09:22 UTC; approved 09:29 UTC |
+| REQ-SUP-003 | Supplier | Supplier contacts (shared rule) | APPROVED | IN_PROGRESS | PENDING | Owner decision cards 2026-12-15 09:17-09:22 UTC; approved 09:29 UTC |
+| REQ-SUP-004 | Supplier | Supplier bank accounts, one or more, one default | APPROVED | IN_PROGRESS | PENDING | Owner decision cards 2026-12-15 09:17-09:22 UTC; approved 09:29 UTC |
+| REQ-SUP-005 | Supplier | Payment terms per supplier, empty = company default | APPROVED | IN_PROGRESS | PENDING | Owner decision cards 2026-12-15 09:17-09:22 UTC; approved 09:29 UTC |
+| REQ-SUP-006 | Supplier | TDS section per supplier (PAN required) | APPROVED | IN_PROGRESS | PENDING | Owner decision cards 2026-12-15 09:17-09:22 UTC; approved 09:29 UTC |
+| REQ-SUP-007 | Supplier | TDS sections list imported from ERPNext + TDS payable ledger (REQ-MST-009 TDS part) | APPROVED | IN_PROGRESS | PENDING | Owner decision cards 2026-12-15 09:17-09:22 UTC; approved 09:29 UTC |
+| REQ-SUP-008 | Supplier | Reverse charge switch per supplier | APPROVED | IN_PROGRESS | PENDING | Owner decision cards 2026-12-15 09:17-09:22 UTC; approved 09:29 UTC |
+| REQ-SUP-009 | Supplier | MSME type + Udyam number | APPROVED | IN_PROGRESS | PENDING | Owner decision cards 2026-12-15 09:17-09:22 UTC; approved 09:29 UTC |
+| REQ-SUP-010 | Supplier | Edit and disable rules (shared) | APPROVED | IN_PROGRESS | PENDING | Owner decision cards 2026-12-15 09:17-09:22 UTC; approved 09:29 UTC |
+| REQ-SUP-011 | Supplier | Sync suppliers and bank accounts to ERPNext (outbox) | APPROVED | IN_PROGRESS | PENDING | Owner decision cards 2026-12-15 09:17-09:22 UTC; approved 09:29 UTC |
 <!-- superseded: REQ-SUP-001 | Supplier | Create and maintain suppliers | DRAFT | NOT_STARTED | PENDING | Owner 2026-12-14 (2026-12-14 one-line DRAFT, replaced 2026-12-15) -->
 | REQ-ITM-001 | Item | Goods items: code (typed), name, group, stock unit, HSN, buy/sell | APPROVED | CODE_COMPLETED | PENDING | Owner decision cards 2026-12-15; approved 06:05 UTC |
 | REQ-ITM-002 | Item | Service (charge) items with SAC, no stock | APPROVED | CODE_COMPLETED | PENDING | Owner decision cards 2026-12-15; approved 06:05 UTC |
