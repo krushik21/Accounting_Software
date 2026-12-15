@@ -1,5 +1,5 @@
 import type { INestApplication } from '@nestjs/common';
-import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import { DocumentBuilder, type OpenAPIObject, SwaggerModule } from '@nestjs/swagger';
 
 export const SWAGGER_PATH = 'api/v1/docs';
 
@@ -8,7 +8,8 @@ export const SWAGGER_PATH = 'api/v1/docs';
  * The Wrapper is internal-only: never enable this where the Wrapper is reachable from outside.
  * Click "Authorize" and paste a token from `yarn token:dev <tenantId>`.
  */
-export function setupSwagger(app: INestApplication): void {
+/** The OpenAPI document (also used by test/api-docs.e2e-spec.ts to check every endpoint is documented). */
+export function buildSwaggerDocument(app: INestApplication): OpenAPIObject {
   const config = new DocumentBuilder()
     .setTitle('ERPNext Wrapper API (internal)')
     .setDescription('Standard accounting-engine contract used only by the Main Backend (ADR-001).')
@@ -24,7 +25,11 @@ export function setupSwagger(app: INestApplication): void {
       schema: { type: 'string' },
     })
     .build();
-  SwaggerModule.setup(SWAGGER_PATH, app, () => SwaggerModule.createDocument(app, config), {
+  return SwaggerModule.createDocument(app, config);
+}
+
+export function setupSwagger(app: INestApplication): void {
+  SwaggerModule.setup(SWAGGER_PATH, app, () => buildSwaggerDocument(app), {
     jsonDocumentUrl: `${SWAGGER_PATH}-json`,
     swaggerOptions: { persistAuthorization: true },
   });

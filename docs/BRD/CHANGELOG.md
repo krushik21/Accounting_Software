@@ -44,3 +44,4 @@
 | 2026-12-15 | 0.40 | Default masters part 2 built: payment modes incl. Bank Transfer and UPI (REQ-MST-003), lists, units and sales defaults (REQ-MST-005), both CODE_COMPLETED. Rules chosen while building listed as DRAFT in DEFAULT_MASTERS.md. | REQ-MST-003, 005 | Code PR |
 | 2026-12-15 | 0.41 | Bank account edit rule changed by the owner: all fields editable until a payment or entry uses the account (ledger and bank account renamed in accounting), then bank, account name and number lock. Replaces "never editable" (kept in history). | REQ-MST-002 | Owner 05:00 UTC |
 | 2026-12-15 | 0.42 | Owner approved the default masters part 2 rules. | REQ-MST-003, 005 | Owner 05:08 UTC (merge PR 45) |
+| 2026-12-15 | 0.43 | Standing rule for all modules (owner): every API documents its real success and error responses in Swagger, with one shared error format. Applied to every existing endpoint; build fails when an endpoint lacks it. | REQ-API-003 | Owner 05:18 UTC |

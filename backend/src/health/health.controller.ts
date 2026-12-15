@@ -6,6 +6,7 @@ import { AppError, ErrorCode } from '../common/error-codes.js';
 import { CORRELATION_HEADER } from '../common/correlation-id.middleware.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { Public } from '../auth/public.decorator.js';
+import { ApiError, ApiSuccess } from '../common/api-responses.js';
 
 @ApiTags('health')
 @Public()
@@ -18,6 +19,7 @@ export class HealthController {
 
   /** Liveness: the process is up. */
   @ApiOperation({ summary: 'Liveness: the backend process is up' })
+  @ApiSuccess(200, 'The backend process is up', { status: 'ok', service: 'backend' })
   @Get()
   live() {
     return { status: 'ok', service: 'backend' };
@@ -28,6 +30,17 @@ export class HealthController {
    * Public (no login) so monitoring can call it; it returns only true/false checks.
    */
   @ApiOperation({ summary: 'Readiness: own DB + Wrapper + ERPNext chain (SETUP-010)' })
+  @ApiSuccess(200, 'Database, Wrapper and ERPNext all reachable', {
+    status: 'ready',
+    checks: { database: true, accountingEngine: true },
+    accountingEngineChecks: { database: true, erpnext: true, erpnextAuth: true },
+  })
+  @ApiError(
+    503,
+    'Database or the accounting chain is not ready (the message says which)',
+    'ACCOUNTING_ENGINE_ERROR',
+    'Not ready: {"database":true,"accountingEngine":false}',
+  )
   @Get('ready')
   async ready(@Req() req: Request) {
     const correlationId = String(req.headers[CORRELATION_HEADER] ?? '');

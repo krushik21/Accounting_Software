@@ -23,7 +23,7 @@
 15. Inventory Impact
 16. GST Impact
 17. Database Requirements (PostgreSQL)
-18. API Requirements (NestJS)
+18. API Requirements (NestJS). Each endpoint lists its success response and the errors it can really return; Swagger must show them (REQ-API-003, standing rule)
 19. ERPNext Integration Requirements (DocTypes, lifecycle, mappings)
 20. Acceptance Criteria
 21. Dependencies

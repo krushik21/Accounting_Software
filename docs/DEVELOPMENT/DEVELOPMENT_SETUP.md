@@ -45,3 +45,7 @@ Never commit .env files.
 4. Main Backend: initialise NestJS, PostgreSQL, health endpoint, AccountingEngineClient calling Wrapper health.
 5. Frontend: initialise Next.js, API client, call Main Backend health.
 6. End-to-end check: Next.js → Main Backend → Wrapper → ERPNext round trip with correlation id visible in all logs.
+
+## API documentation rule (all modules, owner 2026-12-15)
+
+When you add or change an endpoint, document its success response and the errors it can really return with the helpers in `src/common/api-responses.ts` (see docs/API/API_DOCUMENTATION.md §0, REQ-API-003). `yarn test:e2e` fails if you forget.

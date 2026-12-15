@@ -8,6 +8,16 @@ Two APIs exist (ADR-001):
 1. **Main Backend API** – used by Next.js. Defined per module later.
 2. **ERPNext Wrapper API** – used only by the Main Backend. Internal, versioned, documented below.
 
+## 0. Swagger response documentation (standing rule, REQ-API-003, owner 2026-12-15)
+
+Applies to every endpoint of every module, in the Main Backend and the Wrapper.
+
+- **Success:** `@ApiSuccess(status, description, exampleData)` documents the 200/201/202 response. Swagger shows `{ success: true, data, meta }` with the example.
+- **Errors:** `@ApiError(status, description, code)` for each error the endpoint can really return (no copy-paste of every status). All errors use one schema, `ErrorEnvelopeDoc`: `{ success: false, error: { code, message, details[], retryable }, meta: { correlationId } }`.
+- **Shortcuts:** backend `ApiValidationError()`, `ApiNotFound(what)`; Wrapper `ApiServiceAuth()` (401), `ApiTenantErrors()` (400/403/404), `ApiEngineErrors(writes)` (409/422 on writes, 502/503/504). A protected controller puts its 401 at class level.
+- **Helpers:** `src/common/api-responses.ts` in each app; backend examples in `backend/src/common/api-examples.ts`.
+- **Check:** `test/api-docs.e2e-spec.ts` in each app builds the OpenAPI document and fails CI when an operation has no summary, no 2xx response with a description and example, an error that does not use the shared schema, or a protected operation without 401.
+
 ## 1. Wrapper API conventions (DRAFT)
 
 **Base path:** `/api/v1` (versioned in the URL; breaking changes → `/api/v2`).
