@@ -139,3 +139,125 @@ export const EX_SYNC_JOB = {
   createdAt: TS,
   updatedAt: TS,
 };
+
+// ---- items (REQ-ITM-001..010)
+
+const GST_ROWS = [
+  { validFrom: '2025-09-22', minNetRate: 0, maxNetRate: 2500, gstRate: 5, gstTreatment: 'TAXABLE' },
+  {
+    validFrom: '2025-09-22',
+    minNetRate: 2500.01,
+    maxNetRate: null,
+    gstRate: 18,
+    gstTreatment: 'TAXABLE',
+  },
+];
+
+export const EX_ATTRIBUTE = {
+  id: 'a1b2c3d4-0000-4a1b-8c2d-3e4f5a6b7c01',
+  companyId: ID,
+  name: 'Colour',
+  isNumeric: false,
+  fromRange: null,
+  toRange: null,
+  increment: null,
+  isActive: true,
+  erpName: 'Colour',
+  createdById: EX_USER.id,
+  ...SYNC,
+  values: [
+    {
+      id: 'a1b2c3d4-0000-4a1b-8c2d-3e4f5a6b7c11',
+      attributeId: 'a1b2c3d4-0000-4a1b-8c2d-3e4f5a6b7c01',
+      value: 'Red',
+      abbreviation: 'RED',
+      sortOrder: 0,
+    },
+    {
+      id: 'a1b2c3d4-0000-4a1b-8c2d-3e4f5a6b7c12',
+      attributeId: 'a1b2c3d4-0000-4a1b-8c2d-3e4f5a6b7c01',
+      value: 'Blue',
+      abbreviation: 'BLU',
+      sortOrder: 1,
+    },
+  ],
+  usedByVariants: false,
+};
+
+export const EX_HSN = {
+  id: 'b1c2d3e4-0000-4b1c-9d2e-3f4a5b6c7d01',
+  code: '620520',
+  description: 'Men’s or boys’ shirts of cotton',
+  kind: 'GOODS',
+  isActive: true,
+  createdById: EX_USER.id,
+  createdAt: TS,
+  updatedAt: TS,
+  rates: GST_ROWS.map((r, i) => ({
+    id: `b1c2d3e4-0000-4b1c-9d2e-3f4a5b6c7d1${i}`,
+    hsnCodeId: 'b1c2d3e4-0000-4b1c-9d2e-3f4a5b6c7d01',
+    ...r,
+    validFrom: '2025-09-22T00:00:00.000Z',
+    createdById: EX_USER.id,
+    createdAt: TS,
+  })),
+  ratesToday: GST_ROWS,
+  itemCount: 7,
+};
+
+export const EX_ITEM = {
+  id: 'c1d2e3f4-0000-4c1d-8e2f-3a4b5c6d7e01',
+  itemCode: 'SHIRT-CTN',
+  itemName: 'Cotton Shirt',
+  description: 'Full sleeve cotton shirt',
+  itemType: 'GOODS',
+  kind: 'MAIN',
+  itemGroup: { id: 'c3d4e5f6-a7b8-4c9d-8e1f-2a3b4c5d6e80', name: 'Garments' },
+  stockUom: { id: 'c3d4e5f6-a7b8-4c9d-8e1f-2a3b4c5d6e81', name: 'Piece' },
+  hsnCode: { id: EX_HSN.id, code: '620520', description: EX_HSN.description },
+  gstToday: GST_ROWS,
+  canBuy: true,
+  canSell: true,
+  hasVariants: true,
+  variantOf: null,
+  variantCount: 6,
+  attributes: [
+    { attributeId: EX_ATTRIBUTE.id, name: 'Colour', value: null },
+    { attributeId: 'a1b2c3d4-0000-4a1b-8c2d-3e4f5a6b7c02', name: 'Size', value: null },
+  ],
+  units: [
+    {
+      uomId: 'c3d4e5f6-a7b8-4c9d-8e1f-2a3b4c5d6e82',
+      name: 'Box',
+      conversionFactor: 10,
+      isVariable: false,
+    },
+  ],
+  trackLots: false,
+  standardSellingRate: 899,
+  standardBuyingRate: 610,
+  isUsed: false,
+  isActive: true,
+  erpName: 'SHIRT-CTN',
+  syncStatus: 'SUCCESS',
+  syncError: null,
+  createdById: EX_USER.id,
+  createdAt: TS,
+  updatedAt: TS,
+};
+
+export const EX_VARIANT = {
+  ...EX_ITEM,
+  id: 'c1d2e3f4-0000-4c1d-8e2f-3a4b5c6d7e02',
+  itemCode: 'SHIRT-CTN-RED-M',
+  itemName: 'Cotton Shirt - Red - M',
+  kind: 'VARIANT',
+  hasVariants: false,
+  variantOf: { id: EX_ITEM.id, itemCode: 'SHIRT-CTN', itemName: 'Cotton Shirt' },
+  variantCount: 0,
+  attributes: [
+    { attributeId: EX_ATTRIBUTE.id, name: 'Colour', value: 'Red' },
+    { attributeId: 'a1b2c3d4-0000-4a1b-8c2d-3e4f5a6b7c02', name: 'Size', value: 'M' },
+  ],
+  erpName: 'SHIRT-CTN-RED-M',
+};

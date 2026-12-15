@@ -1,6 +1,6 @@
 # Open Questions and Pending Decisions
 
-**Last updated:** 2026-12-14
+**Last updated:** 2026-12-15
 
 **Parked (owner, 2026-12-14):** business questions are answered module by module when development of that module starts. Project setup (Phase 0) comes first; see ../DEVELOPMENT/PROJECT_SETUP_PLAN.md.
 
@@ -23,7 +23,7 @@ Questions are asked one at a time, in the order below. Answers are copied here a
 | Q-012 | What must be in the first release (MVP), and is there a target date? | Phase planning. | All | PARTLY ANSWERED | 2026-12-14: Order = company setup, masters (customers, suppliers, items), purchase cycle, sales cycle, payments, records/reports, GST. Target date open. |
 | Q-013 | Which reports matter most (ledgers, P&L, balance sheet, GST returns, outstanding payments)? | Report scope. | RPT | OPEN | |
 | Q-014 | Where will it be hosted (your own server, cloud) and how many users/transactions per month are expected? | Infrastructure sizing. | Architecture | OPEN | |
-| Q-015 | Which textile businesses come first? | Decides units, job work, lots. | ITM, INV, SAL, PUR, GST | ANSWERED | 2026-12-14: Not tracking production operations (no manufacturing or job-work tracking). One textile company doing buying and selling: company setup → masters → purchase cycle → sales cycle → records and GST. |
+| Q-015 | Which textile businesses come first? | Decides units, job work, lots. | ITM, INV, SAL, PUR, GST | ANSWERED | 2026-12-14: Not tracking production operations (no manufacturing or job-work tracking). One textile company doing buying and selling: company setup → masters → purchase cycle → sales cycle → records and GST. 2026-12-15: buys and sells a mix of fabric, yarn and ready-made garments (decision card). |
 | Q-016 | Should the Wrapper have its own small database? | Owner asked for analysis before any new DB. | Wrapper, DATABASE | ANSWERED | 2026-12-14: Yes, small separate DB/schema (ADR-011). |
 | Q-017 | Can ERPNext's own desk screens be used by anyone (admin, accountant), or is all access through our app only? | Affects security and whether data can change in ERPNext behind the Wrapper's back. | Security, Wrapper | OPEN | (refines Q-005) |
 | Q-018 | When the company is set up, will its books start fresh from a date, or must opening balances (party balances, stock, account balances) be brought in from earlier books such as Tally? | Decides the opening-balance and data-import requirements in Company Setup. | COM, ACC, INV | ANSWERED | 2026-12-14: Start fresh from a chosen date; no opening balances (REQ-COM-005). |
@@ -36,6 +36,7 @@ Questions are asked one at a time, in the order below. Answers are copied here a
 | Q-025 | Will you use GST e-invoice and e-way bill from the software? | Needs a GST API account in India Compliance; e-way bill is switched on but not connected. | GST, SAL | OPEN | Before sales invoices |
 | Q-026 | Must the business deduct TDS on purchases (e.g. 194Q when buying goods above ₹50 lakh a year, if turnover is above ₹10 crore) or collect TCS? | Decides whether tax withholding is set up (REQ-MST-009). | MST, PUR, SAL | OPEN | Docs check 2026-12-14 |
 | Q-027 | How is closing stock valued and how often is it posted to accounting (monthly / yearly; FIFO / weighted average)? | Stock lives in our app (ADR-017); the balance sheet and profit need it. | INV, ACC, RPT | OPEN | Ask at reports |
+| Q-028 | How many digits must an item's HSN/SAC code have: at least 6, at least 4 (turnover up to ₹5 crore), or exactly 8? | Validation on items and the India Compliance HSN setting. | ITM, GST | ANSWERED | 2026-12-15 06:05 UTC (decision card): at least 6 digits (6 or 8). |
 
 ## Pending architecture decisions
 See [../ARCHITECTURE/ARCHITECTURE_DECISIONS.md](../ARCHITECTURE/ARCHITECTURE_DECISIONS.md): ADR-002, 003, 004, 006–010, 012–015.

@@ -16,6 +16,8 @@ No app reads another app's database. Data moves only through APIs.
 
 ## 2. PostgreSQL – Main Backend (CONFIRMED scope, candidate tables)
 
+**Rule (ADR-018, owner 2026-12-15):** reference data that is the same for every company and not changed per company (official lists, GST law) lives in **GLOBAL** tables without `company_id`, stored once for all companies. Everything a company owns or chooses is **COMPANY**-scoped with `company_id`. Every new table in a module's design is marked GLOBAL or COMPANY.
+
 | Area | Candidate tables (from guide) | Notes |
 |---|---|---|
 | Identity | users, refresh_sessions (APPROVED, built: §2.2). roles/permissions tables deferred until staff roles exist | audit_events dropped by owner 2026-12-14 |
@@ -157,6 +159,43 @@ Every table below has `company_id` (FK → companies), the standard sync columns
 History: the first version of this section (2026-12-14) had `default_customer_group` / `default_territory` as text names; changed to typed FKs during the build so a deleted or renamed entry cannot leave a dangling name.
 
 **Design choice (owner, 2026-12-14):** 4 typed tables instead of the first proposal's 6. `payment_modes` (always the same four rows) became three columns on `company_settings`; `tax_withholding_categories` was dropped because ERPNext already holds the official TDS sections and rates (a copy could drift when rates change). Generic JSON tables and "lists only in ERPNext" were rejected: no database checks, and the second breaks the ADR-007 sync standard.
+
+### 2.6 ITEM tables (APPROVED by owner 2026-12-15 06:05 UTC; REQ-ITM-001..010)
+
+Scope: `items`, `item_units`, `item_attributes`, `item_attribute_values`, `item_attribute_links` are COMPANY; `hsn_codes`, `hsn_tax_rates`, `hsn_catalog` are GLOBAL (ADR-018). Company tables follow §2.5: `company_id`, sync columns (ADR-007) where the record goes to ERPNext, `erp_name`, `created_by_id`, timestamps, `is_active` instead of delete.
+
+**`items`** (REQ-ITM-001, 002, 004, 005, 007, 008, 009)
+| Column | Type | Notes |
+|---|---|---|
+| id | uuid PK | |
+| item_code | text | unique per company; typed (plain/main items) or generated (variants) |
+| item_name, description | text, text null | |
+| item_type | enum GOODS / SERVICE | |
+| item_group_id (+ type) | uuid FK → master_list_entries | composite FK checks ITEM_GROUP |
+| stock_uom_id (+ type) | uuid FK → master_list_entries | composite FK checks UOM |
+| hsn_code_id | uuid FK → hsn_codes | |
+| can_buy, can_sell | boolean | |
+| has_variants | boolean | true = main item (template), never on bills |
+| variant_of_id | uuid FK → items, null | set on variants; CHECK not both has_variants and variant_of |
+| track_lots | boolean | GOODS only (CHECK) |
+| standard_selling_rate, standard_buying_rate | numeric(18,2) null | before GST, our app only |
+| is_used | boolean | set by the usage hook when a document first uses the item; drives the lock rules |
+
+**`item_units`** (REQ-ITM-005): extra buying/selling units. id, item_id FK, uom_id (+ type) FK, conversion_factor numeric(18,6) null, is_variable boolean; CHECK exactly one of factor / is_variable; unique (item_id, uom_id). Our app only.
+
+**`item_attributes`** (REQ-ITM-003): id, name (unique per company), is_numeric, from_range, to_range, increment numeric null (CHECK for numeric), is_active, erp_name, sync columns.
+
+**`item_attribute_values`**: id, attribute_id FK, value, abbreviation (unique per attribute, letters/digits ≤ 10), sort_order.
+
+**`item_attribute_links`** (REQ-ITM-004): id, item_id FK, attribute_id FK, value text null (null on a main item = "uses this option"; set on a variant = its value); unique (item_id, attribute_id).
+
+**`hsn_codes`** (REQ-ITM-006) — **GLOBAL** (ADR-018, changed 2026-12-15 06:27 UTC from company-scoped): id, code (6 or 8 digits, owner Q-028), description, kind GOODS / SERVICE (SERVICE when it starts with 99), is_active; unique (code). Not synced as such: the Wrapper checks/creates the ERPNext GST HSN Code while syncing an item.
+
+**`hsn_tax_rates`** — **GLOBAL** (ADR-018): id, hsn_code_id FK, valid_from date, min_net_rate, max_net_rate numeric(18,2) null, gst_rate numeric(5,2) (0/5/18/40), gst_treatment enum TAXABLE / NIL_RATED / EXEMPT / NON_GST, created_by_id, created_at; CHECKs: treatment vs rate, max > min; unique (hsn_code_id, valid_from, min_net_rate); overlapping bands on one date refused by the service. Rows are never edited; a new dated row replaces an old one from its date.
+
+**`hsn_catalog`** — **GLOBAL** (REQ-ITM-011, owner 2026-12-15 06:23 UTC; ADR-018): the official HSN/SAC list shared by all companies (no company_id). code text PK (2–8 digits), description, kind GOODS / SERVICE, imported_at. Filled by the import call from ERPNext; read-only otherwise. `hsn_codes.code` must be in it once it has rows.
+
+Sync entity types added to `sync_jobs`: ITEM_ATTRIBUTE, ITEM. An HSN rate row queues one ITEM job per item using that code.
 
 ## 3. Wrapper data store (ADR-011: APPROVED 2026-12-14, Option B chosen)
 
