@@ -75,3 +75,4 @@ Automated: `backend/test/masters.e2e-spec.ts` (real PostgreSQL, Wrapper replaced
 | Date | Commit / env | Result | Notes |
 |---|---|---|---|
 | 2026-12-14 | feature/MST-default-masters, sandbox PostgreSQL 16 | PASS | backend unit 22, e2e 46 (8 new); Wrapper unit 48 (10 new), e2e 8. Real ERPNext run on the iMac after merge. |
+| 2026-12-15 | main 69ab97a, iMac, real ERPNext 16 + India Compliance | **PASS** | Bank account and payment terms each synced on attempt 1. ERPNext: Bank "HDFC Bank"; ledger "HDFC Current A/c - SKT" under "Bank Accounts - SKT" (Bank, INR, leaf); Bank Account "HDFC Current A/c - HDFC Bank" (company account, default, IFSC set); Company default_bank_account and payment_terms = Net 30 Days; Payment Term 30 days 100% after invoice date, template with 1 row. Readiness not yet called. Gaps for part 2 confirmed: Cheque, Credit Card, Wire Transfer, Bank Draft without accounts; no UPI mode. |
