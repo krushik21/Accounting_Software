@@ -55,7 +55,7 @@ Before the first purchase or sale, the company needs a few basic records in acco
 - Payment terms: the name cannot change after saving (it names the ERPNext template); credit days, default and active can. The default cannot be disabled. One rule per template: 100% due N days after the invoice date.
 - Readiness (REQ-MST-001) checks the "Wire Transfer" payment mode for bank transfers (ERPNext's name) until REQ-MST-003 is built; units and lists are added with REQ-MST-005.
 
-## Rules chosen while building part 2 (DRAFT, for the owner's review in the code PR)
+## Rules chosen while building part 2 (APPROVED by the owner 2026-12-15 05:08 UTC, "merge" on PR 45 after the five rules were listed; first written as DRAFT)
 - Payment modes: Bank Transfer (NEFT/RTGS/IMPS) and UPI are created in accounting as bank-type modes (ERPNext has neither by default; its Wire Transfer, Bank Draft and Credit Card are left unused). A mode never chosen uses the default bank account; Cash always uses the company cash ledger. A bank account must be in accounting before it can be chosen.
 - Lists: new groups and territories go directly under the list's root (e.g. "All Customer Groups"); sub-groups can be added later if needed. Names cannot change after saving. Groups and territories cannot be switched off in ERPNext, so "disabled" ones are only hidden in our app; disabled units are switched off in ERPNext too.
 - ERPNext's own groups, territories and units are copied into our lists by one import call (safe to repeat), so the API lists everything. Roll and Piece are added by the admin as units (whole numbers only).
@@ -73,3 +73,4 @@ Before the first purchase or sale, the company needs a few basic records in acco
 - 2026-12-14: Owner chose to keep GST round-off per tax component OFF: CGST/SGST/IGST keep paise, only the grand total is rounded (decision card, 13:19 UTC). All REQ-MST-006 choices are now settled.
 - 2026-12-15: Owner approved the bank account / payment terms rules listed under "Rules chosen while building" by replying "merge" to PR 42 (04:04 UTC).
 - 2026-12-15: Owner approved editing a bank account's name fields and number while it is unused (locked once used), replacing "never editable" (05:00 UTC, after asking why the number could not change).
+- 2026-12-15: Owner approved the five part 2 rules (Bank Transfer and UPI as new modes, groups under the root, names fixed, groups/territories only hidden when disabled, warehouses only in our app) and asked to merge PR 45 (05:08 UTC).
