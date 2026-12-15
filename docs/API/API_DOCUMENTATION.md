@@ -97,6 +97,22 @@ All need an admin login.
 | GET | `/api/sync-jobs?status=&entityType=` | newest 100 jobs (without payload) | 400 bad status |
 | POST | `/api/sync-jobs/{id}/retry` | job, now PENDING with fresh attempts | 404, 409 (not FAILED/RETRY_REQUIRED) |
 
+### 3.4 MASTERS (REQ-MST-001, 002, 004; built 2026-12-14)
+All need an admin login and a company that is ready in accounting (409 CONFLICT_STATE otherwise). Writes are saved at once and sent to accounting in the background (ADR-007); each record shows `syncStatus` / `syncError`.
+
+| Method | Path | Body | Result | Errors |
+|---|---|---|---|---|
+| GET | `/api/masters/readiness` | | `{ ready, items: [{ key, label, ok, detail? }] }`: company ready, all masters synced, then accounting's own checks (bank account, payment modes, payment terms, sales defaults, GST accounts, default ledgers, perpetual inventory off) | 404 no company |
+| GET | `/api/masters/bank-accounts` | | bank accounts, default first | |
+| POST | `/api/masters/bank-accounts` | `{ bankName, accountName, accountNumber (6–20 digits), ifsc, branch?, isDefault? }` | bank account (201). The first one is always the default | 400, 409 DUPLICATE (same number or name), 409 company not ready |
+| GET | `/api/masters/bank-accounts/{id}` | | bank account incl. `erpLedger`, `erpBankAccount` | 404 |
+| PATCH | `/api/masters/bank-accounts/{id}` | `{ ifsc?, branch?, isDefault?, isActive? }`; bank, account name and number cannot change | bank account | 400, 404, 409 (default cannot be disabled or un-defaulted; disabled cannot be default; account used in settings) |
+| POST | `/api/masters/bank-accounts/{id}/retry-sync` | | bank account | 404, 409 nothing to retry |
+| GET | `/api/masters/payment-terms` | | templates, default first | |
+| POST | `/api/masters/payment-terms` | `{ name, creditDays (0–365), isDefault? }` | template (201) | 400, 409 DUPLICATE |
+| GET / PATCH | `/api/masters/payment-terms/{id}` | PATCH `{ creditDays?, isDefault?, isActive? }`; name cannot change | template incl. `erpName` | 400, 404, 409 |
+| POST | `/api/masters/payment-terms/{id}/retry-sync` | | template | 404, 409 |
+
 ## 4. Wrapper API: companies (built)
 Service token (ADR-012) and `X-Tenant-Id` (= backend company id) required.
 
@@ -108,3 +124,11 @@ Service token (ADR-012) and `X-Tenant-Id` (= backend company id) required.
 
 ERPNext steps (Wrapper only): Company (`default_currency` INR, `country` India, `create_chart_of_accounts_based_on` Standard Template, `chart_of_accounts` Standard), Fiscal Year (April–March covering the start date), Address linked to the company (`is_your_company_address`, GSTIN, state name from the GST state code), then the `tenants` row.
 
+## 5. Wrapper API: masters (built 2026-12-14)
+Service token and `X-Tenant-Id` required. `{ref}` = the backend record id. Each PUT receives the full state and makes ERPNext match it (check before create; no write when already in step), so retries are safe.
+
+| Method | Path | Body | Result | ERPNext steps |
+|---|---|---|---|---|
+| GET | `/api/v1/masters/readiness` | | `{ items }` | reads Company, Mode of Payment (Cash, Wire Transfer, Cheque, UPI), Selling Settings, GST Settings |
+| PUT | `/api/v1/masters/bank-accounts/{ref}` | `{ bankName, accountName, accountNumber, ifsc, branch?, isDefault, isActive }` | `{ erpLedger, erpBankAccount }` | Bank; Account `<accountName> - <ABBR>` under "Bank Accounts - ABBR" (type Bank, INR; disabled when inactive); Bank Account `<accountName> - <bankName>` (is_company_account, bank_account_no, branch_code = IFSC, is_default, disabled; other defaults cleared); Company.default_bank_account when default |
+| PUT | `/api/v1/masters/payment-terms/{ref}` | `{ name, creditDays, isDefault, isActive }` | `{ erpName }` | Payment Term (100%, "Day(s) after invoice date", credit_days); Payment Terms Template with that one row; Company.payment_terms set when default, cleared when no longer default |

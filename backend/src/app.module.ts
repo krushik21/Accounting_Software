@@ -10,6 +10,7 @@ import { AuditModule } from './audit/audit.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { CompaniesModule } from './companies/companies.module.js';
 import { HealthModule } from './health/health.module.js';
+import { MastersModule } from './masters/masters.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 import { SyncModule } from './sync/sync.module.js';
 
@@ -23,6 +24,7 @@ import { SyncModule } from './sync/sync.module.js';
     SyncModule,
     AdminUsersModule,
     CompaniesModule,
+    MastersModule,
     HealthModule,
   ],
   providers: [

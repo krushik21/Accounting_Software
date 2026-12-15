@@ -34,7 +34,7 @@ export class CompaniesController {
   }
 }
 
-function tenantOf(req: AuthedRequest): string {
+export function tenantOf(req: AuthedRequest): string {
   const tid = req.service?.tenantId;
   if (!tid || !req.header('x-tenant-id')) {
     throw new WrapperError(

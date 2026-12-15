@@ -2,9 +2,9 @@ import { Injectable, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { AccountingEngineClient } from '../accounting-engine/accounting-engine.client.js';
 import type { Env } from '../config/env.schema.js';
-import type { Prisma, SyncJob, SyncStatus } from '../generated/prisma/client.js';
+import type { Prisma, SyncJob } from '../generated/prisma/client.js';
 import { SyncRegistry } from '../sync/sync.registry.js';
-import type { SyncHandler } from '../sync/sync.types.js';
+import type { SyncHandler, SyncStatusChange } from '../sync/sync.types.js';
 
 export const COMPANY_ENTITY = 'COMPANY';
 export const COMPANY_SETUP = 'COMPANY_SETUP';
@@ -24,7 +24,7 @@ export class CompanySyncHandler implements SyncHandler, OnModuleInit {
     this.registry.register(this);
   }
 
-  async send(job: SyncJob, engine: AccountingEngineClient): Promise<void> {
+  async send(job: SyncJob, engine: AccountingEngineClient): Promise<unknown> {
     const ctx = {
       correlationId: job.correlationId ?? job.id,
       tenantId: job.tenantId,
@@ -33,7 +33,7 @@ export class CompanySyncHandler implements SyncHandler, OnModuleInit {
     };
     if (job.operation === COMPANY_SETUP) {
       // The first company on a new ERPNext site also runs ERPNext's first-time setup: allow minutes.
-      await engine.request(
+      return engine.request(
         'POST',
         '/companies',
         {
@@ -43,16 +43,13 @@ export class CompanySyncHandler implements SyncHandler, OnModuleInit {
         job.payload,
       );
     } else if (job.operation === COMPANY_CONTACT_UPDATE) {
-      await engine.request('PUT', '/companies/current/contact', ctx, job.payload);
+      return engine.request('PUT', '/companies/current/contact', ctx, job.payload);
     } else {
       throw new Error(`Unknown company operation ${job.operation}`);
     }
   }
 
-  async applyStatus(
-    tx: Prisma.TransactionClient,
-    change: { entityId: string; status: SyncStatus; error: string | null; succeededJob?: SyncJob },
-  ): Promise<void> {
+  async applyStatus(tx: Prisma.TransactionClient, change: SyncStatusChange): Promise<void> {
     await tx.company.update({
       where: { id: change.entityId },
       data: {

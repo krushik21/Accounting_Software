@@ -2,6 +2,7 @@ import { HttpStatus, Injectable, Logger } from '@nestjs/common';
 import { ErrorCode, WrapperError } from '../common/error-codes.js';
 import { ErpNextClient } from '../erpnext/erpnext.client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { requireActiveTenant } from '../tenants/active-tenant.js';
 import type { CompanyContactDto, SetupCompanyDto } from './dto/company.dto.js';
 import { financialYearFor, GST_STATES } from './india-states.js';
 
@@ -180,21 +181,8 @@ export class CompaniesService {
     return { companyRef: tenant.erpCompany, status: tenant.status };
   }
 
-  private async activeTenant(tenantId: string) {
-    const tenant = await this.prisma.tenant.findUnique({ where: { tenantId } });
-    if (!tenant)
-      throw new WrapperError(
-        ErrorCode.TENANT_NOT_FOUND,
-        'Company is not set up in accounting',
-        HttpStatus.NOT_FOUND,
-      );
-    if (tenant.status !== 'ACTIVE')
-      throw new WrapperError(
-        ErrorCode.TENANT_INACTIVE,
-        'Company is inactive',
-        HttpStatus.FORBIDDEN,
-      );
-    return tenant;
+  private activeTenant(tenantId: string) {
+    return requireActiveTenant(this.prisma, tenantId);
   }
 
   /** Sets Company phone_no / email to the given values when they differ (empty clears them). */

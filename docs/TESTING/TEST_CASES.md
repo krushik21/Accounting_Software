@@ -60,3 +60,18 @@ Automated: `backend/test/companies.e2e-spec.ts` (real PostgreSQL, Wrapper replac
 | 2026-12-14 | main 25f147b, iMac | FAIL | First-time setup ran but ERPNext refused Accounts Settings (403): the Wrapper user had only System Manager. Rolled back by ERPNext, nothing saved. Reported correctly as ENGINE_PERMISSION_DENIED. |
 | 2026-12-14 | main 25f147b, iMac, Wrapper user + Accounts/Stock/Sales/Purchase/Item Manager (owner approved) | **PASS** | Retry → SUCCESS. setup_complete 18.6 s, then Company update, Fiscal Year 2026-2027, Address. ERPNext: company SKT (INR, India, Registered Regular, GSTIN + PAN), 114 accounts incl. 16 GST, 2 cost centers, 5 warehouses, billing address GST state 24, 4+4 GST sales/purchase templates and 7 item tax templates, all apps setup complete, audit trail on. Wrapper tenant ACTIVE. |
 | 2026-12-14 12:36 UTC | main, iMac, fresh company on an already set-up site | PASS with gap | SUCCESS on first attempt (setup step skipped). Gap: Global Defaults default_company left empty on this path. Fixed in fix/COM-global-default-company. |
+
+## TC-MST: Default masters, first part (REQ-MST-001, 002, 004)
+
+Automated: `backend/test/masters.e2e-spec.ts` (real PostgreSQL, Wrapper replaced by a recorder, worker driven by the test), `erpnext-wrapper/src/masters/masters.service.spec.ts` (fake ERPNext). Database rules checked by hand on PostgreSQL 16 (second default, bad IFSC, credit days 400, wrong list type for a sales default: all refused).
+
+| Requirement | What is checked |
+|---|---|
+| REQ-MST-002 | Login and a ready company required; saved at once (first account default, IFSC upper-cased), synced in the background, ERPNext ledger and bank account names stored; bad IFSC / account number 400; duplicate 409; a new default replaces the old one and both are resynced; default cannot be disabled; name fields cannot change; accounting down → RETRY_REQUIRED, retry-sync → SUCCESS. Wrapper: bank, ledger under Bank Accounts, company Bank Account, company default; retry writes nothing; finishes after a failure part-way; disabling disables ledger and bank account |
+| REQ-MST-004 | Create, duplicate 409, credit days over 365 400, change credit days, switch default. Wrapper: term + template 100% after N days, company default set and cleared, retry writes nothing |
+| REQ-MST-001 | Readiness: not ready while a master is unsynced; accounting's items added. Wrapper: a fresh company shows bank, terms, payment modes (UPI missing), sales defaults, GST accounts, default ledgers missing; turns green as masters are added |
+
+### Results
+| Date | Commit / env | Result | Notes |
+|---|---|---|---|
+| 2026-12-14 | feature/MST-default-masters, sandbox PostgreSQL 16 | PASS | backend unit 22, e2e 46 (8 new); Wrapper unit 48 (10 new), e2e 8. Real ERPNext run on the iMac after merge. |
