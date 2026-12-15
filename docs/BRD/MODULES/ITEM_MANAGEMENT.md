@@ -42,7 +42,7 @@ Admins only (release 1, as in AUTH). Every create/edit/disable is written to the
 
 ## 6. Business rules (DRAFT unless marked as an owner answer)
 1. **Codes:** typed by the admin for main and plain items (owner, 05:25 UTC); upper-case letters, digits and `-`, max 40 characters (ERPNext item code limit is 140; we keep it short for print). Unique per company. Variant codes are generated and cannot be typed.
-2. **HSN digits:** at least 6 digits, 6 or 8 (recommended; **open, Q-028**). Goods codes must not start with 99; service codes (SAC) must start with 99.
+2. **HSN digits:** at least 6 digits, 6 or 8 (owner, Q-028, 06:05 UTC). Goods codes must not start with 99; service codes (SAC) must start with 99.
 3. **GST from HSN only** (owner). Rate rows of one HSN may not overlap: the same from-date + price band cannot appear twice, and price bands on one date must not overlap. The ERPNext doc warns that overlapping rows make the chosen rate unpredictable.
 4. **Price bands** use the net (before-GST) rate per stock unit, as ERPNext's minimum/maximum net rate does; this matches the owner's "prices before GST" answer and the GST rule for garments (value up to ₹2,500 per piece).
 5. **Current GST rates (GST 2.0, from 22 Sep 2025):** most fabrics and yarns 5%, garments 5% up to ₹2,500 per piece and 18% above. The rate list must use these; ERPNext's old 12% and 28% templates are left unused.
@@ -131,7 +131,7 @@ See [DATABASE_DESIGN.md §2.6](../../DATABASE/DATABASE_DESIGN.md) (DRAFT): `item
 Company setup (COM), item groups and units (REQ-MST-005), sync outbox (ADR-007), India Compliance GST templates and HSN list (ADR-005).
 
 ## 22. Pending clarifications
-- Q-028: HSN digits (6+ recommended), asked 2026-12-15.
+- Q-028 answered: at least 6 digits (owner, 2026-12-15 06:05 UTC).
 - Later: bulk import, more price lists, barcodes/images, item-wise income/expense ledgers.
 
 ## 23. Checked against the official documentation (owner rule 2026-12-14; owner asked again 2026-12-15 05:59 UTC)
@@ -143,7 +143,7 @@ Company setup (COM), item groups and units (REQ-MST-005), sync outbox (ADR-007),
 - ERPNext UOM, Item Group, Item Price, Batch pages: nothing new; units and groups are in REQ-MST-005, prices and lots stay in our app.
 - India Compliance [Update taxes for items](https://india-compliance-docs.pages.dev/blog/posts/update-taxes-for-items): rates kept on the GST HSN Code with Valid From rows and pushed to all its items; GST rates revised under GST 2.0. Added: HSN-based rates with one edit per HSN (REQ-ITM-006).
 - India Compliance [GST treatment of item tax templates](https://india-compliance-docs.pages.dev/blog/posts/post3): Taxable / Nil-Rated / Exempt / Non-GST on the template decides GSTR-1 section and e-invoice. Added: gst_treatment on each rate row.
-- India Compliance [GST setup](https://docs.indiacompliance.app/docs/configuration/gst_setup): HSN on items, HSN validation digits. Added: Q-028.
+- India Compliance [GST setup](https://docs.indiacompliance.app/docs/configuration/gst_setup): HSN on items, HSN validation digits. Added: Q-028 (answered: at least 6).
 - Government notice on GST 2.0 rates (22 Sep 2025, [PIB](https://pib.gov.in/FactsheetDetails.aspx?Id=150293)): textiles mostly 5%, garments above ₹2,500 at 18%. Added: §6.5 and the price-band example.
 
 ## History

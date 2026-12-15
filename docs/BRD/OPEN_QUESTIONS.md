@@ -36,7 +36,7 @@ Questions are asked one at a time, in the order below. Answers are copied here a
 | Q-025 | Will you use GST e-invoice and e-way bill from the software? | Needs a GST API account in India Compliance; e-way bill is switched on but not connected. | GST, SAL | OPEN | Before sales invoices |
 | Q-026 | Must the business deduct TDS on purchases (e.g. 194Q when buying goods above ₹50 lakh a year, if turnover is above ₹10 crore) or collect TCS? | Decides whether tax withholding is set up (REQ-MST-009). | MST, PUR, SAL | OPEN | Docs check 2026-12-14 |
 | Q-027 | How is closing stock valued and how often is it posted to accounting (monthly / yearly; FIFO / weighted average)? | Stock lives in our app (ADR-017); the balance sheet and profit need it. | INV, ACC, RPT | OPEN | Ask at reports |
-| Q-028 | How many digits must an item's HSN/SAC code have: at least 6, at least 4 (turnover up to ₹5 crore), or exactly 8? | Validation on items and the India Compliance HSN setting. | ITM, GST | OPEN | Asked 2026-12-15 (recommended: at least 6) |
+| Q-028 | How many digits must an item's HSN/SAC code have: at least 6, at least 4 (turnover up to ₹5 crore), or exactly 8? | Validation on items and the India Compliance HSN setting. | ITM, GST | ANSWERED | 2026-12-15 06:05 UTC (decision card): at least 6 digits (6 or 8). |
 
 ## Pending architecture decisions
 See [../ARCHITECTURE/ARCHITECTURE_DECISIONS.md](../ARCHITECTURE/ARCHITECTURE_DECISIONS.md): ADR-002, 003, 004, 006–010, 012–015.

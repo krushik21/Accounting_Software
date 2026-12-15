@@ -187,7 +187,7 @@ Same standard as §2.5: `company_id`, sync columns (ADR-007) where the record go
 
 **`item_attribute_links`** (REQ-ITM-004): id, item_id FK, attribute_id FK, value text null (null on a main item = "uses this option"; set on a variant = its value); unique (item_id, attribute_id).
 
-**`hsn_codes`** (REQ-ITM-006): id, code (6 or 8 digits, Q-028), description, kind GOODS / SERVICE (SERVICE when it starts with 99), is_active; unique (company_id, code). Not synced as such: the Wrapper checks/creates the ERPNext GST HSN Code while syncing an item.
+**`hsn_codes`** (REQ-ITM-006): id, code (6 or 8 digits, owner Q-028), description, kind GOODS / SERVICE (SERVICE when it starts with 99), is_active; unique (company_id, code). Not synced as such: the Wrapper checks/creates the ERPNext GST HSN Code while syncing an item.
 
 **`hsn_tax_rates`**: id, hsn_code_id FK, valid_from date, min_net_rate, max_net_rate numeric(18,2) null, gst_rate numeric(5,2) (0/5/18/40), gst_treatment enum TAXABLE / NIL_RATED / EXEMPT / NON_GST, created_by_id, created_at; CHECKs: treatment vs rate, max > min; unique (hsn_code_id, valid_from, min_net_rate); overlapping bands on one date refused by the service. Rows are never edited; a new dated row replaces an old one from its date.
 
