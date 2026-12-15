@@ -149,7 +149,7 @@ Company setup (COM), item groups and units (REQ-MST-005), sync outbox (ADR-007),
 - India Compliance [GST setup](https://docs.indiacompliance.app/docs/configuration/gst_setup): HSN on items, HSN validation digits. Added: Q-028 (answered: at least 6).
 - Government notice on GST 2.0 rates (22 Sep 2025, [PIB](https://pib.gov.in/FactsheetDetails.aspx?Id=150293)): textiles mostly 5%, garments above ₹2,500 at 18%. Added: §6.5 and the price-band example.
 
-## Rules chosen while building (DRAFT, 2026-12-15, for the owner to confirm in PR 47)
+## Rules chosen while building (APPROVED by the owner 2026-12-15 06:35 UTC, "ok", before merging PR 47)
 1. An option with no values yet (e.g. Design right after "create defaults") is not sent to accounting until it gets its first value; it shows SUCCESS with no ERPNext name until then.
 2. Changing a main item's name renames its variants ("Cotton Shirt FS - Red - M"); group, unit, HSN, description, buy/sell, lots and extra units on a main item are copied to all its variants and each is re-sent.
 3. Up to 500 variants per call; combinations that already exist are skipped and listed.
