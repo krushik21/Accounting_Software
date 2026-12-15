@@ -42,7 +42,7 @@ Business modules never call HTTP directly; they use `erpnext.client`.
 |---|---|---|
 | customers | Customer (+ Address, Contact) | No |
 | suppliers | Supplier (+ Address, Contact) | No |
-| items | Item | No |
+| items, item-attributes | Item (non-stock, ADR-017; templates and variants), Item Attribute, GST HSN Code. Built 2026-12-15 (REQ-ITM-010): `PUT /item-attributes/:ref`, `PUT /items/:ref` | No |
 | companies | Company | No |
 | sales-orders | Sales Order | Yes |
 | sales-invoices | Sales Invoice | Yes |

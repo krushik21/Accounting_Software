@@ -68,16 +68,16 @@ Tracks every requirement through business approval, development and testing. BRD
 | REQ-MST-009 | Default masters | TDS/TCS: tax withholding categories and ledger, assigned to parties (if applicable, Q-026) | APPROVED | NOT_STARTED | PENDING | Docs check; owner decision card 2026-12-14 |
 | REQ-CUS-001 | Customer | Create and maintain customers | DRAFT | NOT_STARTED | PENDING | Owner 2026-12-14 |
 | REQ-SUP-001 | Supplier | Create and maintain suppliers | DRAFT | NOT_STARTED | PENDING | Owner 2026-12-14 |
-| REQ-ITM-001 | Item | Goods items: code (typed), name, group, stock unit, HSN, buy/sell | APPROVED | IN_PROGRESS | PENDING | Owner decision cards 2026-12-15; approved 06:05 UTC |
-| REQ-ITM-002 | Item | Service (charge) items with SAC, no stock | APPROVED | IN_PROGRESS | PENDING | Owner decision cards 2026-12-15; approved 06:05 UTC |
-| REQ-ITM-003 | Item | Variant options with values and short forms; Colour, Size, Design preset; numeric ranges | APPROVED | IN_PROGRESS | PENDING | Owner decision cards 2026-12-15; approved 06:05 UTC |
-| REQ-ITM-004 | Item | Main items and variants (generated codes, only variants on bills) | APPROVED | IN_PROGRESS | PENDING | Owner decision cards 2026-12-15; approved 06:05 UTC |
-| REQ-ITM-005 | Item | One stock unit + extra units, fixed or varying conversion (rolls) | APPROVED | IN_PROGRESS | PENDING | Owner decision cards 2026-12-15; approved 06:05 UTC |
-| REQ-ITM-006 | Item | HSN/SAC codes with dated GST rate rows, price bands and treatment; items take GST from HSN | APPROVED | IN_PROGRESS | PENDING | Owner decision cards 2026-12-15; approved 06:05 UTC |
-| REQ-ITM-007 | Item | One standard selling and buying rate, before GST, our app only | APPROVED | IN_PROGRESS | PENDING | Owner decision cards 2026-12-15; approved 06:05 UTC |
-| REQ-ITM-008 | Item | Lot tracking switch per item | APPROVED | IN_PROGRESS | PENDING | Owner decision cards 2026-12-15; approved 06:05 UTC |
-| REQ-ITM-009 | Item | Edit and disable rules: key fields lock once used | APPROVED | IN_PROGRESS | PENDING | Owner decision cards 2026-12-15; approved 06:05 UTC |
-| REQ-ITM-010 | Item | Sync items and options to ERPNext as non-stock items (outbox, status, retry) | APPROVED | IN_PROGRESS | PENDING | Owner decision cards 2026-12-15; approved 06:05 UTC |
+| REQ-ITM-001 | Item | Goods items: code (typed), name, group, stock unit, HSN, buy/sell | APPROVED | CODE_COMPLETED | PENDING | Owner decision cards 2026-12-15; approved 06:05 UTC |
+| REQ-ITM-002 | Item | Service (charge) items with SAC, no stock | APPROVED | CODE_COMPLETED | PENDING | Owner decision cards 2026-12-15; approved 06:05 UTC |
+| REQ-ITM-003 | Item | Variant options with values and short forms; Colour, Size, Design preset; numeric ranges | APPROVED | CODE_COMPLETED | PENDING | Owner decision cards 2026-12-15; approved 06:05 UTC |
+| REQ-ITM-004 | Item | Main items and variants (generated codes, only variants on bills) | APPROVED | CODE_COMPLETED | PENDING | Owner decision cards 2026-12-15; approved 06:05 UTC |
+| REQ-ITM-005 | Item | One stock unit + extra units, fixed or varying conversion (rolls) | APPROVED | CODE_COMPLETED | PENDING | Owner decision cards 2026-12-15; approved 06:05 UTC |
+| REQ-ITM-006 | Item | HSN/SAC codes with dated GST rate rows, price bands and treatment; items take GST from HSN | APPROVED | CODE_COMPLETED | PENDING | Owner decision cards 2026-12-15; approved 06:05 UTC |
+| REQ-ITM-007 | Item | One standard selling and buying rate, before GST, our app only | APPROVED | CODE_COMPLETED | PENDING | Owner decision cards 2026-12-15; approved 06:05 UTC |
+| REQ-ITM-008 | Item | Lot tracking switch per item | APPROVED | CODE_COMPLETED | PENDING | Owner decision cards 2026-12-15; approved 06:05 UTC |
+| REQ-ITM-009 | Item | Edit and disable rules: key fields lock once used | APPROVED | CODE_COMPLETED | PENDING | Owner decision cards 2026-12-15; approved 06:05 UTC |
+| REQ-ITM-010 | Item | Sync items and options to ERPNext as non-stock items (outbox, status, retry) | APPROVED | CODE_COMPLETED | PENDING | Owner decision cards 2026-12-15; approved 06:05 UTC |
 | REQ-PUR-001 | Purchase | Purchase Order, in our app only (ADR-017) | DRAFT | NOT_STARTED | PENDING | Owner 2026-12-14 |
 | REQ-PUR-002 | Purchase | Purchase Receipt (goods received; stock in our app), our app only (ADR-017) | DRAFT | NOT_STARTED | PENDING | Owner 2026-12-14 |
 | REQ-PUR-003 | Purchase | Purchase Invoice (supplier bill): our DB and ERPNext, no stock update in ERPNext (ADR-017) | DRAFT | NOT_STARTED | PENDING | Owner 2026-12-14 |

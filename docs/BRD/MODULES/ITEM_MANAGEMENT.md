@@ -146,6 +146,23 @@ Company setup (COM), item groups and units (REQ-MST-005), sync outbox (ADR-007),
 - India Compliance [GST setup](https://docs.indiacompliance.app/docs/configuration/gst_setup): HSN on items, HSN validation digits. Added: Q-028 (answered: at least 6).
 - Government notice on GST 2.0 rates (22 Sep 2025, [PIB](https://pib.gov.in/FactsheetDetails.aspx?Id=150293)): textiles mostly 5%, garments above ₹2,500 at 18%. Added: §6.5 and the price-band example.
 
+## Rules chosen while building (DRAFT, 2026-12-15, for the owner to confirm in PR 47)
+1. An option with no values yet (e.g. Design right after "create defaults") is not sent to accounting until it gets its first value; it shows SUCCESS with no ERPNext name until then.
+2. Changing a main item's name renames its variants ("Cotton Shirt FS - Red - M"); group, unit, HSN, description, buy/sell, lots and extra units on a main item are copied to all its variants and each is re-sent.
+3. Up to 500 variants per call; combinations that already exist are skipped and listed.
+4. Price bands include both ends, so the higher band starts just above the lower one (0–2,500 at 5%, 2,500.01 and above at 18%).
+5. In accounting, each rate row uses the company's India Compliance item tax template with the same GST rate and treatment. If the company has no such template (e.g. 40%), the item sync FAILS with that message and the admin retries after creating it.
+6. A variant (or an item using an option) waits until its main item and options are in accounting; meanwhile it shows RETRY_REQUIRED with "Waiting for … to reach accounting" and is retried automatically.
+7. Editing an HSN description re-sends its items (the description is stored on the ERPNext GST HSN Code only when the code is missing there).
+8. Allowed GST rates on a row: 0, 5, 18, 40 (as in §8). Old 12% / 28% templates in ERPNext are left unused.
+
+## Built (2026-12-15, PR 47)
+- Database: migration `20261215100000_items` (7 tables, checks for codes, HSN digits, treatment vs rate, bands, unit conversions, service rules).
+- Main Backend: `/api/item-attributes`, `/api/hsn-codes`, `/api/items` (§18), every response documented in Swagger; sync handlers ITEM_ATTRIBUTE and ITEM on the outbox.
+- Wrapper: `PUT /api/v1/item-attributes/:ref` (Item Attribute) and `PUT /api/v1/items/:ref` (Item, non-stock, HSN, GST rows; GST HSN Code created if missing). Check-before-create, writes only what differs.
+- Tests: unit tests for the rules and Wrapper calls, end-to-end tests against PostgreSQL.
+- Still to do: test on the iMac against the real ERPNext (steps in the PR).
+
 ## History
 - 2026-12-14: placeholder; one-line DRAFT REQ-ITM-001 "Create and maintain items".
 - 2026-12-15: Owner answers (decision cards): mix of fabric, yarn and garments (05:22); variants under one main item (05:23); buy/sell in different units, roll length varies (05:23); codes typed by admin (05:25); GST from HSN automatically (05:25); service items for charges (05:28); one standard selling and buying price (05:49); prices before GST (05:50); asked for more questions before the draft (05:55); options admin-defined starting with Colour, Size, Design (05:55); lot tracking switch on items (05:55); lock key fields once used (05:56). Postman Item folder analysed (05:58 request) and docs checked (05:59 request). REQ-ITM-001 replaced by REQ-ITM-001..010 (DRAFT).
