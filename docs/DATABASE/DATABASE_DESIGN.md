@@ -197,7 +197,7 @@ Scope: `items`, `item_units`, `item_attributes`, `item_attribute_values`, `item_
 
 Sync entity types added to `sync_jobs`: ITEM_ATTRIBUTE, ITEM. An HSN rate row queues one ITEM job per item using that code.
 
-### 2.8 SUPPLIER tables (DRAFT, REQ-SUP-001..011; §2.7 is kept for the Customers module)
+### 2.8 SUPPLIER tables (APPROVED by owner 2026-12-15 09:29 UTC; REQ-SUP-001..011; §2.7 is kept for the Customers module)
 
 Scope: all COMPANY tables (company_id, sync columns where sent to ERPNext, created_by_id, timestamps, `is_active` instead of delete). Address and contact columns are the SHARED party shape agreed with the Customers module (same columns in `customer_addresses` / `customer_contacts`).
 

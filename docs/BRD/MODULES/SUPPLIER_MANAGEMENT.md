@@ -1,7 +1,7 @@
 # Supplier Management – Module BRD
 
 **Module code:** SUP
-**Module status:** FIRST RELEASE. **DRAFT, waiting for the owner's approval.** Written from the owner's answers (decision cards, 2026-12-15 09:17–09:22 UTC) and the shared party answers given in the Customers thread.
+**Module status:** FIRST RELEASE. Requirements REQ-SUP-001..011, the rules in §6 and the tables in DATABASE_DESIGN §2.8 **APPROVED** by the owner on 2026-12-15 09:29 UTC (decision card "Approve, build all in PR 48"). Shared party rules follow the owner's answers in the Customers thread. Written from the owner's answers (decision cards, 2026-12-15 09:17–09:22 UTC) and the shared party answers given in the Customers thread.
 **Last updated:** 2026-12-15
 
 > Every requirement carries an ID `REQ-SUP-NNN` and a BRD status. Anything not decided by the owner is labelled **DRAFT** or **ASSUMPTION**. Rules shared with customers (addresses, contacts, GSTIN, codes, edit rules) are decided once in the Customers thread and apply to both; they are marked **SHARED**.
@@ -29,21 +29,21 @@ Admins only (release 1, as in AUTH). Every create/edit/disable is written to the
 ## 5. Functional requirements
 | ID | Title | Description | BRD Status |
 |---|---|---|---|
-| REQ-SUP-001 | Suppliers | An admin creates, edits, lists, searches and disables suppliers: code, name, supplier type (Company / Individual / Partnership / Proprietorship), supplier group, GST category, GSTIN, PAN, notes. | DRAFT |
-| REQ-SUP-002 | Supplier addresses | **SHARED** (owner, 09:17 UTC): one main billing address plus any number of extra billing/shipping addresses. Each address has its own GST state and, for registered suppliers, GSTIN. | DRAFT |
-| REQ-SUP-003 | Supplier contacts | **SHARED**: contact people with name, email, mobile, phone; one primary. | DRAFT |
-| REQ-SUP-004 | Supplier bank accounts | Owner (09:17 UTC): one or more bank accounts per supplier (bank name, account holder name, account number, IFSC, branch), one marked default. Shown when paying the supplier. | DRAFT |
-| REQ-SUP-005 | Payment terms per supplier | Owner (09:22 UTC): each supplier may have its own payment terms (e.g. Net 45, from REQ-MST-004); empty = company default. Purchase bills take their due date from it. | DRAFT |
-| REQ-SUP-006 | TDS section per supplier | Owner (09:19 UTC): the company deducts TDS. A supplier may have a TDS section picked from the TDS sections list. A supplier with a TDS section must have a PAN (without PAN, the law asks for a higher rate). | DRAFT |
-| REQ-SUP-007 | TDS sections list | Owner (09:21 UTC, built in this PR): the ready TDS sections in ERPNext ("Tax Withholding Category", rates and limits included) are copied into our list by an import that is safe to repeat; the admin picks the TDS payable ledger once; each section used gets that ledger for the company in ERPNext. Completes REQ-MST-009 for TDS (TCS not included). | DRAFT |
-| REQ-SUP-008 | Reverse charge suppliers | Owner (09:21 UTC): a per-supplier "reverse charge" switch. Purchase bills from that supplier are created as reverse charge (the company pays the GST). | DRAFT |
-| REQ-SUP-009 | MSME details | Owner (09:21 UTC): MSME type (Micro / Small / Medium / not MSME) and Udyam number (UDYAM-XX-00-0000000). Used later for the 45-day payment warning (reports module). | DRAFT |
-| REQ-SUP-010 | Edit and disable rules | **SHARED**: what can change after the supplier is used on a bill (asked in the Customers thread). Suppliers are never deleted, only disabled; a disabled supplier can't be chosen on new documents. | DRAFT |
-| REQ-SUP-011 | Sync to ERPNext | Every supplier change (with its addresses and contacts) and every bank account is queued in the sync outbox (ADR-007) and sent to ERPNext by the worker; each record shows its sync status and an admin can retry a failed sync. | DRAFT |
+| REQ-SUP-001 | Suppliers | An admin creates, edits, lists, searches and disables suppliers: code, name, supplier type (Company / Individual / Partnership / Proprietorship), supplier group, GST category, GSTIN, PAN, notes. | APPROVED |
+| REQ-SUP-002 | Supplier addresses | **SHARED** (owner, 09:17 UTC): one main billing address plus any number of extra billing/shipping addresses. Each address has its own GST state and, for registered suppliers, GSTIN. | APPROVED |
+| REQ-SUP-003 | Supplier contacts | **SHARED**: contact people with name, email, mobile, phone; one primary. | APPROVED |
+| REQ-SUP-004 | Supplier bank accounts | Owner (09:17 UTC): one or more bank accounts per supplier (bank name, account holder name, account number, IFSC, branch), one marked default. Shown when paying the supplier. | APPROVED |
+| REQ-SUP-005 | Payment terms per supplier | Owner (09:22 UTC): each supplier may have its own payment terms (e.g. Net 45, from REQ-MST-004); empty = company default. Purchase bills take their due date from it. | APPROVED |
+| REQ-SUP-006 | TDS section per supplier | Owner (09:19 UTC): the company deducts TDS. A supplier may have a TDS section picked from the TDS sections list. A supplier with a TDS section must have a PAN (without PAN, the law asks for a higher rate). | APPROVED |
+| REQ-SUP-007 | TDS sections list | Owner (09:21 UTC, built in this PR): the ready TDS sections in ERPNext ("Tax Withholding Category", rates and limits included) are copied into our list by an import that is safe to repeat; the admin picks the TDS payable ledger once; each section used gets that ledger for the company in ERPNext. Completes REQ-MST-009 for TDS (TCS not included). | APPROVED |
+| REQ-SUP-008 | Reverse charge suppliers | Owner (09:21 UTC): a per-supplier "reverse charge" switch. Purchase bills from that supplier are created as reverse charge (the company pays the GST). | APPROVED |
+| REQ-SUP-009 | MSME details | Owner (09:21 UTC): MSME type (Micro / Small / Medium / not MSME) and Udyam number (UDYAM-XX-00-0000000). Used later for the 45-day payment warning (reports module). | APPROVED |
+| REQ-SUP-010 | Edit and disable rules | **SHARED**: what can change after the supplier is used on a bill (asked in the Customers thread). Suppliers are never deleted, only disabled; a disabled supplier can't be chosen on new documents. | APPROVED |
+| REQ-SUP-011 | Sync to ERPNext | Every supplier change (with its addresses and contacts) and every bank account is queued in the sync outbox (ADR-007) and sent to ERPNext by the worker; each record shows its sync status and an admin can retry a failed sync. | APPROVED |
 
 Supplier bill numbers must be unique per supplier (Q-023, already decided): enforced in the purchase invoice module (PUR), not here.
 
-## 6. Business rules (DRAFT)
+## 6. Business rules (APPROVED 2026-12-15 09:29 UTC with the BRD)
 1. **Code (SHARED, DRAFT until the Customers answer):** proposed auto code `SUPP-0001`, `SUPP-0002`… per company, never changes.
 2. **Name** unique per company (case-insensitive), max 140 characters. ASSUMPTION: needed so ERPNext's "check supplier by name" (Postman) can't pick a different supplier.
 3. **GST category** one of: Registered Regular, Registered Composition, Unregistered, SEZ, Overseas, UIN Holders, Deemed Export, Tax Deductor (India Compliance values). Registered/SEZ/UIN/Tax Deductor need a valid GSTIN (format + check digit, existing validator); Unregistered/Overseas have none (SHARED, DRAFT until the Customers answer on GSTIN).
@@ -144,3 +144,4 @@ Company setup (COM), supplier groups and payment terms (REQ-MST-004/005), sync o
 ## History
 - 2026-12-14: placeholder; one-line DRAFT REQ-SUP-001 "Create and maintain suppliers".
 - 2026-12-15: Owner asked to build customers and suppliers in parallel, each as one full PR like Items. Owner answers (decision cards): many addresses per party (09:17, shared), supplier bank accounts one or more (09:17), company deducts TDS (09:19, answers Q-026 for TDS), TDS sections list built in this PR (09:21), reverse charge switch per supplier (09:21), MSME details (09:21), payment terms per supplier (09:22). REQ-SUP-001 replaced by REQ-SUP-001..011 (DRAFT).
+- 2026-12-15 09:29 UTC: Owner approved the BRD, rules and supplier tables (decision card "Approve, build all in PR 48").
