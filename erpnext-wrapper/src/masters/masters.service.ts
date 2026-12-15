@@ -25,6 +25,7 @@ interface ErpAccount {
 }
 interface ErpBankAccount {
   name: string;
+  bank_account_no?: string | null;
   branch_code?: string | null;
   is_default?: 0 | 1;
   disabled?: 0 | 1;
@@ -121,6 +122,27 @@ export class MastersService {
       await this.erp.insertDoc('Bank', { bank_name: dto.bankName });
 
     const ledgerName = `${dto.accountName} - ${company.abbr}`;
+    const bankAccountName = `${dto.accountName} - ${dto.bankName}`;
+    // REQ-MST-002 (owner rule 2026-12-15): name fields may change while the account is unused;
+    // rename the existing ERPNext records instead of creating new ones.
+    if (
+      dto.erpLedger &&
+      dto.erpLedger !== ledgerName &&
+      (await this.erp.getDoc('Account', dto.erpLedger))
+    )
+      await this.erp.renameAccount(dto.erpLedger, dto.accountName);
+    if (
+      dto.erpBankAccount &&
+      dto.erpBankAccount !== bankAccountName &&
+      (await this.erp.getDoc('Bank Account', dto.erpBankAccount))
+    ) {
+      await this.erp.renameDoc('Bank Account', dto.erpBankAccount, bankAccountName);
+      await this.erp.updateDoc('Bank Account', bankAccountName, {
+        account_name: dto.accountName,
+        bank: dto.bankName,
+        account: ledgerName,
+      });
+    }
     const ledger = await this.erp.getDoc<ErpAccount>('Account', ledgerName);
     if (!ledger) {
       await this.erp.insertDoc('Account', {
@@ -148,12 +170,12 @@ export class MastersService {
         limit: 50,
       });
       for (const o of others)
-        if (o.name !== `${dto.accountName} - ${dto.bankName}`)
+        if (o.name !== bankAccountName)
           await this.erp.updateDoc('Bank Account', o.name, { is_default: 0 });
     }
 
-    const bankAccountName = `${dto.accountName} - ${dto.bankName}`;
     const want = {
+      bank_account_no: dto.accountNumber,
       branch_code: dto.ifsc,
       is_default: isDefault ? 1 : 0,
       disabled: dto.isActive ? 0 : 1,
@@ -166,10 +188,10 @@ export class MastersService {
         account: ledgerName,
         company: company.name,
         is_company_account: 1,
-        bank_account_no: dto.accountNumber,
         ...want,
       });
     } else if (
+      existing.bank_account_no !== want.bank_account_no ||
       existing.branch_code !== want.branch_code ||
       (existing.is_default ?? 0) !== want.is_default ||
       (existing.disabled ?? 0) !== want.disabled

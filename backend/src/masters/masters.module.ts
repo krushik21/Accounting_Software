@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { AccountingEngineModule } from '../accounting-engine/accounting-engine.module.js';
 import { MastersController } from './masters.controller.js';
 import { MastersService } from './masters.service.js';
+import { BankAccountUsage } from './bank-account-usage.js';
 import { ListsSettingsService } from './lists-settings.service.js';
 import {
   BankAccountSyncHandler,
@@ -17,6 +18,7 @@ import { ReadinessService } from './readiness.service.js';
   controllers: [MastersController],
   providers: [
     MastersService,
+    BankAccountUsage,
     ReadinessService,
     ListsSettingsService,
     BankAccountSyncHandler,

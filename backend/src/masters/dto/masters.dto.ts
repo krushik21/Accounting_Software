@@ -20,7 +20,7 @@ const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? val
 const IFSC = /^[A-Z]{4}0[A-Z0-9]{6}$/;
 const IFSC_MSG = 'ifsc must be 11 characters: 4 letters, a zero, then 6 letters or digits';
 
-/** REQ-MST-002. Bank, account name and number cannot change later (they name the ERPNext records). */
+/** REQ-MST-002. */
 export class CreateBankAccountDto {
   @ApiProperty({ example: 'HDFC Bank' })
   @Transform(trim)
@@ -54,7 +54,33 @@ export class CreateBankAccountDto {
   isDefault?: boolean;
 }
 
+/**
+ * Owner rule 2026-12-15: every field can change until the account is used by a payment or entry;
+ * after that bank name, account name and account number are locked (IFSC and branch stay editable).
+ */
 export class UpdateBankAccountDto {
+  @ApiPropertyOptional({ example: 'HDFC Bank', description: 'Only while the account is unused' })
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @Length(2, 100)
+  bankName?: string;
+  @ApiPropertyOptional({
+    example: 'HDFC Current A/c',
+    description: 'Only while the account is unused',
+  })
+  @IsOptional()
+  @Transform(trim)
+  @Matches(/^[^<>"\\]{2,80}$/, { message: 'accountName must be 2–80 characters without < > " \\' })
+  accountName?: string;
+  @ApiPropertyOptional({
+    example: '50200012345678',
+    description: 'Only while the account is unused',
+  })
+  @IsOptional()
+  @Transform(trim)
+  @Matches(/^[0-9]{6,20}$/, { message: 'accountNumber must be 6–20 digits' })
+  accountNumber?: string;
   @ApiPropertyOptional({ example: 'HDFC0001234' })
   @IsOptional()
   @Transform(trimUpper)

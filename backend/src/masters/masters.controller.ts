@@ -79,7 +79,7 @@ export class MastersController {
 
   @ApiOperation({
     summary:
-      'Change IFSC/branch, make default, or disable. Bank, account name and number cannot change.',
+      'Edit, make default, or disable. Bank, account name and number can change only while no payment or entry uses the account.',
   })
   @Patch('bank-accounts/:id')
   updateBank(

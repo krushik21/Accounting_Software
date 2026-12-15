@@ -1,4 +1,11 @@
-import { ArgumentsHost, Catch, ExceptionFilter, HttpException, HttpStatus, Logger } from '@nestjs/common';
+import {
+  ArgumentsHost,
+  Catch,
+  ExceptionFilter,
+  HttpException,
+  HttpStatus,
+  Logger,
+} from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { CORRELATION_HEADER } from './correlation-id.middleware.js';
 import { ErrorCode, ErrorDetail, WrapperError } from './error-codes.js';
@@ -27,8 +34,12 @@ export class HttpExceptionFilter implements ExceptionFilter {
       const body = exception.getResponse();
       code = mapStatusToCode(status);
       message = typeof body === 'string' ? body : exception.message;
-      if (typeof body === 'object' && body && Array.isArray((body as { message?: unknown }).message)) {
-        details = ((body as { message: string[] }).message).map((issue) => ({ issue }));
+      if (
+        typeof body === 'object' &&
+        body &&
+        Array.isArray((body as { message?: unknown }).message)
+      ) {
+        details = (body as { message: string[] }).message.map((issue) => ({ issue }));
       }
     } else {
       this.logger.error(

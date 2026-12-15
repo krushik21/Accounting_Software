@@ -25,6 +25,20 @@ export class BankAccountDto {
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(100) branch?: string | null;
   @ApiProperty() @IsBoolean() isDefault!: boolean;
   @ApiProperty() @IsBoolean() isActive!: boolean;
+  @ApiPropertyOptional({
+    description: 'Ledger name from the last successful sync (renamed if the account name changed)',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(140)
+  erpLedger?: string | null;
+  @ApiPropertyOptional({
+    description: 'Bank Account name from the last successful sync (renamed if needed)',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(140)
+  erpBankAccount?: string | null;
 }
 
 /** Full state of one payment terms template (REQ-MST-004): 100% due creditDays after the invoice date. */

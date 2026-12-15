@@ -35,7 +35,9 @@ describe('ServiceAuthGuard (ADR-012)', () => {
     config = { get: (k: string) => values[k] } as unknown as ConfigService;
   });
 
-  const sign = (opts: { key?: CryptoKey; iss?: string; aud?: string; exp?: string; tid?: string } = {}) =>
+  const sign = (
+    opts: { key?: CryptoKey; iss?: string; aud?: string; exp?: string; tid?: string } = {},
+  ) =>
     new SignJWT({ tid: opts.tid ?? 'tenant-1' })
       .setProtectedHeader({ alg: 'EdDSA' })
       .setIssuer(opts.iss ?? 'main-backend')
@@ -56,18 +58,37 @@ describe('ServiceAuthGuard (ADR-012)', () => {
   });
 
   it('accepts a valid token and exposes the caller identity', async () => {
-    const { ok, req } = await run({ authorization: `Bearer ${await sign()}`, 'x-tenant-id': 'tenant-1' });
+    const { ok, req } = await run({
+      authorization: `Bearer ${await sign()}`,
+      'x-tenant-id': 'tenant-1',
+    });
     expect(ok).toBe(true);
-    expect(req.service).toEqual({ serviceId: 'main-backend', tenantId: 'tenant-1', actingUserId: undefined });
+    expect(req.service).toEqual({
+      serviceId: 'main-backend',
+      tenantId: 'tenant-1',
+      actingUserId: undefined,
+    });
   });
 
   it.each([
     ['missing token', async () => ({})],
-    ['wrong signing key', async () => ({ authorization: `Bearer ${await sign({ key: otherKey })}` })],
-    ['unknown issuer', async () => ({ authorization: `Bearer ${await sign({ iss: 'someone-else' })}` })],
-    ['wrong audience', async () => ({ authorization: `Bearer ${await sign({ aud: 'other-service' })}` })],
+    [
+      'wrong signing key',
+      async () => ({ authorization: `Bearer ${await sign({ key: otherKey })}` }),
+    ],
+    [
+      'unknown issuer',
+      async () => ({ authorization: `Bearer ${await sign({ iss: 'someone-else' })}` }),
+    ],
+    [
+      'wrong audience',
+      async () => ({ authorization: `Bearer ${await sign({ aud: 'other-service' })}` }),
+    ],
     ['expired token', async () => ({ authorization: `Bearer ${await sign({ exp: '-1s' })}` })],
-    ['tenant header mismatch', async () => ({ authorization: `Bearer ${await sign()}`, 'x-tenant-id': 'tenant-2' })],
+    [
+      'tenant header mismatch',
+      async () => ({ authorization: `Bearer ${await sign()}`, 'x-tenant-id': 'tenant-2' }),
+    ],
   ])('rejects %s', async (_name, headers) => {
     await expect(run(await headers())).rejects.toBeInstanceOf(WrapperError);
   });

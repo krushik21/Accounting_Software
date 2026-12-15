@@ -38,7 +38,12 @@ export class HealthController {
     }
     const checks = { database, erpnext, erpnextAuth: erpnextUser !== null };
     if (!Object.values(checks).every(Boolean)) {
-      throw new WrapperError(ErrorCode.ENGINE_UNAVAILABLE, `Not ready: ${JSON.stringify(checks)}`, HttpStatus.SERVICE_UNAVAILABLE, true);
+      throw new WrapperError(
+        ErrorCode.ENGINE_UNAVAILABLE,
+        `Not ready: ${JSON.stringify(checks)}`,
+        HttpStatus.SERVICE_UNAVAILABLE,
+        true,
+      );
     }
     return { status: 'ready', checks, erpnextUser, caller: req.service?.serviceId };
   }

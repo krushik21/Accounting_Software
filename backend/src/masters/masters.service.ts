@@ -1,4 +1,4 @@
-import { HttpStatus, Injectable } from '@nestjs/common';
+import { HttpStatus, Injectable, Logger } from '@nestjs/common';
 import type { RequestContext } from '../auth/auth.service.js';
 import { AppError, ErrorCode } from '../common/error-codes.js';
 import {
@@ -10,6 +10,7 @@ import {
 import { PrismaService } from '../prisma/prisma.service.js';
 import { OutboxService } from '../sync/outbox.service.js';
 import { SyncWorkerService } from '../sync/sync-worker.service.js';
+import { BankAccountUsage } from './bank-account-usage.js';
 import type {
   CreateBankAccountDto,
   CreatePaymentTermsDto,
@@ -30,10 +31,13 @@ type Tx = Prisma.TransactionClient;
  */
 @Injectable()
 export class MastersService {
+  private readonly logger = new Logger('Masters');
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly outbox: OutboxService,
     private readonly worker: SyncWorkerService,
+    private readonly usage: BankAccountUsage,
   ) {}
 
   // ---------------- bank accounts (REQ-MST-002) ----------------
@@ -92,19 +96,43 @@ export class MastersService {
       if (dto.isDefault && (dto.isActive === false || (!current.isActive && dto.isActive !== true)))
         throw conflict('A disabled bank account cannot be the default');
       if (dto.isActive === false) await this.assertBankNotInSettings(tx, id);
+      const locked = (['bankName', 'accountName', 'accountNumber'] as const).filter(
+        (f) => dto[f] !== undefined && dto[f] !== current[f],
+      );
+      if (locked.length && (await this.usage.isInUse(tx, id)))
+        throw conflict(
+          `This bank account is already used by payments or entries: ${locked.join(', ')} cannot change. Disable it and add a new one.`,
+        );
       if (dto.isDefault && !current.isDefault)
         await this.clearDefaultBank(tx, current.companyId, actorId, ctx);
       const updated = await tx.companyBankAccount.update({
         where: { id },
         data: {
+          ...(dto.bankName !== undefined ? { bankName: dto.bankName } : {}),
+          ...(dto.accountName !== undefined ? { accountName: dto.accountName } : {}),
+          ...(dto.accountNumber !== undefined ? { accountNumber: dto.accountNumber } : {}),
           ...(dto.ifsc !== undefined ? { ifsc: dto.ifsc } : {}),
           ...(dto.branch !== undefined ? { branch: dto.branch || null } : {}),
           ...(dto.isDefault !== undefined ? { isDefault: dto.isDefault } : {}),
           ...(dto.isActive !== undefined ? { isActive: dto.isActive } : {}),
         },
       });
+      const changed = (
+        [
+          'bankName',
+          'accountName',
+          'accountNumber',
+          'ifsc',
+          'branch',
+          'isDefault',
+          'isActive',
+        ] as const
+      ).filter((f) => dto[f] !== undefined && dto[f] !== current[f]);
+      this.logger.log(
+        `BANK_ACCOUNT_UPDATED id=${id} actor=${actorId} fields=${changed.join(',') || '-'} correlationId=${ctx.correlationId ?? '-'}`,
+      );
       return this.enqueueBank(tx, updated, actorId, ctx);
-    });
+    }, 'A bank account with this account number or account name already exists');
     this.worker.nudge();
     return row;
   }
@@ -256,6 +284,9 @@ export class MastersService {
         branch: b.branch,
         isDefault: b.isDefault,
         isActive: b.isActive,
+        // Names from the last successful sync, so accounting renames instead of creating new records.
+        erpLedger: b.erpLedger,
+        erpBankAccount: b.erpBankAccount,
       },
       correlationId: ctx.correlationId,
       createdById: actorId,

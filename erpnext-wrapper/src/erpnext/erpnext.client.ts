@@ -106,6 +106,29 @@ export class ErpNextClient {
     );
   }
 
+  /**
+   * Renames a ledger the way ERPNext's own "Update Account Name / Number" does (keeps the " - ABBR"
+   * suffix and every entry pointing at it). Returns the new ledger name.
+   */
+  async renameAccount(name: string, accountName: string): Promise<string> {
+    const body = await this.request<{ message: string }>(
+      'POST',
+      '/api/method/erpnext.accounts.doctype.account.account.update_account_number',
+      { body: { name, account_name: accountName } },
+    );
+    return body.message;
+  }
+
+  /** Frappe rename: every link to the old name is updated to the new one. */
+  async renameDoc(doctype: string, oldName: string, newName: string): Promise<string> {
+    const body = await this.request<{ message: string }>(
+      'POST',
+      '/api/method/frappe.client.rename_doc',
+      { body: { doctype, old_name: oldName, new_name: newName, merge: 0 } },
+    );
+    return body.message;
+  }
+
   async request<T>(
     method: 'GET' | 'POST' | 'PUT' | 'DELETE',
     path: string,

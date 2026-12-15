@@ -100,6 +100,36 @@ describe('MastersService (Wrapper)', () => {
       });
     });
 
+    it('renames ledger and bank account when name fields change (unused account), and updates the number', async () => {
+      const first = await svc.upsertBankAccount('t1', BANK);
+      const r = await svc.upsertBankAccount('t1', {
+        ...BANK,
+        bankName: 'HDFC Bank Ltd',
+        accountName: 'HDFC Main',
+        accountNumber: '50200099999999',
+        ...first,
+      });
+      expect(r).toEqual({
+        erpLedger: 'HDFC Main - SKT',
+        erpBankAccount: 'HDFC Main - HDFC Bank Ltd',
+      });
+      expect(await erp.getDoc('Account', 'HDFC Current - SKT')).toBeNull();
+      expect(await erp.getDoc('Account', 'HDFC Main - SKT')).toMatchObject({
+        account_type: 'Bank',
+      });
+      expect(await erp.getDoc('Bank Account', 'HDFC Current - HDFC Bank')).toBeNull();
+      expect(await erp.getDoc('Bank Account', 'HDFC Main - HDFC Bank Ltd')).toMatchObject({
+        account: 'HDFC Main - SKT',
+        bank: 'HDFC Bank Ltd',
+        bank_account_no: '50200099999999',
+      });
+      expect(await erp.getDoc('Bank', 'HDFC Bank Ltd')).not.toBeNull();
+      expect(await erp.getDoc('Company', CO)).toMatchObject({
+        default_bank_account: 'HDFC Main - SKT',
+      });
+      expect(erp.writes.filter((w) => w.startsWith('insert:Account'))).toHaveLength(1);
+    });
+
     it('unknown tenant is refused', async () => {
       await expect(svc.upsertBankAccount('nope', BANK)).rejects.toMatchObject({
         code: 'TENANT_NOT_FOUND',

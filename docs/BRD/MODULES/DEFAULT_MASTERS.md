@@ -49,7 +49,8 @@ Before the first purchase or sale, the company needs a few basic records in acco
 - Wrapper calls follow the owner's Postman collection (`docs/postman/`), which checks before it creates.
 
 ## Rules chosen while building (APPROVED by the owner 2026-12-15, "merge" on PR 42 after reviewing them; first written as DRAFT 2026-12-14)
-- Bank accounts: the first one added is the default automatically (accounting needs one). Bank name, account name and account number cannot change after saving, because they name the ledger and bank account in accounting; to change them, disable the account and add a new one. IFSC, branch, default and active can change.
+- Bank accounts: the first one added is the default automatically (accounting needs one). **Editing (owner rule, APPROVED 2026-12-15, replaces the rule below):** every field can change until a payment or other entry uses the account; accounting then renames the ledger and bank account records. Once the account is used, bank name, account name and account number are locked (IFSC, branch, default and active stay editable); to change them, disable the account and add a new one. Payments are not built yet, so the "used" check is a hook the payments module fills in. Every edit is written to the application log.
+- ~~Bank name, account name and account number cannot change after saving~~ (approved 2026-12-15 04:04 UTC, superseded the same day at 05:00 UTC by the rule above; kept for history).
 - The default bank account cannot be disabled; make another one the default first. A bank account used by a payment mode or printed on invoices cannot be disabled.
 - Payment terms: the name cannot change after saving (it names the ERPNext template); credit days, default and active can. The default cannot be disabled. One rule per template: 100% due N days after the invoice date.
 - Readiness (REQ-MST-001) checks the "Wire Transfer" payment mode for bank transfers (ERPNext's name) until REQ-MST-003 is built; units and lists are added with REQ-MST-005.
@@ -71,3 +72,4 @@ Before the first purchase or sale, the company needs a few basic records in acco
 - 2026-12-14: Owner answered Q-023: supplier bill number must be unique per supplier (13:18 UTC). Applied in accounting through Accounts Settings when MST-006 is built.
 - 2026-12-14: Owner chose to keep GST round-off per tax component OFF: CGST/SGST/IGST keep paise, only the grand total is rounded (decision card, 13:19 UTC). All REQ-MST-006 choices are now settled.
 - 2026-12-15: Owner approved the bank account / payment terms rules listed under "Rules chosen while building" by replying "merge" to PR 42 (04:04 UTC).
+- 2026-12-15: Owner approved editing a bank account's name fields and number while it is unused (locked once used), replacing "never editable" (05:00 UTC, after asking why the number could not change).

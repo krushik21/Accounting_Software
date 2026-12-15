@@ -2,7 +2,7 @@
  * Default masters end-to-end against a real PostgreSQL (REQ-MST-001, 002, 004; ADR-007 outbox).
  * The Wrapper is replaced by a recorder; the worker is driven with drain(). Needs TEST_DATABASE_URL.
  */
-import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest';
 import { HttpStatus, INestApplication, ValidationPipe } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { PrismaPg } from '@prisma/adapter-pg';
@@ -13,6 +13,7 @@ import {
 } from '../src/accounting-engine/accounting-engine.client.js';
 import { AppError, ErrorCode } from '../src/common/error-codes.js';
 import { createFirstAdmin } from '../src/cli/create-first-admin.js';
+import { BankAccountUsage } from '../src/masters/bank-account-usage.js';
 import { PrismaClient } from '../src/generated/prisma/client.js';
 import { SyncWorkerService } from '../src/sync/sync-worker.service.js';
 
@@ -225,9 +226,44 @@ describe.skipIf(!DB)('Default masters (e2e, real database)', () => {
       expect(sent.at(-1)?.body).toMatchObject({ isDefault: false, isActive: false });
     });
 
-    it('name fields cannot change after creation', async () => {
+    it('name fields and number can change while unused (sent with the old ERPNext names); locked once used', async () => {
       const a = (await post('/api/masters/bank-accounts', HDFC).expect(201)).body.data;
-      await patch(`/api/masters/bank-accounts/${a.id}`, { accountName: 'New' }).expect(400);
+      await worker.drain();
+      calls.length = 0;
+      const r = await patch(`/api/masters/bank-accounts/${a.id}`, {
+        accountName: 'HDFC Main',
+        accountNumber: '50200099999999',
+      }).expect(200);
+      expect(r.body.data).toMatchObject({
+        accountName: 'HDFC Main',
+        accountNumber: '50200099999999',
+      });
+      await worker.drain();
+      expect(calls[0].body).toMatchObject({
+        accountName: 'HDFC Main',
+        accountNumber: '50200099999999',
+        erpLedger: 'HDFC Current - SKT',
+        erpBankAccount: 'HDFC Current - HDFC Bank',
+      });
+      expect((await get(`/api/masters/bank-accounts/${a.id}`)).body.data).toMatchObject({
+        erpLedger: 'HDFC Main - SKT',
+        erpBankAccount: 'HDFC Main - HDFC Bank',
+      });
+
+      const usage = app.get(BankAccountUsage);
+      const spy = vi.spyOn(usage, 'isInUse').mockResolvedValue(true);
+      try {
+        const locked = await patch(`/api/masters/bank-accounts/${a.id}`, {
+          accountNumber: '11111111',
+        }).expect(409);
+        expect(locked.body.error.message).toContain('accountNumber cannot change');
+        await patch(`/api/masters/bank-accounts/${a.id}`, {
+          ifsc: 'HDFC0009999',
+          branch: 'Adajan',
+        }).expect(200);
+      } finally {
+        spy.mockRestore();
+      }
     });
 
     it('accounting down → RETRY_REQUIRED, then retry-sync succeeds', async () => {
