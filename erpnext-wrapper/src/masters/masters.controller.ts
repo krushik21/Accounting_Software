@@ -1,5 +1,11 @@
 import { Body, Controller, Get, Param, ParseUUIDPipe, Put, Req } from '@nestjs/common';
 import { ApiBearerAuth, ApiHeader, ApiOperation, ApiTags } from '@nestjs/swagger';
+import {
+  ApiEngineErrors,
+  ApiServiceAuth,
+  ApiSuccess,
+  ApiTenantErrors,
+} from '../common/api-responses.js';
 import type { AuthedRequest } from '../auth/service-auth.guard.js';
 import { tenantOf } from '../companies/companies.controller.js';
 import { BankAccountDto, ListEntryDto, PaymentTermsDto, SettingsDto } from './dto/masters.dto.js';
@@ -8,11 +14,25 @@ import { MastersService } from './masters.service.js';
 @ApiTags('masters')
 @ApiBearerAuth('service')
 @ApiHeader({ name: 'X-Tenant-Id', required: true, description: "The Main Backend's company id" })
+@ApiServiceAuth()
+@ApiTenantErrors()
 @Controller('masters')
 export class MastersController {
   constructor(private readonly masters: MastersService) {}
 
   @ApiOperation({ summary: 'What accounting still lacks before the first invoice – REQ-MST-001' })
+  @ApiSuccess(200, 'One line per check, ok or not', {
+    items: [
+      { key: 'bank_account', label: 'Company bank account', ok: true },
+      {
+        key: 'payment_modes',
+        label: 'Payment modes linked to ledgers',
+        ok: false,
+        detail: 'UPI has no account',
+      },
+    ],
+  })
+  @ApiEngineErrors(false)
   @Get('readiness')
   readiness(@Req() req: AuthedRequest) {
     return this.masters.readiness(tenantOf(req));
@@ -22,6 +42,11 @@ export class MastersController {
     summary:
       'Make the company bank account, its ledger and default match this state (idempotent) – REQ-MST-002',
   })
+  @ApiSuccess(200, 'Bank ledger and Bank Account match the request', {
+    erpLedger: 'HDFC Current A/c - SKT',
+    erpBankAccount: 'HDFC Current A/c - HDFC Bank',
+  })
+  @ApiEngineErrors()
   @Put('bank-accounts/:ref')
   bankAccount(
     @Req() req: AuthedRequest,
@@ -35,6 +60,8 @@ export class MastersController {
     summary:
       'Make the payment terms template and company default match this state (idempotent) – REQ-MST-004',
   })
+  @ApiSuccess(200, 'Payment terms template matches the request', { erpName: 'Net 30 Days' })
+  @ApiEngineErrors()
   @Put('payment-terms/:ref')
   paymentTerms(
     @Req() req: AuthedRequest,
@@ -48,6 +75,12 @@ export class MastersController {
     summary:
       "ERPNext's existing groups, territories and units, for a one-time import – REQ-MST-005",
   })
+  @ApiSuccess(200, 'ERPNext groups, territories and enabled units by list type', {
+    CUSTOMER_GROUP: [{ name: 'Commercial' }],
+    TERRITORY: [{ name: 'India' }],
+    UOM: [{ name: 'Nos', wholeNumberOnly: true }],
+  })
+  @ApiEngineErrors(false)
   @Get('lists/defaults')
   listDefaults(@Req() req: AuthedRequest) {
     return this.masters.listDefaults(tenantOf(req));
@@ -56,6 +89,8 @@ export class MastersController {
   @ApiOperation({
     summary: 'Make one group / territory / unit match this state (idempotent) – REQ-MST-005',
   })
+  @ApiSuccess(200, 'The group, territory or unit matches the request', { erpName: 'Roll' })
+  @ApiEngineErrors()
   @Put('lists/:type/:ref')
   listEntry(
     @Req() req: AuthedRequest,
@@ -70,6 +105,8 @@ export class MastersController {
     summary:
       'Payment mode ledgers (Cash, Bank Transfer, Cheque, UPI) and sales defaults – REQ-MST-003, 005',
   })
+  @ApiSuccess(200, 'Payment modes and sales defaults applied', { applied: true })
+  @ApiEngineErrors()
   @Put('settings')
   settings(@Req() req: AuthedRequest, @Body() dto: SettingsDto) {
     return this.masters.applySettings(tenantOf(req), dto);

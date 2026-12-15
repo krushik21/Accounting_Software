@@ -12,12 +12,15 @@ import { ApiBearerAuth, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger'
 import { AppError, ErrorCode } from '../common/error-codes.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { SyncWorkerService } from './sync-worker.service.js';
+import { ApiError, ApiNotFound, ApiSuccess, ApiValidationError } from '../common/api-responses.js';
+import { EX_SYNC_JOB } from '../common/api-examples.js';
 
 const STATUSES = ['PENDING', 'PROCESSING', 'SUCCESS', 'RETRY_REQUIRED', 'FAILED'] as const;
 
 /** Admin view of the sync queue and manual retry (REQ-ARC-014, REQ-COM-007). */
 @ApiTags('sync-jobs')
 @ApiBearerAuth('user')
+@ApiError(401, 'Not logged in, or the access token has expired or was revoked', 'UNAUTHENTICATED')
 @Controller('sync-jobs')
 export class SyncJobsController {
   constructor(
@@ -28,6 +31,12 @@ export class SyncJobsController {
   @ApiOperation({ summary: 'List sync jobs, newest first (filter by status and/or entity type)' })
   @ApiQuery({ name: 'status', required: false, enum: STATUSES })
   @ApiQuery({ name: 'entityType', required: false })
+  @ApiSuccess(200, 'Newest 100 sync jobs (without payload)', [EX_SYNC_JOB])
+  @ApiError(
+    400,
+    'status is not one of PENDING, PROCESSING, SUCCESS, RETRY_REQUIRED, FAILED',
+    'VALIDATION_FAILED',
+  )
   @Get()
   list(@Query('status') status?: string, @Query('entityType') entityType?: string) {
     if (status && !(STATUSES as readonly string[]).includes(status)) {
@@ -49,6 +58,15 @@ export class SyncJobsController {
   }
 
   @ApiOperation({ summary: 'Retry a FAILED or RETRY_REQUIRED job now' })
+  @ApiSuccess(200, 'Job queued again now with a fresh set of attempts', {
+    ...EX_SYNC_JOB,
+    status: 'PENDING',
+    attempts: 0,
+    lastError: null,
+  })
+  @ApiValidationError()
+  @ApiNotFound('Sync job')
+  @ApiError(409, 'Only FAILED or RETRY_REQUIRED jobs can be retried', 'CONFLICT_STATE')
   @Post(':id/retry')
   @HttpCode(200)
   async retry(@Param('id', new ParseUUIDPipe()) id: string) {
