@@ -48,7 +48,7 @@ Before the first purchase or sale, the company needs a few basic records in acco
 - Same standard as company setup: saved in our PostgreSQL, sent to accounting by the sync worker (ADR-007, REQ-ARC-014), each record shows its sync status.
 - Wrapper calls follow the owner's Postman collection (`docs/postman/`), which checks before it creates.
 
-## Rules chosen while building (DRAFT, for the owner's review in the code PR)
+## Rules chosen while building (APPROVED by the owner 2026-12-15, "merge" on PR 42 after reviewing them; first written as DRAFT 2026-12-14)
 - Bank accounts: the first one added is the default automatically (accounting needs one). Bank name, account name and account number cannot change after saving, because they name the ledger and bank account in accounting; to change them, disable the account and add a new one. IFSC, branch, default and active can change.
 - The default bank account cannot be disabled; make another one the default first. A bank account used by a payment mode or printed on invoices cannot be disabled.
 - Payment terms: the name cannot change after saving (it names the ERPNext template); credit days, default and active can. The default cannot be disabled. One rule per template: 100% due N days after the invoice date.
@@ -63,3 +63,4 @@ Before the first purchase or sale, the company needs a few basic records in acco
 - 2026-12-14: Owner asked to use the ERPNext and India Compliance documentation as a reference for every module. The docs check added REQ-MST-008 (invoice print details) and REQ-MST-009 (TDS/TCS) ; the owner approved both (decision card, 12:53 UTC). Also added: the GST purchase bill-number and round-off settings to MST-006.
 - 2026-12-14: Owner answered Q-023: supplier bill number must be unique per supplier (13:18 UTC). Applied in accounting through Accounts Settings when MST-006 is built.
 - 2026-12-14: Owner chose to keep GST round-off per tax component OFF: CGST/SGST/IGST keep paise, only the grand total is rounded (decision card, 13:19 UTC). All REQ-MST-006 choices are now settled.
+- 2026-12-15: Owner approved the bank account / payment terms rules listed under "Rules chosen while building" by replying "merge" to PR 42 (04:04 UTC).

@@ -39,3 +39,4 @@
 | 2026-12-14 | 0.35 | Q-023 answered: supplier bill number must be unique per supplier. | REQ-MST-006 | Owner 13:18 UTC |
 | 2026-12-14 | 0.36 | GST round-off per tax component stays off (keep paise; grand total rounded). REQ-MST-006 choices complete. | REQ-MST-006 | Owner decision card 13:19 UTC |
 | 2026-12-14 | 0.37 | Default masters part 1 built: readiness check, company bank accounts, payment terms (REQ-MST-001 IN_PROGRESS, 002/004 CODE_COMPLETED). Rules chosen while building listed as DRAFT in DEFAULT_MASTERS.md for review. Sales defaults in company_settings are typed FKs (was text). | REQ-MST-001, 002, 004 | Code PR |
+| 2026-12-15 | 0.38 | Owner approved the default-masters rules chosen while building (first bank account default; bank/account name/number fixed; defaults cannot be disabled; payment terms name fixed). | REQ-MST-002, 004 | Owner 04:04 UTC (merge PR 42) |
