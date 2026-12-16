@@ -203,15 +203,6 @@ export function ItemsTab({ canEdit }: { canEdit: boolean }) {
 
   const columns: ColumnDef<Item, unknown>[] = [
     {
-      accessorKey: 'itemCode',
-      header: 'Code',
-      cell: ({ row }) => (
-        <span className="font-mono text-xs font-semibold text-blue-700">
-          {row.original.itemCode}
-        </span>
-      ),
-    },
-    {
       accessorKey: 'itemName',
       header: 'Item',
       cell: ({ row }) => (
@@ -454,7 +445,7 @@ export function ItemsTab({ canEdit }: { canEdit: boolean }) {
       <Dialog
         open={modalOpen}
         onClose={() => setModalOpen(false)}
-        title={editing ? `Edit ${editing.itemCode}` : 'Create Item'}
+        title={editing ? `Edit ${editing.itemName}` : 'Create Item'}
         className="max-w-2xl"
       >
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
@@ -468,22 +459,9 @@ export function ItemsTab({ canEdit }: { canEdit: boolean }) {
             </div>
           ) : null}
 
-          <div className={editing ? 'grid gap-3 sm:grid-cols-2' : 'grid gap-3'}>
-            {editing ? (
-              <FormField label="Item Code" htmlFor="itemCode" error={errors.itemCode?.message}>
-                <Input
-                  id="itemCode"
-                  className="font-mono uppercase"
-                  disabled
-                  {...register('itemCode')}
-                />
-              </FormField>
-            ) : null}
-
-            <FormField label="Item Name" htmlFor="itemName" required error={errors.itemName?.message}>
-              <Input id="itemName" placeholder="40s Cotton Yarn" {...register('itemName')} />
-            </FormField>
-          </div>
+          <FormField label="Item Name" htmlFor="itemName" required error={errors.itemName?.message}>
+            <Input id="itemName" placeholder="40s Cotton Yarn" {...register('itemName')} />
+          </FormField>
 
           <div className="grid gap-3 sm:grid-cols-3">
             <FormField label="Type" htmlFor="itemType" required error={errors.itemType?.message}>
