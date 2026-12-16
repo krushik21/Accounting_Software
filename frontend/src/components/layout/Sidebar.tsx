@@ -2,13 +2,13 @@
 
 import {
   BarChart3,
-  Building2,
   FileSpreadsheet,
   Layers,
   LayoutDashboard,
   Menu,
   Package,
   ReceiptText,
+  Settings,
   ShoppingCart,
   Truck,
   Users,
@@ -20,6 +20,7 @@ import { usePathname } from 'next/navigation';
 import type { ComponentType } from 'react';
 import { APP_ROUTES } from '@/constants/routes';
 import { publicEnv } from '@/config/environment';
+import { useCurrentCompany } from '@/features/companies/hooks/useCompany';
 import { hasPermission, type PermissionAction } from '@/lib/permissions';
 import { cn } from '@/lib/utils';
 import { useAuthContext } from '@/providers/AuthProvider';
@@ -42,22 +43,8 @@ const NAV_GROUPS: NavGroup[] = [
     items: [{ label: 'Dashboard', href: APP_ROUTES.DASHBOARD, icon: LayoutDashboard }],
   },
   {
-    heading: 'Masters',
-    items: [
-      {
-        label: 'Companies',
-        href: APP_ROUTES.COMPANIES,
-        icon: Building2,
-        requiredPermission: 'company:manage',
-      },
-      {
-        label: 'Default Masters',
-        href: APP_ROUTES.MASTERS,
-        icon: Layers,
-        requiredPermission: 'masters:write',
-      },
-      { label: 'Items & HSN', href: APP_ROUTES.ITEMS, icon: Package },
-    ],
+    heading: 'Catalog',
+    items: [{ label: 'Items & HSN', href: APP_ROUTES.ITEMS, icon: Package }],
   },
   {
     heading: 'Parties',
@@ -85,6 +72,23 @@ const NAV_GROUPS: NavGroup[] = [
       },
     ],
   },
+  {
+    heading: 'Settings',
+    items: [
+      {
+        label: 'Company Settings',
+        href: APP_ROUTES.COMPANIES,
+        icon: Settings,
+        requiredPermission: 'company:manage',
+      },
+      {
+        label: 'Default Masters',
+        href: APP_ROUTES.MASTERS,
+        icon: Layers,
+        requiredPermission: 'masters:write',
+      },
+    ],
+  },
 ];
 
 export interface SidebarProps {
@@ -102,6 +106,7 @@ export function Sidebar({
 }: SidebarProps) {
   const pathname = usePathname();
   const { user } = useAuthContext();
+  const { data: company } = useCurrentCompany(Boolean(user));
 
   const visibleGroups = NAV_GROUPS.map((group) => ({
     ...group,
@@ -208,19 +213,47 @@ export function Sidebar({
         <div className="border-t border-slate-200 p-2.5">
           {isCompact ? (
             <div
-              title="ERPNext v16 Connected"
+              title={company ? `${company.name} (${company.syncStatus})` : 'Company not configured'}
               className="flex items-center justify-center rounded-lg border border-blue-100 bg-blue-50/60 py-2"
             >
-              <span className="h-2 w-2 rounded-full bg-emerald-500" />
+              <span
+                className={cn(
+                  'h-2 w-2 rounded-full',
+                  company?.accountingReady
+                    ? 'bg-emerald-500'
+                    : company?.syncStatus === 'FAILED'
+                      ? 'bg-red-500'
+                      : 'bg-amber-500',
+                )}
+              />
             </div>
           ) : (
-            <div className="rounded-lg border border-blue-100 bg-blue-50/60 px-3 py-2.5">
-              <p className="text-xs font-semibold text-blue-900">Accounting Engine</p>
-              <p className="mt-0.5 flex items-center gap-1.5 text-[11px] text-blue-700">
-                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                ERPNext v16 Connected
+            <Link
+              href={APP_ROUTES.COMPANIES}
+              onClick={onCloseMobile}
+              className="block rounded-lg border border-blue-100 bg-blue-50/60 px-3 py-2.5 transition-colors hover:bg-blue-50"
+            >
+              <p className="truncate text-xs font-semibold text-blue-900">
+                {company ? company.name : 'Company Setup Required'}
               </p>
-            </div>
+              <p className="mt-0.5 flex items-center gap-1.5 text-[11px] text-blue-700">
+                <span
+                  className={cn(
+                    'h-1.5 w-1.5 rounded-full',
+                    company?.accountingReady
+                      ? 'bg-emerald-500'
+                      : company?.syncStatus === 'FAILED'
+                        ? 'bg-red-500'
+                        : 'bg-amber-500',
+                  )}
+                />
+                {company
+                  ? company.accountingReady
+                    ? 'Accounting Ready'
+                    : `Sync ${company.syncStatus}`
+                  : 'Click to set up company'}
+              </p>
+            </Link>
           )}
         </div>
       </div>
