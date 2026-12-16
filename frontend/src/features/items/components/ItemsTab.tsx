@@ -462,21 +462,17 @@ export function ItemsTab({ canEdit }: { canEdit: boolean }) {
             </div>
           ) : null}
 
-          <div className="grid gap-3 sm:grid-cols-2">
-            <FormField
-              label="Item Code"
-              htmlFor="itemCode"
-              description="Leave blank to auto-generate (ITEM-XXXX)"
-              error={errors.itemCode?.message}
-            >
-              <Input
-                id="itemCode"
-                placeholder="Auto-generated if blank"
-                className="font-mono uppercase"
-                disabled={Boolean(editing)}
-                {...register('itemCode')}
-              />
-            </FormField>
+          <div className={editing ? 'grid gap-3 sm:grid-cols-2' : 'grid gap-3'}>
+            {editing ? (
+              <FormField label="Item Code" htmlFor="itemCode" error={errors.itemCode?.message}>
+                <Input
+                  id="itemCode"
+                  className="font-mono uppercase"
+                  disabled
+                  {...register('itemCode')}
+                />
+              </FormField>
+            ) : null}
 
             <FormField label="Item Name" htmlFor="itemName" required error={errors.itemName?.message}>
               <Input id="itemName" placeholder="40s Cotton Yarn" {...register('itemName')} />
