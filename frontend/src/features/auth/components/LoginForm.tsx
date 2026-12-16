@@ -1,8 +1,9 @@
 'use client';
 
 import { zodResolver } from '@hookform/resolvers/zod';
-import { AlertCircle, FileSpreadsheet, Lock, Mail } from 'lucide-react';
+import { AlertCircle, Eye, EyeOff, FileSpreadsheet, Lock, Mail } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
+import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { FormField } from '@/components/forms/FormField';
 import { Button } from '@/components/ui/button';
@@ -23,6 +24,7 @@ export function LoginForm() {
       ? nextPath
       : APP_ROUTES.DASHBOARD;
 
+  const [showPassword, setShowPassword] = useState(false);
   const loginMutation = useLogin(redirectTarget);
 
   const {
@@ -86,12 +88,20 @@ export function LoginForm() {
               <Lock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
               <Input
                 id="password"
-                type="password"
+                type={showPassword ? 'text' : 'password'}
                 autoComplete="current-password"
                 placeholder="••••••••"
-                className="pl-9"
+                className="pl-9 pr-10"
                 {...register('password')}
               />
+              <button
+                type="button"
+                onClick={() => setShowPassword((prev) => !prev)}
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-1 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600"
+              >
+                {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              </button>
             </div>
           </FormField>
 
