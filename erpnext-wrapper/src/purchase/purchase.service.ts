@@ -105,15 +105,18 @@ export class PurchaseService {
     return this.extractPiTotals(fresh, dto);
   }
 
-  async syncDebitNote(tenantId: string, dto: DebitNoteDto): Promise<{ erpName: string }> {
+  async syncDebitNote(tenantId: string, dto: DebitNoteDto): Promise<SyncedPurchaseInvoice> {
     const co = await this.companyDoc(tenantId);
     if (dto.erpName) {
-      const cur = await this.erp.getDoc<ErpVoucher>('Purchase Invoice', dto.erpName);
+      const cur = await this.erp.getDoc<ErpPurchaseInvoice>('Purchase Invoice', dto.erpName);
       if (cur) {
         if (dto.status === 'CANCELLED' && cur.docstatus === 1) {
           await this.erp.updateDoc('Purchase Invoice', cur.name, { docstatus: 2 });
+        } else if (dto.status === 'SUBMITTED' && (cur.docstatus ?? 0) === 0) {
+          await this.erp.updateDoc('Purchase Invoice', cur.name, { docstatus: 1 });
         }
-        return { erpName: cur.name };
+        const fresh = (await this.erp.getDoc<ErpPurchaseInvoice>('Purchase Invoice', cur.name)) ?? cur;
+        return this.extractReturnTotals(fresh, dto);
       }
     }
 
@@ -131,7 +134,7 @@ export class PurchaseService {
       -Math.abs(dto.sgstAmount),
       -Math.abs(dto.igstAmount),
     );
-    const doc = await this.erp.insertDoc<{ name: string }>('Purchase Invoice', {
+    const doc = await this.erp.insertDoc<ErpPurchaseInvoice>('Purchase Invoice', {
       title: `${dto.code} - ${dto.supplierErpName}`,
       is_return: 1,
       return_against: dto.returnAgainstErpName,
@@ -165,7 +168,8 @@ export class PurchaseService {
     if (dto.status === 'SUBMITTED') {
       await this.erp.updateDoc('Purchase Invoice', doc.name, { docstatus: 1 });
     }
-    return { erpName: doc.name };
+    const fresh = (await this.erp.getDoc<ErpPurchaseInvoice>('Purchase Invoice', doc.name)) ?? doc;
+    return this.extractReturnTotals(fresh, dto);
   }
 
   async syncSupplierPayment(
@@ -211,6 +215,26 @@ export class PurchaseService {
       await this.erp.updateDoc('Payment Entry', doc.name, { docstatus: 1 });
     }
     return { erpName: doc.name };
+  }
+
+  private extractReturnTotals(doc: ErpPurchaseInvoice, dto: DebitNoteDto): SyncedPurchaseInvoice {
+    const taxes = doc.taxes ?? [];
+    let cgst = 0;
+    let sgst = 0;
+    let igst = 0;
+    for (const t of taxes) {
+      const head = (t.account_head ?? '').toUpperCase();
+      const amt = Math.abs(Number(t.tax_amount ?? 0));
+      if (head.includes('CGST')) cgst += amt;
+      else if (head.includes('SGST')) sgst += amt;
+      else if (head.includes('IGST')) igst += amt;
+    }
+    const subtotal = Math.abs(Number(doc.net_total ?? doc.total ?? dto.items.reduce((s, i) => s + i.qty * i.rate, 0)));
+    const cgstAmount = taxes.length ? cgst : dto.cgstAmount;
+    const sgstAmount = taxes.length ? sgst : dto.sgstAmount;
+    const igstAmount = taxes.length ? igst : dto.igstAmount;
+    const totalAmount = Math.abs(Number(doc.grand_total ?? doc.rounded_total ?? subtotal + cgstAmount + sgstAmount + igstAmount));
+    return { erpName: doc.name, subtotal, cgstAmount, sgstAmount, igstAmount, tdsAmount: 0, totalAmount };
   }
 
   private extractPiTotals(doc: ErpPurchaseInvoice, dto: PurchaseInvoiceDto): SyncedPurchaseInvoice {

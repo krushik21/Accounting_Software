@@ -255,3 +255,36 @@ Service token and `X-Tenant-Id` required.
 | PUT | `/api/v1/purchase-invoices/{ref}` | invoice + GST + TDS (`update_stock: 0`) | `{ erpName }` |
 | PUT | `/api/v1/debit-notes/{ref}` | debit note (`is_return: 1`, `return_against`, `update_outstanding_for_self: 0`, `update_stock: 0`) | `{ erpName }` |
 | PUT | `/api/v1/supplier-payments/{ref}` | payment (`Payment Entry`, `Pay`, `Supplier`) | `{ erpName }` |
+
+## 12. Backend API: sales (built 2026-12-16)
+Bearer JWT required on every route.
+
+| Method | Path | Body / Query | Result | Errors |
+|---|---|---|---|---|
+| GET / POST | `/api/sales-orders` | `{ customerId, orderDate, expectedDate?, paymentTermsId?, notes?, items[] }` | SO (`SO-XXXX`, app-only) | 400, 404, 409 |
+| GET | `/api/sales-orders/:id` | | SO | 400, 404 |
+| POST | `/api/sales-orders/:id/submit` / `cancel` | | SO (`SUBMITTED` / `CANCELLED`) | 400, 404, 409 |
+| GET / POST | `/api/delivery-notes` | `{ customerId, salesOrderId?, warehouseId, deliveryDate, items[] }` | DLN (`DLN-XXXX`, app-only) | 400, 404, 409 |
+| GET | `/api/delivery-notes/:id` | | DLN | 400, 404 |
+| POST | `/api/delivery-notes/:id/submit` | | DLN (`SUBMITTED`, deducts local stock) | 400, 404, 409 |
+| GET / POST | `/api/sales-returns` | `{ deliveryNoteId, returnDate, reason?, items[] }` | Sales Return (`SRET-XXXX`, app-only) | 400, 404, 409 |
+| GET | `/api/sales-returns/:id` | | Sales Return | 400, 404 |
+| POST | `/api/sales-returns/:id/submit` | | Sales Return (`SUBMITTED`, adds local stock back) | 400, 404, 409 |
+| GET / POST | `/api/sales-invoices` | `{ customerId, salesOrderId?, deliveryNoteId?, postingDate, paymentTermsId?, items[] }` | SI (`SINV-XXXX`, Draft in ERPNext + Credit Limit check) | 400, 404, 409 |
+| GET | `/api/sales-invoices/:id` | | SI | 400, 404 |
+| POST | `/api/sales-invoices/:id/submit` / `retry-sync` | | SI (`SUBMITTED`, submits ERPNext Draft) | 400, 404, 409 |
+| GET / POST | `/api/credit-notes` | `{ salesInvoiceId, postingDate, reason?, items[] }` | Credit Note (`CN-XXXX`, Draft in ERPNext) | 400, 404, 409 |
+| GET | `/api/credit-notes/:id` | | Credit Note | 400, 404 |
+| POST | `/api/credit-notes/:id/submit` / `retry-sync` | | Credit Note (`SUBMITTED`, submits ERPNext Draft) | 400, 404, 409 |
+| GET / POST | `/api/customer-payments` | `{ customerId, postingDate, modeOfPayment, bankAccountId?, amount, referenceNo?, referenceDate?, allocations[] }` | Payment (`REC-XXXX`) | 400, 404, 409 |
+| GET | `/api/customer-payments/:id` | | Payment | 400, 404 |
+| POST | `/api/customer-payments/:id/submit` / `retry-sync` | | Payment (`SUBMITTED`, PENDING -> ERPNext) | 400, 404, 409 |
+
+## 13. Wrapper API: sales (built 2026-12-16)
+Service token and `X-Tenant-Id` required.
+
+| Method | Path | Body | Result |
+|---|---|---|---|
+| PUT | `/api/v1/sales-invoices/{ref}` | invoice + GST (`update_stock: 0`, supports `DRAFT` -> `SUBMITTED`) | `{ erpName, subtotal, cgstAmount, sgstAmount, igstAmount, totalAmount }` |
+| PUT | `/api/v1/credit-notes/{ref}` | credit note (`is_return: 1`, `return_against`, `update_outstanding_for_self: 0`, `update_stock: 0`, supports `DRAFT` -> `SUBMITTED`) | `{ erpName, subtotal, cgstAmount, sgstAmount, igstAmount, totalAmount }` |
+| PUT | `/api/v1/customer-payments/{ref}` | payment (`Payment Entry`, `Receive`, `Customer`) | `{ erpName }` |

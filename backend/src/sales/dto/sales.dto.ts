@@ -1,0 +1,307 @@
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Transform, Type } from 'class-transformer';
+import {
+  ArrayMaxSize,
+  ArrayMinSize,
+  IsArray,
+  IsDateString,
+  IsIn,
+  IsNumber,
+  IsOptional,
+  IsString,
+  IsUUID,
+  MaxLength,
+  Min,
+  ValidateNested,
+} from 'class-validator';
+
+const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
+
+export class SalesLineDto {
+  @ApiProperty()
+  @IsUUID('4')
+  itemId!: string;
+
+  @ApiProperty()
+  @IsUUID('4')
+  uomId!: string;
+
+  @ApiProperty({ example: 50 })
+  @IsNumber({ maxDecimalPlaces: 3 })
+  @Min(0.001)
+  qty!: number;
+
+  @ApiProperty({ example: 400 })
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  rate!: number;
+}
+
+export class CreateSalesOrderDto {
+  @ApiProperty()
+  @IsUUID('4')
+  customerId!: string;
+
+  @ApiProperty({ example: '2026-12-16' })
+  @IsDateString()
+  orderDate!: string;
+
+  @ApiPropertyOptional({ example: '2026-12-25' })
+  @IsOptional()
+  @IsDateString()
+  expectedDate?: string | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsUUID('4')
+  paymentTermsId?: string | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @MaxLength(1000)
+  notes?: string | null;
+
+  @ApiProperty({ type: [SalesLineDto] })
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(100)
+  @ValidateNested({ each: true })
+  @Type(() => SalesLineDto)
+  items!: SalesLineDto[];
+}
+
+export class DeliveryNoteLineDto extends SalesLineDto {
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsUUID('4')
+  soItemId?: string | null;
+
+  @ApiPropertyOptional({ example: 'LOT-001' })
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @MaxLength(80)
+  lotNumber?: string | null;
+}
+
+export class CreateDeliveryNoteDto {
+  @ApiProperty()
+  @IsUUID('4')
+  customerId!: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsUUID('4')
+  salesOrderId?: string | null;
+
+  @ApiProperty({ description: 'Warehouse (WAREHOUSE list entry)' })
+  @IsUUID('4')
+  warehouseId!: string;
+
+  @ApiProperty({ example: '2026-12-16' })
+  @IsDateString()
+  deliveryDate!: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @MaxLength(1000)
+  notes?: string | null;
+
+  @ApiProperty({ type: [DeliveryNoteLineDto] })
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(100)
+  @ValidateNested({ each: true })
+  @Type(() => DeliveryNoteLineDto)
+  items!: DeliveryNoteLineDto[];
+}
+
+export class SalesReturnLineDto {
+  @ApiProperty()
+  @IsUUID('4')
+  dlnItemId!: string;
+
+  @ApiProperty({ example: 5 })
+  @IsNumber({ maxDecimalPlaces: 3 })
+  @Min(0.001)
+  qty!: number;
+}
+
+export class CreateSalesReturnDto {
+  @ApiProperty()
+  @IsUUID('4')
+  deliveryNoteId!: string;
+
+  @ApiProperty({ example: '2026-12-16' })
+  @IsDateString()
+  returnDate!: string;
+
+  @ApiPropertyOptional({ example: 'Shade variation' })
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @MaxLength(500)
+  reason?: string | null;
+
+  @ApiProperty({ type: [SalesReturnLineDto] })
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(100)
+  @ValidateNested({ each: true })
+  @Type(() => SalesReturnLineDto)
+  items!: SalesReturnLineDto[];
+}
+
+export class SalesInvoiceLineDto extends SalesLineDto {
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsUUID('4')
+  soItemId?: string | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsUUID('4')
+  dlnItemId?: string | null;
+}
+
+export class CreateSalesInvoiceDto {
+  @ApiProperty()
+  @IsUUID('4')
+  customerId!: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsUUID('4')
+  salesOrderId?: string | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsUUID('4')
+  deliveryNoteId?: string | null;
+
+  @ApiProperty({ example: '2026-12-16' })
+  @IsDateString()
+  postingDate!: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsUUID('4')
+  paymentTermsId?: string | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @MaxLength(1000)
+  notes?: string | null;
+
+  @ApiProperty({ type: [SalesInvoiceLineDto] })
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(100)
+  @ValidateNested({ each: true })
+  @Type(() => SalesInvoiceLineDto)
+  items!: SalesInvoiceLineDto[];
+}
+
+export class CreditNoteLineDto {
+  @ApiProperty()
+  @IsUUID('4')
+  siItemId!: string;
+
+  @ApiProperty({ example: 5 })
+  @IsNumber({ maxDecimalPlaces: 3 })
+  @Min(0.001)
+  qty!: number;
+}
+
+export class CreateCreditNoteDto {
+  @ApiProperty()
+  @IsUUID('4')
+  salesInvoiceId!: string;
+
+  @ApiProperty({ example: '2026-12-16' })
+  @IsDateString()
+  postingDate!: string;
+
+  @ApiPropertyOptional({ example: 'Goods returned' })
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @MaxLength(500)
+  reason?: string | null;
+
+  @ApiProperty({ type: [CreditNoteLineDto] })
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(100)
+  @ValidateNested({ each: true })
+  @Type(() => CreditNoteLineDto)
+  items!: CreditNoteLineDto[];
+}
+
+export class CustomerPaymentAllocationLineDto {
+  @ApiProperty()
+  @IsUUID('4')
+  salesInvoiceId!: string;
+
+  @ApiProperty({ example: 10000 })
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0.01)
+  allocatedAmount!: number;
+}
+
+export class CreateCustomerPaymentDto {
+  @ApiProperty()
+  @IsUUID('4')
+  customerId!: string;
+
+  @ApiProperty({ example: '2026-12-16' })
+  @IsDateString()
+  postingDate!: string;
+
+  @ApiProperty({ enum: ['Cash', 'Bank Transfer', 'Cheque', 'UPI'], example: 'Bank Transfer' })
+  @IsIn(['Cash', 'Bank Transfer', 'Cheque', 'UPI'])
+  modeOfPayment!: string;
+
+  @ApiPropertyOptional({ description: 'Required for Bank Transfer / Cheque / UPI' })
+  @IsOptional()
+  @IsUUID('4')
+  bankAccountId?: string | null;
+
+  @ApiProperty({ example: 10000 })
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0.01)
+  amount!: number;
+
+  @ApiPropertyOptional({ example: 'UTR654321' })
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @MaxLength(100)
+  referenceNo?: string | null;
+
+  @ApiPropertyOptional({ example: '2026-12-16' })
+  @IsOptional()
+  @IsDateString()
+  referenceDate?: string | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @MaxLength(1000)
+  notes?: string | null;
+
+  @ApiProperty({ type: [CustomerPaymentAllocationLineDto] })
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(50)
+  @ValidateNested({ each: true })
+  @Type(() => CustomerPaymentAllocationLineDto)
+  allocations!: CustomerPaymentAllocationLineDto[];
+}

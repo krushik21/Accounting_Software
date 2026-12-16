@@ -318,7 +318,7 @@ export class PurchaseAccountingService {
     return serDn(row);
   }
 
-  async createDebitNote(actorId: string, dto: CreateDebitNoteDto) {
+  async createDebitNote(actorId: string, dto: CreateDebitNoteDto, ctx: RequestContext) {
     const co = await this.readyCompany();
     const created = await this.prisma.$transaction(async (tx) => {
       const pi = await tx.purchaseInvoice.findUnique({
@@ -377,6 +377,77 @@ export class PurchaseAccountingService {
         include: DN_INCLUDE,
       });
     });
+
+    const full = await this.prisma.debitNote.findUniqueOrThrow({
+      where: { id: created.id },
+      include: { supplier: true, purchaseInvoice: true, items: { include: { item: true, uom: true } } },
+    });
+    if (
+      full.supplier.erpName &&
+      full.purchaseInvoice.erpName &&
+      full.items.every((l) => l.item.erpName && l.uom.erpName)
+    ) {
+      try {
+        const res = await this.engine.request<{
+          erpName: string;
+          subtotal: number;
+          cgstAmount: number;
+          sgstAmount: number;
+          igstAmount: number;
+          totalAmount: number;
+        }>(
+          'PUT',
+          `/debit-notes/${full.id}`,
+          { correlationId: ctx.correlationId ?? full.id, tenantId: co.id, actingUserId: actorId },
+          {
+            erpName: full.erpName,
+            code: full.code,
+            returnAgainstErpName: full.purchaseInvoice.erpName,
+            supplierErpName: full.supplier.erpName,
+            postingDate: full.postingDate.toISOString().slice(0, 10),
+            reason: full.reason,
+            cgstAmount: Number(full.cgstAmount),
+            sgstAmount: Number(full.sgstAmount),
+            igstAmount: Number(full.igstAmount),
+            status: 'DRAFT',
+            items: full.items.map((l) => ({
+              itemCode: l.item.erpName!,
+              uom: l.uom.erpName!,
+              qty: Number(l.qty),
+              rate: Number(l.rate),
+            })),
+          },
+        );
+        const synced = await this.prisma.debitNote.update({
+          where: { id: full.id },
+          data: {
+            erpName: res.erpName,
+            subtotal: res.subtotal ?? Number(full.subtotal),
+            cgstAmount: res.cgstAmount ?? Number(full.cgstAmount),
+            sgstAmount: res.sgstAmount ?? Number(full.sgstAmount),
+            igstAmount: res.igstAmount ?? Number(full.igstAmount),
+            totalAmount: res.totalAmount ?? Number(full.totalAmount),
+            syncStatus: 'SUCCESS',
+            syncError: null,
+          },
+          include: DN_INCLUDE,
+        });
+        return serDn(synced);
+      } catch (e) {
+        if (e instanceof AppError && !e.retryable) {
+          await this.prisma.debitNote.delete({ where: { id: full.id } });
+          throw e;
+        }
+        const errMsg = e instanceof Error ? e.message : String(e);
+        const marked = await this.prisma.debitNote.update({
+          where: { id: full.id },
+          data: { syncStatus: 'RETRY_REQUIRED', syncError: errMsg },
+          include: DN_INCLUDE,
+        });
+        return serDn(marked);
+      }
+    }
+
     return serDn(created);
   }
 

@@ -15,6 +15,7 @@ import { ItemsModule } from './items/items.module.js';
 import { MastersModule } from './masters/masters.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 import { PurchaseModule } from './purchase/purchase.module.js';
+import { SalesModule } from './sales/sales.module.js';
 import { SuppliersModule } from './suppliers/suppliers.module.js';
 import { SyncModule } from './sync/sync.module.js';
 
@@ -33,6 +34,7 @@ import { SyncModule } from './sync/sync.module.js';
     SuppliersModule,
     CustomersModule,
     PurchaseModule,
+    SalesModule,
     HealthModule,
   ],
   providers: [

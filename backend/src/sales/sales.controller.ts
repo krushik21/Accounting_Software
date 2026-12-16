@@ -1,0 +1,344 @@
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Req,
+} from '@nestjs/common';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import type { Request } from 'express';
+import { CurrentUser, type AuthUser } from '../auth/auth-user.js';
+import { requestContext } from '../auth/request-context.js';
+import { EX_CN, EX_DLN, EX_REC, EX_SINV, EX_SO, EX_SRET } from '../common/api-examples.js';
+import { ApiError, ApiNotFound, ApiSuccess, ApiValidationError } from '../common/api-responses.js';
+import {
+  CreateCreditNoteDto,
+  CreateCustomerPaymentDto,
+  CreateDeliveryNoteDto,
+  CreateSalesInvoiceDto,
+  CreateSalesOrderDto,
+  CreateSalesReturnDto,
+} from './dto/sales.dto.js';
+import { SalesAccountingService } from './sales-accounting.service.js';
+import { SalesDocsService } from './sales-docs.service.js';
+
+const uuid = new ParseUUIDPipe({ version: '4' });
+const RETRY_NOTHING = () =>
+  ApiError(409, 'Nothing to retry: no failed sync for this record', 'CONFLICT_STATE');
+
+@ApiTags('sales')
+@ApiBearerAuth('user')
+@ApiError(401, 'Not logged in, or the access token has expired or was revoked', 'UNAUTHENTICATED')
+@Controller('sales-orders')
+export class SalesOrdersController {
+  constructor(private readonly docs: SalesDocsService) {}
+
+  @ApiOperation({ summary: 'List sales orders (app-only, ADR-017)' })
+  @ApiSuccess(200, 'Sales orders', [EX_SO])
+  @Get()
+  list() {
+    return this.docs.listOrders();
+  }
+
+  @ApiOperation({ summary: 'Get one sales order by id' })
+  @ApiSuccess(200, 'Sales order', EX_SO)
+  @ApiValidationError()
+  @ApiNotFound('Sales order')
+  @Get(':id')
+  get(@Param('id', uuid) id: string) {
+    return this.docs.getOrder(id);
+  }
+
+  @ApiOperation({ summary: 'Create a draft sales order (SO-XXXX)' })
+  @ApiSuccess(201, 'Draft sales order created', EX_SO)
+  @ApiValidationError()
+  @ApiNotFound('Company, customer, item, or unit')
+  @ApiError(409, 'Company not ready or disabled master reference', 'CONFLICT_STATE')
+  @Post()
+  create(@CurrentUser() u: AuthUser, @Body() dto: CreateSalesOrderDto) {
+    return this.docs.createOrder(u.id, dto);
+  }
+
+  @ApiOperation({ summary: 'Submit a draft sales order' })
+  @ApiSuccess(200, 'Sales order submitted', { ...EX_SO, status: 'SUBMITTED' })
+  @ApiValidationError()
+  @ApiNotFound('Sales order')
+  @ApiError(409, 'Only DRAFT sales orders can be submitted', 'CONFLICT_STATE')
+  @Post(':id/submit')
+  @HttpCode(200)
+  submit(@Param('id', uuid) id: string) {
+    return this.docs.submitOrder(id);
+  }
+
+  @ApiOperation({ summary: 'Cancel a sales order (if no deliveries exist)' })
+  @ApiSuccess(200, 'Sales order cancelled', { ...EX_SO, status: 'CANCELLED' })
+  @ApiValidationError()
+  @ApiNotFound('Sales order')
+  @ApiError(409, 'Cannot cancel a sales order with deliveries', 'CONFLICT_STATE')
+  @Post(':id/cancel')
+  @HttpCode(200)
+  cancel(@Param('id', uuid) id: string) {
+    return this.docs.cancelOrder(id);
+  }
+}
+
+@ApiTags('sales')
+@ApiBearerAuth('user')
+@ApiError(401, 'Not logged in, or the access token has expired or was revoked', 'UNAUTHENTICATED')
+@Controller('delivery-notes')
+export class DeliveryNotesController {
+  constructor(private readonly docs: SalesDocsService) {}
+
+  @ApiOperation({ summary: 'List delivery notes (app-only, ADR-017)' })
+  @ApiSuccess(200, 'Delivery notes', [EX_DLN])
+  @Get()
+  list() {
+    return this.docs.listDeliveries();
+  }
+
+  @ApiOperation({ summary: 'Get one delivery note by id' })
+  @ApiSuccess(200, 'Delivery note', EX_DLN)
+  @ApiValidationError()
+  @ApiNotFound('Delivery note')
+  @Get(':id')
+  get(@Param('id', uuid) id: string) {
+    return this.docs.getDelivery(id);
+  }
+
+  @ApiOperation({ summary: 'Create a draft delivery note (DLN-XXXX)' })
+  @ApiSuccess(201, 'Draft delivery note created', EX_DLN)
+  @ApiValidationError()
+  @ApiNotFound('Company, customer, warehouse, SO, item, or unit')
+  @ApiError(409, 'Company/SO not ready or disabled master reference', 'CONFLICT_STATE')
+  @Post()
+  create(@CurrentUser() u: AuthUser, @Body() dto: CreateDeliveryNoteDto) {
+    return this.docs.createDelivery(u.id, dto);
+  }
+
+  @ApiOperation({ summary: 'Submit a draft delivery note (deducts local stock & updates SO delivered qty)' })
+  @ApiSuccess(200, 'Delivery note submitted', { ...EX_DLN, status: 'SUBMITTED' })
+  @ApiValidationError()
+  @ApiNotFound('Delivery note')
+  @ApiError(409, 'Only DRAFT delivery notes can be submitted or insufficient stock', 'CONFLICT_STATE')
+  @Post(':id/submit')
+  @HttpCode(200)
+  submit(@Param('id', uuid) id: string) {
+    return this.docs.submitDelivery(id);
+  }
+}
+
+@ApiTags('sales')
+@ApiBearerAuth('user')
+@ApiError(401, 'Not logged in, or the access token has expired or was revoked', 'UNAUTHENTICATED')
+@Controller('sales-returns')
+export class SalesReturnsController {
+  constructor(private readonly docs: SalesDocsService) {}
+
+  @ApiOperation({ summary: 'List sales returns (goods side, app-only, ADR-017)' })
+  @ApiSuccess(200, 'Sales returns', [EX_SRET])
+  @Get()
+  list() {
+    return this.docs.listReturns();
+  }
+
+  @ApiOperation({ summary: 'Get one sales return by id' })
+  @ApiSuccess(200, 'Sales return', EX_SRET)
+  @ApiValidationError()
+  @ApiNotFound('Sales return')
+  @Get(':id')
+  get(@Param('id', uuid) id: string) {
+    return this.docs.getReturn(id);
+  }
+
+  @ApiOperation({ summary: 'Create a draft sales return against a submitted delivery note' })
+  @ApiSuccess(201, 'Draft sales return created', EX_SRET)
+  @ApiValidationError()
+  @ApiNotFound('Company, delivery note, or delivery line')
+  @ApiError(409, 'Delivery note not submitted', 'CONFLICT_STATE')
+  @Post()
+  create(@CurrentUser() u: AuthUser, @Body() dto: CreateSalesReturnDto) {
+    return this.docs.createReturn(u.id, dto);
+  }
+
+  @ApiOperation({ summary: 'Submit a draft sales return (adds local stock back)' })
+  @ApiSuccess(200, 'Sales return submitted', { ...EX_SRET, status: 'SUBMITTED' })
+  @ApiValidationError()
+  @ApiNotFound('Sales return')
+  @ApiError(409, 'Only DRAFT sales returns can be submitted or qty exceeded', 'CONFLICT_STATE')
+  @Post(':id/submit')
+  @HttpCode(200)
+  submit(@Param('id', uuid) id: string) {
+    return this.docs.submitReturn(id);
+  }
+}
+
+@ApiTags('sales')
+@ApiBearerAuth('user')
+@ApiError(401, 'Not logged in, or the access token has expired or was revoked', 'UNAUTHENTICATED')
+@Controller('sales-invoices')
+export class SalesInvoicesController {
+  constructor(private readonly acc: SalesAccountingService) {}
+
+  @ApiOperation({ summary: 'List sales invoices' })
+  @ApiSuccess(200, 'Sales invoices', [EX_SINV])
+  @Get()
+  list() {
+    return this.acc.listInvoices();
+  }
+
+  @ApiOperation({ summary: 'Get one sales invoice by id' })
+  @ApiSuccess(200, 'Sales invoice', EX_SINV)
+  @ApiValidationError()
+  @ApiNotFound('Sales invoice')
+  @Get(':id')
+  get(@Param('id', uuid) id: string) {
+    return this.acc.getInvoice(id);
+  }
+
+  @ApiOperation({ summary: 'Create a draft sales invoice (creates Draft in ERPNext & checks credit limit)' })
+  @ApiSuccess(201, 'Draft sales invoice created', EX_SINV)
+  @ApiValidationError()
+  @ApiNotFound('Company, customer, item, or unit')
+  @ApiError(409, 'Credit limit exceeded or disabled master reference', 'CONFLICT_STATE')
+  @Post()
+  create(@CurrentUser() u: AuthUser, @Body() dto: CreateSalesInvoiceDto, @Req() req: Request) {
+    return this.acc.createInvoice(u.id, dto, requestContext(req));
+  }
+
+  @ApiOperation({ summary: 'Submit a draft sales invoice (marks customer/items used & submits in ERPNext)' })
+  @ApiSuccess(200, 'Submitted; sync queued', { ...EX_SINV, status: 'SUBMITTED' })
+  @ApiValidationError()
+  @ApiNotFound('Sales invoice')
+  @ApiError(409, 'Only DRAFT sales invoices can be submitted', 'CONFLICT_STATE')
+  @Post(':id/submit')
+  @HttpCode(200)
+  submit(@CurrentUser() u: AuthUser, @Param('id', uuid) id: string, @Req() req: Request) {
+    return this.acc.submitInvoice(u.id, id, requestContext(req));
+  }
+
+  @ApiOperation({ summary: 'Retry a failed sales invoice sync' })
+  @ApiSuccess(200, 'Retry queued', EX_SINV)
+  @ApiValidationError()
+  @ApiNotFound('Sales invoice')
+  @RETRY_NOTHING()
+  @Post(':id/retry-sync')
+  @HttpCode(200)
+  retrySync(@Param('id', uuid) id: string) {
+    return this.acc.retryInvoiceSync(id);
+  }
+}
+
+@ApiTags('sales')
+@ApiBearerAuth('user')
+@ApiError(401, 'Not logged in, or the access token has expired or was revoked', 'UNAUTHENTICATED')
+@Controller('credit-notes')
+export class CreditNotesController {
+  constructor(private readonly acc: SalesAccountingService) {}
+
+  @ApiOperation({ summary: 'List credit notes' })
+  @ApiSuccess(200, 'Credit notes', [EX_CN])
+  @Get()
+  list() {
+    return this.acc.listCreditNotes();
+  }
+
+  @ApiOperation({ summary: 'Get one credit note by id' })
+  @ApiSuccess(200, 'Credit note', EX_CN)
+  @ApiValidationError()
+  @ApiNotFound('Credit note')
+  @Get(':id')
+  get(@Param('id', uuid) id: string) {
+    return this.acc.getCreditNote(id);
+  }
+
+  @ApiOperation({ summary: 'Create a draft credit note against a submitted sales invoice (Draft in ERPNext)' })
+  @ApiSuccess(201, 'Draft credit note created', EX_CN)
+  @ApiValidationError()
+  @ApiNotFound('Company, sales invoice, or line')
+  @ApiError(409, 'Sales invoice not submitted', 'CONFLICT_STATE')
+  @Post()
+  create(@CurrentUser() u: AuthUser, @Body() dto: CreateCreditNoteDto, @Req() req: Request) {
+    return this.acc.createCreditNote(u.id, dto, requestContext(req));
+  }
+
+  @ApiOperation({ summary: 'Submit a draft credit note (reduces invoice outstanding & submits in ERPNext)' })
+  @ApiSuccess(200, 'Submitted; sync queued', { ...EX_CN, status: 'SUBMITTED' })
+  @ApiValidationError()
+  @ApiNotFound('Credit note')
+  @ApiError(409, 'Only DRAFT credit notes can be submitted', 'CONFLICT_STATE')
+  @Post(':id/submit')
+  @HttpCode(200)
+  submit(@CurrentUser() u: AuthUser, @Param('id', uuid) id: string, @Req() req: Request) {
+    return this.acc.submitCreditNote(u.id, id, requestContext(req));
+  }
+
+  @ApiOperation({ summary: 'Retry a failed credit note sync' })
+  @ApiSuccess(200, 'Retry queued', EX_CN)
+  @ApiValidationError()
+  @ApiNotFound('Credit note')
+  @RETRY_NOTHING()
+  @Post(':id/retry-sync')
+  @HttpCode(200)
+  retrySync(@Param('id', uuid) id: string) {
+    return this.acc.retryCreditNoteSync(id);
+  }
+}
+
+@ApiTags('sales')
+@ApiBearerAuth('user')
+@ApiError(401, 'Not logged in, or the access token has expired or was revoked', 'UNAUTHENTICATED')
+@Controller('customer-payments')
+export class CustomerPaymentsController {
+  constructor(private readonly acc: SalesAccountingService) {}
+
+  @ApiOperation({ summary: 'List customer payments' })
+  @ApiSuccess(200, 'Customer payments', [EX_REC])
+  @Get()
+  list() {
+    return this.acc.listPayments();
+  }
+
+  @ApiOperation({ summary: 'Get one customer payment by id' })
+  @ApiSuccess(200, 'Customer payment', EX_REC)
+  @ApiValidationError()
+  @ApiNotFound('Customer payment')
+  @Get(':id')
+  get(@Param('id', uuid) id: string) {
+    return this.acc.getPayment(id);
+  }
+
+  @ApiOperation({ summary: 'Create a draft customer payment allocated to submitted sales invoices' })
+  @ApiSuccess(201, 'Draft customer payment created', EX_REC)
+  @ApiValidationError()
+  @ApiNotFound('Company, customer, bank account, or invoice')
+  @ApiError(409, 'Invalid invoice status or disabled reference', 'CONFLICT_STATE')
+  @Post()
+  create(@CurrentUser() u: AuthUser, @Body() dto: CreateCustomerPaymentDto) {
+    return this.acc.createPayment(u.id, dto);
+  }
+
+  @ApiOperation({ summary: 'Submit a draft customer payment (updates paid/outstanding & syncs Payment Entry Receive)' })
+  @ApiSuccess(200, 'Submitted; sync queued', { ...EX_REC, status: 'SUBMITTED' })
+  @ApiValidationError()
+  @ApiNotFound('Customer payment')
+  @ApiError(409, 'Only DRAFT payments can be submitted or outstanding exceeded', 'CONFLICT_STATE')
+  @Post(':id/submit')
+  @HttpCode(200)
+  submit(@CurrentUser() u: AuthUser, @Param('id', uuid) id: string, @Req() req: Request) {
+    return this.acc.submitPayment(u.id, id, requestContext(req));
+  }
+
+  @ApiOperation({ summary: 'Retry a failed customer payment sync' })
+  @ApiSuccess(200, 'Retry queued', EX_REC)
+  @ApiValidationError()
+  @ApiNotFound('Customer payment')
+  @RETRY_NOTHING()
+  @Post(':id/retry-sync')
+  @HttpCode(200)
+  retrySync(@Param('id', uuid) id: string) {
+    return this.acc.retryPaymentSync(id);
+  }
+}

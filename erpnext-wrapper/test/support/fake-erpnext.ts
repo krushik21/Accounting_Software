@@ -145,6 +145,7 @@ export class FakeErpNext {
       case 'Customer':
         return String(doc.customer_name);
       case 'Purchase Invoice':
+      case 'Sales Invoice':
       case 'Payment Entry':
         return `${doctype}-${++this.seq}`;
       default:

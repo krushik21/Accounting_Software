@@ -14,7 +14,7 @@ Tracks every requirement through business approval, development and testing. BRD
 | CUS | Customer management | FIRST RELEASE, REQ-CUS-001..008 CODE_COMPLETED & PASSED 2026-12-16 |
 | SUP | Supplier management | FIRST RELEASE, REQ-SUP-001..011 CODE_COMPLETED & PASSED 2026-12-16 |
 | ITM | Item management | FIRST RELEASE, REQ-ITM-001..010 APPROVED 2026-12-15 |
-| SAL | Sales management | FIRST RELEASE (owner, 2026-12-14) |
+| SAL | Sales management | FIRST RELEASE, REQ-SAL-001..007 CODE_COMPLETED & PASSED 2026-12-16 |
 | PUR | Purchase management | FIRST RELEASE, REQ-PUR-001..007 CODE_COMPLETED & PASSED 2026-12-16 |
 | INV | Inventory management | PROPOSED (implied by PR/DN, ASSUMPTION) |
 | ACC | Accounting | PROPOSED |
@@ -107,10 +107,13 @@ Tracks every requirement through business approval, development and testing. BRD
 | REQ-PUR-007 | Purchase | Local stock balance & outbox retry-sync for Purchase Invoices, Debit Notes, and Payments | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Owner 2026-12-16 |
 | REQ-SUB-001 | Subcontracting (Phase 2) | Outsourced job work (Subcontracting Order, Send to Subcontractor, Subcontracting Receipt, Service PI & returns) | DRAFT | NOT_STARTED | PENDING | Deferred to Phase 2 (Owner 2026-12-16) |
 | REQ-SUB-002 | Subcontracting (Phase 2) | Inward job work (Subcontracting Inward Order, Customer-owned warehouse, Work Order/Manufacture, Service SI & returns) | DRAFT | NOT_STARTED | PENDING | Deferred to Phase 2 (Owner 2026-12-16) |
-| REQ-SAL-001 | Sales | Sales Order, in our app only (ADR-017) | DRAFT | NOT_STARTED | PENDING | Owner 2026-12-14 |
-| REQ-SAL-002 | Sales | Delivery Note (goods sent; stock in our app), our app only (ADR-017) | DRAFT | NOT_STARTED | PENDING | Owner 2026-12-14 |
-| REQ-SAL-003 | Sales | Sales Invoice: our DB and ERPNext, no stock update in ERPNext (ADR-017) | DRAFT | NOT_STARTED | PENDING | Owner 2026-12-14 |
-| REQ-SAL-004 | Sales | Payment received from customer: our DB and ERPNext (ADR-017) | DRAFT | NOT_STARTED | PENDING | Owner 2026-12-14 |
+| REQ-SAL-001 | Sales | Sales Order (`SO-XXXX`), in our app only (ADR-017) | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Owner 2026-12-16 |
+| REQ-SAL-002 | Sales | Delivery Note (`DLN-XXXX`), goods sent & stock deducted in our app only (ADR-017) | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Owner 2026-12-16 |
+| REQ-SAL-003 | Sales | Sales Return (`SRET-XXXX`), goods returned against DLN, stock added back in our app only (ADR-017) | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Owner 2026-12-16 |
+| REQ-SAL-004 | Sales | Sales Invoice (`SINV-XXXX`, GST & Credit Limit): Draft in ERPNext (`docstatus: 0`), Submit (`docstatus: 1`, `update_stock: 0`, ADR-017) | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Owner 2026-12-16 |
+| REQ-SAL-005 | Sales | Credit Note (`CN-XXXX`, financial return against SI): Draft in ERPNext (`is_return: 1`), Submit (`docstatus: 1`, ADR-017) | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Owner 2026-12-16 |
+| REQ-SAL-006 | Sales | Payment received from customer (`REC-XXXX`): our DB and ERPNext `Payment Entry` (`Receive`, ADR-017) | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Owner 2026-12-16 |
+| REQ-SAL-007 | Sales | Local stock balance & outbox retry-sync for Sales Invoices, Credit Notes, and Customer Payments | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Owner 2026-12-16 |
 | REQ-GST-001 | GST | GST applied on purchase and sales documents | DRAFT | NOT_STARTED | PENDING | Owner 2026-12-14 |
 | REQ-RPT-001 | Reports | Accounting records and reports (which ones: Q-013) | DRAFT | NOT_STARTED | PENDING | Owner 2026-12-14 |
 | REQ-INF-003 | Infrastructure | One monorepo with frontend/, backend/, erpnext-wrapper/, erpnext/ (ERPNext v16 + India Compliance), docs/ | APPROVED | NOT_STARTED | PENDING | Owner 2026-12-14 (ADR-008) |

@@ -1,0 +1,393 @@
+import { HttpStatus, Injectable } from '@nestjs/common';
+import { AppError, ErrorCode } from '../common/error-codes.js';
+import { Prisma, type Company } from '../generated/prisma/client.js';
+import { PrismaService } from '../prisma/prisma.service.js';
+import type {
+  CreateDeliveryNoteDto,
+  CreateSalesOrderDto,
+  CreateSalesReturnDto,
+} from './dto/sales.dto.js';
+
+type Tx = Prisma.TransactionClient;
+
+const SO_INCLUDE = {
+  customer: { select: { id: true, code: true, name: true } },
+  paymentTerms: { select: { id: true, name: true } },
+  items: { include: { item: { select: { id: true, itemCode: true, itemName: true } }, uom: { select: { id: true, name: true } } } },
+};
+
+const DLN_INCLUDE = {
+  customer: { select: { id: true, code: true, name: true } },
+  warehouse: { select: { id: true, name: true } },
+  items: { include: { item: { select: { id: true, itemCode: true, itemName: true, trackLots: true } }, uom: { select: { id: true, name: true } } } },
+};
+
+const SRET_INCLUDE = {
+  customer: { select: { id: true, code: true, name: true } },
+  deliveryNote: { select: { id: true, code: true } },
+  items: { include: { item: { select: { id: true, itemCode: true, itemName: true } }, uom: { select: { id: true, name: true } } } },
+};
+
+@Injectable()
+export class SalesDocsService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  // ---- Sales Orders ----
+
+  async listOrders() {
+    const rows = await this.prisma.salesOrder.findMany({
+      include: SO_INCLUDE,
+      orderBy: { createdAt: 'desc' },
+    });
+    return rows.map(serDoc);
+  }
+
+  async getOrder(id: string) {
+    const row = await this.prisma.salesOrder.findUnique({ where: { id }, include: SO_INCLUDE });
+    if (!row) throw notFound('Sales order');
+    return serDoc(row);
+  }
+
+  async createOrder(actorId: string, dto: CreateSalesOrderDto) {
+    const co = await this.readyCompany();
+    const created = await this.prisma.$transaction(async (tx) => {
+      await this.requireActiveCustomer(tx, dto.customerId);
+      const lines = await this.buildLines(tx, dto.items);
+      const totalAmount = lines.reduce((s, l) => s + l.amount, 0);
+      const count = await tx.salesOrder.count({ where: { companyId: co.id } });
+      const code = `SO-${String(count + 1).padStart(4, '0')}`;
+      return tx.salesOrder.create({
+        data: {
+          companyId: co.id,
+          code,
+          customerId: dto.customerId,
+          orderDate: new Date(dto.orderDate),
+          expectedDate: dto.expectedDate ? new Date(dto.expectedDate) : null,
+          paymentTermsId: dto.paymentTermsId ?? null,
+          totalAmount,
+          notes: dto.notes ?? null,
+          createdById: actorId,
+          items: { create: lines },
+        },
+        include: SO_INCLUDE,
+      });
+    });
+    return serDoc(created);
+  }
+
+  async submitOrder(id: string) {
+    const row = await this.prisma.salesOrder.findUnique({ where: { id } });
+    if (!row) throw notFound('Sales order');
+    if (row.status !== 'DRAFT') throw conflict('Only DRAFT sales orders can be submitted');
+    const updated = await this.prisma.salesOrder.update({
+      where: { id },
+      data: { status: 'SUBMITTED' },
+      include: SO_INCLUDE,
+    });
+    return serDoc(updated);
+  }
+
+  async cancelOrder(id: string) {
+    const row = await this.prisma.salesOrder.findUnique({ where: { id } });
+    if (!row) throw notFound('Sales order');
+    if (row.status === 'DELIVERED' || row.status === 'PARTIALLY_DELIVERED') {
+      throw conflict('Cannot cancel a sales order that already has deliveries');
+    }
+    const updated = await this.prisma.salesOrder.update({
+      where: { id },
+      data: { status: 'CANCELLED' },
+      include: SO_INCLUDE,
+    });
+    return serDoc(updated);
+  }
+
+  // ---- Delivery Notes ----
+
+  async listDeliveries() {
+    const rows = await this.prisma.deliveryNote.findMany({
+      include: DLN_INCLUDE,
+      orderBy: { createdAt: 'desc' },
+    });
+    return rows.map(serDoc);
+  }
+
+  async getDelivery(id: string) {
+    const row = await this.prisma.deliveryNote.findUnique({ where: { id }, include: DLN_INCLUDE });
+    if (!row) throw notFound('Delivery note');
+    return serDoc(row);
+  }
+
+  async createDelivery(actorId: string, dto: CreateDeliveryNoteDto) {
+    const co = await this.readyCompany();
+    const created = await this.prisma.$transaction(async (tx) => {
+      await this.requireActiveCustomer(tx, dto.customerId);
+      await this.requireActiveWarehouse(tx, dto.warehouseId);
+      if (dto.salesOrderId) {
+        const so = await tx.salesOrder.findUnique({ where: { id: dto.salesOrderId } });
+        if (!so) throw notFound('Sales order');
+        if (so.status !== 'SUBMITTED' && so.status !== 'PARTIALLY_DELIVERED') {
+          throw conflict('Sales order must be SUBMITTED before delivering');
+        }
+      }
+      const lines = await this.buildLines(tx, dto.items);
+      const totalAmount = lines.reduce((s, l) => s + l.amount, 0);
+      const count = await tx.deliveryNote.count({ where: { companyId: co.id } });
+      const code = `DLN-${String(count + 1).padStart(4, '0')}`;
+      return tx.deliveryNote.create({
+        data: {
+          companyId: co.id,
+          code,
+          customerId: dto.customerId,
+          salesOrderId: dto.salesOrderId ?? null,
+          warehouseId: dto.warehouseId,
+          deliveryDate: new Date(dto.deliveryDate),
+          totalAmount,
+          notes: dto.notes ?? null,
+          createdById: actorId,
+          items: {
+            create: lines.map((l, i) => ({
+              ...l,
+              soItemId: dto.items[i].soItemId ?? null,
+              lotNumber: dto.items[i].lotNumber ?? null,
+            })),
+          },
+        },
+        include: DLN_INCLUDE,
+      });
+    });
+    return serDoc(created);
+  }
+
+  async submitDelivery(id: string) {
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const dln = await tx.deliveryNote.findUnique({ where: { id }, include: { items: true } });
+      if (!dln) throw notFound('Delivery note');
+      if (dln.status !== 'DRAFT') throw conflict('Only DRAFT delivery notes can be submitted');
+
+      for (const line of dln.items) {
+        const stock = await tx.stockLedgerEntry.aggregate({
+          where: {
+            companyId: dln.companyId,
+            itemId: line.itemId,
+            warehouseId: dln.warehouseId,
+            uomId: line.uomId,
+            ...(line.lotNumber ? { lotNumber: line.lotNumber } : {}),
+          },
+          _sum: { qtyDelta: true },
+        });
+        const avail = Number(stock._sum.qtyDelta ?? 0);
+        if (Number(line.qty) > avail) {
+          throw conflict(`Insufficient stock for delivery (available: ${avail}, requested: ${line.qty})`);
+        }
+        await tx.stockLedgerEntry.create({
+          data: {
+            companyId: dln.companyId,
+            itemId: line.itemId,
+            warehouseId: dln.warehouseId,
+            uomId: line.uomId,
+            lotNumber: line.lotNumber ?? '',
+            voucherType: 'DELIVERY_NOTE',
+            voucherId: dln.id,
+            qtyDelta: -Number(line.qty),
+            rate: line.rate,
+            postingDate: dln.deliveryDate,
+          },
+        });
+        if (line.soItemId) {
+          await tx.salesOrderItem.update({
+            where: { id: line.soItemId },
+            data: { deliveredQty: { increment: line.qty } },
+          });
+        }
+      }
+      if (dln.salesOrderId) {
+        const soItems = await tx.salesOrderItem.findMany({
+          where: { salesOrderId: dln.salesOrderId },
+        });
+        const allDelivered = soItems.every((x) => Number(x.deliveredQty) >= Number(x.qty));
+        await tx.salesOrder.update({
+          where: { id: dln.salesOrderId },
+          data: { status: allDelivered ? 'DELIVERED' : 'PARTIALLY_DELIVERED' },
+        });
+      }
+      return tx.deliveryNote.update({
+        where: { id },
+        data: { status: 'SUBMITTED' },
+        include: DLN_INCLUDE,
+      });
+    });
+    return serDoc(updated);
+  }
+
+  // ---- Sales Returns ----
+
+  async listReturns() {
+    const rows = await this.prisma.salesReturn.findMany({
+      include: SRET_INCLUDE,
+      orderBy: { createdAt: 'desc' },
+    });
+    return rows.map(serDoc);
+  }
+
+  async getReturn(id: string) {
+    const row = await this.prisma.salesReturn.findUnique({ where: { id }, include: SRET_INCLUDE });
+    if (!row) throw notFound('Sales return');
+    return serDoc(row);
+  }
+
+  async createReturn(actorId: string, dto: CreateSalesReturnDto) {
+    const co = await this.readyCompany();
+    const created = await this.prisma.$transaction(async (tx) => {
+      const dln = await tx.deliveryNote.findUnique({
+        where: { id: dto.deliveryNoteId },
+        include: { items: true },
+      });
+      if (!dln) throw notFound('Delivery note');
+      if (dln.status !== 'SUBMITTED') throw conflict('Delivery note must be SUBMITTED before returning');
+
+      const lines = dto.items.map((reqLine) => {
+        const dlnItem = dln.items.find((x) => x.id === reqLine.dlnItemId);
+        if (!dlnItem) throw notFound('Delivery note line');
+        const avail = Number(dlnItem.qty) - Number(dlnItem.returnedQty);
+        if (reqLine.qty > avail) {
+          throw invalid(`Return qty (${reqLine.qty}) exceeds available delivered qty (${avail})`);
+        }
+        const rate = Number(dlnItem.rate);
+        return {
+          dlnItemId: dlnItem.id,
+          itemId: dlnItem.itemId,
+          uomId: dlnItem.uomId,
+          qty: reqLine.qty,
+          rate,
+          amount: round2(reqLine.qty * rate),
+          lotNumber: dlnItem.lotNumber,
+        };
+      });
+      const totalAmount = lines.reduce((s, l) => s + l.amount, 0);
+      const count = await tx.salesReturn.count({ where: { companyId: co.id } });
+      const code = `SRET-${String(count + 1).padStart(4, '0')}`;
+      return tx.salesReturn.create({
+        data: {
+          companyId: co.id,
+          code,
+          deliveryNoteId: dln.id,
+          customerId: dln.customerId,
+          returnDate: new Date(dto.returnDate),
+          reason: dto.reason ?? null,
+          totalAmount,
+          createdById: actorId,
+          items: { create: lines },
+        },
+        include: SRET_INCLUDE,
+      });
+    });
+    return serDoc(created);
+  }
+
+  async submitReturn(id: string) {
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const ret = await tx.salesReturn.findUnique({
+        where: { id },
+        include: { items: true, deliveryNote: true },
+      });
+      if (!ret) throw notFound('Sales return');
+      if (ret.status !== 'DRAFT') throw conflict('Only DRAFT sales returns can be submitted');
+
+      for (const line of ret.items) {
+        const dlnItem = await tx.deliveryNoteItem.findUniqueOrThrow({ where: { id: line.dlnItemId } });
+        const avail = Number(dlnItem.qty) - Number(dlnItem.returnedQty);
+        if (Number(line.qty) > avail) {
+          throw conflict(`Return qty exceeds remaining qty on delivery line`);
+        }
+        await tx.deliveryNoteItem.update({
+          where: { id: line.dlnItemId },
+          data: { returnedQty: { increment: line.qty } },
+        });
+        await tx.stockLedgerEntry.create({
+          data: {
+            companyId: ret.companyId,
+            itemId: line.itemId,
+            warehouseId: ret.deliveryNote.warehouseId,
+            uomId: line.uomId,
+            lotNumber: line.lotNumber ?? '',
+            voucherType: 'SALES_RETURN',
+            voucherId: ret.id,
+            qtyDelta: Number(line.qty),
+            rate: line.rate,
+            postingDate: ret.returnDate,
+          },
+        });
+      }
+      return tx.salesReturn.update({
+        where: { id },
+        data: { status: 'SUBMITTED' },
+        include: SRET_INCLUDE,
+      });
+    });
+    return serDoc(updated);
+  }
+
+  // ---- Helpers ----
+
+  private async readyCompany(): Promise<Company> {
+    const company = await this.prisma.company.findFirst();
+    if (!company) throw notFound('Company (none set up yet)');
+    if (!company.accountingReadyAt) {
+      throw conflict('The company is not ready in accounting yet: wait for its sync to succeed');
+    }
+    return company;
+  }
+
+  private async requireActiveCustomer(tx: Tx, id: string) {
+    const c = await tx.customer.findUnique({ where: { id } });
+    if (!c) throw notFound('Customer');
+    if (!c.isActive) throw conflict(`Customer "${c.name}" is disabled`);
+    return c;
+  }
+
+  private async requireActiveWarehouse(tx: Tx, id: string) {
+    const w = await tx.masterListEntry.findUnique({ where: { id } });
+    if (!w || w.listType !== 'WAREHOUSE') throw notFound('Warehouse');
+    if (!w.isActive) throw conflict(`Warehouse "${w.name}" is disabled`);
+    return w;
+  }
+
+  private async buildLines(tx: Tx, lines: { itemId: string; uomId: string; qty: number; rate: number }[]) {
+    const out = [];
+    for (const l of lines) {
+      const item = await tx.item.findUnique({ where: { id: l.itemId } });
+      if (!item) throw notFound('Item');
+      if (!item.isActive) throw conflict(`Item "${item.itemCode}" is disabled`);
+      const uom = await tx.masterListEntry.findUnique({ where: { id: l.uomId } });
+      if (!uom || uom.listType !== 'UOM') throw notFound('Unit');
+      out.push({
+        itemId: l.itemId,
+        uomId: l.uomId,
+        qty: l.qty,
+        rate: l.rate,
+        amount: round2(l.qty * l.rate),
+      });
+    }
+    return out;
+  }
+}
+
+function round2(n: number): number {
+  return Math.round(n * 100) / 100;
+}
+
+function serDoc<T extends { totalAmount: Prisma.Decimal }>(d: T) {
+  return { ...d, totalAmount: Number(d.totalAmount) };
+}
+
+function notFound(what: string): AppError {
+  return new AppError(ErrorCode.NOT_FOUND, `${what} not found`, HttpStatus.NOT_FOUND);
+}
+
+function conflict(message: string): AppError {
+  return new AppError(ErrorCode.CONFLICT_STATE, message, HttpStatus.CONFLICT);
+}
+
+function invalid(message: string): AppError {
+  return new AppError(ErrorCode.VALIDATION_FAILED, message, HttpStatus.BAD_REQUEST);
+}
