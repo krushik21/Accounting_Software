@@ -6,6 +6,7 @@ import {
   FileSpreadsheet,
   Layers,
   LayoutDashboard,
+  Menu,
   Package,
   ReceiptText,
   ShoppingCart,
@@ -87,11 +88,18 @@ const NAV_GROUPS: NavGroup[] = [
 ];
 
 export interface SidebarProps {
+  collapsed: boolean;
+  onToggleCollapse: () => void;
   mobileOpen: boolean;
   onCloseMobile: () => void;
 }
 
-export function Sidebar({ mobileOpen, onCloseMobile }: SidebarProps) {
+export function Sidebar({
+  collapsed,
+  onToggleCollapse,
+  mobileOpen,
+  onCloseMobile,
+}: SidebarProps) {
   const pathname = usePathname();
   const { user } = useAuthContext();
 
@@ -105,91 +113,151 @@ export function Sidebar({ mobileOpen, onCloseMobile }: SidebarProps) {
     ),
   })).filter((group) => group.items.length > 0);
 
-  const content = (
-    <div className="flex h-full flex-col border-r border-slate-200 bg-white">
-      <div className="flex h-14 items-center justify-between border-b border-slate-200 px-5">
-        <Link href={APP_ROUTES.DASHBOARD} className="flex items-center gap-2.5">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-600 text-white shadow-xs">
-            <FileSpreadsheet className="h-4 w-4" />
-          </div>
-          <div className="leading-tight">
-            <span className="block text-sm font-semibold text-slate-900">{publicEnv.appName}</span>
-            <span className="block text-[11px] font-medium text-blue-600">GST &amp; ERP</span>
-          </div>
-        </Link>
-        <button
-          type="button"
-          onClick={onCloseMobile}
-          aria-label="Close navigation"
-          className="rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600 lg:hidden"
+  const renderSidebarContent = (isMobileDrawer: boolean) => {
+    const isCompact = !isMobileDrawer && collapsed;
+
+    return (
+      <div className="flex h-full flex-col border-r border-slate-200 bg-white">
+        <div
+          className={cn(
+            'flex h-14 items-center border-b border-slate-200 transition-all duration-200',
+            isCompact ? 'justify-center px-2' : 'justify-between px-4',
+          )}
         >
-          <X className="h-4 w-4" />
-        </button>
-      </div>
+          {!isCompact ? (
+            <Link href={APP_ROUTES.DASHBOARD} className="flex items-center gap-2.5 overflow-hidden">
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-blue-600 text-white shadow-xs">
+                <FileSpreadsheet className="h-4 w-4" />
+              </div>
+              <div className="min-w-0 leading-tight">
+                <span className="block truncate text-sm font-semibold text-slate-900">
+                  {publicEnv.appName}
+                </span>
+                <span className="block text-[11px] font-medium text-blue-600">GST &amp; ERP</span>
+              </div>
+            </Link>
+          ) : null}
 
-      <nav className="flex-1 space-y-5 overflow-y-auto px-3 py-4" aria-label="Main navigation">
-        {visibleGroups.map((group) => (
-          <div key={group.heading}>
-            <p className="mb-1.5 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-              {group.heading}
-            </p>
-            <ul className="space-y-0.5">
-              {group.items.map((item) => {
-                const isActive =
-                  pathname === item.href ||
-                  (item.href !== APP_ROUTES.DASHBOARD && pathname.startsWith(`${item.href}/`));
-                const Icon = item.icon;
+          {isMobileDrawer ? (
+            <button
+              type="button"
+              onClick={onCloseMobile}
+              aria-label="Close navigation"
+              className="rounded-lg p-1.5 text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-800"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={onToggleCollapse}
+              aria-label={isCompact ? 'Expand sidebar' : 'Collapse sidebar'}
+              title={isCompact ? 'Expand sidebar' : 'Collapse sidebar'}
+              className="rounded-lg p-1.5 text-slate-500 transition-colors hover:bg-blue-50 hover:text-blue-600"
+            >
+              <Menu className="h-4 w-4" />
+            </button>
+          )}
+        </div>
 
-                return (
-                  <li key={item.href}>
-                    <Link
-                      href={item.href}
-                      onClick={onCloseMobile}
-                      className={cn(
-                        'flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors',
-                        isActive
-                          ? 'bg-blue-50 text-blue-700'
-                          : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900',
-                      )}
-                    >
-                      <Icon
-                        className={cn('h-4 w-4 shrink-0', isActive ? 'text-blue-600' : 'text-slate-400')}
-                      />
-                      <span>{item.label}</span>
-                    </Link>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-        ))}
-      </nav>
+        <nav className="flex-1 space-y-5 overflow-y-auto px-2.5 py-4" aria-label="Main navigation">
+          {visibleGroups.map((group) => (
+            <div key={group.heading}>
+              {!isCompact ? (
+                <p className="mb-1.5 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                  {group.heading}
+                </p>
+              ) : null}
+              <ul className="space-y-0.5">
+                {group.items.map((item) => {
+                  const isActive =
+                    pathname === item.href ||
+                    (item.href !== APP_ROUTES.DASHBOARD && pathname.startsWith(`${item.href}/`));
+                  const Icon = item.icon;
 
-      <div className="border-t border-slate-200 p-3">
-        <div className="rounded-lg border border-blue-100 bg-blue-50/60 px-3 py-2.5">
-          <p className="text-xs font-semibold text-blue-900">Accounting Engine</p>
-          <p className="mt-0.5 flex items-center gap-1.5 text-[11px] text-blue-700">
-            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-            ERPNext v16 Connected
-          </p>
+                  return (
+                    <li key={item.href}>
+                      <Link
+                        href={item.href}
+                        onClick={onCloseMobile}
+                        title={isCompact ? item.label : undefined}
+                        className={cn(
+                          'flex items-center rounded-lg py-2 text-sm font-medium transition-all duration-150',
+                          isCompact ? 'justify-center px-2' : 'gap-2.5 px-3',
+                          isActive
+                            ? 'bg-blue-50 text-blue-700'
+                            : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900',
+                        )}
+                      >
+                        <Icon
+                          className={cn(
+                            'h-4 w-4 shrink-0',
+                            isActive ? 'text-blue-600' : 'text-slate-400',
+                          )}
+                        />
+                        {!isCompact ? <span className="truncate">{item.label}</span> : null}
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          ))}
+        </nav>
+
+        <div className="border-t border-slate-200 p-2.5">
+          {isCompact ? (
+            <div
+              title="ERPNext v16 Connected"
+              className="flex items-center justify-center rounded-lg border border-blue-100 bg-blue-50/60 py-2"
+            >
+              <span className="h-2 w-2 rounded-full bg-emerald-500" />
+            </div>
+          ) : (
+            <div className="rounded-lg border border-blue-100 bg-blue-50/60 px-3 py-2.5">
+              <p className="text-xs font-semibold text-blue-900">Accounting Engine</p>
+              <p className="mt-0.5 flex items-center gap-1.5 text-[11px] text-blue-700">
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                ERPNext v16 Connected
+              </p>
+            </div>
+          )}
         </div>
       </div>
-    </div>
-  );
+    );
+  };
 
   return (
     <>
-      <aside className="hidden w-64 shrink-0 lg:block">{content}</aside>
-      {mobileOpen ? (
-        <div className="fixed inset-0 z-40 flex lg:hidden">
-          <div
-            className="fixed inset-0 bg-slate-900/35 backdrop-blur-[1px]"
-            onClick={onCloseMobile}
-            aria-hidden="true"
-          />
-          <aside className="relative z-50 w-64">{content}</aside>
-        </div>
-      ) : null}
+      <aside
+        className={cn(
+          'hidden shrink-0 transition-[width] duration-200 ease-in-out lg:block',
+          collapsed ? 'w-[72px]' : 'w-64',
+        )}
+      >
+        {renderSidebarContent(false)}
+      </aside>
+
+      <div
+        className={cn(
+          'fixed inset-0 z-40 flex transition-opacity duration-200 lg:hidden',
+          mobileOpen ? 'pointer-events-auto opacity-100' : 'pointer-events-none opacity-0',
+        )}
+        aria-hidden={!mobileOpen}
+      >
+        <div
+          className="fixed inset-0 bg-slate-900/35 backdrop-blur-[1px]"
+          onClick={onCloseMobile}
+        />
+        <aside
+          className={cn(
+            'relative z-50 w-64 transition-transform duration-200 ease-out',
+            mobileOpen ? 'translate-x-0' : '-translate-x-full',
+          )}
+        >
+          {renderSidebarContent(true)}
+        </aside>
+      </div>
     </>
   );
 }
