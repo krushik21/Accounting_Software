@@ -6,7 +6,11 @@ import type { AuthUser } from '@/types/common.types';
 
 export async function POST(request: NextRequest) {
   try {
-    const body = (await request.json()) as { email?: string; password?: string };
+    const body = (await request.json()) as {
+      email?: string;
+      password?: string;
+      rememberMe?: boolean;
+    };
     const { backendApiUrl } = getServerEnv();
 
     const loginRes = await fetch(`${backendApiUrl}/auth/login`, {
@@ -41,7 +45,7 @@ export async function POST(request: NextRequest) {
       data: { user },
       meta: loginJson.meta,
     });
-    setSessionCookies(response, tokens);
+    setSessionCookies(response, tokens, Boolean(body.rememberMe));
     return response;
   } catch {
     return NextResponse.json(

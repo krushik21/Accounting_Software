@@ -22,13 +22,17 @@ export async function getSessionTokens(): Promise<{
   };
 }
 
-export function setSessionCookies(response: NextResponse, tokens: TokenPair): void {
+export function setSessionCookies(
+  response: NextResponse,
+  tokens: TokenPair,
+  rememberMe = true,
+): void {
   response.cookies.set(ACCESS_TOKEN_COOKIE, tokens.accessToken, {
     httpOnly: true,
     sameSite: 'lax',
     secure: isProd,
     path: '/',
-    maxAge: 60 * 60, // 1 hour upper bound; backend JWT expiry controls validity
+    ...(rememberMe ? { maxAge: 60 * 60 } : {}),
   });
 
   response.cookies.set(REFRESH_TOKEN_COOKIE, tokens.refreshToken, {
@@ -36,7 +40,7 @@ export function setSessionCookies(response: NextResponse, tokens: TokenPair): vo
     sameSite: 'lax',
     secure: isProd,
     path: '/',
-    maxAge: 60 * 60 * 24 * 30, // 30 days
+    ...(rememberMe ? { maxAge: 60 * 60 * 24 * 30 } : {}),
   });
 }
 

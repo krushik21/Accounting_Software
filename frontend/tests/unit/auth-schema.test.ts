@@ -2,10 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { loginSchema } from '@/features/auth/schemas/auth.schema';
 
 describe('loginSchema', () => {
-  it('accepts valid email and password', () => {
+  it('accepts valid email, password, and rememberMe flag', () => {
     const result = loginSchema.safeParse({
       email: 'accounts@textile.in',
       password: 'Password123!',
+      rememberMe: true,
     });
     expect(result.success).toBe(true);
   });
@@ -14,6 +15,7 @@ describe('loginSchema', () => {
     const result = loginSchema.safeParse({
       email: 'not-an-email',
       password: '',
+      rememberMe: false,
     });
     expect(result.success).toBe(false);
     if (!result.success) {

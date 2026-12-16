@@ -7,6 +7,7 @@ import { useForm } from 'react-hook-form';
 import { FormField } from '@/components/forms/FormField';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { APP_ROUTES } from '@/constants/routes';
 import { publicEnv } from '@/config/environment';
@@ -30,7 +31,7 @@ export function LoginForm() {
     formState: { errors },
   } = useForm<LoginFormValues>({
     resolver: zodResolver(loginSchema),
-    defaultValues: { email: '', password: '' },
+    defaultValues: { email: '', password: '', rememberMe: false },
   });
 
   const apiError =
@@ -93,6 +94,14 @@ export function LoginForm() {
               />
             </div>
           </FormField>
+
+          <label
+            htmlFor="rememberMe"
+            className="flex cursor-pointer items-center gap-2 text-sm text-slate-600 select-none"
+          >
+            <Checkbox id="rememberMe" {...register('rememberMe')} />
+            <span>Remember me for 30 days</span>
+          </label>
 
           <Button type="submit" className="w-full" disabled={loginMutation.isPending}>
             {loginMutation.isPending ? 'Signing in...' : 'Sign In'}
