@@ -135,9 +135,9 @@ export function HsnTab({ canEdit }: { canEdit: boolean }) {
     reset({
       code: '',
       description: '',
-      kind: 'GOODS',
-      gstRate: 5,
-      gstTreatment: 'TAXABLE',
+      kind: '' as ItemType,
+      gstRate: Number.NaN,
+      gstTreatment: '' as 'TAXABLE',
       validFrom: '2025-09-22',
     });
     setModalOpen(true);
@@ -147,10 +147,10 @@ export function HsnTab({ canEdit }: { canEdit: boolean }) {
     createMutation.reset();
     reset({
       code: entry.code,
-      description: entry.description,
+      description: entry.description.slice(0, 300),
       kind: entry.code.startsWith('99') ? 'SERVICE' : 'GOODS',
-      gstRate: 5,
-      gstTreatment: 'TAXABLE',
+      gstRate: Number.NaN,
+      gstTreatment: '' as 'TAXABLE',
       validFrom: '2025-09-22',
     });
     setModalOpen(true);
@@ -424,6 +424,7 @@ export function HsnTab({ canEdit }: { canEdit: boolean }) {
 
             <FormField label="Kind" htmlFor="hsn-kind" required error={errors.kind?.message}>
               <Select id="hsn-kind" {...register('kind')}>
+                <option value="">Select kind</option>
                 <option value="GOODS">GOODS (HSN)</option>
                 <option value="SERVICE">SERVICE (SAC)</option>
               </Select>
@@ -441,6 +442,7 @@ export function HsnTab({ canEdit }: { canEdit: boolean }) {
           <div className="grid gap-3 sm:grid-cols-3">
             <FormField label="GST Rate (%)" htmlFor="hsn-rate" required error={errors.gstRate?.message}>
               <Select id="hsn-rate" {...register('gstRate', { valueAsNumber: true })}>
+                <option value="">Select rate</option>
                 {GST_RATE_OPTIONS.map((rate) => (
                   <option key={rate} value={rate}>
                     {rate}%
@@ -456,6 +458,7 @@ export function HsnTab({ canEdit }: { canEdit: boolean }) {
               error={errors.gstTreatment?.message}
             >
               <Select id="hsn-treat" {...register('gstTreatment')}>
+                <option value="">Select treatment</option>
                 <option value="TAXABLE">TAXABLE</option>
                 <option value="NIL_RATED">NIL_RATED</option>
                 <option value="EXEMPT">EXEMPT</option>

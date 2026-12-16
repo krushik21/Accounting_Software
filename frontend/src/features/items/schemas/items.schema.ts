@@ -18,7 +18,7 @@ export const itemFormSchema = z
       .trim()
       .regex(/^[^<>"\\]{1,140}$/, 'Item name must be 1–140 chars without < > " \\'),
     description: z.string().trim().max(2000).optional().or(z.literal('')),
-    itemType: z.enum(['GOODS', 'SERVICE']),
+    itemType: z.enum(['GOODS', 'SERVICE'], { message: 'Select item type' }),
     itemGroupId: z.string().uuid('Select an item group'),
     stockUomId: z.string().optional().or(z.literal('')),
     hsnCodeId: z.string().uuid('Select an HSN / SAC code'),
@@ -51,9 +51,11 @@ export const hsnFormSchema = z.object({
     .trim()
     .regex(/^([0-9]{6}|[0-9]{8})$/, 'HSN / SAC code must be 6 or 8 digits'),
   description: z.string().trim().max(300, 'Description max 300 characters').optional().or(z.literal('')),
-  kind: z.enum(['GOODS', 'SERVICE']),
-  gstRate: z.number(),
-  gstTreatment: z.enum(['TAXABLE', 'NIL_RATED', 'EXEMPT', 'NON_GST']),
+  kind: z.enum(['GOODS', 'SERVICE'], { message: 'Select kind' }),
+  gstRate: z.number({ message: 'Select GST rate' }),
+  gstTreatment: z.enum(['TAXABLE', 'NIL_RATED', 'EXEMPT', 'NON_GST'], {
+    message: 'Select GST treatment',
+  }),
   validFrom: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Valid from must be YYYY-MM-DD'),
 });
 

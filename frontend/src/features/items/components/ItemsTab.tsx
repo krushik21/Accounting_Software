@@ -100,7 +100,7 @@ export function ItemsTab({ canEdit }: { canEdit: boolean }) {
       itemCode: '',
       itemName: '',
       description: '',
-      itemType: 'GOODS',
+      itemType: '' as ItemType,
       itemGroupId: '',
       stockUomId: '',
       hsnCodeId: '',
@@ -430,6 +430,7 @@ export function ItemsTab({ canEdit }: { canEdit: boolean }) {
                 disabled={Boolean(editing?.isUsed)}
                 {...register('itemType')}
               >
+                <option value="">Select type</option>
                 <option value="GOODS">Goods</option>
                 <option value="SERVICE">Service</option>
               </Select>
