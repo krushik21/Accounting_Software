@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { Inter, JetBrains_Mono } from 'next/font/google';
 import type { ReactNode } from 'react';
+import { publicEnv } from '@/config/environment';
 import { AppProvider } from '@/providers/AppProvider';
 import './globals.css';
 
@@ -18,8 +19,8 @@ const jetbrainsMono = JetBrains_Mono({
 
 export const metadata: Metadata = {
   title: {
-    default: 'TextileBooks | Enterprise Accounting Software',
-    template: '%s | TextileBooks',
+    default: `${publicEnv.appName} | GST & ERP`,
+    template: `%s | ${publicEnv.appName}`,
   },
   description: 'Enterprise GST accounting, inventory, purchase, and sales management.',
 };
