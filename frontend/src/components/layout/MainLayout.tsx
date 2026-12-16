@@ -11,18 +11,20 @@ export function MainLayout({ children }: { children: ReactNode }) {
   const pathname = usePathname();
 
   return (
-    <div className="flex min-h-screen bg-slate-50 text-slate-900">
+    <div className="flex h-screen overflow-hidden bg-slate-50 text-slate-900">
       <Sidebar
         collapsed={collapsed}
         onToggleCollapse={() => setCollapsed((prev) => !prev)}
         mobileOpen={mobileOpen}
         onCloseMobile={() => setMobileOpen(false)}
       />
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         <Header onOpenMobileNav={() => setMobileOpen(true)} />
-        <main key={pathname} className="animate-page-enter mx-auto w-full max-w-7xl flex-1 p-4 sm:p-6">
-          {children}
-        </main>
+        <div className="flex-1 overflow-y-auto">
+          <main key={pathname} className="animate-page-enter mx-auto w-full max-w-7xl p-4 sm:p-6">
+            {children}
+          </main>
+        </div>
       </div>
     </div>
   );
