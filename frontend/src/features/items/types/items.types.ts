@@ -94,7 +94,7 @@ export interface PaginatedItemsResponse extends PaginatedMeta {
 }
 
 export interface CreateItemInput {
-  itemCode: string;
+  itemCode?: string;
   itemName: string;
   description?: string;
   itemType: ItemType;

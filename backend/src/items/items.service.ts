@@ -158,10 +158,11 @@ export class ItemsService {
       checkServiceRules(dto.itemType, isMain, !!dto.trackLots);
       if (isMain) await this.requireAttributes(tx, dto.attributeIds!);
       const units = await this.checkUnits(tx, dto.units ?? [], stockUomId);
+      const itemCode = dto.itemCode || (await this.nextItemCode(tx, company.id));
       const item = await tx.item.create({
         data: {
           companyId: company.id,
-          itemCode: dto.itemCode,
+          itemCode,
           itemName: dto.itemName,
           description: dto.description || null,
           itemType: dto.itemType,
@@ -498,6 +499,19 @@ export class ItemsService {
   }
 
   // ---------------- helpers ----------------
+
+  private async nextItemCode(db: Db, companyId: string): Promise<string> {
+    let seq = (await db.item.count({ where: { companyId } })) + 1;
+    while (true) {
+      const candidate = `ITEM-${String(seq).padStart(4, '0')}`;
+      const exists = await db.item.findFirst({
+        where: { companyId, itemCode: candidate },
+        select: { id: true },
+      });
+      if (!exists) return candidate;
+      seq += 1;
+    }
+  }
 
   private async load(db: Db, id: string): Promise<ItemRow> {
     const i = await db.item.findUnique({ where: { id }, include });

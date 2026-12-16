@@ -8,10 +8,9 @@ export const itemFormSchema = z
       .string()
       .trim()
       .transform((v) => v.toUpperCase())
-      .pipe(
-        z
-          .string()
-          .regex(/^[A-Z0-9][A-Z0-9-]{1,39}$/, 'Code must be 2–40 chars (A–Z, 0–9, -)'),
+      .refine(
+        (v) => v === '' || /^[A-Z0-9][A-Z0-9-]{1,39}$/.test(v),
+        'Code must be 2–40 chars (A–Z, 0–9, -) or leave blank to auto-generate',
       ),
     itemName: z
       .string()

@@ -184,7 +184,7 @@ export function ItemsTab({ canEdit }: { canEdit: boolean }) {
 
     createMutation.mutate(
       {
-        itemCode: values.itemCode,
+        itemCode: values.itemCode.trim() || undefined,
         itemName: values.itemName,
         description: values.description?.trim() || undefined,
         itemType: values.itemType,
@@ -463,10 +463,15 @@ export function ItemsTab({ canEdit }: { canEdit: boolean }) {
           ) : null}
 
           <div className="grid gap-3 sm:grid-cols-2">
-            <FormField label="Item Code" htmlFor="itemCode" required error={errors.itemCode?.message}>
+            <FormField
+              label="Item Code"
+              htmlFor="itemCode"
+              description="Leave blank to auto-generate (ITEM-XXXX)"
+              error={errors.itemCode?.message}
+            >
               <Input
                 id="itemCode"
-                placeholder="CTN-YARN-40S"
+                placeholder="Auto-generated if blank"
                 className="font-mono uppercase"
                 disabled={Boolean(editing)}
                 {...register('itemCode')}

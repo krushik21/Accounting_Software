@@ -197,13 +197,21 @@ export class ItemUnitDto {
 }
 
 export class CreateItemDto {
-  @ApiProperty({ example: 'SHIRT-CTN', description: 'Capitals, digits and -; never changes' })
-  @Transform(trimUpper)
+  @ApiPropertyOptional({
+    example: 'SHIRT-CTN',
+    description: 'Optional; auto-generated as ITEM-XXXX when omitted',
+  })
+  @IsOptional()
+  @Transform(({ value }) => {
+    if (typeof value !== 'string') return value;
+    const trimmed = value.trim().toUpperCase();
+    return trimmed === '' ? undefined : trimmed;
+  })
   @Matches(/^[A-Z0-9][A-Z0-9-]{0,39}$/, {
     message:
       'itemCode must be up to 40 capital letters, digits or - (starting with a letter or digit)',
   })
-  itemCode!: string;
+  itemCode?: string;
   @ApiProperty({ example: 'Cotton Shirt' })
   @Transform(trim)
   @Matches(TEXT, { message: 'itemName must be 1–140 characters without < > " \\' })

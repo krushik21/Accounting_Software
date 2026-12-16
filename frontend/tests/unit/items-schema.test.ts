@@ -27,6 +27,22 @@ describe('itemFormSchema', () => {
     }
   });
 
+  it('allows blank itemCode for auto-generation', () => {
+    const res = itemFormSchema.safeParse({
+      itemCode: '',
+      itemName: 'Cotton Yarn',
+      description: '',
+      itemType: 'GOODS',
+      itemGroupId: UUID_1,
+      stockUomId: UUID_2,
+      hsnCodeId: UUID_3,
+      canBuy: true,
+      canSell: true,
+      trackLots: false,
+    });
+    expect(res.success).toBe(true);
+  });
+
   it('requires stockUomId for GOODS and rejects trackLots for SERVICE', () => {
     const goodsNoUom = itemFormSchema.safeParse({
       itemCode: 'YARN-01',
