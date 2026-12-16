@@ -1,0 +1,15 @@
+export const APP_ROUTES = {
+  HOME: '/',
+  LOGIN: '/login',
+  DASHBOARD: '/dashboard',
+  COMPANIES: '/companies',
+  MASTERS: '/masters',
+  CUSTOMERS: '/customers',
+  CUSTOMERS_CREATE: '/customers/create',
+  SUPPLIERS: '/suppliers',
+  ITEMS: '/items',
+  PURCHASES: '/purchases',
+  SALES: '/sales',
+  INVENTORY: '/inventory',
+  REPORTS: '/reports',
+} as const;
