@@ -271,7 +271,7 @@ export function HsnTab({ canEdit }: { canEdit: boolean }) {
                 setCatalogKind(e.target.value as ItemType | '');
                 resetCatalogPage();
               }}
-              className="w-44"
+              className="w-52"
             >
               <option value="">All (Goods &amp; Service)</option>
               <option value="GOODS">Goods (HSN)</option>
