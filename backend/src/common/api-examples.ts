@@ -486,3 +486,66 @@ export const EX_PAY = {
   status: 'DRAFT',
   ...SYNC,
 };
+
+export const EX_SO = {
+  id: '77777777-0000-4777-8777-777777777701',
+  code: 'SO-0001',
+  customerId: EX_CUSTOMER.id,
+  orderDate: '2026-12-16',
+  status: 'DRAFT',
+  totalAmount: 20000,
+};
+
+export const EX_DLN = {
+  id: '88888888-0000-4888-8888-888888888801',
+  code: 'DLN-0001',
+  customerId: EX_CUSTOMER.id,
+  status: 'DRAFT',
+  totalAmount: 20000,
+};
+
+export const EX_SRET = {
+  id: '99999999-0000-4999-8999-999999999901',
+  code: 'SRET-0001',
+  customerId: EX_CUSTOMER.id,
+  status: 'DRAFT',
+  totalAmount: 2000,
+};
+
+export const EX_SINV = {
+  id: 'aaaaaaaa-0000-4aaa-8aaa-aaaaaaaaaa01',
+  code: 'SINV-0001',
+  customerId: EX_CUSTOMER.id,
+  subtotal: 20000,
+  cgstAmount: 500,
+  sgstAmount: 500,
+  igstAmount: 0,
+  totalAmount: 21000,
+  paidAmount: 0,
+  outstandingAmount: 21000,
+  status: 'DRAFT',
+  ...SYNC,
+};
+
+export const EX_CN = {
+  id: 'bbbbbbbb-0000-4bbb-8bbb-bbbbbbbbbb01',
+  code: 'CN-0001',
+  salesInvoiceId: EX_SINV.id,
+  subtotal: 2000,
+  cgstAmount: 50,
+  sgstAmount: 50,
+  igstAmount: 0,
+  totalAmount: 2100,
+  status: 'DRAFT',
+  ...SYNC,
+};
+
+export const EX_REC = {
+  id: 'cccccccc-0000-4ccc-8ccc-cccccccccccc',
+  code: 'REC-0001',
+  customerId: EX_CUSTOMER.id,
+  modeOfPayment: 'Bank Transfer',
+  amount: 18900,
+  status: 'DRAFT',
+  ...SYNC,
+};

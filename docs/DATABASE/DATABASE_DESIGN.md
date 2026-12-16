@@ -252,6 +252,19 @@ Scope: all COMPANY tables. Orders, receipts, returns, and stock ledger stay in P
 
 Sync entity types added to `sync_jobs`: `PURCHASE_INVOICE`, `DEBIT_NOTE`, `SUPPLIER_PAYMENT`.
 
+### 2.10 SALES tables (APPROVED 2026-12-16; REQ-SAL-001..007)
+
+Scope: all COMPANY tables. Orders, delivery notes, sales returns, and stock ledger stay in PostgreSQL only (`ADR-017`); Sales Invoices, Credit Notes, and Customer Payments sync to ERPNext via `sync_jobs`.
+
+- **`sales_orders`** & **`sales_order_items`**: `code` (`SO-0001`), `customer_id`, `order_date`, `expected_date`, `payment_terms_id`, `status` (`DRAFT` / `SUBMITTED` / `PARTIALLY_DELIVERED` / `DELIVERED` / `CANCELLED`), `total_amount`.
+- **`delivery_notes`** & **`delivery_note_items`**: `code` (`DLN-0001`), `customer_id`, `sales_order_id?`, `warehouse_id`, `delivery_date`, `status` (`DRAFT` / `SUBMITTED` / `CANCELLED`), `lot_number?`, `total_amount`.
+- **`sales_returns`** & **`sales_return_items`**: `code` (`SRET-0001`), `delivery_note_id`, `customer_id`, `return_date`, `reason`, `status` (`DRAFT` / `SUBMITTED` / `CANCELLED`), `total_amount`.
+- **`sales_invoices`** & **`sales_invoice_items`**: `code` (`SINV-0001`), `customer_id`, `sales_order_id?`, `delivery_note_id?`, `posting_date`, `payment_terms_id?`, `subtotal`, `cgst_amount`, `sgst_amount`, `igst_amount`, `total_amount`, `paid_amount`, `outstanding_amount`, `status` (`DRAFT` / `SUBMITTED` / `CANCELLED`), `erp_name`, `sync_status`, `sync_error`.
+- **`credit_notes`** & **`credit_note_items`**: `code` (`CN-0001`), `sales_invoice_id`, `customer_id`, `posting_date`, `reason`, `subtotal`, `cgst_amount`, `sgst_amount`, `igst_amount`, `total_amount`, `status` (`DRAFT` / `SUBMITTED` / `CANCELLED`), `erp_name`, `sync_status`, `sync_error`.
+- **`customer_payments`** & **`customer_payment_allocations`**: `code` (`REC-0001`), `customer_id`, `posting_date`, `mode_of_payment`, `bank_account_id?`, `amount`, `reference_no`, `reference_date`, `status` (`DRAFT` / `SUBMITTED` / `CANCELLED`), `erp_name`, `sync_status`, `sync_error`.
+
+Sync entity types added to `sync_jobs`: `SALES_INVOICE`, `CREDIT_NOTE`, `CUSTOMER_PAYMENT`.
+
 **TDS sections** (REQ-SUP-007): rows in the existing `master_list_entries` with list_type TDS_CATEGORY, origin ERPNEXT_DEFAULT, erp_name = ERPNext Tax Withholding Category name. The TDS payable ledger is the existing `company_settings.tds_payable_ledger`.
 
 Sync entity types added to `sync_jobs`: SUPPLIER (with addresses + contacts), SUPPLIER_BANK_ACCOUNT, TDS_CATEGORY (adds the company ledger row in ERPNext).

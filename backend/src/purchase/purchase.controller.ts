@@ -272,14 +272,14 @@ export class DebitNotesController {
     return this.acc.getDebitNote(id);
   }
 
-  @ApiOperation({ summary: 'Create a draft debit note against a submitted purchase invoice' })
+  @ApiOperation({ summary: 'Create a draft debit note against a submitted purchase invoice (Draft in ERPNext)' })
   @ApiSuccess(201, 'Draft debit note created', EX_DN)
   @ApiValidationError()
   @ApiNotFound('Company, purchase invoice, or line')
   @ApiError(409, 'Purchase invoice not submitted', 'CONFLICT_STATE')
   @Post()
-  create(@CurrentUser() u: AuthUser, @Body() dto: CreateDebitNoteDto) {
-    return this.acc.createDebitNote(u.id, dto);
+  create(@CurrentUser() u: AuthUser, @Body() dto: CreateDebitNoteDto, @Req() req: Request) {
+    return this.acc.createDebitNote(u.id, dto, requestContext(req));
   }
 
   @ApiOperation({ summary: 'Submit a draft debit note (reduces invoice outstanding & syncs to ERPNext)' })

@@ -139,3 +139,12 @@ Automated: `backend/test/purchase.e2e-spec.ts` (real PostgreSQL, Wrapper replace
 | Date | Commit / env | Result | Notes |
 |---|---|---|---|
 | 2026-12-16 | feature/PUR-purchase, iMac, PostgreSQL 16 + real ERPNext 16 + India Compliance | **PASS** | Automated: `purchase.e2e-spec.ts` (1/1 full flow), `erpnext-wrapper` unit tests (74/74), `api-docs.e2e-spec.ts` (4/4 both apps). Live ERPNext: submitted PO (`PO-0007`), PR (`PR-0007`, stock +100), Purchase Return (`PRET-0007`, stock -10 → 90), Purchase Invoice (`PINV-0007` → `PINV-26-00004`, ₹26,250 incl. GST, `update_stock: 0`), Debit Note (`DN-0004` → `PINV-26-00005`, -₹2,625, `is_return: 1`), and Supplier Payment (`PAY-0001` → `ACC-PAY-2026-00001`, ₹23,625). Verified `Purchase Invoice` (`outstanding_amount: 0.0`) and `Payment Entry` directly in ERPNext. |
+
+## TC-SAL: Sales Orders, Delivery Notes, Sales Returns, Invoices, Credit Notes & Payments (REQ-SAL-001..007)
+
+Automated: `backend/test/sales.e2e-spec.ts` (real PostgreSQL, Wrapper replaced by a recorder), `erpnext-wrapper/src/sales/sales.service.spec.ts`.
+
+### Results
+| Date | Commit / env | Result | Notes |
+|---|---|---|---|
+| 2026-12-16 | feature/SAL-sales, iMac, PostgreSQL 16 + real ERPNext 16 + India Compliance | **PASS** | Automated: `sales.e2e-spec.ts` (1/1 full flow incl. credit limit & insufficient stock checks), `erpnext-wrapper` unit tests (76/76), `api-docs.e2e-spec.ts` (4/4 both apps). Live ERPNext: submitted SO (`SO-0001`), Delivery Note (`DLN-0001`, stock -20), Sales Return (`SRET-0001`, stock +2), Sales Invoice (`SINV-0001` → Draft `SINV-26-00001` → Submitted, ₹8,400 incl. GST, `update_stock: 0`), Credit Note (`CN-0001` → Draft `SINV-26-00002` → Submitted, -₹840, `is_return: 1`), and Customer Payment (`REC-0001` → `ACC-PAY-2026-00003`, ₹7,560). Verified `Sales Invoice` (`outstanding_amount: 0.0`) and `Payment Entry` (`Receive`) directly in ERPNext. |
