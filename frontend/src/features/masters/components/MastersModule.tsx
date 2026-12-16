@@ -2,7 +2,6 @@
 
 import { useState } from 'react';
 import { PageHeader } from '@/components/common/PageHeader';
-import { CompanyBankAccountsSection } from '@/features/companies/components/CompanyBankAccountsSection';
 import { hasPermission } from '@/lib/permissions';
 import { cn } from '@/lib/utils';
 import { useAuthContext } from '@/providers/AuthProvider';
@@ -11,11 +10,10 @@ import { MastersSettingsTab } from './MastersSettingsTab';
 import { PaymentTermsTab } from './PaymentTermsTab';
 import { ReadinessBanner } from './ReadinessBanner';
 
-type MastersSection = 'lists' | 'bank-accounts' | 'payment-terms' | 'settings';
+type MastersSection = 'lists' | 'payment-terms' | 'settings';
 
 const SECTIONS: { id: MastersSection; label: string }[] = [
   { id: 'lists', label: 'Master Lists & Readiness' },
-  { id: 'bank-accounts', label: 'Bank Accounts' },
   { id: 'payment-terms', label: 'Payment Terms' },
   { id: 'settings', label: 'Settings & Print Details' },
 ];
@@ -53,7 +51,6 @@ export function MastersModule() {
       </div>
 
       {section === 'lists' ? <MasterListsTab canEdit={canEdit} /> : null}
-      {section === 'bank-accounts' ? <CompanyBankAccountsSection canEdit={canEdit} /> : null}
       {section === 'payment-terms' ? <PaymentTermsTab canEdit={canEdit} /> : null}
       {section === 'settings' ? <MastersSettingsTab canEdit={canEdit} /> : null}
     </div>
