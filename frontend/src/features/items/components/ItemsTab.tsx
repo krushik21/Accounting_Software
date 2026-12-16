@@ -226,18 +226,24 @@ export function ItemsTab({ canEdit }: { canEdit: boolean }) {
     },
     {
       accessorKey: 'hsnCode',
-      header: 'HSN / GST',
+      header: 'HSN / SAC',
+      cell: ({ row }) => (
+        <span className="font-mono text-xs font-medium text-slate-800">
+          {row.original.hsnCode.code}
+        </span>
+      ),
+    },
+    {
+      id: 'gstRate',
+      header: 'GST Rate',
       cell: ({ row }) => {
         const rate = row.original.gstToday[0];
-        return (
-          <div>
-            <p className="font-mono text-xs font-medium text-slate-800">
-              {row.original.hsnCode.code}
-            </p>
-            <p className="text-xs text-slate-500">
-              {rate ? `${rate.gstRate}% (${rate.gstTreatment})` : '—'}
-            </p>
-          </div>
+        return rate ? (
+          <span className="text-xs font-medium text-slate-700">
+            {rate.gstRate}% ({rate.gstTreatment})
+          </span>
+        ) : (
+          <span className="text-slate-400">—</span>
         );
       },
     },
