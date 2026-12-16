@@ -1,0 +1,52 @@
+import { Controller, Get, Headers, Query } from '@nestjs/common';
+import { ApiHeader, ApiOperation, ApiSecurity, ApiTags } from '@nestjs/swagger';
+import { ApiError, ApiSuccess } from '../common/api-responses.js';
+import { AccountingReportQuery } from './dto/reports.dto.js';
+import { ReportsService } from './reports.service.js';
+
+const EX_REPORT = { columns: [{ label: 'Account', fieldname: 'account' }], result: [] };
+
+@ApiTags('reports')
+@ApiSecurity('service')
+@ApiError(401, 'Missing or invalid service token', 'UNAUTHORIZED')
+@ApiHeader({ name: 'X-Tenant-Id', required: true })
+@Controller('reports/accounting')
+export class ReportsController {
+  constructor(private readonly reports: ReportsService) {}
+
+  @ApiOperation({ summary: 'Run ERPNext Trial Balance report' })
+  @ApiSuccess(200, 'Trial Balance', EX_REPORT)
+  @ApiError(400, 'Invalid query', 'VALIDATION_FAILED')
+  @ApiError(404, 'Tenant not found', 'TENANT_NOT_FOUND')
+  @Get('trial-balance')
+  trialBalance(@Headers('x-tenant-id') tenantId: string, @Query() q: AccountingReportQuery) {
+    return this.reports.trialBalance(tenantId, q);
+  }
+
+  @ApiOperation({ summary: 'Run ERPNext Profit and Loss Statement' })
+  @ApiSuccess(200, 'Profit and Loss', EX_REPORT)
+  @ApiError(400, 'Invalid query', 'VALIDATION_FAILED')
+  @ApiError(404, 'Tenant not found', 'TENANT_NOT_FOUND')
+  @Get('profit-and-loss')
+  profitAndLoss(@Headers('x-tenant-id') tenantId: string, @Query() q: AccountingReportQuery) {
+    return this.reports.profitAndLoss(tenantId, q);
+  }
+
+  @ApiOperation({ summary: 'Run ERPNext Balance Sheet' })
+  @ApiSuccess(200, 'Balance Sheet', EX_REPORT)
+  @ApiError(400, 'Invalid query', 'VALIDATION_FAILED')
+  @ApiError(404, 'Tenant not found', 'TENANT_NOT_FOUND')
+  @Get('balance-sheet')
+  balanceSheet(@Headers('x-tenant-id') tenantId: string, @Query() q: AccountingReportQuery) {
+    return this.reports.balanceSheet(tenantId, q);
+  }
+
+  @ApiOperation({ summary: 'Run ERPNext General Ledger report' })
+  @ApiSuccess(200, 'General Ledger', EX_REPORT)
+  @ApiError(400, 'Invalid query', 'VALIDATION_FAILED')
+  @ApiError(404, 'Tenant not found', 'TENANT_NOT_FOUND')
+  @Get('general-ledger')
+  generalLedger(@Headers('x-tenant-id') tenantId: string, @Query() q: AccountingReportQuery) {
+    return this.reports.generalLedger(tenantId, q);
+  }
+}

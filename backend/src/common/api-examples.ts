@@ -549,3 +549,29 @@ export const EX_REC = {
   status: 'DRAFT',
   ...SYNC,
 };
+
+export const EX_OUTSTANDING = {
+  totalReceivable: 18900,
+  totalPayable: 23625,
+  receivables: [],
+  payables: [],
+};
+
+export const EX_REPORT_TABLE = {
+  columns: [{ label: 'Account', fieldname: 'account' }],
+  result: [],
+};
+
+export const EX_GSTR1 = {
+  b2b: [],
+  b2c: [],
+  cdnr: [],
+  hsnSummary: [],
+};
+
+export const EX_GSTR3B = {
+  outwardSupplies: { taxableValue: 20000, cgst: 500, sgst: 500, igst: 0 },
+  eligibleItc: { cgst: 625, sgst: 625, igst: 0 },
+  inwardReverseCharge: { taxableValue: 0, count: 0 },
+  netTaxPayable: { cgst: -125, sgst: -125, igst: 0, total: -250 },
+};

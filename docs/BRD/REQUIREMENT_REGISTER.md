@@ -18,8 +18,8 @@ Tracks every requirement through business approval, development and testing. BRD
 | PUR | Purchase management | FIRST RELEASE, REQ-PUR-001..007 CODE_COMPLETED & PASSED 2026-12-16 |
 | INV | Inventory management | PROPOSED (implied by PR/DN, ASSUMPTION) |
 | ACC | Accounting | PROPOSED |
-| RPT | Reports | FIRST RELEASE (owner, 2026-12-14) |
-| GST | GST on transactions | FIRST RELEASE (owner, 2026-12-14) |
+| RPT | Reports | FIRST RELEASE, REQ-RPT-001..003 CODE_COMPLETED & PASSED 2026-12-16 |
+| GST | GST compliance & reports | FIRST RELEASE, REQ-GST-001..002 CODE_COMPLETED & PASSED 2026-12-16 |
 
 ## Requirement register
 
@@ -114,8 +114,11 @@ Tracks every requirement through business approval, development and testing. BRD
 | REQ-SAL-005 | Sales | Credit Note (`CN-XXXX`, financial return against SI): Draft in ERPNext (`is_return: 1`), Submit (`docstatus: 1`, ADR-017) | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Owner 2026-12-16 |
 | REQ-SAL-006 | Sales | Payment received from customer (`REC-XXXX`): our DB and ERPNext `Payment Entry` (`Receive`, ADR-017) | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Owner 2026-12-16 |
 | REQ-SAL-007 | Sales | Local stock balance & outbox retry-sync for Sales Invoices, Credit Notes, and Customer Payments | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Owner 2026-12-16 |
-| REQ-GST-001 | GST | GST applied on purchase and sales documents | DRAFT | NOT_STARTED | PENDING | Owner 2026-12-14 |
-| REQ-RPT-001 | Reports | Accounting records and reports (which ones: Q-013) | DRAFT | NOT_STARTED | PENDING | Owner 2026-12-14 |
+| REQ-GST-001 | GST | GSTR-1 outward supplies (B2B, B2C, CDNR) & HSN summary | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Owner 2026-12-16 |
+| REQ-GST-002 | GST | GSTR-3B summary (Output GST, Input ITC, Reverse Charge, Net Payable) | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Owner 2026-12-16 |
+| REQ-RPT-001 | Reports | Purchase & Sales Registers from posted invoices and notes | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Owner 2026-12-16 |
+| REQ-RPT-002 | Reports | Party Outstanding (Payables/Receivables) & Local Stock Summary | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Owner 2026-12-16 |
+| REQ-RPT-003 | Reports | Trial Balance, Profit & Loss, Balance Sheet, and General Ledger from ERPNext | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Owner 2026-12-16 |
 | REQ-INF-003 | Infrastructure | One monorepo with frontend/, backend/, erpnext-wrapper/, erpnext/ (ERPNext v16 + India Compliance), docs/ | APPROVED | NOT_STARTED | PENDING | Owner 2026-12-14 (ADR-008) |
 | REQ-INF-005 | Infrastructure | Yarn is the package manager for frontend, backend and erpnext-wrapper (one lockfile per app) | APPROVED | NOT_STARTED | NOT_APPLICABLE | Owner 2026-12-14 |
 | REQ-INF-004 | Infrastructure | Standard GitHub process: ticket per requirement, branch + PR per ticket, owner review, CI per app | APPROVED | NOT_STARTED | PENDING | Owner 2026-12-14; detail in PROJECT_SETUP_PLAN.md |

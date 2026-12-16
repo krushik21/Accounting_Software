@@ -1,0 +1,55 @@
+import { ApiPropertyOptional } from '@nestjs/swagger';
+import { IsDateString, IsIn, IsOptional, IsString, IsUUID } from 'class-validator';
+
+export class DateRangeQuery {
+  @ApiPropertyOptional({ example: '2026-04-01' })
+  @IsOptional()
+  @IsDateString()
+  fromDate?: string;
+
+  @ApiPropertyOptional({ example: '2027-03-31' })
+  @IsOptional()
+  @IsDateString()
+  toDate?: string;
+}
+
+export class PartyOutstandingQuery {
+  @ApiPropertyOptional({ enum: ['CUSTOMER', 'SUPPLIER'] })
+  @IsOptional()
+  @IsIn(['CUSTOMER', 'SUPPLIER'])
+  partyType?: 'CUSTOMER' | 'SUPPLIER';
+}
+
+export class StockSummaryQuery {
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsUUID('4')
+  itemId?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsUUID('4')
+  warehouseId?: string;
+}
+
+export class GeneralLedgerQuery {
+  @ApiPropertyOptional({ example: '2026-04-01' })
+  @IsOptional()
+  @IsDateString()
+  fromDate?: string;
+
+  @ApiPropertyOptional({ example: '2027-03-31' })
+  @IsOptional()
+  @IsDateString()
+  toDate?: string;
+
+  @ApiPropertyOptional({ enum: ['Customer', 'Supplier'] })
+  @IsOptional()
+  @IsIn(['Customer', 'Supplier'])
+  partyType?: 'Customer' | 'Supplier';
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  party?: string;
+}

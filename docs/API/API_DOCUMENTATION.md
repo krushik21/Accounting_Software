@@ -288,3 +288,30 @@ Service token and `X-Tenant-Id` required.
 | PUT | `/api/v1/sales-invoices/{ref}` | invoice + GST (`update_stock: 0`, supports `DRAFT` -> `SUBMITTED`) | `{ erpName, subtotal, cgstAmount, sgstAmount, igstAmount, totalAmount }` |
 | PUT | `/api/v1/credit-notes/{ref}` | credit note (`is_return: 1`, `return_against`, `update_outstanding_for_self: 0`, `update_stock: 0`, supports `DRAFT` -> `SUBMITTED`) | `{ erpName, subtotal, cgstAmount, sgstAmount, igstAmount, totalAmount }` |
 | PUT | `/api/v1/customer-payments/{ref}` | payment (`Payment Entry`, `Receive`, `Customer`) | `{ erpName }` |
+
+## 14. Backend API: accounting & GST reports (built 2026-12-16)
+Bearer JWT required on every route.
+
+| Method | Path | Query | Result | Errors |
+|---|---|---|---|---|
+| GET | `/api/reports/purchase-register` | `?fromDate=&toDate=` | `{ summary, invoices, debitNotes }` | 400 |
+| GET | `/api/reports/sales-register` | `?fromDate=&toDate=` | `{ summary, invoices, creditNotes }` | 400 |
+| GET | `/api/reports/party-outstanding` | `?partyType=CUSTOMER|SUPPLIER` | `{ totalReceivable, totalPayable, receivables, payables }` | 400 |
+| GET | `/api/reports/stock-summary` | `?itemId=&warehouseId=` | `[{ item, warehouse, uom, lotNumber, qty }]` | 400 |
+| GET | `/api/reports/trial-balance` | `?fromDate=&toDate=` | `{ columns, result }` (from ERPNext) | 400, 404, 409, 502 |
+| GET | `/api/reports/profit-and-loss` | `?fromDate=&toDate=` | `{ columns, result }` (from ERPNext) | 400, 404, 409, 502 |
+| GET | `/api/reports/balance-sheet` | `?fromDate=&toDate=` | `{ columns, result }` (from ERPNext) | 400, 404, 409, 502 |
+| GET | `/api/reports/general-ledger` | `?fromDate=&toDate=&partyType=&party=` | `{ columns, result }` (from ERPNext) | 400, 404, 409, 502 |
+| GET | `/api/reports/gst/gstr-1` | `?fromDate=&toDate=` | `{ b2b, b2c, cdnr, hsnSummary }` | 400 |
+| GET | `/api/reports/gst/gstr-3b` | `?fromDate=&toDate=` | `{ outwardSupplies, eligibleItc, inwardReverseCharge, netTaxPayable }` | 400 |
+| GET | `/api/reports/gst/hsn-summary` | `?fromDate=&toDate=` | `{ outward, inward }` | 400 |
+
+## 15. Wrapper API: accounting reports (built 2026-12-16)
+Service token and `X-Tenant-Id` required.
+
+| Method | Path | Query | Result |
+|---|---|---|---|
+| GET | `/api/v1/reports/accounting/trial-balance` | `?fromDate=&toDate=` | `{ columns, result }` |
+| GET | `/api/v1/reports/accounting/profit-and-loss` | `?fromDate=&toDate=` | `{ columns, result }` |
+| GET | `/api/v1/reports/accounting/balance-sheet` | `?fromDate=&toDate=` | `{ columns, result }` |
+| GET | `/api/v1/reports/accounting/general-ledger` | `?fromDate=&toDate=&partyType=&party=` | `{ columns, result }` |

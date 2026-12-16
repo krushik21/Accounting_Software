@@ -14,6 +14,7 @@ import { HealthModule } from './health/health.module.js';
 import { PartiesModule } from './parties/parties.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 import { PurchaseModule } from './purchase/purchase.module.js';
+import { ReportsModule } from './reports/reports.module.js';
 import { SalesModule } from './sales/sales.module.js';
 import { SuppliersModule } from './suppliers/suppliers.module.js';
 
@@ -30,6 +31,7 @@ import { SuppliersModule } from './suppliers/suppliers.module.js';
     CustomersModule,
     PurchaseModule,
     SalesModule,
+    ReportsModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: ServiceAuthGuard },

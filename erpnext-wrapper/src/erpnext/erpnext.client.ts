@@ -196,6 +196,21 @@ export class ErpNextClient {
     return body.message.file_url;
   }
 
+  async runReport(
+    reportName: string,
+    filters: Record<string, unknown>,
+  ): Promise<{ columns: unknown[]; result: unknown[] }> {
+    const res = await this.request<{
+      message?: { columns?: unknown[]; result?: unknown[] };
+    }>('POST', '/api/method/frappe.desk.query_report.run', {
+      body: { report_name: reportName, filters, ignore_prepared_report: 1 },
+    });
+    return {
+      columns: res.message?.columns ?? [],
+      result: res.message?.result ?? [],
+    };
+  }
+
   async request<T>(
     method: 'GET' | 'POST' | 'PUT' | 'DELETE',
     path: string,
