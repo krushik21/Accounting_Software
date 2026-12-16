@@ -23,9 +23,9 @@ function makeService() {
 }
 
 describe('PurchaseService (Wrapper unit)', () => {
-  it('syncs Purchase Invoice with update_stock=0, GST taxes, TDS, and submits; idempotent repeat writes nothing', async () => {
+  it('creates Draft PI in ERPNext (docstatus=0), then submits it (docstatus=1); idempotent repeat writes nothing', async () => {
     const { erp, svc } = makeService();
-    const res = await svc.syncPurchaseInvoice('t1', {
+    const draftPayload = {
       erpName: null,
       code: 'PINV-0001',
       supplierErpName: 'Ramesh Textiles',
@@ -38,30 +38,28 @@ describe('PurchaseService (Wrapper unit)', () => {
       cgstAmount: 250,
       sgstAmount: 250,
       igstAmount: 0,
-      status: 'SUBMITTED',
+      status: 'DRAFT' as const,
       items: [{ itemCode: 'FAB-001', uom: 'Metre', qty: 100, rate: 100 }],
+    };
+    const draft = await svc.syncPurchaseInvoice('t1', draftPayload);
+    const draftDoc = erp.docs.get('Purchase Invoice')?.get(draft.erpName);
+    expect(draftDoc?.update_stock).toBe(0);
+    expect(draftDoc?.docstatus).toBeUndefined();
+
+    const sub = await svc.syncPurchaseInvoice('t1', {
+      ...draftPayload,
+      erpName: draft.erpName,
+      status: 'SUBMITTED',
     });
-    const doc = erp.docs.get('Purchase Invoice')?.get(res.erpName);
-    expect(doc?.update_stock).toBe(0);
-    expect(doc?.docstatus).toBe(1);
-    expect(doc?.apply_tds).toBe(1);
+    const subDoc = erp.docs.get('Purchase Invoice')?.get(sub.erpName);
+    expect(subDoc?.docstatus).toBe(1);
+    expect(subDoc?.apply_tds).toBe(1);
 
     erp.writes = [];
     await svc.syncPurchaseInvoice('t1', {
-      erpName: res.erpName,
-      code: 'PINV-0001',
-      supplierErpName: 'Ramesh Textiles',
-      billNo: 'RT/2026/01',
-      billDate: '2026-12-16',
-      postingDate: '2026-12-16',
-      paymentTerms: 'Net 30 Days',
-      applyTds: true,
-      tdsCategory: '194C - Individual/HUF',
-      cgstAmount: 250,
-      sgstAmount: 250,
-      igstAmount: 0,
+      ...draftPayload,
+      erpName: sub.erpName,
       status: 'SUBMITTED',
-      items: [{ itemCode: 'FAB-001', uom: 'Metre', qty: 100, rate: 100 }],
     });
     expect(erp.writes).toEqual([]);
   });

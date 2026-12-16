@@ -216,14 +216,14 @@ export class PurchaseInvoicesController {
     return this.acc.getInvoice(id);
   }
 
-  @ApiOperation({ summary: 'Create a draft purchase invoice (computes GST from HSN & supplier state)' })
+  @ApiOperation({ summary: 'Create a draft purchase invoice (creates Draft in ERPNext & returns GST/TDS totals)' })
   @ApiSuccess(201, 'Draft purchase invoice created', EX_PI)
   @ApiValidationError()
   @ApiNotFound('Company, supplier, item, or unit')
   @ApiError(409, 'Duplicate supplier billNo or disabled master reference', 'CONFLICT_STATE')
   @Post()
-  create(@CurrentUser() u: AuthUser, @Body() dto: CreatePurchaseInvoiceDto) {
-    return this.acc.createInvoice(u.id, dto);
+  create(@CurrentUser() u: AuthUser, @Body() dto: CreatePurchaseInvoiceDto, @Req() req: Request) {
+    return this.acc.createInvoice(u.id, dto, requestContext(req));
   }
 
   @ApiOperation({ summary: 'Submit a draft purchase invoice (marks supplier/items used & syncs to ERPNext)' })

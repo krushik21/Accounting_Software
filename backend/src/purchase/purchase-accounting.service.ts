@@ -1,4 +1,5 @@
 import { HttpStatus, Injectable, Logger } from '@nestjs/common';
+import { AccountingEngineClient } from '../accounting-engine/accounting-engine.client.js';
 import type { RequestContext } from '../auth/auth.service.js';
 import { AppError, ErrorCode } from '../common/error-codes.js';
 import { Prisma, type Company } from '../generated/prisma/client.js';
@@ -46,6 +47,7 @@ export class PurchaseAccountingService {
     private readonly prisma: PrismaService,
     private readonly outbox: OutboxService,
     private readonly worker: SyncWorkerService,
+    private readonly engine: AccountingEngineClient,
   ) {}
 
   // ---- Purchase Invoices ----
@@ -64,7 +66,7 @@ export class PurchaseAccountingService {
     return serPi(row);
   }
 
-  async createInvoice(actorId: string, dto: CreatePurchaseInvoiceDto) {
+  async createInvoice(actorId: string, dto: CreatePurchaseInvoiceDto, ctx: RequestContext) {
     const co = await this.readyCompany();
     const created = await this.prisma.$transaction(async (tx) => {
       const sup = await tx.supplier.findUnique({
@@ -75,6 +77,25 @@ export class PurchaseAccountingService {
       if (!sup.isActive) throw conflict(`Supplier "${sup.name}" is disabled`);
 
       const settings = await tx.companySettings.findUnique({ where: { companyId: co.id } });
+      if (settings?.poRequiredForPurchaseInvoice && !dto.purchaseOrderId) {
+        throw invalid('purchaseOrderId is required by company settings');
+      }
+      if (dto.purchaseOrderId) {
+        const po = await tx.purchaseOrder.findUnique({ where: { id: dto.purchaseOrderId } });
+        if (!po) throw notFound('Purchase order');
+        if (po.supplierId !== dto.supplierId) throw invalid('Purchase order belongs to a different supplier');
+        if (po.status === 'DRAFT' || po.status === 'CANCELLED') {
+          throw conflict('Linked purchase order must be submitted');
+        }
+      }
+      if (dto.purchaseReceiptId) {
+        const pr = await tx.purchaseReceipt.findUnique({ where: { id: dto.purchaseReceiptId } });
+        if (!pr) throw notFound('Purchase receipt');
+        if (pr.supplierId !== dto.supplierId) throw invalid('Purchase receipt belongs to a different supplier');
+        if (pr.status !== 'SUBMITTED') {
+          throw conflict('Linked purchase receipt must be submitted');
+        }
+      }
       if (settings?.supplierBillNoUnique) {
         const dup = await tx.purchaseInvoice.findFirst({
           where: { supplierId: dto.supplierId, billNo: dto.billNo, status: { not: 'CANCELLED' } },
@@ -159,6 +180,95 @@ export class PurchaseAccountingService {
         include: PI_INCLUDE,
       });
     });
+
+    const full = await this.prisma.purchaseInvoice.findUniqueOrThrow({
+      where: { id: created.id },
+      include: {
+        supplier: true,
+        paymentTerms: true,
+        tdsCategory: true,
+        items: { include: { item: true, uom: true } },
+      },
+    });
+    if (
+      full.supplier.erpName &&
+      (!full.paymentTerms || full.paymentTerms.erpName) &&
+      (!full.applyTds || !full.tdsCategory || full.tdsCategory.erpName) &&
+      full.items.every((l) => l.item.erpName && l.uom.erpName)
+    ) {
+      try {
+        const res = await this.engine.request<{
+          erpName: string;
+          subtotal: number;
+          cgstAmount: number;
+          sgstAmount: number;
+          igstAmount: number;
+          tdsAmount: number;
+          totalAmount: number;
+        }>(
+          'PUT',
+          `/purchase-invoices/${full.id}`,
+          {
+            correlationId: ctx.correlationId ?? full.id,
+            tenantId: co.id,
+            actingUserId: actorId,
+          },
+          {
+            erpName: full.erpName,
+            code: full.code,
+            supplierErpName: full.supplier.erpName,
+            billNo: full.billNo,
+            billDate: full.billDate.toISOString().slice(0, 10),
+            postingDate: full.postingDate.toISOString().slice(0, 10),
+            paymentTerms: full.paymentTerms?.erpName ?? null,
+            applyTds: full.applyTds,
+            tdsCategory: full.tdsCategory?.erpName ?? null,
+            cgstAmount: Number(full.cgstAmount),
+            sgstAmount: Number(full.sgstAmount),
+            igstAmount: Number(full.igstAmount),
+            status: 'DRAFT',
+            items: full.items.map((l) => ({
+              itemCode: l.item.erpName!,
+              uom: l.uom.erpName!,
+              qty: Number(l.qty),
+              rate: Number(l.rate),
+            })),
+          },
+        );
+        const total = res.totalAmount ?? Number(full.totalAmount);
+        const tds = res.tdsAmount ?? 0;
+        const synced = await this.prisma.purchaseInvoice.update({
+          where: { id: full.id },
+          data: {
+            erpName: res.erpName,
+            subtotal: res.subtotal ?? Number(full.subtotal),
+            cgstAmount: res.cgstAmount ?? Number(full.cgstAmount),
+            sgstAmount: res.sgstAmount ?? Number(full.sgstAmount),
+            igstAmount: res.igstAmount ?? Number(full.igstAmount),
+            tdsAmount: tds,
+            totalAmount: total,
+            outstandingAmount: Math.max(0, round2(total - tds)),
+            syncStatus: 'SUCCESS',
+            syncError: null,
+          },
+          include: PI_INCLUDE,
+        });
+        return serPi(synced);
+      } catch (e) {
+        if (e instanceof AppError && !e.retryable) {
+          await this.prisma.purchaseInvoice.delete({ where: { id: full.id } });
+          throw e;
+        }
+        const errMsg = e instanceof Error ? e.message : String(e);
+        const marked = await this.prisma.purchaseInvoice.update({
+          where: { id: full.id },
+          data: { syncStatus: 'RETRY_REQUIRED', syncError: errMsg },
+          include: PI_INCLUDE,
+        });
+        return serPi(marked);
+      }
+    }
+
     return serPi(created);
   }
 

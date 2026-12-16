@@ -65,7 +65,15 @@ export class PurchaseInvoiceSyncHandler implements SyncHandler, OnModuleInit {
       if (!line.uom.erpName) throw waiting(`unit "${line.uom.name}"`);
     }
 
-    const res = await engine.request<{ erpName: string }>(
+    const res = await engine.request<{
+      erpName: string;
+      subtotal?: number;
+      cgstAmount?: number;
+      sgstAmount?: number;
+      igstAmount?: number;
+      tdsAmount?: number;
+      totalAmount?: number;
+    }>(
       'PUT',
       `/purchase-invoices/${inv.id}`,
       ctxOf(job),
@@ -93,7 +101,11 @@ export class PurchaseInvoiceSyncHandler implements SyncHandler, OnModuleInit {
     );
     await this.prisma.purchaseInvoice.update({
       where: { id: inv.id },
-      data: { erpName: res.erpName },
+      data: {
+        erpName: res.erpName,
+        ...(res.tdsAmount !== undefined ? { tdsAmount: res.tdsAmount } : {}),
+        ...(res.totalAmount !== undefined ? { totalAmount: res.totalAmount } : {}),
+      },
     });
     return res;
   }

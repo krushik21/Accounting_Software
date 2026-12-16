@@ -17,6 +17,25 @@ interface ErpVoucher {
   docstatus: 0 | 1 | 2;
 }
 
+interface ErpPurchaseInvoice extends ErpVoucher {
+  net_total?: number;
+  total?: number;
+  grand_total?: number;
+  rounded_total?: number;
+  taxes_and_charges_deducted?: number;
+  taxes?: { account_head?: string; tax_amount?: number; add_deduct_tax?: string }[];
+}
+
+export interface SyncedPurchaseInvoice {
+  erpName: string;
+  subtotal: number;
+  cgstAmount: number;
+  sgstAmount: number;
+  igstAmount: number;
+  tdsAmount: number;
+  totalAmount: number;
+}
+
 @Injectable()
 export class PurchaseService {
   constructor(
@@ -27,17 +46,18 @@ export class PurchaseService {
   async syncPurchaseInvoice(
     tenantId: string,
     dto: PurchaseInvoiceDto,
-  ): Promise<{ erpName: string }> {
+  ): Promise<SyncedPurchaseInvoice> {
     const co = await this.companyDoc(tenantId);
     if (dto.erpName) {
-      const cur = await this.erp.getDoc<ErpVoucher>('Purchase Invoice', dto.erpName);
+      const cur = await this.erp.getDoc<ErpPurchaseInvoice>('Purchase Invoice', dto.erpName);
       if (cur) {
         if (dto.status === 'CANCELLED' && cur.docstatus === 1) {
           await this.erp.updateDoc('Purchase Invoice', cur.name, { docstatus: 2 });
-        } else if (dto.status === 'SUBMITTED' && cur.docstatus === 0) {
+        } else if (dto.status === 'SUBMITTED' && (cur.docstatus ?? 0) === 0) {
           await this.erp.updateDoc('Purchase Invoice', cur.name, { docstatus: 1 });
         }
-        return { erpName: cur.name };
+        const fresh = (await this.erp.getDoc<ErpPurchaseInvoice>('Purchase Invoice', cur.name)) ?? cur;
+        return this.extractPiTotals(fresh, dto);
       }
     }
 
@@ -52,7 +72,7 @@ export class PurchaseService {
       }
     }
     const taxes = this.buildInputGstTaxes(co.abbr, dto.cgstAmount, dto.sgstAmount, dto.igstAmount);
-    const doc = await this.erp.insertDoc<{ name: string }>('Purchase Invoice', {
+    const doc = await this.erp.insertDoc<ErpPurchaseInvoice>('Purchase Invoice', {
       title: `${dto.code} - ${dto.supplierErpName}`,
       company: co.name,
       supplier: dto.supplierErpName,
@@ -81,7 +101,8 @@ export class PurchaseService {
     if (dto.status === 'SUBMITTED') {
       await this.erp.updateDoc('Purchase Invoice', doc.name, { docstatus: 1 });
     }
-    return { erpName: doc.name };
+    const fresh = (await this.erp.getDoc<ErpPurchaseInvoice>('Purchase Invoice', doc.name)) ?? doc;
+    return this.extractPiTotals(fresh, dto);
   }
 
   async syncDebitNote(tenantId: string, dto: DebitNoteDto): Promise<{ erpName: string }> {
@@ -190,6 +211,38 @@ export class PurchaseService {
       await this.erp.updateDoc('Payment Entry', doc.name, { docstatus: 1 });
     }
     return { erpName: doc.name };
+  }
+
+  private extractPiTotals(doc: ErpPurchaseInvoice, dto: PurchaseInvoiceDto): SyncedPurchaseInvoice {
+    const taxes = doc.taxes ?? [];
+    let cgst = 0;
+    let sgst = 0;
+    let igst = 0;
+    let tds = Math.abs(Number(doc.taxes_and_charges_deducted ?? 0));
+    for (const t of taxes) {
+      const head = (t.account_head ?? '').toUpperCase();
+      const amt = Number(t.tax_amount ?? 0);
+      if (head.includes('CGST')) cgst += amt;
+      else if (head.includes('SGST')) sgst += amt;
+      else if (head.includes('IGST')) igst += amt;
+      else if (head.includes('TDS') && tds === 0) tds += Math.abs(amt);
+    }
+    const subtotal = Number(doc.net_total ?? doc.total ?? dto.items.reduce((s, i) => s + i.qty * i.rate, 0));
+    const cgstAmount = taxes.length ? cgst : dto.cgstAmount;
+    const sgstAmount = taxes.length ? sgst : dto.sgstAmount;
+    const igstAmount = taxes.length ? igst : dto.igstAmount;
+    const totalAmount = Number(
+      doc.grand_total ?? doc.rounded_total ?? subtotal + cgstAmount + sgstAmount + igstAmount,
+    );
+    return {
+      erpName: doc.name,
+      subtotal,
+      cgstAmount,
+      sgstAmount,
+      igstAmount,
+      tdsAmount: tds,
+      totalAmount,
+    };
   }
 
   private buildInputGstTaxes(abbr: string, cgst: number, sgst: number, igst: number) {

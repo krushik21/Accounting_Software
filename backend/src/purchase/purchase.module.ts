@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { AccountingEngineModule } from '../accounting-engine/accounting-engine.module.js';
 import { SyncModule } from '../sync/sync.module.js';
 import { PurchaseAccountingService } from './purchase-accounting.service.js';
 import { PurchaseDocsService } from './purchase-docs.service.js';
@@ -18,7 +19,7 @@ import {
 } from './purchase.controller.js';
 
 @Module({
-  imports: [SyncModule],
+  imports: [SyncModule, AccountingEngineModule],
   controllers: [
     PurchaseOrdersController,
     PurchaseReceiptsController,

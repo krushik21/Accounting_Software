@@ -90,7 +90,17 @@ describe.skipIf(!DB)('Purchase (e2e, real database)', () => {
           contacts: contacts.map((c, i) => ({ ref: c.ref, erpName: `Contact-${i}` })),
         };
       }
-      if (path.startsWith('/purchase-invoices/')) return { erpName: `ACC-PINV-${body.code}` };
+      if (path.startsWith('/purchase-invoices/')) {
+        return {
+          erpName: `ACC-PINV-${body.code}`,
+          subtotal: 25000,
+          cgstAmount: Number(body.cgstAmount ?? 0),
+          sgstAmount: Number(body.sgstAmount ?? 0),
+          igstAmount: Number(body.igstAmount ?? 0),
+          tdsAmount: 0,
+          totalAmount: 25000 + Number(body.cgstAmount ?? 0) + Number(body.sgstAmount ?? 0) + Number(body.igstAmount ?? 0),
+        };
+      }
       if (path.startsWith('/debit-notes/')) return { erpName: `ACC-DN-${body.code}` };
       if (path.startsWith('/supplier-payments/')) return { erpName: `ACC-PAY-${body.code}` };
       throw new AppError(ErrorCode.NOT_FOUND, `Unhandled mock ${path}`, HttpStatus.NOT_FOUND);
@@ -304,6 +314,9 @@ describe.skipIf(!DB)('Purchase (e2e, real database)', () => {
       items: [{ itemId, poItemId, prItemId, uomId, qty: 100, rate: 250 }],
     }).expect(201);
     expect(pi.body.data.code).toBe('PINV-0001');
+    expect(pi.body.data.status).toBe('DRAFT');
+    expect(pi.body.data.erpName).toBe('ACC-PINV-PINV-0001');
+    expect(pi.body.data.syncStatus).toBe('SUCCESS');
     expect(pi.body.data.subtotal).toBe(25000);
     expect(pi.body.data.cgstAmount).toBe(625);
     expect(pi.body.data.sgstAmount).toBe(625);

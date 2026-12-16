@@ -86,9 +86,9 @@ export class PurchaseInvoiceDto {
   @Min(0)
   igstAmount!: number;
 
-  @ApiProperty({ enum: ['SUBMITTED', 'CANCELLED'] })
-  @IsIn(['SUBMITTED', 'CANCELLED'])
-  status!: 'SUBMITTED' | 'CANCELLED';
+  @ApiProperty({ enum: ['DRAFT', 'SUBMITTED', 'CANCELLED'] })
+  @IsIn(['DRAFT', 'SUBMITTED', 'CANCELLED'])
+  status!: 'DRAFT' | 'SUBMITTED' | 'CANCELLED';
 
   @ApiProperty({ type: [PurchaseInvoiceLineDto] })
   @IsArray()
@@ -139,9 +139,9 @@ export class DebitNoteDto {
   @Min(0)
   igstAmount!: number;
 
-  @ApiProperty({ enum: ['SUBMITTED', 'CANCELLED'] })
-  @IsIn(['SUBMITTED', 'CANCELLED'])
-  status!: 'SUBMITTED' | 'CANCELLED';
+  @ApiProperty({ enum: ['DRAFT', 'SUBMITTED', 'CANCELLED'] })
+  @IsIn(['DRAFT', 'SUBMITTED', 'CANCELLED'])
+  status!: 'DRAFT' | 'SUBMITTED' | 'CANCELLED';
 
   @ApiProperty({ type: [PurchaseInvoiceLineDto] })
   @IsArray()
@@ -203,9 +203,9 @@ export class SupplierPaymentDto {
   @IsString()
   referenceDate?: string | null;
 
-  @ApiProperty({ enum: ['SUBMITTED', 'CANCELLED'] })
-  @IsIn(['SUBMITTED', 'CANCELLED'])
-  status!: 'SUBMITTED' | 'CANCELLED';
+  @ApiProperty({ enum: ['DRAFT', 'SUBMITTED', 'CANCELLED'] })
+  @IsIn(['DRAFT', 'SUBMITTED', 'CANCELLED'])
+  status!: 'DRAFT' | 'SUBMITTED' | 'CANCELLED';
 
   @ApiProperty({ type: [PaymentAllocationDto] })
   @IsArray()
