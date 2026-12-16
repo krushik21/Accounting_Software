@@ -197,6 +197,40 @@ Scope: `items`, `item_units`, `item_attributes`, `item_attribute_values`, `item_
 
 Sync entity types added to `sync_jobs`: ITEM_ATTRIBUTE, ITEM. An HSN rate row queues one ITEM job per item using that code.
 
+### 2.8 SUPPLIER tables (APPROVED by owner 2026-12-15 09:29 UTC; REQ-SUP-001..011; §2.7 is kept for the Customers module)
+
+Scope: all COMPANY tables (company_id, sync columns where sent to ERPNext, created_by_id, timestamps, `is_active` instead of delete). Address and contact columns are the SHARED party shape agreed with the Customers module (same columns in `customer_addresses` / `customer_contacts`).
+
+**`suppliers`** (REQ-SUP-001, 005, 006, 008, 009, 010)
+| Column | Type | Notes |
+|---|---|---|
+| id | uuid PK | |
+| code | text | unique per company; auto SUPP-0001 (SHARED, DRAFT) |
+| name | text | unique per company, case-insensitive (unique index on lower(name)) |
+| supplier_type | enum COMPANY / INDIVIDUAL / PARTNERSHIP / PROPRIETORSHIP | |
+| supplier_group_id (+ type) | uuid FK → master_list_entries | composite FK checks SUPPLIER_GROUP |
+| gst_category | enum (8 India Compliance values) | |
+| gstin | text null | CHECK required for registered categories, null for UNREGISTERED / OVERSEAS |
+| pan | text null | CHECK format; = GSTIN chars 3–12 when GSTIN set |
+| payment_terms_id | uuid FK → payment_terms_templates, null | null = company default |
+| tds_category_id (+ type) | uuid FK → master_list_entries, null | composite FK checks TDS_CATEGORY; CHECK pan not null when set |
+| reverse_charge | boolean | our app only |
+| msme_type | enum NONE / MICRO / SMALL / MEDIUM | our app only |
+| udyam_no | text null | CHECK format, required when msme_type ≠ NONE |
+| notes | text null | |
+| is_used | boolean | set by purchase modules; drives the lock rules |
+| erp_name, sync_status, sync_error | | ADR-007 |
+
+**`supplier_addresses`** (REQ-SUP-002): id, supplier_id FK, address_type BILLING / SHIPPING, title, line1, line2, city, state_code (2-digit GST code), pincode (6 digits CHECK), country, gstin null, is_primary, is_active, erp_name. Partial unique index: one active primary BILLING per supplier. Synced inside the supplier's job.
+
+**`supplier_contacts`** (REQ-SUP-003): id, supplier_id FK, first_name, last_name, email, mobile, phone, is_primary, is_active, erp_name. Partial unique index: one active primary per supplier. Synced inside the supplier's job.
+
+**`supplier_bank_accounts`** (REQ-SUP-004): id, supplier_id FK, bank_name, account_holder_name, account_number (6–18 digits CHECK), ifsc (CHECK like company_bank_accounts), branch, is_default, is_active, erp_bank_account, sync columns. Unique (supplier_id, account_number); partial unique index: one active default per supplier.
+
+**TDS sections** (REQ-SUP-007): rows in the existing `master_list_entries` with list_type TDS_CATEGORY, origin ERPNEXT_DEFAULT, erp_name = ERPNext Tax Withholding Category name. The TDS payable ledger is the existing `company_settings.tds_payable_ledger`.
+
+Sync entity types added to `sync_jobs`: SUPPLIER (with addresses + contacts), SUPPLIER_BANK_ACCOUNT, TDS_CATEGORY (adds the company ledger row in ERPNext).
+
 ## 3. Wrapper data store (ADR-011: APPROVED 2026-12-14, Option B chosen)
 
 What the Wrapper must remember:

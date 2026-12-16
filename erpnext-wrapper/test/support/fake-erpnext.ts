@@ -140,6 +140,8 @@ export class FakeErpNext {
         return String(doc.hsn_code);
       case 'Terms and Conditions':
         return String(doc.title);
+      case 'Supplier':
+        return String(doc.supplier_name);
       default:
         return String(doc.company_name ?? doc.year ?? `${doctype}-${++this.seq}`);
     }

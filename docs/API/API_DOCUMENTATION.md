@@ -158,3 +158,37 @@ Service token and `X-Tenant-Id` required. `{ref}` = the backend record id. Each 
 | PUT | `/api/v1/masters/lists/{type}/{ref}` | `{ listType, name, parentName?, wholeNumberOnly, isActive }` | `{ erpName }` | Customer/Supplier/Item Group or Territory (is_group 0, under parent or root; created once, ERPNext has no disabled flag for these), UOM (must_be_whole_number, enabled). Other types 400 |
 | PUT | `/api/v1/masters/settings` | `{ paymentModes?, salesDefaults?, businessRules?, termsAndConditions?, printDetails? }` | `{ applied: true }` | Mode of Payment, Selling Settings, Buying Settings, Accounts Settings, GST Settings, Terms and Conditions, Company (`enable_perpetual_inventory`, `company_logo`, `show_physical_signature`, `registration_details_for_printing`, `bank_details_for_printing`) |
 | POST | `/api/v1/masters/print-files` | `{ fileName, mimeType, contentBase64 }` | `{ fileUrl }` | Frappe `/api/method/upload_file` attached to `Company` |
+
+## 6. Backend API: suppliers & TDS sections (built 2026-12-16)
+Bearer JWT required on every route.
+
+| Method | Path | Body / Query | Result | Errors |
+|---|---|---|---|---|
+| POST | `/api/tds-sections/import` | | `{ total, imported }`: imports ERPNext Tax Withholding Categories; safe to repeat | 404, 409, 502 |
+| GET | `/api/tds-sections` | | `{ tdsPayableLedger, sections }` with current ERPNext rate rows | 404, 409 |
+| PUT | `/api/tds-sections/ledger` | `{ tdsPayableLedger }` | `{ tdsPayableLedger }` | 400, 404, 409 |
+| GET | `/api/suppliers` | `?search=&supplierGroupId=&gstCategory=&tdsCategoryId=&msmeType=&active=&syncStatus=&page=&pageSize=` | `{ suppliers, total, page, pageSize }` | 400 |
+| GET | `/api/suppliers/:id` | | supplier with addresses, contacts, bankAccounts | 400, 404 |
+| POST | `/api/suppliers` | `{ name, supplierType, supplierGroupId, gstCategory, gstin?, pan?, paymentTermsId?, tdsCategoryId?, reverseCharge?, msmeType?, udyamNo?, notes?, addresses[], contacts? }` | supplier (`code: SUPP-XXXX`, PENDING) | 400, 404, 409 |
+| PATCH | `/api/suppliers/:id` | partial supplier fields (`supplierType`/`gstCategory`/`gstin`/`pan` locked once `isUsed`) | supplier (PENDING) | 400, 404, 409 |
+| POST | `/api/suppliers/:id/disable` | | supplier (`isActive: false`, PENDING) | 400, 404 |
+| POST | `/api/suppliers/:id/enable` | | supplier (`isActive: true`, PENDING) | 400, 404 |
+| POST | `/api/suppliers/:id/retry-sync` | | supplier (PENDING) | 400, 404, 409 |
+| POST | `/api/suppliers/:id/addresses` | `AddressInput` | supplier (PENDING) | 400, 404, 409 |
+| PATCH | `/api/suppliers/:id/addresses/:addressId` | `UpdateSupplierAddressDto` | supplier (PENDING) | 400, 404, 409 |
+| POST | `/api/suppliers/:id/contacts` | `ContactInput` | supplier (PENDING) | 400, 404, 409 |
+| PATCH | `/api/suppliers/:id/contacts/:contactId` | `UpdateSupplierContactDto` | supplier (PENDING) | 400, 404, 409 |
+| GET | `/api/suppliers/:id/bank-accounts` | | bank accounts | 400, 404 |
+| POST | `/api/suppliers/:id/bank-accounts` | `{ bankName, accountHolderName, accountNumber, ifsc, branch?, isDefault? }` | bank account (PENDING) | 400, 404, 409 |
+| PATCH | `/api/suppliers/:id/bank-accounts/:bankAccountId` | partial bank account fields | bank account (PENDING) | 400, 404, 409 |
+| POST | `/api/suppliers/:id/bank-accounts/:bankAccountId/retry-sync` | | bank account (PENDING) | 400, 404, 409 |
+
+## 7. Wrapper API: suppliers & TDS sections (built 2026-12-16)
+Service token and `X-Tenant-Id` required.
+
+| Method | Path | Body | Result |
+|---|---|---|---|
+| GET | `/api/v1/tds-sections` | | `{ sections }` from ERPNext `Tax Withholding Category` |
+| PUT | `/api/v1/tds-sections/{name}/account` | `{ account }` | `{ name, account }` (adds/updates company row in `Tax Withholding Category.accounts`) |
+| PUT | `/api/v1/suppliers/{ref}` | full supplier + addresses + contacts | `{ erpName, addresses: [{ ref, erpName }], contacts: [{ ref, erpName }] }` |
+| PUT | `/api/v1/suppliers/{ref}/bank-accounts/{bankRef}` | `{ supplierErpName, erpBankAccount?, bankName, accountHolderName, accountNumber, ifsc, branch?, isDefault, isActive }` | `{ erpBankAccount }` |
