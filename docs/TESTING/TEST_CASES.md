@@ -121,3 +121,12 @@ Automated: `backend/test/suppliers.e2e-spec.ts` (real PostgreSQL, Wrapper replac
 | Date | Commit / env | Result | Notes |
 |---|---|---|---|
 | 2026-12-16 | feature/SUP-suppliers, iMac, PostgreSQL 16 + real ERPNext 16 + India Compliance | **PASS** | Automated: 4/4 E2E tests in `suppliers.e2e-spec.ts`, 32/32 backend unit tests, 70/70 wrapper unit tests, 4/4 `api-docs.e2e-spec.ts`. Live ERPNext: `POST /api/tds-sections/import` imported `127` TDS sections (`0` on repeat), set `TDS Payable - SKT`, created registered supplier `SUPP-0001` (`24AAACR5055K1ZD`, PAN `AAACR5055K`, `Benefit or Perquisite - Company`, MSME Small, primary billing + shipping addresses, primary contact) and unregistered reverse-charge supplier `SUPP-0002` (`ABCPK1234F`), added HDFC & ICICI bank accounts with default switch, and tested disable/enable. Verified `Supplier`, `Address`, `Contact`, `Bank Account`, and `Tax Withholding Category` directly in ERPNext. |
+
+## TC-CUS: Customers, credit limits, addresses, contacts & bank accounts (REQ-CUS-001..008)
+
+Automated: `backend/test/customers.e2e-spec.ts` (real PostgreSQL, Wrapper replaced by a recorder), `erpnext-wrapper/src/customers/customers.service.spec.ts`.
+
+### Results
+| Date | Commit / env | Result | Notes |
+|---|---|---|---|
+| 2026-12-16 | feature/CUS-customers, iMac, PostgreSQL 16 + real ERPNext 16 + India Compliance | **PASS** | Automated: 3/3 E2E tests in `customers.e2e-spec.ts`, 32/32 backend unit tests, 72/72 wrapper unit tests, 4/4 `api-docs.e2e-spec.ts` on both apps. Live ERPNext: created registered customer `CUST-0001` (`24AAACR5055K1ZD`, PAN `AAACR5055K`, credit limit `500000`, primary billing + shipping addresses, primary contact) and unregistered customer `CUST-0002` (`ABCPK1234F`, contact), added HDFC & ICICI bank accounts with default switch, and tested disable/enable. Verified `Customer`, `Address`, `Contact`, and `Bank Account` directly in ERPNext. |

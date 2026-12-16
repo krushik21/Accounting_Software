@@ -197,7 +197,18 @@ Scope: `items`, `item_units`, `item_attributes`, `item_attribute_values`, `item_
 
 Sync entity types added to `sync_jobs`: ITEM_ATTRIBUTE, ITEM. An HSN rate row queues one ITEM job per item using that code.
 
-### 2.8 SUPPLIER tables (APPROVED by owner 2026-12-15 09:29 UTC; REQ-SUP-001..011; §2.7 is kept for the Customers module)
+### 2.7 CUSTOMER tables (APPROVED 2026-12-16; REQ-CUS-001..008)
+
+Scope: all COMPANY tables (`company_id`, sync columns where sent to ERPNext, `created_by_id`, timestamps, `is_active` instead of delete). `customer_addresses` and `customer_contacts` use the exact same shared party shape as `supplier_addresses` and `supplier_contacts`.
+
+- **`customers`** (`id`, `company_id`, `code` `CUST-0001`, `name`, `customer_type` (`PartyType` / `SupplierType` enum), `customer_group_id` -> `master_list_entries(CUSTOMER_GROUP)`, `territory_id` -> `master_list_entries(TERRITORY)`, `gst_category`, `gstin`, `pan`, `payment_terms_id`, `credit_limit` `Decimal(14,2) null`, `notes`, `is_used`, `is_active`, `erp_name`, `sync_status`, `sync_error`)
+- **`customer_addresses`** (shared address shape: `address_type`, `title`, `line1`, `line2`, `city`, `state_code`, `pincode`, `country`, `gstin`, `is_primary`, `is_active`, `erp_name`)
+- **`customer_contacts`** (shared contact shape: `first_name`, `last_name`, `email`, `mobile`, `phone`, `is_primary`, `is_active`, `erp_name`)
+- **`customer_bank_accounts`** (`bank_name`, `account_holder_name`, `account_number`, `ifsc`, `branch`, `is_default`, `is_active`, `erp_bank_account`, `sync_status`, `sync_error`)
+
+Sync entity types added to `sync_jobs`: `CUSTOMER`, `CUSTOMER_BANK_ACCOUNT`.
+
+### 2.8 SUPPLIER tables (APPROVED by owner 2026-12-15 09:29 UTC; REQ-SUP-001..011)
 
 Scope: all COMPANY tables (company_id, sync columns where sent to ERPNext, created_by_id, timestamps, `is_active` instead of delete). Address and contact columns are the SHARED party shape agreed with the Customers module (same columns in `customer_addresses` / `customer_contacts`).
 
