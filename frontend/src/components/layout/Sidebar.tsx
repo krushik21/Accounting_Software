@@ -18,12 +18,15 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import type { ComponentType } from 'react';
 import { APP_ROUTES } from '@/constants/routes';
+import { hasPermission, type PermissionAction } from '@/lib/permissions';
 import { cn } from '@/lib/utils';
+import { useAuthContext } from '@/providers/AuthProvider';
 
 interface NavItem {
   label: string;
   href: string;
   icon: ComponentType<{ className?: string }>;
+  requiredPermission?: PermissionAction;
 }
 
 interface NavGroup {
@@ -39,8 +42,18 @@ const NAV_GROUPS: NavGroup[] = [
   {
     heading: 'Masters',
     items: [
-      { label: 'Companies', href: APP_ROUTES.COMPANIES, icon: Building2 },
-      { label: 'Default Masters', href: APP_ROUTES.MASTERS, icon: Layers },
+      {
+        label: 'Companies',
+        href: APP_ROUTES.COMPANIES,
+        icon: Building2,
+        requiredPermission: 'company:manage',
+      },
+      {
+        label: 'Default Masters',
+        href: APP_ROUTES.MASTERS,
+        icon: Layers,
+        requiredPermission: 'masters:write',
+      },
       { label: 'Items & HSN', href: APP_ROUTES.ITEMS, icon: Package },
     ],
   },
@@ -62,7 +75,12 @@ const NAV_GROUPS: NavGroup[] = [
     heading: 'Warehouse & GST',
     items: [
       { label: 'Inventory', href: APP_ROUTES.INVENTORY, icon: Warehouse },
-      { label: 'Reports & GST', href: APP_ROUTES.REPORTS, icon: BarChart3 },
+      {
+        label: 'Reports & GST',
+        href: APP_ROUTES.REPORTS,
+        icon: BarChart3,
+        requiredPermission: 'reports:view',
+      },
     ],
   },
 ];
@@ -74,6 +92,17 @@ export interface SidebarProps {
 
 export function Sidebar({ mobileOpen, onCloseMobile }: SidebarProps) {
   const pathname = usePathname();
+  const { user } = useAuthContext();
+
+  const visibleGroups = NAV_GROUPS.map((group) => ({
+    ...group,
+    items: group.items.filter(
+      (item) =>
+        !item.requiredPermission ||
+        !user ||
+        hasPermission(user.role, item.requiredPermission),
+    ),
+  })).filter((group) => group.items.length > 0);
 
   const content = (
     <div className="flex h-full flex-col border-r border-slate-200 bg-white">
@@ -98,7 +127,7 @@ export function Sidebar({ mobileOpen, onCloseMobile }: SidebarProps) {
       </div>
 
       <nav className="flex-1 space-y-5 overflow-y-auto px-3 py-4" aria-label="Main navigation">
-        {NAV_GROUPS.map((group) => (
+        {visibleGroups.map((group) => (
           <div key={group.heading}>
             <p className="mb-1.5 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
               {group.heading}
