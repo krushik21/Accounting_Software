@@ -18,6 +18,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import type { ComponentType } from 'react';
 import { APP_ROUTES } from '@/constants/routes';
+import { publicEnv } from '@/config/environment';
 import { hasPermission, type PermissionAction } from '@/lib/permissions';
 import { cn } from '@/lib/utils';
 import { useAuthContext } from '@/providers/AuthProvider';
@@ -112,8 +113,8 @@ export function Sidebar({ mobileOpen, onCloseMobile }: SidebarProps) {
             <FileSpreadsheet className="h-4 w-4" />
           </div>
           <div className="leading-tight">
-            <span className="block text-sm font-semibold text-slate-900">TextileBooks</span>
-            <span className="block text-[11px] font-medium text-blue-600">Enterprise ERP</span>
+            <span className="block text-sm font-semibold text-slate-900">{publicEnv.appName}</span>
+            <span className="block text-[11px] font-medium text-blue-600">GST &amp; ERP</span>
           </div>
         </Link>
         <button

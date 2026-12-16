@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { APP_ROUTES } from '@/constants/routes';
+import { publicEnv } from '@/config/environment';
 import { ApiClientError } from '@/services/api/api-error';
 import { useLogin } from '../hooks/useAuth';
 import { loginSchema, type LoginFormValues } from '../schemas/auth.schema';
@@ -46,7 +47,7 @@ export function LoginForm() {
           <FileSpreadsheet className="h-5 w-5" />
         </div>
         <CardTitle className="text-xl font-semibold text-slate-900">
-          Sign in to TextileBooks
+          Sign in to {publicEnv.appName}
         </CardTitle>
         <CardDescription>
           Enter your workspace credentials to access GST accounting &amp; ERP controls.
