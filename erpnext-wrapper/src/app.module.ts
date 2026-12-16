@@ -10,7 +10,9 @@ import { CompaniesModule } from './companies/companies.module.js';
 import { ItemsModule } from './items/items.module.js';
 import { MastersModule } from './masters/masters.module.js';
 import { HealthModule } from './health/health.module.js';
+import { PartiesModule } from './parties/parties.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
+import { SuppliersModule } from './suppliers/suppliers.module.js';
 
 @Module({
   imports: [
@@ -20,6 +22,8 @@ import { PrismaModule } from './prisma/prisma.module.js';
     CompaniesModule,
     MastersModule,
     ItemsModule,
+    PartiesModule,
+    SuppliersModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: ServiceAuthGuard },

@@ -127,6 +127,7 @@ model Company {
 
   items          Item[]
   itemAttributes ItemAttribute[]
+  suppliers      Supplier[]
 
   @@map("companies")
 }
@@ -179,7 +180,8 @@ model PaymentTermsTemplate {
   createdAt   DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt   DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  company Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  company   Company    @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  suppliers Supplier[]
 
   @@unique([companyId, name])
   @@map("payment_terms_templates")
@@ -224,6 +226,8 @@ model MasterListEntry {
   itemsInGroup           Item[]            @relation("ItemGroup")
   itemsWithStockUom      Item[]            @relation("ItemStockUom")
   itemUnits              ItemUnit[]
+  suppliersInGroup       Supplier[]        @relation("SupplierGroup")
+  suppliersWithTds       Supplier[]        @relation("SupplierTdsCategory")
 
   @@unique([companyId, listType, name])
   @@unique([id, listType])
@@ -448,4 +452,144 @@ model HsnCatalogEntry {
 
   @@index([description])
   @@map("hsn_catalog")
+}
+
+// ---- SUPPLIERS (docs/BRD/MODULES/SUPPLIER_MANAGEMENT.md, REQ-SUP-001..011; DATABASE_DESIGN 2.8) ----
+
+enum SupplierType {
+  COMPANY
+  INDIVIDUAL
+  PARTNERSHIP
+  PROPRIETORSHIP
+}
+
+enum GstCategory {
+  REGISTERED_REGULAR
+  REGISTERED_COMPOSITION
+  UNREGISTERED
+  SEZ
+  OVERSEAS
+  UIN_HOLDERS
+  DEEMED_EXPORT
+  TAX_DEDUCTOR
+}
+
+enum MsmeType {
+  NONE
+  MICRO
+  SMALL
+  MEDIUM
+}
+
+enum AddressType {
+  BILLING
+  SHIPPING
+}
+
+model Supplier {
+  id              String         @id @default(uuid()) @db.Uuid
+  companyId       String         @map("company_id") @db.Uuid
+  code            String /// auto SUPP-0001.. per company; never changes
+  name            String /// unique per company, case-insensitive
+  supplierType    SupplierType   @map("supplier_type")
+  supplierGroupId String         @map("supplier_group_id") @db.Uuid
+  supplierGroupType MasterListType @default(SUPPLIER_GROUP) @map("supplier_group_type")
+  gstCategory     GstCategory    @map("gst_category")
+  gstin           String?
+  pan             String?
+  paymentTermsId  String?        @map("payment_terms_id") @db.Uuid
+  tdsCategoryId   String?        @map("tds_category_id") @db.Uuid
+  tdsCategoryType MasterListType? @map("tds_category_type")
+  reverseCharge   Boolean        @default(false) @map("reverse_charge")
+  msmeType        MsmeType       @default(NONE) @map("msme_type")
+  udyamNo         String?        @map("udyam_no")
+  notes           String?
+  isUsed          Boolean        @default(false) @map("is_used")
+  isActive        Boolean        @default(true) @map("is_active")
+  erpName         String?        @map("erp_name")
+  syncStatus      SyncStatus     @default(PENDING) @map("sync_status")
+  syncError       String?        @map("sync_error")
+  createdById     String?        @map("created_by_id") @db.Uuid
+  createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  company       Company               @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  supplierGroup MasterListEntry       @relation("SupplierGroup", fields: [supplierGroupId, supplierGroupType], references: [id, listType], onDelete: Restrict)
+  paymentTerms  PaymentTermsTemplate? @relation(fields: [paymentTermsId], references: [id], onDelete: Restrict)
+  tdsCategory   MasterListEntry?      @relation("SupplierTdsCategory", fields: [tdsCategoryId, tdsCategoryType], references: [id, listType], onDelete: Restrict)
+  addresses     SupplierAddress[]
+  contacts      SupplierContact[]
+  bankAccounts  SupplierBankAccount[]
+
+  @@unique([companyId, code])
+  @@index([companyId, isActive])
+  @@map("suppliers")
+}
+
+model SupplierAddress {
+  id          String      @id @default(uuid()) @db.Uuid
+  supplierId  String      @map("supplier_id") @db.Uuid
+  addressType AddressType @map("address_type")
+  title       String
+  line1       String
+  line2       String?
+  city        String
+  stateCode   String      @map("state_code")
+  pincode     String
+  country     String      @default("India")
+  gstin       String?
+  isPrimary   Boolean     @default(false) @map("is_primary")
+  isActive    Boolean     @default(true) @map("is_active")
+  erpName     String?     @map("erp_name")
+  createdAt   DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  supplier Supplier @relation(fields: [supplierId], references: [id], onDelete: Cascade)
+
+  @@index([supplierId])
+  @@map("supplier_addresses")
+}
+
+model SupplierContact {
+  id         String   @id @default(uuid()) @db.Uuid
+  supplierId String   @map("supplier_id") @db.Uuid
+  firstName  String   @map("first_name")
+  lastName   String?  @map("last_name")
+  email      String?
+  mobile     String?
+  phone      String?
+  isPrimary  Boolean  @default(false) @map("is_primary")
+  isActive   Boolean  @default(true) @map("is_active")
+  erpName    String?  @map("erp_name")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  supplier Supplier @relation(fields: [supplierId], references: [id], onDelete: Cascade)
+
+  @@index([supplierId])
+  @@map("supplier_contacts")
+}
+
+model SupplierBankAccount {
+  id                String     @id @default(uuid()) @db.Uuid
+  supplierId        String     @map("supplier_id") @db.Uuid
+  bankName          String     @map("bank_name")
+  accountHolderName String     @map("account_holder_name")
+  accountNumber     String     @map("account_number")
+  ifsc              String
+  branch            String?
+  isDefault         Boolean    @default(false) @map("is_default")
+  isActive          Boolean    @default(true) @map("is_active")
+  erpBankAccount    String?    @map("erp_bank_account")
+  syncStatus        SyncStatus @default(PENDING) @map("sync_status")
+  syncError         String?    @map("sync_error")
+  createdById       String?    @map("created_by_id") @db.Uuid
+  createdAt         DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  supplier Supplier @relation(fields: [supplierId], references: [id], onDelete: Cascade)
+
+  @@unique([supplierId, accountNumber])
+  @@index([supplierId])
+  @@map("supplier_bank_accounts")
 }

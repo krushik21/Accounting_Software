@@ -13,6 +13,7 @@ import { HealthModule } from './health/health.module.js';
 import { ItemsModule } from './items/items.module.js';
 import { MastersModule } from './masters/masters.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
+import { SuppliersModule } from './suppliers/suppliers.module.js';
 import { SyncModule } from './sync/sync.module.js';
 
 // AuthModule registers a global guard: every route needs an admin login unless marked @Public() (REQ-AUTH-001).
@@ -27,6 +28,7 @@ import { SyncModule } from './sync/sync.module.js';
     CompaniesModule,
     MastersModule,
     ItemsModule,
+    SuppliersModule,
     HealthModule,
   ],
   providers: [
