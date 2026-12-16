@@ -3,7 +3,7 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import type { ColumnDef } from '@tanstack/react-table';
 import { AlertCircle, Download, Plus } from 'lucide-react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { FilterBar } from '@/components/common/FilterBar';
 import { SearchInput } from '@/components/common/SearchInput';
@@ -105,6 +105,10 @@ export function HsnTab({ canEdit }: { canEdit: boolean }) {
     modalOpen || view === 'catalog',
   );
   const catalogMatches = catalogData?.codes ?? [];
+  const configuredByCode = useMemo(
+    () => new Map((hsns ?? []).map((h) => [h.code, h])),
+    [hsns],
+  );
   const createMutation = useCreateHsnCode();
   const importMutation = useImportHsnCatalog();
 
@@ -305,9 +309,22 @@ export function HsnTab({ canEdit }: { canEdit: boolean }) {
               },
               {
                 id: 'activate',
-                header: () => <div className="text-right">Action</div>,
-                cell: ({ row }) =>
-                  canEdit ? (
+                header: () => <div className="text-right">GST Rate / Action</div>,
+                cell: ({ row }) => {
+                  const configured = configuredByCode.get(row.original.code);
+                  if (configured) {
+                    const rate = configured.ratesToday?.[0];
+                    return (
+                      <div className="flex items-center justify-end gap-1.5">
+                        <span className="text-xs font-medium text-slate-700">
+                          {rate ? `${rate.gstRate}% (${rate.gstTreatment})` : 'Configured'}
+                        </span>
+                        <StatusBadge status="ACTIVE" label="Configured" />
+                      </div>
+                    );
+                  }
+                  if (!canEdit) return null;
+                  return (
                     <div className="flex justify-end">
                       <Button
                         variant="outline"
@@ -318,7 +335,8 @@ export function HsnTab({ canEdit }: { canEdit: boolean }) {
                         Set GST Rate
                       </Button>
                     </div>
-                  ) : null,
+                  );
+                },
               },
             ]}
             isLoading={catalogLoading}
