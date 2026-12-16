@@ -167,7 +167,7 @@ describe('ItemsService (Wrapper)', () => {
             item_tax_template: 'GST 18% - SKT',
             valid_from: '2025-09-22',
             minimum_net_rate: 2500.01,
-            maximum_net_rate: 0,
+            maximum_net_rate: 999999999,
             tax_category: '',
           },
         ],

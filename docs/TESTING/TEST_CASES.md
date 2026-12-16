@@ -60,6 +60,7 @@ Automated: `backend/test/companies.e2e-spec.ts` (real PostgreSQL, Wrapper replac
 | 2026-12-14 | main 25f147b, iMac | FAIL | First-time setup ran but ERPNext refused Accounts Settings (403): the Wrapper user had only System Manager. Rolled back by ERPNext, nothing saved. Reported correctly as ENGINE_PERMISSION_DENIED. |
 | 2026-12-14 | main 25f147b, iMac, Wrapper user + Accounts/Stock/Sales/Purchase/Item Manager (owner approved) | **PASS** | Retry → SUCCESS. setup_complete 18.6 s, then Company update, Fiscal Year 2026-2027, Address. ERPNext: company SKT (INR, India, Registered Regular, GSTIN + PAN), 114 accounts incl. 16 GST, 2 cost centers, 5 warehouses, billing address GST state 24, 4+4 GST sales/purchase templates and 7 item tax templates, all apps setup complete, audit trail on. Wrapper tenant ACTIVE. |
 | 2026-12-14 12:36 UTC | main, iMac, fresh company on an already set-up site | PASS with gap | SUCCESS on first attempt (setup step skipped). Gap: Global Defaults default_company left empty on this path. Fixed in fix/COM-global-default-company. |
+| 2026-12-16 | develop (614e372), iMac, real ERPNext 16 + India Compliance | **PASS** | REQ-COM-006: `PATCH /api/companies/current` rejected locked field (`name`) with `400 VALIDATION_FAILED`; contact update (`addressLine2`, `phone`, `email`) synced `SUCCESS`. Verified in ERPNext: `Company` (`phone_no`, `email`) and `Address` (`address_line2`, `phone`, `email_id`) updated. |
 
 ## TC-MST: Default masters, first part (REQ-MST-001, 002, 004)
 
@@ -92,3 +93,13 @@ Automated: `backend/test/masters.e2e-spec.ts`, `erpnext-wrapper/src/masters/mast
 | Date | Commit / env | Result | Notes |
 |---|---|---|---|
 | 2026-12-15 | feature/MST-part2, sandbox PostgreSQL 16 | PASS | backend unit 22, e2e 50; Wrapper unit 53 (5 new incl. rename), e2e 8. Real ERPNext run on the iMac after merge. |
+| 2026-12-16 | fix/MST-wrapper-master-roles, iMac, real ERPNext 16 + India Compliance | **PASS** | `import-defaults` imported `CUSTOMER_GROUP: 4`, `SUPPLIER_GROUP: 7`, `ITEM_GROUP: 5`, `TERRITORY: 2`, `UOM: 239` (0 on repeat). Created `Roll`/`Piece` (`wholeNumberOnly: true`), `Wholesale`, `Fabric Mills`, `Fabrics`, `Gujarat`, and local-only `Ring Road Godown`. Initial `Wholesale` sync hit 403 (`Sales Master Manager` / `Purchase Master Manager` missing on Wrapper user); added both roles in `erpnext/scripts/create-wrapper-user.sh` and ran `retry-sync` → `SUCCESS`. `PUT /api/masters/settings` synced `Cash`/`Bank Transfer`/`Cheque`/`UPI` + `Wholesale`/`Gujarat`; disabling sales-default territory refused (`409`). Verified in ERPNext: `Mode of Payment Account`, `Selling Settings`, groups/territory/UOMs present; `Ring Road Godown - SKT` absent (`ADR-017`). Readiness turned green for `payment_modes` and `sales_defaults`. |
+
+## TC-ITM: Items, variants, attributes, HSN/SAC & GST rates (REQ-ITM-001..011)
+
+Automated: `backend/test/items.e2e-spec.ts` (real PostgreSQL, Wrapper replaced by a recorder), `backend/src/items/item-rules.spec.ts`, `erpnext-wrapper/src/items/items.service.spec.ts`.
+
+### Results
+| Date | Commit / env | Result | Notes |
+|---|---|---|---|
+| 2026-12-16 | fix/MST-wrapper-master-roles, iMac, real ERPNext 16 + India Compliance | **PASS** | `POST /hsn-catalog/import` safe repeat (`18,687` total, `0` added/updated) + search (`520812`, `620520`, `996511`). Created `Colour` (`RED`/`BLU`), `Size` (`M`/`L`), `Design` (empty → `SUCCESS` with `erpName: null`), numeric `Width` (`44–60` step `2`). Created `FAB-POPLIN-58` (goods, variable `Roll` unit, `trackLots: true`, `520812` @ 5%), `SRV-FREIGHT` (service, `996511` @ 5%), and `SHIRT-CTN` (main item, `620520` price bands `0..2500` @ 5% and `2500.01+` @ 18%). `SHIRT-CTN` initially failed with ERPNext 417 (`Maximum Net Rate cannot be smaller than Minimum Net Rate` because `maxNetRate: null` sent `0`); fixed Wrapper `items.service.ts` to send `999999999` when `minNetRate > 0` and `maxNetRate` is null, then `retry-sync` → `SUCCESS`. Created 4 variants (`SHIRT-CTN-RED-M/L`, `SHIRT-CTN-BLU-M/L`, repeat skipped all 4), added future HSN rate row (`2027-04-01` 18% on `520812` → `FAB-POPLIN-58` re-synced; overlapping band refused `400`), and tested disable/re-enable on `SHIRT-CTN-BLU-L`. Verified in ERPNext: all items `is_stock_item: 0`, `Item Tax` rows and `Item Attribute` docs match. |
