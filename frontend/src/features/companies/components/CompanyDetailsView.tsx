@@ -29,6 +29,7 @@ import {
   type UpdateCompanyContactFormValues,
 } from '../schemas/company.schema';
 import type { Company } from '../types/company.types';
+import { CompanyBankAccountsSection } from './CompanyBankAccountsSection';
 
 export interface CompanyDetailsViewProps {
   company: Company;
@@ -166,7 +167,8 @@ export function CompanyDetailsView({ company, canEdit }: CompanyDetailsViewProps
       ) : null}
 
       {expanded ? (
-        <div className="grid gap-6 lg:grid-cols-2">
+        <div className="space-y-6">
+          <div className="grid gap-6 lg:grid-cols-2">
           <Card>
             <CardHeader>
               <div className="flex items-center justify-between">
@@ -329,6 +331,9 @@ export function CompanyDetailsView({ company, canEdit }: CompanyDetailsViewProps
               )}
             </CardContent>
           </Card>
+          </div>
+
+          <CompanyBankAccountsSection canEdit={canEdit} />
         </div>
       ) : null}
     </div>

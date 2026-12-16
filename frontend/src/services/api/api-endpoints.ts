@@ -12,6 +12,9 @@ export const API_ENDPOINTS = {
   },
   MASTERS: {
     BASE: '/proxy/masters',
+    BANK_ACCOUNTS: '/proxy/masters/bank-accounts',
+    BANK_ACCOUNT_BY_ID: (id: string) => `/proxy/masters/bank-accounts/${id}`,
+    BANK_ACCOUNT_RETRY_SYNC: (id: string) => `/proxy/masters/bank-accounts/${id}/retry-sync`,
   },
   ITEMS: {
     BASE: '/proxy/items',

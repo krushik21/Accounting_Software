@@ -41,3 +41,40 @@ export interface CreateCompanyInput extends UpdateCompanyContactInput {
   stateCode: string;
   booksStartDate: string;
 }
+
+export interface CompanyBankAccount {
+  id: string;
+  companyId: string;
+  bankName: string;
+  accountName: string;
+  accountNumber: string;
+  ifsc: string;
+  branch: string | null;
+  isDefault: boolean;
+  isActive: boolean;
+  erpLedger: string | null;
+  erpBankAccount: string | null;
+  syncStatus: SyncStatus;
+  syncError: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateBankAccountInput {
+  bankName: string;
+  accountName: string;
+  accountNumber: string;
+  ifsc: string;
+  branch?: string;
+  isDefault?: boolean;
+}
+
+export interface UpdateBankAccountInput {
+  bankName?: string;
+  accountName?: string;
+  accountNumber?: string;
+  ifsc?: string;
+  branch?: string;
+  isDefault?: boolean;
+  isActive?: boolean;
+}

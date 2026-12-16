@@ -6,7 +6,10 @@ import {
 } from '@/services/api/client/browser-api-client';
 import type {
   Company,
+  CompanyBankAccount,
+  CreateBankAccountInput,
   CreateCompanyInput,
+  UpdateBankAccountInput,
   UpdateCompanyContactInput,
 } from '../types/company.types';
 
@@ -48,6 +51,36 @@ export const companyApi = {
   retrySync(): Promise<Company> {
     return unwrapApiResponse<Company>(
       browserApiClient.post(API_ENDPOINTS.COMPANIES.RETRY_SYNC),
+    );
+  },
+
+  listBankAccounts(): Promise<CompanyBankAccount[]> {
+    return unwrapApiResponse<CompanyBankAccount[]>(
+      browserApiClient.get(API_ENDPOINTS.MASTERS.BANK_ACCOUNTS),
+    );
+  },
+
+  createBankAccount(input: CreateBankAccountInput): Promise<CompanyBankAccount> {
+    return unwrapApiResponse<CompanyBankAccount>(
+      browserApiClient.post(API_ENDPOINTS.MASTERS.BANK_ACCOUNTS, {
+        ...input,
+        branch: input.branch?.trim() || undefined,
+      }),
+    );
+  },
+
+  updateBankAccount(id: string, input: UpdateBankAccountInput): Promise<CompanyBankAccount> {
+    return unwrapApiResponse<CompanyBankAccount>(
+      browserApiClient.patch(API_ENDPOINTS.MASTERS.BANK_ACCOUNT_BY_ID(id), {
+        ...input,
+        branch: input.branch?.trim() || undefined,
+      }),
+    );
+  },
+
+  retryBankAccountSync(id: string): Promise<CompanyBankAccount> {
+    return unwrapApiResponse<CompanyBankAccount>(
+      browserApiClient.post(API_ENDPOINTS.MASTERS.BANK_ACCOUNT_RETRY_SYNC(id)),
     );
   },
 };

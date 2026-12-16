@@ -72,3 +72,37 @@ export const createCompanySchema = updateCompanyContactSchema.extend({
 
 export type UpdateCompanyContactFormValues = z.infer<typeof updateCompanyContactSchema>;
 export type CreateCompanyFormValues = z.infer<typeof createCompanySchema>;
+
+export const bankAccountSchema = z.object({
+  bankName: z
+    .string()
+    .trim()
+    .min(2, 'Bank name must be at least 2 characters')
+    .max(100, 'Bank name must be at most 100 characters'),
+  accountName: z
+    .string()
+    .trim()
+    .regex(/^[^<>"\\]{2,80}$/, 'Account name must be 2–80 characters without < > " \\'),
+  accountNumber: z
+    .string()
+    .trim()
+    .regex(/^[0-9]{6,20}$/, 'Account number must be 6–20 digits'),
+  ifsc: z
+    .string()
+    .trim()
+    .transform((v) => v.toUpperCase())
+    .pipe(
+      z
+        .string()
+        .regex(/^[A-Z]{4}0[A-Z0-9]{6}$/, 'IFSC must be 11 characters (e.g. HDFC0001234)'),
+    ),
+  branch: z
+    .string()
+    .trim()
+    .max(100, 'Branch must be at most 100 characters')
+    .optional()
+    .or(z.literal('')),
+  isDefault: z.boolean(),
+});
+
+export type BankAccountFormValues = z.infer<typeof bankAccountSchema>;

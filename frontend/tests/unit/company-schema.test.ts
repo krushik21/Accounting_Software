@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  bankAccountSchema,
   createCompanySchema,
   updateCompanyContactSchema,
 } from '@/features/companies/schemas/company.schema';
@@ -56,5 +57,33 @@ describe('updateCompanyContactSchema', () => {
     });
 
     expect(result.success).toBe(true);
+  });
+});
+
+describe('bankAccountSchema', () => {
+  it('accepts valid bank account and uppercases IFSC', () => {
+    const result = bankAccountSchema.safeParse({
+      bankName: 'HDFC Bank',
+      accountName: 'HDFC Current A/c',
+      accountNumber: '50200012345678',
+      ifsc: 'hdfc0001234',
+      branch: 'Ring Road, Surat',
+      isDefault: true,
+    });
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.ifsc).toBe('HDFC0001234');
+    }
+  });
+
+  it('rejects invalid IFSC and short account number', () => {
+    const result = bankAccountSchema.safeParse({
+      bankName: 'HDFC Bank',
+      accountName: 'HDFC Current',
+      accountNumber: '123',
+      ifsc: 'INVALID',
+      isDefault: false,
+    });
+    expect(result.success).toBe(false);
   });
 });
