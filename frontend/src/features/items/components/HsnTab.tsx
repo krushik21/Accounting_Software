@@ -201,21 +201,10 @@ export function HsnTab({ canEdit }: { canEdit: boolean }) {
           <FilterBar
             actions={
               canEdit ? (
-                <div className="flex flex-wrap gap-2">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => importMutation.mutate()}
-                    disabled={importMutation.isPending}
-                  >
-                    <Download className="h-4 w-4" />
-                    {importMutation.isPending ? 'Importing...' : 'Import GST Catalog'}
-                  </Button>
-                  <Button size="sm" onClick={openModal}>
-                    <Plus className="h-4 w-4" />
-                    Add HSN / SAC
-                  </Button>
-                </div>
+                <Button size="sm" onClick={openModal}>
+                  <Plus className="h-4 w-4" />
+                  Add HSN / SAC
+                </Button>
               ) : null
             }
           >
@@ -225,21 +214,6 @@ export function HsnTab({ canEdit }: { canEdit: boolean }) {
               placeholder="Search configured HSN / SAC code or description..."
             />
           </FilterBar>
-
-          {importMutation.isSuccess ? (
-            <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-700">
-              GST Catalog synced ({importMutation.data.total} total: {importMutation.data.added}{' '}
-              added, {importMutation.data.updated} updated). Switch to{' '}
-              <button
-                type="button"
-                onClick={() => setView('catalog')}
-                className="font-semibold underline"
-              >
-                Browse GST Catalog
-              </button>{' '}
-              to search all imported codes and assign GST rates.
-            </div>
-          ) : null}
 
           <DataTable
             data={hsns ?? []}
@@ -255,7 +229,21 @@ export function HsnTab({ canEdit }: { canEdit: boolean }) {
         </>
       ) : (
         <>
-          <FilterBar>
+          <FilterBar
+            actions={
+              canEdit ? (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => importMutation.mutate()}
+                  disabled={importMutation.isPending}
+                >
+                  <Download className="h-4 w-4" />
+                  {importMutation.isPending ? 'Importing...' : 'Import GST Catalog'}
+                </Button>
+              ) : null
+            }
+          >
             <SearchInput
               value={catalogSearch}
               onChange={(val) => {
@@ -278,6 +266,13 @@ export function HsnTab({ canEdit }: { canEdit: boolean }) {
               <option value="SERVICE">Service (SAC)</option>
             </Select>
           </FilterBar>
+
+          {importMutation.isSuccess ? (
+            <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-700">
+              GST Catalog synced ({importMutation.data.total} total: {importMutation.data.added}{' '}
+              added, {importMutation.data.updated} updated).
+            </div>
+          ) : null}
 
           <DataTable
             data={catalogMatches}
