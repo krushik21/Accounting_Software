@@ -138,6 +138,8 @@ export class FakeErpNext {
         return String(doc.attribute_name);
       case 'GST HSN Code':
         return String(doc.hsn_code);
+      case 'Terms and Conditions':
+        return String(doc.title);
       default:
         return String(doc.company_name ?? doc.year ?? `${doctype}-${++this.seq}`);
     }

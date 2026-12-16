@@ -95,6 +95,15 @@ Automated: `backend/test/masters.e2e-spec.ts`, `erpnext-wrapper/src/masters/mast
 | 2026-12-15 | feature/MST-part2, sandbox PostgreSQL 16 | PASS | backend unit 22, e2e 50; Wrapper unit 53 (5 new incl. rename), e2e 8. Real ERPNext run on the iMac after merge. |
 | 2026-12-16 | fix/MST-wrapper-master-roles, iMac, real ERPNext 16 + India Compliance | **PASS** | `import-defaults` imported `CUSTOMER_GROUP: 4`, `SUPPLIER_GROUP: 7`, `ITEM_GROUP: 5`, `TERRITORY: 2`, `UOM: 239` (0 on repeat). Created `Roll`/`Piece` (`wholeNumberOnly: true`), `Wholesale`, `Fabric Mills`, `Fabrics`, `Gujarat`, and local-only `Ring Road Godown`. Initial `Wholesale` sync hit 403 (`Sales Master Manager` / `Purchase Master Manager` missing on Wrapper user); added both roles in `erpnext/scripts/create-wrapper-user.sh` and ran `retry-sync` → `SUCCESS`. `PUT /api/masters/settings` synced `Cash`/`Bank Transfer`/`Cheque`/`UPI` + `Wholesale`/`Gujarat`; disabling sales-default territory refused (`409`). Verified in ERPNext: `Mode of Payment Account`, `Selling Settings`, groups/territory/UOMs present; `Ring Road Godown - SKT` absent (`ADR-017`). Readiness turned green for `payment_modes` and `sales_defaults`. |
 
+## TC-MST part 3: Business rules, terms & conditions, and invoice print details (REQ-MST-006..008)
+
+Automated: `erpnext-wrapper/src/masters/masters.service.spec.ts` (fake ERPNext).
+
+### Results
+| Date | Commit / env | Result | Notes |
+|---|---|---|---|
+| 2026-12-16 | feature/MST-part3-settings-print, iMac, real ERPNext 16 + India Compliance | **PASS** | `PUT /api/masters/settings` synced `poRequiredForPurchaseInvoice: false`, `soRequiredForSalesInvoice: false`, `supplierBillNoUnique: true`, `gstRoundOffPerComponent: false`, `termsAndConditions`, `msmeUdyamNo`, `lutNo`, and `printBankAccountId` (`SUCCESS`). Uploaded PNGs via `POST /api/masters/settings/print-images/logo` and `.../signature` (`SUCCESS`). Verified in ERPNext: `Buying Settings.po_required = No`, `Selling Settings.so_required = No`, `Accounts Settings.check_supplier_invoice_uniqueness = 1`, `GST Settings.require_supplier_invoice_no = 1`, `GST Settings.round_off_gst_values = 0`, `Terms and Conditions` (`Standard Terms - SKT`), `Company.enable_perpetual_inventory = 0`, `company_logo`, `show_physical_signature = 1`, and `Company Print Options` (`registration_details_for_printing`, `bank_details_for_printing`). `GET /api/masters/readiness` returned `ready: true` across all 9 checks. |
+
 ## TC-ITM: Items, variants, attributes, HSN/SAC & GST rates (REQ-ITM-001..011)
 
 Automated: `backend/test/items.e2e-spec.ts` (real PostgreSQL, Wrapper replaced by a recorder), `backend/src/items/item-rules.spec.ts`, `erpnext-wrapper/src/items/items.service.spec.ts`.

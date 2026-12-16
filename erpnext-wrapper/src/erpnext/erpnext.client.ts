@@ -137,6 +137,65 @@ export class ErpNextClient {
     return body.message;
   }
 
+  /** Uploads a public file to Frappe's File store (REQ-MST-008) and returns its `/files/...` URL. */
+  async uploadFile(opts: {
+    fileName: string;
+    mimeType: string;
+    contentBase64: string;
+    doctype?: string;
+    docname?: string;
+  }): Promise<string> {
+    const base = this.config.get('ERPNEXT_BASE_URL', { infer: true }).replace(/\/+$/, '');
+    const key = this.config.get('ERPNEXT_API_KEY', { infer: true });
+    const secret = this.config.get('ERPNEXT_API_SECRET', { infer: true });
+    if (!key || !secret) {
+      throw new WrapperError(
+        ErrorCode.ENGINE_UNAVAILABLE,
+        'ERPNext credentials are not configured',
+        HttpStatus.SERVICE_UNAVAILABLE,
+      );
+    }
+    const bytes = Buffer.from(opts.contentBase64, 'base64');
+    const form = new FormData();
+    form.append('file', new Blob([bytes], { type: opts.mimeType }), opts.fileName);
+    form.append('is_private', '0');
+    if (opts.doctype) form.append('doctype', opts.doctype);
+    if (opts.docname) form.append('docname', opts.docname);
+
+    const started = Date.now();
+    let res: Response;
+    try {
+      res = await fetch(`${base}/api/method/upload_file`, {
+        method: 'POST',
+        headers: {
+          Accept: 'application/json',
+          'X-Frappe-Site-Name': this.config.get('ERPNEXT_SITE_NAME', { infer: true }),
+          Authorization: `token ${key}:${secret}`,
+        },
+        body: form,
+        signal: AbortSignal.timeout(this.config.get('ERPNEXT_TIMEOUT_MS', { infer: true })),
+      });
+    } catch (err) {
+      const timedOut = (err as Error).name === 'TimeoutError';
+      this.logger.warn(`ERPNext POST /api/method/upload_file failed: ${(err as Error).name}`);
+      throw new WrapperError(
+        timedOut ? ErrorCode.TIMEOUT : ErrorCode.ENGINE_UNAVAILABLE,
+        timedOut ? 'ERPNext did not respond in time' : 'ERPNext is unreachable',
+        timedOut ? HttpStatus.GATEWAY_TIMEOUT : HttpStatus.BAD_GATEWAY,
+        true,
+      );
+    }
+    this.logger.log(`ERPNext POST /api/method/upload_file -> ${res.status} in ${Date.now() - started}ms`);
+    if (!res.ok) {
+      const detail = await res.text().catch(() => '');
+      this.logger.warn(`ERPNext upload_file error ${res.status}: ${summariseErpNextError(detail)}`);
+      throw mapErpNextError(res.status);
+    }
+    const body = (await res.json()) as { message?: { file_url?: string } };
+    if (!body.message?.file_url) throw new Error('ERPNext upload_file returned no file_url');
+    return body.message.file_url;
+  }
+
   async request<T>(
     method: 'GET' | 'POST' | 'PUT' | 'DELETE',
     path: string,

@@ -342,5 +342,83 @@ describe('MastersService (Wrapper)', () => {
       expect(items.find((i) => i.key === 'payment_modes')).toMatchObject({ ok: true });
       expect(items.find((i) => i.key === 'sales_defaults')).toMatchObject({ ok: true });
     });
+
+    it('applies business rules (perpetual inventory off), terms, and print details idempotently (REQ-MST-006..008)', async () => {
+      erp.docs.set('Buying Settings', new Map([['Buying Settings', { name: 'Buying Settings', po_required: 'Yes' }]]));
+      erp.docs.set('Selling Settings', new Map([['Selling Settings', { name: 'Selling Settings', so_required: 'Yes' }]]));
+      erp.docs.set(
+        'Accounts Settings',
+        new Map([['Accounts Settings', { name: 'Accounts Settings', check_supplier_invoice_uniqueness: 0 }]]),
+      );
+      erp.docs.set(
+        'GST Settings',
+        new Map([
+          [
+            'GST Settings',
+            {
+              name: 'GST Settings',
+              require_supplier_invoice_no: 0,
+              round_off_gst_values: 1,
+              gst_accounts: [{ company: CO, cgst_account: 'c', sgst_account: 's', igst_account: 'i' }],
+            },
+          ],
+        ]),
+      );
+
+      const payload = {
+        businessRules: {
+          poRequiredForPurchaseInvoice: false,
+          soRequiredForSalesInvoice: false,
+          supplierBillNoUnique: true,
+          gstRoundOffPerComponent: false,
+          perpetualInventoryOff: true,
+        },
+        termsAndConditions: 'Goods once sold will not be taken back.',
+        printDetails: {
+          msmeUdyamNo: 'UDYAM-GJ-22-0012345',
+          lutNo: 'AD240326001234A',
+          logoFile: '/files/logo.png',
+          signatureEnabled: true,
+          bankDetails: {
+            bankName: 'HDFC Bank',
+            accountName: 'HDFC Current',
+            accountNumber: '50200012345678',
+            ifsc: 'HDFC0001234',
+            branch: 'Surat',
+          },
+        },
+      };
+
+      await svc.applySettings('t1', payload);
+
+      expect(await erp.getDoc('Buying Settings', 'Buying Settings')).toMatchObject({ po_required: 'No' });
+      expect(await erp.getDoc('Selling Settings', 'Selling Settings')).toMatchObject({ so_required: 'No' });
+      expect(await erp.getDoc('Accounts Settings', 'Accounts Settings')).toMatchObject({
+        check_supplier_invoice_uniqueness: 1,
+      });
+      expect(await erp.getDoc('GST Settings', 'GST Settings')).toMatchObject({
+        require_supplier_invoice_no: 1,
+        round_off_gst_values: 0,
+      });
+      expect(await erp.getDoc('Terms and Conditions', 'Standard Terms - SKT')).toMatchObject({
+        terms: 'Goods once sold will not be taken back.',
+        selling: 1,
+        buying: 1,
+      });
+      expect(await erp.getDoc('Company', CO)).toMatchObject({
+        enable_perpetual_inventory: 0,
+        default_selling_terms: 'Standard Terms - SKT',
+        default_buying_terms: 'Standard Terms - SKT',
+        company_logo: '/files/logo.png',
+        show_physical_signature: 1,
+      });
+
+      const { items } = await svc.readiness('t1');
+      expect(items.find((i) => i.key === 'perpetual_inventory_off')).toMatchObject({ ok: true });
+
+      erp.writes = [];
+      await svc.applySettings('t1', payload);
+      expect(erp.writes).toEqual([]);
+    });
   });
 });
