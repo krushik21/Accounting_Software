@@ -16,14 +16,20 @@ import { Dialog } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { useDebounce } from '@/hooks/useDebounce';
+import { usePagination } from '@/hooks/usePagination';
 import { ApiClientError } from '@/services/api/api-error';
-import { useCreateHsnCode, useHsnCodes, useImportHsnCatalog, useSearchHsnCatalog } from '../hooks/useItems';
+import {
+  useCreateHsnCode,
+  useHsnCodes,
+  useImportHsnCatalog,
+  useSearchHsnCatalog,
+} from '../hooks/useItems';
 import {
   GST_RATE_OPTIONS,
   hsnFormSchema,
   type HsnFormValues,
 } from '../schemas/items.schema';
-import type { HsnCode } from '../types/items.types';
+import type { HsnCode, ItemType } from '../types/items.types';
 
 const COLUMNS: ColumnDef<HsnCode, unknown>[] = [
   {
@@ -72,15 +78,33 @@ export function HsnTab({ canEdit }: { canEdit: boolean }) {
   const [view, setView] = useState<'configured' | 'catalog'>('configured');
   const [search, setSearch] = useState('');
   const [catalogSearch, setCatalogSearch] = useState('');
+  const [catalogKind, setCatalogKind] = useState<ItemType | ''>('');
   const [modalOpen, setModalOpen] = useState(false);
 
   const debouncedSearch = useDebounce(search, 300);
   const debouncedCatalogSearch = useDebounce(catalogSearch, 250);
+  const {
+    page: catalogPage,
+    pageSize: catalogPageSize,
+    setPage: setCatalogPage,
+    setPageSize: setCatalogPageSize,
+    resetPage: resetCatalogPage,
+  } = usePagination({ initialPageSize: 50 });
+
   const { data: hsns, isLoading, error, refetch } = useHsnCodes(debouncedSearch);
   const {
-    data: catalogMatches,
+    data: catalogData,
     isLoading: catalogLoading,
-  } = useSearchHsnCatalog(debouncedCatalogSearch, modalOpen || view === 'catalog');
+  } = useSearchHsnCatalog(
+    {
+      search: debouncedCatalogSearch,
+      kind: catalogKind,
+      page: catalogPage,
+      pageSize: catalogPageSize,
+    },
+    modalOpen || view === 'catalog',
+  );
+  const catalogMatches = catalogData?.codes ?? [];
   const createMutation = useCreateHsnCode();
   const importMutation = useImportHsnCatalog();
 
@@ -164,7 +188,7 @@ export function HsnTab({ canEdit }: { canEdit: boolean }) {
           size="sm"
           onClick={() => setView('catalog')}
         >
-          Browse GST Catalog
+          Browse GST Catalog{catalogData ? ` (${catalogData.total.toLocaleString('en-IN')})` : ''}
         </Button>
       </div>
 
@@ -230,13 +254,29 @@ export function HsnTab({ canEdit }: { canEdit: boolean }) {
           <FilterBar>
             <SearchInput
               value={catalogSearch}
-              onChange={setCatalogSearch}
+              onChange={(val) => {
+                setCatalogSearch(val);
+                resetCatalogPage();
+              }}
               placeholder="Search 18,000+ GST catalog codes (e.g. 5208, cotton, 9965)..."
             />
+            <Select
+              aria-label="Filter catalog by Goods or Service"
+              value={catalogKind}
+              onChange={(e) => {
+                setCatalogKind(e.target.value as ItemType | '');
+                resetCatalogPage();
+              }}
+              className="w-44"
+            >
+              <option value="">All (Goods &amp; Service)</option>
+              <option value="GOODS">Goods (HSN)</option>
+              <option value="SERVICE">Service (SAC)</option>
+            </Select>
           </FilterBar>
 
           <DataTable
-            data={catalogMatches ?? []}
+            data={catalogMatches}
             columns={[
               {
                 accessorKey: 'code',
@@ -244,6 +284,15 @@ export function HsnTab({ canEdit }: { canEdit: boolean }) {
                 cell: ({ row }) => (
                   <span className="font-mono text-xs font-semibold text-blue-700">
                     {row.original.code}
+                  </span>
+                ),
+              },
+              {
+                accessorKey: 'kind',
+                header: 'Type',
+                cell: ({ row }) => (
+                  <span className="rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs font-medium text-slate-700">
+                    {row.original.kind}
                   </span>
                 ),
               },
@@ -275,6 +324,17 @@ export function HsnTab({ canEdit }: { canEdit: boolean }) {
             isLoading={catalogLoading}
             emptyTitle="No matching catalog codes"
             emptyDescription="Click Import GST Catalog first or try another search term."
+            pagination={
+              catalogData
+                ? {
+                    page: catalogData.page,
+                    pageSize: catalogData.pageSize,
+                    total: catalogData.total,
+                    onPageChange: setCatalogPage,
+                    onPageSizeChange: setCatalogPageSize,
+                  }
+                : undefined
+            }
           />
         </>
       )}

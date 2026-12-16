@@ -95,10 +95,18 @@ export function useImportHsnCatalog() {
   });
 }
 
-export function useSearchHsnCatalog(search: string, enabled = true) {
+export function useSearchHsnCatalog(
+  params: {
+    search?: string;
+    kind?: 'GOODS' | 'SERVICE' | '';
+    page?: number;
+    pageSize?: number;
+  },
+  enabled = true,
+) {
   return useQuery({
-    queryKey: ['hsn-catalog', search],
-    queryFn: () => itemsApi.searchHsnCatalog(search),
+    queryKey: ['hsn-catalog', params],
+    queryFn: () => itemsApi.searchHsnCatalog(params),
     enabled,
   });
 }

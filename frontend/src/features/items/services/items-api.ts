@@ -78,11 +78,34 @@ export const itemsApi = {
     );
   },
 
-  searchHsnCatalog(search: string): Promise<{ code: string; description: string }[]> {
-    const qs = search.trim() ? `?search=${encodeURIComponent(search.trim())}&limit=10` : '?limit=10';
-    return unwrapApiResponse<{ entries: { code: string; description: string }[] }>(
-      browserApiClient.get(`${API_ENDPOINTS.HSN_CODES.CATALOG}${qs}`),
-    ).then((res) => res.entries ?? []);
+  searchHsnCatalog(params: {
+    search?: string;
+    kind?: 'GOODS' | 'SERVICE' | '';
+    page?: number;
+    pageSize?: number;
+  }): Promise<{
+    codes: { code: string; description: string; kind: 'GOODS' | 'SERVICE'; usableOnItems: boolean }[];
+    total: number;
+    page: number;
+    pageSize: number;
+  }> {
+    const query = new URLSearchParams();
+    if (params.search?.trim()) query.set('search', params.search.trim());
+    if (params.kind) query.set('kind', params.kind);
+    if (params.page) query.set('page', String(params.page));
+    if (params.pageSize) query.set('pageSize', String(params.pageSize));
+    const qs = query.toString();
+    return unwrapApiResponse<{
+      codes: {
+        code: string;
+        description: string;
+        kind: 'GOODS' | 'SERVICE';
+        usableOnItems: boolean;
+      }[];
+      total: number;
+      page: number;
+      pageSize: number;
+    }>(browserApiClient.get(`${API_ENDPOINTS.HSN_CODES.CATALOG}${qs ? `?${qs}` : ''}`));
   },
 
   listAttributes(): Promise<ItemAttribute[]> {
