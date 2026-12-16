@@ -483,7 +483,7 @@ export function ItemsTab({ canEdit }: { canEdit: boolean }) {
                 <option value="">Select code</option>
                 {matchingHsns.map((h) => (
                   <option key={h.id} value={h.id}>
-                    {h.code} — {h.ratesToday?.[0] ? `${h.ratesToday[0].gstRate}%` : 'No rate'}
+                    {h.code}
                   </option>
                 ))}
               </Select>
