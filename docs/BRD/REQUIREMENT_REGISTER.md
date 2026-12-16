@@ -57,14 +57,14 @@ Tracks every requirement through business approval, development and testing. BRD
 | REQ-COM-005 | Company | Books start fresh from a chosen date; no opening balances | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-14) | Owner decision cards 2026-12-14 |
 | REQ-COM-006 | Company | After setup only address, phone, email change; saved at once and synced to ERPNext in the background; other fields locked | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Owner decision cards 2026-12-14 |
 | REQ-COM-007 | Company | Temporary accounting failures retried automatically with backoff; permanent ones (or retries used up) FAILED with reason; admin can retry; never duplicated | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-14) | Owner decision cards 2026-12-14 |
-| REQ-MST-001 | Default masters | Read-only readiness check of what must exist before transactions | APPROVED | IN_PROGRESS | PENDING | Owner decision card 2026-12-14 |
+| REQ-MST-001 | Default masters | Read-only readiness check of what must exist before transactions | APPROVED | COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Owner decision card 2026-12-14 |
 | REQ-MST-002 | Default masters | Company bank accounts (bank, account no, IFSC, own ledger, one default) | APPROVED | COMPLETED | PENDING | Owner decision card 2026-12-14 |
 | REQ-MST-003 | Default masters | Payment modes Cash, Bank Transfer, Cheque, UPI linked to ledgers | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Owner decision card 2026-12-14 |
 | REQ-MST-004 | Default masters | Payment terms templates with a default | APPROVED | COMPLETED | PASSED (iMac, real ERPNext, 2026-12-15) | Owner decision card 2026-12-14 |
 | REQ-MST-005 | Default masters | Groups, territories, units (add Roll, Piece), warehouses, sales defaults | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Owner decision card 2026-12-14 |
-| REQ-MST-006 | Default masters | Business rules: PO before PI, SO before SI, unique supplier bill no, negative stock (choices Q-021..Q-024) | APPROVED (choices OPEN) | NOT_STARTED | PENDING | Owner decision card 2026-12-14 |
-| REQ-MST-007 | Default masters | Optional standard terms and conditions | APPROVED | NOT_STARTED | PENDING | Owner decision card 2026-12-14 |
-| REQ-MST-008 | Default masters | Invoice print details: logo, signature, bank details, registrations | APPROVED | NOT_STARTED | PENDING | Docs check; owner decision card 2026-12-14 |
+| REQ-MST-006 | Default masters | Business rules: PO before PI, SO before SI, unique supplier bill no, negative stock (choices Q-021..Q-024) | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Owner decision card 2026-12-14 |
+| REQ-MST-007 | Default masters | Optional standard terms and conditions | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Owner decision card 2026-12-14 |
+| REQ-MST-008 | Default masters | Invoice print details: logo, signature, bank details, registrations | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Docs check; owner decision card 2026-12-14 |
 | REQ-MST-009 | Default masters | TDS/TCS: tax withholding categories and ledger, assigned to parties (if applicable, Q-026) | APPROVED | NOT_STARTED | PENDING | Docs check; owner decision card 2026-12-14 |
 | REQ-CUS-001 | Customer | Create and maintain customers | DRAFT | NOT_STARTED | PENDING | Owner 2026-12-14 |
 | REQ-SUP-001 | Supplier | Create and maintain suppliers | DRAFT | NOT_STARTED | PENDING | Owner 2026-12-14 |

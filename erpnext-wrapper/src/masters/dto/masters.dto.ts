@@ -87,7 +87,35 @@ class SalesDefaultsDto {
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(140) territory?: string | null;
 }
 
-/** Company settings (REQ-MST-003, 005; business rules join in MST-006). Cash always uses the company cash ledger. */
+class BusinessRulesDto {
+  @ApiPropertyOptional() @IsOptional() @IsBoolean() poRequiredForPurchaseInvoice?: boolean | null;
+  @ApiPropertyOptional() @IsOptional() @IsBoolean() soRequiredForSalesInvoice?: boolean | null;
+  @ApiPropertyOptional() @IsOptional() @IsBoolean() supplierBillNoUnique?: boolean | null;
+  @ApiPropertyOptional() @IsOptional() @IsBoolean() gstRoundOffPerComponent?: boolean | null;
+  @ApiPropertyOptional() @IsOptional() @IsBoolean() perpetualInventoryOff?: boolean;
+}
+
+class PrintBankDetailsDto {
+  @ApiProperty() @IsString() @MaxLength(100) bankName!: string;
+  @ApiProperty() @IsString() @MaxLength(100) accountName!: string;
+  @ApiProperty() @IsString() @MaxLength(30) accountNumber!: string;
+  @ApiProperty() @IsString() @MaxLength(20) ifsc!: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(100) branch?: string | null;
+}
+
+class PrintDetailsDto {
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(40) msmeUdyamNo?: string | null;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(40) lutNo?: string | null;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(300) logoFile?: string | null;
+  @ApiPropertyOptional() @IsOptional() @IsBoolean() signatureEnabled?: boolean;
+  @ApiPropertyOptional({ type: PrintBankDetailsDto })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => PrintBankDetailsDto)
+  bankDetails?: PrintBankDetailsDto | null;
+}
+
+/** Company settings (REQ-MST-003, 005, 006, 007, 008). Cash always uses the company cash ledger. */
 export class SettingsDto {
   @ApiPropertyOptional({ type: PaymentModesDto })
   @IsOptional()
@@ -99,4 +127,30 @@ export class SettingsDto {
   @ValidateNested()
   @Type(() => SalesDefaultsDto)
   salesDefaults?: SalesDefaultsDto;
+  @ApiPropertyOptional({ type: BusinessRulesDto })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => BusinessRulesDto)
+  businessRules?: BusinessRulesDto;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(5000) termsAndConditions?: string | null;
+  @ApiPropertyOptional({ type: PrintDetailsDto })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => PrintDetailsDto)
+  printDetails?: PrintDetailsDto;
+}
+
+/** Upload a PNG/JPG print asset (logo or signature) into ERPNext's File store (REQ-MST-008). */
+export class UploadPrintFileDto {
+  @ApiProperty({ example: 'company-logo.png' })
+  @IsString()
+  @Length(1, 140)
+  fileName!: string;
+  @ApiProperty({ enum: ['image/png', 'image/jpeg'] })
+  @IsIn(['image/png', 'image/jpeg'])
+  mimeType!: 'image/png' | 'image/jpeg';
+  @ApiProperty({ description: 'Base64-encoded image bytes' })
+  @IsString()
+  @Length(1, 3_000_000)
+  contentBase64!: string;
 }

@@ -9,6 +9,7 @@ import type {
   ListEntryDto,
   PaymentTermsDto,
   SettingsDto,
+  UploadPrintFileDto,
 } from './dto/masters.dto.js';
 
 interface ErpCompany {
@@ -314,7 +315,23 @@ export class MastersService {
     return { erpName: dto.name };
   }
 
-  /** REQ-MST-003 payment modes and REQ-MST-005 sales defaults. Only fields that are set are applied. */
+  /** REQ-MST-008: upload a logo or signature image to ERPNext's File store attached to Company. */
+  async uploadPrintFile(tenantId: string, dto: UploadPrintFileDto): Promise<{ fileUrl: string }> {
+    const company = await this.company(tenantId);
+    const fileUrl = await this.erp.uploadFile({
+      fileName: dto.fileName,
+      mimeType: dto.mimeType,
+      contentBase64: dto.contentBase64,
+      doctype: 'Company',
+      docname: company.name,
+    });
+    return { fileUrl };
+  }
+
+  /**
+   * REQ-MST-003, 005, 006, 007, 008: payment modes, sales defaults, business rules, T&C, and print details.
+   * Only fields that are set are applied; retries are idempotent.
+   */
   async applySettings(tenantId: string, dto: SettingsDto): Promise<{ applied: true }> {
     const company = await this.company(tenantId);
     const ledgers: Record<string, string | null | undefined> = {
@@ -329,19 +346,156 @@ export class MastersService {
     }
 
     const sd = dto.salesDefaults ?? {};
-    if (sd.customerGroup || sd.territory) {
+    const rules = dto.businessRules ?? {};
+    await this.applySellingAndBuying(sd, rules);
+    await this.applyAccountsAndGstRules(rules);
+
+    const companyPatch: Record<string, unknown> = {};
+    if (rules.perpetualInventoryOff !== false && company.enable_perpetual_inventory !== 0) {
+      companyPatch.enable_perpetual_inventory = 0;
+    }
+
+    if (dto.termsAndConditions !== undefined) {
+      const termsName = await this.upsertTerms(company.abbr, dto.termsAndConditions);
+      if ((company.default_selling_terms ?? null) !== termsName)
+        companyPatch.default_selling_terms = termsName;
+      if ((company.default_buying_terms ?? null) !== termsName)
+        companyPatch.default_buying_terms = termsName;
+    }
+
+    if (dto.printDetails) {
+      const pd = dto.printDetails;
+      if (pd.logoFile !== undefined && (company.company_logo ?? null) !== pd.logoFile)
+        companyPatch.company_logo = pd.logoFile;
+      if (pd.signatureEnabled !== undefined) {
+        const wantSig = pd.signatureEnabled ? 1 : 0;
+        if ((company.show_physical_signature ?? 0) !== wantSig)
+          companyPatch.show_physical_signature = wantSig;
+      }
+      if (pd.msmeUdyamNo !== undefined || pd.lutNo !== undefined) {
+        const regRows = [
+          ...(pd.msmeUdyamNo
+            ? [{ print_label: 'MSME / Udyam No', print_value: pd.msmeUdyamNo }]
+            : []),
+          ...(pd.lutNo ? [{ print_label: 'LUT No', print_value: pd.lutNo }] : []),
+        ];
+        if (printKey(company.registration_details_for_printing) !== printKey(regRows))
+          companyPatch.registration_details_for_printing = regRows;
+      }
+      if (pd.bankDetails !== undefined) {
+        const b = pd.bankDetails;
+        const bankRows = b
+          ? [
+              { print_label: 'Bank Name', print_value: b.bankName },
+              { print_label: 'Account Name', print_value: b.accountName },
+              { print_label: 'Account Number', print_value: b.accountNumber },
+              { print_label: 'IFSC', print_value: b.ifsc },
+              ...(b.branch ? [{ print_label: 'Branch', print_value: b.branch }] : []),
+            ]
+          : [];
+        if (printKey(company.bank_details_for_printing) !== printKey(bankRows))
+          companyPatch.bank_details_for_printing = bankRows;
+      }
+    }
+
+    if (Object.keys(companyPatch).length)
+      await this.erp.updateDoc('Company', company.name, companyPatch);
+    return { applied: true };
+  }
+
+  private async applySellingAndBuying(
+    sd: NonNullable<SettingsDto['salesDefaults']>,
+    rules: NonNullable<SettingsDto['businessRules']>,
+  ) {
+    if (sd.customerGroup || sd.territory || rules.soRequiredForSalesInvoice !== undefined) {
       const selling = await this.erp.getDoc<{
         customer_group?: string | null;
         territory?: string | null;
+        so_required?: string | null;
       }>('Selling Settings', 'Selling Settings');
       const patch: Record<string, string> = {};
       if (sd.customerGroup && selling?.customer_group !== sd.customerGroup)
         patch.customer_group = sd.customerGroup;
       if (sd.territory && selling?.territory !== sd.territory) patch.territory = sd.territory;
+      if (rules.soRequiredForSalesInvoice !== undefined && rules.soRequiredForSalesInvoice !== null) {
+        const want = rules.soRequiredForSalesInvoice ? 'Yes' : 'No';
+        if (selling?.so_required !== want) patch.so_required = want;
+      }
       if (Object.keys(patch).length)
         await this.erp.updateDoc('Selling Settings', 'Selling Settings', patch);
     }
-    return { applied: true };
+
+    if (rules.poRequiredForPurchaseInvoice !== undefined && rules.poRequiredForPurchaseInvoice !== null) {
+      const buying = await this.erp.getDoc<{ po_required?: string | null }>(
+        'Buying Settings',
+        'Buying Settings',
+      );
+      const want = rules.poRequiredForPurchaseInvoice ? 'Yes' : 'No';
+      if (buying?.po_required !== want)
+        await this.erp.updateDoc('Buying Settings', 'Buying Settings', { po_required: want });
+    }
+  }
+
+  private async applyAccountsAndGstRules(rules: NonNullable<SettingsDto['businessRules']>) {
+    if (rules.supplierBillNoUnique !== undefined && rules.supplierBillNoUnique !== null) {
+      const accounts = await this.erp.getDoc<{ check_supplier_invoice_uniqueness?: 0 | 1 }>(
+        'Accounts Settings',
+        'Accounts Settings',
+      );
+      const want = rules.supplierBillNoUnique ? 1 : 0;
+      if ((accounts?.check_supplier_invoice_uniqueness ?? 0) !== want)
+        await this.erp.updateDoc('Accounts Settings', 'Accounts Settings', {
+          check_supplier_invoice_uniqueness: want,
+        });
+    }
+
+    if (
+      (rules.supplierBillNoUnique !== undefined && rules.supplierBillNoUnique !== null) ||
+      (rules.gstRoundOffPerComponent !== undefined && rules.gstRoundOffPerComponent !== null)
+    ) {
+      const gst = await this.erp.getDoc<{
+        require_supplier_invoice_no?: 0 | 1;
+        round_off_gst_values?: 0 | 1;
+      }>('GST Settings', 'GST Settings');
+      const patch: Record<string, 0 | 1> = {};
+      if (rules.supplierBillNoUnique !== undefined && rules.supplierBillNoUnique !== null) {
+        const want = rules.supplierBillNoUnique ? 1 : 0;
+        if ((gst?.require_supplier_invoice_no ?? 0) !== want)
+          patch.require_supplier_invoice_no = want;
+      }
+      if (rules.gstRoundOffPerComponent !== undefined && rules.gstRoundOffPerComponent !== null) {
+        const want = rules.gstRoundOffPerComponent ? 1 : 0;
+        if ((gst?.round_off_gst_values ?? 0) !== want) patch.round_off_gst_values = want;
+      }
+      if (Object.keys(patch).length) await this.erp.updateDoc('GST Settings', 'GST Settings', patch);
+    }
+  }
+
+  private async upsertTerms(abbr: string, terms: string | null): Promise<string | null> {
+    const text = terms?.trim() ?? '';
+    if (!text) return null;
+    const title = `Standard Terms - ${abbr}`;
+    const existing = await this.erp.getDoc<{
+      name: string;
+      terms?: string;
+      selling?: 0 | 1;
+      buying?: 0 | 1;
+      disabled?: 0 | 1;
+    }>('Terms and Conditions', title);
+    const want = { terms: text, selling: 1 as const, buying: 1 as const, disabled: 0 as const };
+    if (!existing) {
+      await this.erp.insertDoc('Terms and Conditions', { title, ...want });
+      return title;
+    }
+    if (
+      existing.terms !== want.terms ||
+      existing.selling !== 1 ||
+      existing.buying !== 1 ||
+      existing.disabled !== 0
+    ) {
+      await this.erp.updateDoc('Terms and Conditions', title, want);
+    }
+    return title;
   }
 
   private async linkPaymentMode(
@@ -479,4 +633,13 @@ export class MastersService {
     if (!groups[0]) throw new Error(`No bank group ledger in ${company.name}`);
     return groups[0].name;
   }
+}
+
+function printKey(rows: unknown): string {
+  return JSON.stringify(
+    ((rows as { print_label?: string; print_value?: string }[] | undefined) ?? []).map((r) => [
+      r.print_label ?? '',
+      r.print_value ?? '',
+    ]),
+  );
 }

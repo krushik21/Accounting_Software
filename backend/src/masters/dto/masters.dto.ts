@@ -169,7 +169,7 @@ export class UpdateListEntryDto {
   isActive?: boolean;
 }
 
-/** REQ-MST-003 payment modes + REQ-MST-005 sales defaults. Omitted fields keep their value. */
+/** REQ-MST-003, 005..008: payment modes, sales defaults, business rules, T&C, and print details. Omitted fields keep their value. */
 export class UpdateSettingsDto {
   @ApiPropertyOptional({ description: 'Bank account behind "Bank Transfer" (NEFT/RTGS/IMPS)' })
   @IsOptional()
@@ -191,4 +191,43 @@ export class UpdateSettingsDto {
   @IsOptional()
   @IsUUID('4')
   defaultTerritoryId?: string;
+  @ApiPropertyOptional({ description: 'REQ-MST-006 / Q-021: require PO before Purchase Invoice', example: false })
+  @IsOptional()
+  @IsBoolean()
+  poRequiredForPurchaseInvoice?: boolean;
+  @ApiPropertyOptional({ description: 'REQ-MST-006 / Q-022: require SO before Sales Invoice', example: false })
+  @IsOptional()
+  @IsBoolean()
+  soRequiredForSalesInvoice?: boolean;
+  @ApiPropertyOptional({ description: 'REQ-MST-006 / Q-023: supplier bill number unique per supplier', example: true })
+  @IsOptional()
+  @IsBoolean()
+  supplierBillNoUnique?: boolean;
+  @ApiPropertyOptional({ description: 'REQ-MST-006: round off GST per tax component (recommended false)', example: false })
+  @IsOptional()
+  @IsBoolean()
+  gstRoundOffPerComponent?: boolean;
+  @ApiPropertyOptional({ description: 'REQ-MST-007: standard terms and conditions printed on invoices (null clears)' })
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @MaxLength(5000)
+  termsAndConditions?: string | null;
+  @ApiPropertyOptional({ example: 'UDYAM-GJ-22-0012345', description: 'REQ-MST-008: MSME Udyam registration number (null clears)' })
+  @IsOptional()
+  @Transform(trimUpper)
+  @Matches(/^UDYAM-[A-Z]{2}-[0-9]{2}-[0-9]{7}$/, {
+    message: 'msmeUdyamNo must match UDYAM-XX-00-0000000',
+  })
+  msmeUdyamNo?: string | null;
+  @ApiPropertyOptional({ example: 'AD240326001234A', description: 'REQ-MST-008: GST LUT number (null clears)' })
+  @IsOptional()
+  @Transform(trimUpper)
+  @IsString()
+  @MaxLength(40)
+  lutNo?: string | null;
+  @ApiPropertyOptional({ description: 'REQ-MST-008: bank account printed on GST invoices (null clears)' })
+  @IsOptional()
+  @IsUUID('4')
+  printBankAccountId?: string | null;
 }
