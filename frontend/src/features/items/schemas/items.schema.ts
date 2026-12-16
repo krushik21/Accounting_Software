@@ -1,0 +1,61 @@
+import { z } from 'zod';
+
+export const GST_RATE_OPTIONS = [0, 0.25, 3, 5, 12, 18, 28, 40] as const;
+
+export const itemFormSchema = z
+  .object({
+    itemCode: z
+      .string()
+      .trim()
+      .transform((v) => v.toUpperCase())
+      .pipe(
+        z
+          .string()
+          .regex(/^[A-Z0-9][A-Z0-9-]{1,39}$/, 'Code must be 2–40 chars (A–Z, 0–9, -)'),
+      ),
+    itemName: z
+      .string()
+      .trim()
+      .regex(/^[^<>"\\]{1,140}$/, 'Item name must be 1–140 chars without < > " \\'),
+    description: z.string().trim().max(2000).optional().or(z.literal('')),
+    itemType: z.enum(['GOODS', 'SERVICE']),
+    itemGroupId: z.string().uuid('Select an item group'),
+    stockUomId: z.string().optional().or(z.literal('')),
+    hsnCodeId: z.string().uuid('Select an HSN / SAC code'),
+    canBuy: z.boolean(),
+    canSell: z.boolean(),
+    standardSellingRate: z.string().optional().or(z.literal('')),
+    standardBuyingRate: z.string().optional().or(z.literal('')),
+    trackLots: z.boolean(),
+  })
+  .superRefine((val, ctx) => {
+    if (val.itemType === 'GOODS' && !val.stockUomId) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['stockUomId'],
+        message: 'Stock UOM is required for Goods',
+      });
+    }
+    if (val.itemType === 'SERVICE' && val.trackLots) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['trackLots'],
+        message: 'Services cannot track lots',
+      });
+    }
+  });
+
+export const hsnFormSchema = z.object({
+  code: z
+    .string()
+    .trim()
+    .regex(/^[0-9]{4,8}$/, 'HSN / SAC code must be 4–8 digits'),
+  description: z.string().trim().max(500).optional().or(z.literal('')),
+  kind: z.enum(['GOODS', 'SERVICE']),
+  gstRate: z.number(),
+  gstTreatment: z.enum(['TAXABLE', 'NIL_RATED', 'EXEMPT', 'NON_GST']),
+  validFrom: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Valid from must be YYYY-MM-DD'),
+});
+
+export type ItemFormValues = z.infer<typeof itemFormSchema>;
+export type HsnFormValues = z.infer<typeof hsnFormSchema>;

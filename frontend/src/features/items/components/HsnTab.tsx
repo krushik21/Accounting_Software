@@ -1,0 +1,258 @@
+'use client';
+
+import { zodResolver } from '@hookform/resolvers/zod';
+import type { ColumnDef } from '@tanstack/react-table';
+import { AlertCircle, Download, Plus } from 'lucide-react';
+import { useState } from 'react';
+import { useForm } from 'react-hook-form';
+import { FilterBar } from '@/components/common/FilterBar';
+import { SearchInput } from '@/components/common/SearchInput';
+import { StatusBadge } from '@/components/common/StatusBadge';
+import { FormActions } from '@/components/forms/FormActions';
+import { FormField } from '@/components/forms/FormField';
+import { DataTable } from '@/components/tables/DataTable';
+import { Button } from '@/components/ui/button';
+import { Dialog } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Select } from '@/components/ui/select';
+import { useDebounce } from '@/hooks/useDebounce';
+import { ApiClientError } from '@/services/api/api-error';
+import { useCreateHsnCode, useHsnCodes, useImportHsnCatalog } from '../hooks/useItems';
+import {
+  GST_RATE_OPTIONS,
+  hsnFormSchema,
+  type HsnFormValues,
+} from '../schemas/items.schema';
+import type { HsnCode } from '../types/items.types';
+
+const COLUMNS: ColumnDef<HsnCode, unknown>[] = [
+  {
+    accessorKey: 'code',
+    header: 'HSN / SAC',
+    cell: ({ row }) => (
+      <span className="font-mono text-xs font-semibold text-blue-700">{row.original.code}</span>
+    ),
+  },
+  {
+    accessorKey: 'kind',
+    header: 'Kind',
+    cell: ({ row }) => <span className="text-xs font-medium">{row.original.kind}</span>,
+  },
+  {
+    accessorKey: 'description',
+    header: 'Description',
+    cell: ({ row }) => (
+      <span className="text-sm text-slate-700">{row.original.description || '—'}</span>
+    ),
+  },
+  {
+    accessorKey: 'ratesToday',
+    header: 'GST Rate',
+    cell: ({ row }) => {
+      const r = row.original.ratesToday?.[0];
+      return r ? (
+        <span className="font-medium text-slate-900">
+          {r.gstRate}% ({r.gstTreatment})
+        </span>
+      ) : (
+        <span className="text-slate-400">—</span>
+      );
+    },
+  },
+  {
+    accessorKey: 'isActive',
+    header: 'Status',
+    cell: ({ row }) => (
+      <StatusBadge status={row.original.isActive ? 'ACTIVE' : 'INACTIVE'} />
+    ),
+  },
+];
+
+export function HsnTab({ canEdit }: { canEdit: boolean }) {
+  const [search, setSearch] = useState('');
+  const [modalOpen, setModalOpen] = useState(false);
+
+  const debouncedSearch = useDebounce(search, 300);
+  const { data: hsns, isLoading, error, refetch } = useHsnCodes(debouncedSearch);
+  const createMutation = useCreateHsnCode();
+  const importMutation = useImportHsnCatalog();
+
+  const {
+    register,
+    handleSubmit,
+    reset,
+    formState: { errors },
+  } = useForm<HsnFormValues>({
+    resolver: zodResolver(hsnFormSchema),
+    defaultValues: {
+      code: '',
+      description: '',
+      kind: 'GOODS',
+      gstRate: 5,
+      gstTreatment: 'TAXABLE',
+      validFrom: '2025-09-22',
+    },
+  });
+
+  const openModal = () => {
+    createMutation.reset();
+    reset({
+      code: '',
+      description: '',
+      kind: 'GOODS',
+      gstRate: 5,
+      gstTreatment: 'TAXABLE',
+      validFrom: '2025-09-22',
+    });
+    setModalOpen(true);
+  };
+
+  const onSubmit = (values: HsnFormValues) => {
+    createMutation.mutate(
+      {
+        code: values.code,
+        description: values.description?.trim() || undefined,
+        kind: values.kind,
+        rates: [
+          {
+            validFrom: values.validFrom,
+            gstRate: values.gstRate,
+            gstTreatment: values.gstTreatment,
+          },
+        ],
+      },
+      { onSuccess: () => setModalOpen(false) },
+    );
+  };
+
+  const apiErr = error instanceof ApiClientError ? error : null;
+  const modalErr = createMutation.error instanceof ApiClientError ? createMutation.error : null;
+
+  return (
+    <div className="space-y-4">
+      <FilterBar
+        actions={
+          canEdit ? (
+            <div className="flex flex-wrap gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => importMutation.mutate()}
+                disabled={importMutation.isPending}
+              >
+                <Download className="h-4 w-4" />
+                {importMutation.isPending ? 'Importing...' : 'Import GST Catalog'}
+              </Button>
+              <Button size="sm" onClick={openModal}>
+                <Plus className="h-4 w-4" />
+                Add HSN / SAC
+              </Button>
+            </div>
+          ) : null
+        }
+      >
+        <SearchInput
+          value={search}
+          onChange={setSearch}
+          placeholder="Search HSN / SAC code or description..."
+        />
+      </FilterBar>
+
+      {importMutation.isSuccess ? (
+        <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-700">
+          Imported {importMutation.data.imported} HSN/SAC codes from GST catalog.
+        </div>
+      ) : null}
+
+      <DataTable
+        data={hsns ?? []}
+        columns={COLUMNS}
+        isLoading={isLoading}
+        error={apiErr ? { message: apiErr.message, correlationId: apiErr.correlationId } : null}
+        onRetry={() => void refetch()}
+        emptyTitle="No HSN / SAC codes"
+        emptyDescription="Import the built-in GST textile catalog or add an HSN/SAC code."
+      />
+
+      <Dialog
+        open={modalOpen}
+        onClose={() => setModalOpen(false)}
+        title="Add HSN / SAC Code"
+      >
+        <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
+          {modalErr ? (
+            <div
+              role="alert"
+              className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700"
+            >
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>{modalErr.message}</span>
+            </div>
+          ) : null}
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <FormField label="HSN / SAC Code" htmlFor="hsn-code" required error={errors.code?.message}>
+              <Input id="hsn-code" placeholder="620520" className="font-mono" {...register('code')} />
+            </FormField>
+
+            <FormField label="Kind" htmlFor="hsn-kind" required error={errors.kind?.message}>
+              <Select id="hsn-kind" {...register('kind')}>
+                <option value="GOODS">GOODS (HSN)</option>
+                <option value="SERVICE">SERVICE (SAC)</option>
+              </Select>
+            </FormField>
+          </div>
+
+          <FormField
+            label="Description"
+            htmlFor="hsn-desc"
+            error={errors.description?.message}
+          >
+            <Input id="hsn-desc" placeholder="Cotton shirts / Job work" {...register('description')} />
+          </FormField>
+
+          <div className="grid gap-3 sm:grid-cols-3">
+            <FormField label="GST Rate (%)" htmlFor="hsn-rate" required error={errors.gstRate?.message}>
+              <Select id="hsn-rate" {...register('gstRate', { valueAsNumber: true })}>
+                {GST_RATE_OPTIONS.map((rate) => (
+                  <option key={rate} value={rate}>
+                    {rate}%
+                  </option>
+                ))}
+              </Select>
+            </FormField>
+
+            <FormField
+              label="Treatment"
+              htmlFor="hsn-treat"
+              required
+              error={errors.gstTreatment?.message}
+            >
+              <Select id="hsn-treat" {...register('gstTreatment')}>
+                <option value="TAXABLE">TAXABLE</option>
+                <option value="NIL_RATED">NIL_RATED</option>
+                <option value="EXEMPT">EXEMPT</option>
+                <option value="NON_GST">NON_GST</option>
+              </Select>
+            </FormField>
+
+            <FormField
+              label="Valid From"
+              htmlFor="hsn-valid"
+              required
+              error={errors.validFrom?.message}
+            >
+              <Input id="hsn-valid" type="date" {...register('validFrom')} />
+            </FormField>
+          </div>
+
+          <FormActions
+            onCancel={() => setModalOpen(false)}
+            submitLabel="Create HSN / SAC"
+            isSubmitting={createMutation.isPending}
+          />
+        </form>
+      </Dialog>
+    </div>
+  );
+}

@@ -32,6 +32,23 @@ export const API_ENDPOINTS = {
   ITEMS: {
     BASE: '/proxy/items',
     BY_ID: (id: string) => `/proxy/items/${id}`,
+    DISABLE: (id: string) => `/proxy/items/${id}/disable`,
+    ENABLE: (id: string) => `/proxy/items/${id}/enable`,
+    RETRY_SYNC: (id: string) => `/proxy/items/${id}/retry-sync`,
+    VARIANTS: (id: string) => `/proxy/items/${id}/variants`,
+  },
+  HSN_CODES: {
+    BASE: '/proxy/hsn-codes',
+    BY_ID: (id: string) => `/proxy/hsn-codes/${id}`,
+    RATES: (id: string) => `/proxy/hsn-codes/${id}/rates`,
+    CATALOG: '/proxy/hsn-catalog',
+    CATALOG_IMPORT: '/proxy/hsn-catalog/import',
+  },
+  ITEM_ATTRIBUTES: {
+    BASE: '/proxy/item-attributes',
+    DEFAULTS: '/proxy/item-attributes/defaults',
+    BY_ID: (id: string) => `/proxy/item-attributes/${id}`,
+    RETRY_SYNC: (id: string) => `/proxy/item-attributes/${id}/retry-sync`,
   },
   SUPPLIERS: {
     BASE: '/proxy/suppliers',
