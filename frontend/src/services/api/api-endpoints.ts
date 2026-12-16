@@ -12,9 +12,22 @@ export const API_ENDPOINTS = {
   },
   MASTERS: {
     BASE: '/proxy/masters',
+    READINESS: '/proxy/masters/readiness',
     BANK_ACCOUNTS: '/proxy/masters/bank-accounts',
     BANK_ACCOUNT_BY_ID: (id: string) => `/proxy/masters/bank-accounts/${id}`,
     BANK_ACCOUNT_RETRY_SYNC: (id: string) => `/proxy/masters/bank-accounts/${id}/retry-sync`,
+    PAYMENT_TERMS: '/proxy/masters/payment-terms',
+    PAYMENT_TERMS_BY_ID: (id: string) => `/proxy/masters/payment-terms/${id}`,
+    PAYMENT_TERMS_RETRY_SYNC: (id: string) => `/proxy/masters/payment-terms/${id}/retry-sync`,
+    SETTINGS: '/proxy/masters/settings',
+    SETTINGS_RETRY_SYNC: '/proxy/masters/settings/retry-sync',
+    SETTINGS_PRINT_IMAGE: (kind: 'logo' | 'signature') =>
+      `/proxy/masters/settings/print-images/${kind}`,
+    IMPORT_DEFAULTS: '/proxy/masters/lists/import-defaults',
+    LISTS: (type: string) => `/proxy/masters/lists/${type}`,
+    LIST_ENTRY_BY_ID: (type: string, id: string) => `/proxy/masters/lists/${type}/${id}`,
+    LIST_ENTRY_RETRY_SYNC: (type: string, id: string) =>
+      `/proxy/masters/lists/${type}/${id}/retry-sync`,
   },
   ITEMS: {
     BASE: '/proxy/items',
