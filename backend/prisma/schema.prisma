@@ -128,6 +128,7 @@ model Company {
   items          Item[]
   itemAttributes ItemAttribute[]
   suppliers      Supplier[]
+  customers      Customer[]
 
   @@map("companies")
 }
@@ -182,6 +183,7 @@ model PaymentTermsTemplate {
 
   company   Company    @relation(fields: [companyId], references: [id], onDelete: Restrict)
   suppliers Supplier[]
+  customers Customer[]
 
   @@unique([companyId, name])
   @@map("payment_terms_templates")
@@ -228,6 +230,8 @@ model MasterListEntry {
   itemUnits              ItemUnit[]
   suppliersInGroup       Supplier[]        @relation("SupplierGroup")
   suppliersWithTds       Supplier[]        @relation("SupplierTdsCategory")
+  customersInGroup       Customer[]        @relation("CustomerGroup")
+  customersInTerritory   Customer[]        @relation("CustomerTerritory")
 
   @@unique([companyId, listType, name])
   @@unique([id, listType])
@@ -592,4 +596,113 @@ model SupplierBankAccount {
   @@unique([supplierId, accountNumber])
   @@index([supplierId])
   @@map("supplier_bank_accounts")
+}
+
+// ---- CUSTOMERS (docs/BRD/MODULES/CUSTOMER_MANAGEMENT.md, REQ-CUS-001..008; DATABASE_DESIGN 2.7) ----
+
+model Customer {
+  id                String         @id @default(uuid()) @db.Uuid
+  companyId         String         @map("company_id") @db.Uuid
+  code              String
+  name              String
+  customerType      SupplierType   @map("customer_type")
+  customerGroupId   String         @map("customer_group_id") @db.Uuid
+  customerGroupType MasterListType @default(CUSTOMER_GROUP) @map("customer_group_type")
+  territoryId       String         @map("territory_id") @db.Uuid
+  territoryType     MasterListType @default(TERRITORY) @map("territory_type")
+  gstCategory       GstCategory    @map("gst_category")
+  gstin             String?
+  pan               String?
+  paymentTermsId    String?        @map("payment_terms_id") @db.Uuid
+  creditLimit       Decimal?       @map("credit_limit") @db.Decimal(14, 2)
+  notes             String?
+  isUsed            Boolean        @default(false) @map("is_used")
+  isActive          Boolean        @default(true) @map("is_active")
+  erpName           String?        @map("erp_name")
+  syncStatus        SyncStatus     @default(PENDING) @map("sync_status")
+  syncError         String?        @map("sync_error")
+  createdById       String?        @map("created_by_id") @db.Uuid
+  createdAt         DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  company       Company               @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  customerGroup MasterListEntry       @relation("CustomerGroup", fields: [customerGroupId, customerGroupType], references: [id, listType], onDelete: Restrict)
+  territory     MasterListEntry       @relation("CustomerTerritory", fields: [territoryId, territoryType], references: [id, listType], onDelete: Restrict)
+  paymentTerms  PaymentTermsTemplate? @relation(fields: [paymentTermsId], references: [id], onDelete: Restrict)
+  addresses     CustomerAddress[]
+  contacts      CustomerContact[]
+  bankAccounts  CustomerBankAccount[]
+
+  @@unique([companyId, code])
+  @@unique([companyId, name])
+  @@index([companyId, isActive])
+  @@map("customers")
+}
+
+model CustomerAddress {
+  id          String      @id @default(uuid()) @db.Uuid
+  customerId  String      @map("customer_id") @db.Uuid
+  addressType AddressType @map("address_type")
+  title       String
+  line1       String
+  line2       String?
+  city        String
+  stateCode   String      @map("state_code")
+  pincode     String
+  country     String      @default("India")
+  gstin       String?
+  isPrimary   Boolean     @default(false) @map("is_primary")
+  isActive    Boolean     @default(true) @map("is_active")
+  erpName     String?     @map("erp_name")
+  createdAt   DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([customerId])
+  @@map("customer_addresses")
+}
+
+model CustomerContact {
+  id         String   @id @default(uuid()) @db.Uuid
+  customerId String   @map("customer_id") @db.Uuid
+  firstName  String   @map("first_name")
+  lastName   String?  @map("last_name")
+  email      String?
+  mobile     String?
+  phone      String?
+  isPrimary  Boolean  @default(false) @map("is_primary")
+  isActive   Boolean  @default(true) @map("is_active")
+  erpName    String?  @map("erp_name")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([customerId])
+  @@map("customer_contacts")
+}
+
+model CustomerBankAccount {
+  id                String     @id @default(uuid()) @db.Uuid
+  customerId        String     @map("customer_id") @db.Uuid
+  bankName          String     @map("bank_name")
+  accountHolderName String     @map("account_holder_name")
+  accountNumber     String     @map("account_number")
+  ifsc              String
+  branch            String?
+  isDefault         Boolean    @default(false) @map("is_default")
+  isActive          Boolean    @default(true) @map("is_active")
+  erpBankAccount    String?    @map("erp_bank_account")
+  syncStatus        SyncStatus @default(PENDING) @map("sync_status")
+  syncError         String?    @map("sync_error")
+  createdById       String?    @map("created_by_id") @db.Uuid
+  createdAt         DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@unique([customerId, accountNumber])
+  @@index([customerId])
+  @@map("customer_bank_accounts")
 }

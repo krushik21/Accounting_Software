@@ -142,6 +142,8 @@ export class FakeErpNext {
         return String(doc.title);
       case 'Supplier':
         return String(doc.supplier_name);
+      case 'Customer':
+        return String(doc.customer_name);
       default:
         return String(doc.company_name ?? doc.year ?? `${doctype}-${++this.seq}`);
     }

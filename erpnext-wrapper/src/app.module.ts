@@ -7,6 +7,7 @@ import { HttpExceptionFilter } from './common/http-exception.filter.js';
 import { ResponseEnvelopeInterceptor } from './common/response-envelope.interceptor.js';
 import { validateEnv } from './config/env.schema.js';
 import { CompaniesModule } from './companies/companies.module.js';
+import { CustomersModule } from './customers/customers.module.js';
 import { ItemsModule } from './items/items.module.js';
 import { MastersModule } from './masters/masters.module.js';
 import { HealthModule } from './health/health.module.js';
@@ -24,6 +25,7 @@ import { SuppliersModule } from './suppliers/suppliers.module.js';
     ItemsModule,
     PartiesModule,
     SuppliersModule,
+    CustomersModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: ServiceAuthGuard },

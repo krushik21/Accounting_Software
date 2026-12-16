@@ -192,3 +192,32 @@ Service token and `X-Tenant-Id` required.
 | PUT | `/api/v1/tds-sections/{name}/account` | `{ account }` | `{ name, account }` (adds/updates company row in `Tax Withholding Category.accounts`) |
 | PUT | `/api/v1/suppliers/{ref}` | full supplier + addresses + contacts | `{ erpName, addresses: [{ ref, erpName }], contacts: [{ ref, erpName }] }` |
 | PUT | `/api/v1/suppliers/{ref}/bank-accounts/{bankRef}` | `{ supplierErpName, erpBankAccount?, bankName, accountHolderName, accountNumber, ifsc, branch?, isDefault, isActive }` | `{ erpBankAccount }` |
+
+## 8. Backend API: customers (built 2026-12-16)
+Bearer JWT required on every route.
+
+| Method | Path | Body / Query | Result | Errors |
+|---|---|---|---|---|
+| GET | `/api/customers` | `?search=&customerGroupId=&territoryId=&gstCategory=&active=&syncStatus=&page=&pageSize=` | `{ customers, total, page, pageSize }` | 400 |
+| GET | `/api/customers/:id` | | customer with addresses, contacts, bankAccounts | 400, 404 |
+| POST | `/api/customers` | `{ name, customerType, customerGroupId?, territoryId?, gstCategory, gstin?, pan?, paymentTermsId?, creditLimit?, notes?, addresses[], contacts? }` | customer (`code: CUST-XXXX`, PENDING) | 400, 404, 409 |
+| PATCH | `/api/customers/:id` | partial customer fields (`customerType`/`gstCategory`/`gstin`/`pan` locked once `isUsed`) | customer (PENDING) | 400, 404, 409 |
+| POST | `/api/customers/:id/disable` | | customer (`isActive: false`, PENDING) | 400, 404 |
+| POST | `/api/customers/:id/enable` | | customer (`isActive: true`, PENDING) | 400, 404 |
+| POST | `/api/customers/:id/retry-sync` | | customer (PENDING) | 400, 404, 409 |
+| POST | `/api/customers/:id/addresses` | `AddressInput` | customer (PENDING) | 400, 404, 409 |
+| PATCH | `/api/customers/:id/addresses/:addressId` | `UpdateCustomerAddressDto` | customer (PENDING) | 400, 404, 409 |
+| POST | `/api/customers/:id/contacts` | `ContactInput` | customer (PENDING) | 400, 404, 409 |
+| PATCH | `/api/customers/:id/contacts/:contactId` | `UpdateCustomerContactDto` | customer (PENDING) | 400, 404, 409 |
+| GET | `/api/customers/:id/bank-accounts` | | bank accounts | 400, 404 |
+| POST | `/api/customers/:id/bank-accounts` | `{ bankName, accountHolderName, accountNumber, ifsc, branch?, isDefault? }` | bank account (PENDING) | 400, 404, 409 |
+| PATCH | `/api/customers/:id/bank-accounts/:bankAccountId` | partial bank account fields | bank account (PENDING) | 400, 404, 409 |
+| POST | `/api/customers/:id/bank-accounts/:bankAccountId/retry-sync` | | bank account (PENDING) | 400, 404, 409 |
+
+## 9. Wrapper API: customers (built 2026-12-16)
+Service token and `X-Tenant-Id` required.
+
+| Method | Path | Body | Result |
+|---|---|---|---|
+| PUT | `/api/v1/customers/{ref}` | full customer + creditLimit + addresses + contacts | `{ erpName, addresses: [{ ref, erpName }], contacts: [{ ref, erpName }] }` |
+| PUT | `/api/v1/customers/{ref}/bank-accounts/{bankRef}` | `{ customerErpName, erpBankAccount?, bankName, accountHolderName, accountNumber, ifsc, branch?, isDefault, isActive }` | `{ erpBankAccount }` |

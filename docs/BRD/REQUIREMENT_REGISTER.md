@@ -11,7 +11,7 @@ Tracks every requirement through business approval, development and testing. BRD
 | AUTH | Authentication | FIRST RELEASE, requirements recorded 2026-12-14 |
 | COM | Company management | FIRST RELEASE, requirements approved 2026-12-14 (REQ-COM-001..007) |
 | MST | Default masters | FIRST RELEASE, scope approved 2026-12-14 (REQ-MST-001..009) |
-| CUS | Customer management | FIRST RELEASE (owner, 2026-12-14) |
+| CUS | Customer management | FIRST RELEASE, REQ-CUS-001..008 CODE_COMPLETED & PASSED 2026-12-16 |
 | SUP | Supplier management | FIRST RELEASE, REQ-SUP-001..011 CODE_COMPLETED & PASSED 2026-12-16 |
 | ITM | Item management | FIRST RELEASE, REQ-ITM-001..010 APPROVED 2026-12-15 |
 | SAL | Sales management | FIRST RELEASE (owner, 2026-12-14) |
@@ -66,7 +66,15 @@ Tracks every requirement through business approval, development and testing. BRD
 | REQ-MST-007 | Default masters | Optional standard terms and conditions | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Owner decision card 2026-12-14 |
 | REQ-MST-008 | Default masters | Invoice print details: logo, signature, bank details, registrations | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Docs check; owner decision card 2026-12-14 |
 | REQ-MST-009 | Default masters | TDS/TCS: tax withholding categories and ledger, assigned to parties (if applicable, Q-026) | APPROVED | NOT_STARTED | PENDING | Docs check; owner decision card 2026-12-14 |
-| REQ-CUS-001 | Customer | Create and maintain customers | DRAFT | NOT_STARTED | PENDING | Owner 2026-12-14 |
+| REQ-CUS-001 | Customer | Customers: auto-code (CUST-XXXX), name, type, group, territory, GST category, GSTIN, PAN | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Owner decision cards 2026-12-16 |
+| REQ-CUS-002 | Customer | Customer addresses: main billing + extra billing/shipping (shared rule) | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Owner decision cards 2026-12-16 |
+| REQ-CUS-003 | Customer | Customer contacts (shared rule) | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Owner decision cards 2026-12-16 |
+| REQ-CUS-004 | Customer | Customer bank accounts, one or more, one default | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Owner decision cards 2026-12-16 |
+| REQ-CUS-005 | Customer | Payment terms per customer (empty = company default) + optional credit limit | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Owner decision cards 2026-12-16 |
+| REQ-CUS-006 | Customer | Edit and disable rules (shared) | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Owner decision cards 2026-12-16 |
+| REQ-CUS-007 | Customer | Search and filter customers | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Owner decision cards 2026-12-16 |
+| REQ-CUS-008 | Customer | Sync customers, credit limits, and bank accounts to ERPNext (outbox) | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Owner decision cards 2026-12-16 |
+<!-- superseded: REQ-CUS-001 | Customer | Create and maintain customers | DRAFT | NOT_STARTED | PENDING | Owner 2026-12-14 -->
 | REQ-SUP-001 | Supplier | Suppliers: code, name, type, group, GST category, GSTIN, PAN | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Owner decision cards 2026-12-15 09:17-09:22 UTC; approved 09:29 UTC |
 | REQ-SUP-002 | Supplier | Supplier addresses: main billing + extra billing/shipping (shared rule) | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Owner decision cards 2026-12-15 09:17-09:22 UTC; approved 09:29 UTC |
 | REQ-SUP-003 | Supplier | Supplier contacts (shared rule) | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Owner decision cards 2026-12-15 09:17-09:22 UTC; approved 09:29 UTC |
