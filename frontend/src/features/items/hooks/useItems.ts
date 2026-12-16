@@ -90,7 +90,16 @@ export function useImportHsnCatalog() {
     mutationFn: () => itemsApi.importHsnCatalog(),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['hsn-codes'] });
+      void qc.invalidateQueries({ queryKey: ['hsn-catalog'] });
     },
+  });
+}
+
+export function useSearchHsnCatalog(search: string, enabled = true) {
+  return useQuery({
+    queryKey: ['hsn-catalog', search],
+    queryFn: () => itemsApi.searchHsnCatalog(search),
+    enabled,
   });
 }
 

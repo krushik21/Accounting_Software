@@ -17,7 +17,7 @@ import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { useDebounce } from '@/hooks/useDebounce';
 import { ApiClientError } from '@/services/api/api-error';
-import { useCreateHsnCode, useHsnCodes, useImportHsnCatalog } from '../hooks/useItems';
+import { useCreateHsnCode, useHsnCodes, useImportHsnCatalog, useSearchHsnCatalog } from '../hooks/useItems';
 import {
   GST_RATE_OPTIONS,
   hsnFormSchema,
@@ -70,10 +70,13 @@ const COLUMNS: ColumnDef<HsnCode, unknown>[] = [
 
 export function HsnTab({ canEdit }: { canEdit: boolean }) {
   const [search, setSearch] = useState('');
+  const [catalogSearch, setCatalogSearch] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
 
   const debouncedSearch = useDebounce(search, 300);
+  const debouncedCatalogSearch = useDebounce(catalogSearch, 250);
   const { data: hsns, isLoading, error, refetch } = useHsnCodes(debouncedSearch);
+  const { data: catalogMatches } = useSearchHsnCatalog(debouncedCatalogSearch, modalOpen);
   const createMutation = useCreateHsnCode();
   const importMutation = useImportHsnCatalog();
 
@@ -81,6 +84,7 @@ export function HsnTab({ canEdit }: { canEdit: boolean }) {
     register,
     handleSubmit,
     reset,
+    setValue,
     formState: { errors },
   } = useForm<HsnFormValues>({
     resolver: zodResolver(hsnFormSchema),
@@ -160,7 +164,9 @@ export function HsnTab({ canEdit }: { canEdit: boolean }) {
 
       {importMutation.isSuccess ? (
         <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-700">
-          Imported {importMutation.data.imported} HSN/SAC codes from GST catalog.
+          GST Catalog synced ({importMutation.data.total} total: {importMutation.data.added} added,{' '}
+          {importMutation.data.updated} updated). Use &ldquo;Add HSN / SAC&rdquo; to pick any code
+          and assign its GST rate.
         </div>
       ) : null}
 
@@ -189,6 +195,37 @@ export function HsnTab({ canEdit }: { canEdit: boolean }) {
               <span>{modalErr.message}</span>
             </div>
           ) : null}
+
+          <div className="space-y-2 rounded-lg border border-slate-200 bg-slate-50/70 p-3">
+            <p className="text-xs font-medium text-slate-700">
+              Search Imported GST Catalog (optional)
+            </p>
+            <Input
+              value={catalogSearch}
+              onChange={(e) => setCatalogSearch(e.target.value)}
+              placeholder="Search e.g. 5208, cotton, 9965..."
+              className="h-8 text-xs"
+            />
+            {catalogMatches && catalogMatches.length > 0 ? (
+              <div className="max-h-28 space-y-1 overflow-y-auto pt-1">
+                {catalogMatches.map((entry) => (
+                  <button
+                    key={entry.code}
+                    type="button"
+                    onClick={() => {
+                      setValue('code', entry.code, { shouldValidate: true });
+                      setValue('description', entry.description);
+                      setValue('kind', entry.code.startsWith('99') ? 'SERVICE' : 'GOODS');
+                    }}
+                    className="flex w-full items-start gap-2 rounded px-2 py-1 text-left text-xs hover:bg-blue-50"
+                  >
+                    <span className="font-mono font-semibold text-blue-700">{entry.code}</span>
+                    <span className="truncate text-slate-600">{entry.description}</span>
+                  </button>
+                ))}
+              </div>
+            ) : null}
+          </div>
 
           <div className="grid gap-3 sm:grid-cols-2">
             <FormField label="HSN / SAC Code" htmlFor="hsn-code" required error={errors.code?.message}>

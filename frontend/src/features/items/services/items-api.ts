@@ -72,10 +72,17 @@ export const itemsApi = {
     );
   },
 
-  importHsnCatalog(): Promise<{ imported: number }> {
-    return unwrapApiResponse<{ imported: number }>(
+  importHsnCatalog(): Promise<{ total: number; added: number; updated: number }> {
+    return unwrapApiResponse<{ total: number; added: number; updated: number }>(
       browserApiClient.post(API_ENDPOINTS.HSN_CODES.CATALOG_IMPORT),
     );
+  },
+
+  searchHsnCatalog(search: string): Promise<{ code: string; description: string }[]> {
+    const qs = search.trim() ? `?search=${encodeURIComponent(search.trim())}&limit=10` : '?limit=10';
+    return unwrapApiResponse<{ entries: { code: string; description: string }[] }>(
+      browserApiClient.get(`${API_ENDPOINTS.HSN_CODES.CATALOG}${qs}`),
+    ).then((res) => res.entries ?? []);
   },
 
   listAttributes(): Promise<ItemAttribute[]> {
