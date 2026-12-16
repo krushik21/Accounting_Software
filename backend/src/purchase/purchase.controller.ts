@@ -1,0 +1,362 @@
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Query,
+  Req,
+} from '@nestjs/common';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import type { Request } from 'express';
+import { CurrentUser, type AuthUser } from '../auth/auth-user.js';
+import { requestContext } from '../auth/request-context.js';
+import { EX_DN, EX_PAY, EX_PI, EX_PO, EX_PR, EX_PRET, EX_STOCK } from '../common/api-examples.js';
+import { ApiError, ApiNotFound, ApiSuccess, ApiValidationError } from '../common/api-responses.js';
+import {
+  CreateDebitNoteDto,
+  CreatePurchaseInvoiceDto,
+  CreatePurchaseOrderDto,
+  CreatePurchaseReceiptDto,
+  CreatePurchaseReturnDto,
+  CreateSupplierPaymentDto,
+  StockBalanceQuery,
+} from './dto/purchase.dto.js';
+import { PurchaseAccountingService } from './purchase-accounting.service.js';
+import { PurchaseDocsService } from './purchase-docs.service.js';
+
+const uuid = new ParseUUIDPipe({ version: '4' });
+const RETRY_NOTHING = () =>
+  ApiError(409, 'Nothing to retry: no failed sync for this record', 'CONFLICT_STATE');
+
+@ApiTags('purchase')
+@ApiBearerAuth('user')
+@ApiError(401, 'Not logged in, or the access token has expired or was revoked', 'UNAUTHENTICATED')
+@Controller('purchase-orders')
+export class PurchaseOrdersController {
+  constructor(private readonly docs: PurchaseDocsService) {}
+
+  @ApiOperation({ summary: 'List purchase orders (app-only, ADR-017)' })
+  @ApiSuccess(200, 'Purchase orders', [EX_PO])
+  @Get()
+  list() {
+    return this.docs.listOrders();
+  }
+
+  @ApiOperation({ summary: 'Get one purchase order by id' })
+  @ApiSuccess(200, 'Purchase order', EX_PO)
+  @ApiValidationError()
+  @ApiNotFound('Purchase order')
+  @Get(':id')
+  get(@Param('id', uuid) id: string) {
+    return this.docs.getOrder(id);
+  }
+
+  @ApiOperation({ summary: 'Create a draft purchase order (PO-XXXX)' })
+  @ApiSuccess(201, 'Draft purchase order created', EX_PO)
+  @ApiValidationError()
+  @ApiNotFound('Company, supplier, item, or unit')
+  @ApiError(409, 'Company not ready or disabled master reference', 'CONFLICT_STATE')
+  @Post()
+  create(@CurrentUser() u: AuthUser, @Body() dto: CreatePurchaseOrderDto) {
+    return this.docs.createOrder(u.id, dto);
+  }
+
+  @ApiOperation({ summary: 'Submit a draft purchase order' })
+  @ApiSuccess(200, 'Purchase order submitted', { ...EX_PO, status: 'SUBMITTED' })
+  @ApiValidationError()
+  @ApiNotFound('Purchase order')
+  @ApiError(409, 'Only DRAFT purchase orders can be submitted', 'CONFLICT_STATE')
+  @Post(':id/submit')
+  @HttpCode(200)
+  submit(@Param('id', uuid) id: string) {
+    return this.docs.submitOrder(id);
+  }
+
+  @ApiOperation({ summary: 'Cancel a purchase order (if no receipts exist)' })
+  @ApiSuccess(200, 'Purchase order cancelled', { ...EX_PO, status: 'CANCELLED' })
+  @ApiValidationError()
+  @ApiNotFound('Purchase order')
+  @ApiError(409, 'Cannot cancel a purchase order with receipts', 'CONFLICT_STATE')
+  @Post(':id/cancel')
+  @HttpCode(200)
+  cancel(@Param('id', uuid) id: string) {
+    return this.docs.cancelOrder(id);
+  }
+}
+
+@ApiTags('purchase')
+@ApiBearerAuth('user')
+@ApiError(401, 'Not logged in, or the access token has expired or was revoked', 'UNAUTHENTICATED')
+@Controller('purchase-receipts')
+export class PurchaseReceiptsController {
+  constructor(private readonly docs: PurchaseDocsService) {}
+
+  @ApiOperation({ summary: 'List purchase receipts (app-only, ADR-017)' })
+  @ApiSuccess(200, 'Purchase receipts', [EX_PR])
+  @Get()
+  list() {
+    return this.docs.listReceipts();
+  }
+
+  @ApiOperation({ summary: 'Get one purchase receipt by id' })
+  @ApiSuccess(200, 'Purchase receipt', EX_PR)
+  @ApiValidationError()
+  @ApiNotFound('Purchase receipt')
+  @Get(':id')
+  get(@Param('id', uuid) id: string) {
+    return this.docs.getReceipt(id);
+  }
+
+  @ApiOperation({ summary: 'Create a draft purchase receipt (PR-XXXX)' })
+  @ApiSuccess(201, 'Draft purchase receipt created', EX_PR)
+  @ApiValidationError()
+  @ApiNotFound('Company, supplier, warehouse, PO, item, or unit')
+  @ApiError(409, 'Company/PO not ready or disabled master reference', 'CONFLICT_STATE')
+  @Post()
+  create(@CurrentUser() u: AuthUser, @Body() dto: CreatePurchaseReceiptDto) {
+    return this.docs.createReceipt(u.id, dto);
+  }
+
+  @ApiOperation({ summary: 'Submit a draft purchase receipt (adds local stock & updates PO received qty)' })
+  @ApiSuccess(200, 'Purchase receipt submitted', { ...EX_PR, status: 'SUBMITTED' })
+  @ApiValidationError()
+  @ApiNotFound('Purchase receipt')
+  @ApiError(409, 'Only DRAFT purchase receipts can be submitted', 'CONFLICT_STATE')
+  @Post(':id/submit')
+  @HttpCode(200)
+  submit(@Param('id', uuid) id: string) {
+    return this.docs.submitReceipt(id);
+  }
+}
+
+@ApiTags('purchase')
+@ApiBearerAuth('user')
+@ApiError(401, 'Not logged in, or the access token has expired or was revoked', 'UNAUTHENTICATED')
+@Controller('purchase-returns')
+export class PurchaseReturnsController {
+  constructor(private readonly docs: PurchaseDocsService) {}
+
+  @ApiOperation({ summary: 'List purchase returns (goods side, app-only, ADR-017)' })
+  @ApiSuccess(200, 'Purchase returns', [EX_PRET])
+  @Get()
+  list() {
+    return this.docs.listReturns();
+  }
+
+  @ApiOperation({ summary: 'Get one purchase return by id' })
+  @ApiSuccess(200, 'Purchase return', EX_PRET)
+  @ApiValidationError()
+  @ApiNotFound('Purchase return')
+  @Get(':id')
+  get(@Param('id', uuid) id: string) {
+    return this.docs.getReturn(id);
+  }
+
+  @ApiOperation({ summary: 'Create a draft purchase return against a submitted purchase receipt' })
+  @ApiSuccess(201, 'Draft purchase return created', EX_PRET)
+  @ApiValidationError()
+  @ApiNotFound('Company, purchase receipt, or receipt line')
+  @ApiError(409, 'Purchase receipt not submitted', 'CONFLICT_STATE')
+  @Post()
+  create(@CurrentUser() u: AuthUser, @Body() dto: CreatePurchaseReturnDto) {
+    return this.docs.createReturn(u.id, dto);
+  }
+
+  @ApiOperation({ summary: 'Submit a draft purchase return (reduces local stock)' })
+  @ApiSuccess(200, 'Purchase return submitted', { ...EX_PRET, status: 'SUBMITTED' })
+  @ApiValidationError()
+  @ApiNotFound('Purchase return')
+  @ApiError(409, 'Only DRAFT purchase returns can be submitted or qty exceeded', 'CONFLICT_STATE')
+  @Post(':id/submit')
+  @HttpCode(200)
+  submit(@Param('id', uuid) id: string) {
+    return this.docs.submitReturn(id);
+  }
+}
+
+@ApiTags('purchase')
+@ApiBearerAuth('user')
+@ApiError(401, 'Not logged in, or the access token has expired or was revoked', 'UNAUTHENTICATED')
+@Controller('stock')
+export class StockController {
+  constructor(private readonly docs: PurchaseDocsService) {}
+
+  @ApiOperation({ summary: 'Get local stock balance per item, warehouse, UOM, and lot (ADR-017)' })
+  @ApiSuccess(200, 'Stock balances', [EX_STOCK])
+  @ApiValidationError()
+  @Get('balance')
+  balance(@Query() q: StockBalanceQuery) {
+    return this.docs.stockBalance(q);
+  }
+}
+
+@ApiTags('purchase')
+@ApiBearerAuth('user')
+@ApiError(401, 'Not logged in, or the access token has expired or was revoked', 'UNAUTHENTICATED')
+@Controller('purchase-invoices')
+export class PurchaseInvoicesController {
+  constructor(private readonly acc: PurchaseAccountingService) {}
+
+  @ApiOperation({ summary: 'List purchase invoices' })
+  @ApiSuccess(200, 'Purchase invoices', [EX_PI])
+  @Get()
+  list() {
+    return this.acc.listInvoices();
+  }
+
+  @ApiOperation({ summary: 'Get one purchase invoice by id' })
+  @ApiSuccess(200, 'Purchase invoice', EX_PI)
+  @ApiValidationError()
+  @ApiNotFound('Purchase invoice')
+  @Get(':id')
+  get(@Param('id', uuid) id: string) {
+    return this.acc.getInvoice(id);
+  }
+
+  @ApiOperation({ summary: 'Create a draft purchase invoice (computes GST from HSN & supplier state)' })
+  @ApiSuccess(201, 'Draft purchase invoice created', EX_PI)
+  @ApiValidationError()
+  @ApiNotFound('Company, supplier, item, or unit')
+  @ApiError(409, 'Duplicate supplier billNo or disabled master reference', 'CONFLICT_STATE')
+  @Post()
+  create(@CurrentUser() u: AuthUser, @Body() dto: CreatePurchaseInvoiceDto) {
+    return this.acc.createInvoice(u.id, dto);
+  }
+
+  @ApiOperation({ summary: 'Submit a draft purchase invoice (marks supplier/items used & syncs to ERPNext)' })
+  @ApiSuccess(200, 'Submitted; sync queued', { ...EX_PI, status: 'SUBMITTED' })
+  @ApiValidationError()
+  @ApiNotFound('Purchase invoice')
+  @ApiError(409, 'Only DRAFT purchase invoices can be submitted', 'CONFLICT_STATE')
+  @Post(':id/submit')
+  @HttpCode(200)
+  submit(@CurrentUser() u: AuthUser, @Param('id', uuid) id: string, @Req() req: Request) {
+    return this.acc.submitInvoice(u.id, id, requestContext(req));
+  }
+
+  @ApiOperation({ summary: 'Retry a failed purchase invoice sync' })
+  @ApiSuccess(200, 'Retry queued', EX_PI)
+  @ApiValidationError()
+  @ApiNotFound('Purchase invoice')
+  @RETRY_NOTHING()
+  @Post(':id/retry-sync')
+  @HttpCode(200)
+  retrySync(@Param('id', uuid) id: string) {
+    return this.acc.retryInvoiceSync(id);
+  }
+}
+
+@ApiTags('purchase')
+@ApiBearerAuth('user')
+@ApiError(401, 'Not logged in, or the access token has expired or was revoked', 'UNAUTHENTICATED')
+@Controller('debit-notes')
+export class DebitNotesController {
+  constructor(private readonly acc: PurchaseAccountingService) {}
+
+  @ApiOperation({ summary: 'List debit notes' })
+  @ApiSuccess(200, 'Debit notes', [EX_DN])
+  @Get()
+  list() {
+    return this.acc.listDebitNotes();
+  }
+
+  @ApiOperation({ summary: 'Get one debit note by id' })
+  @ApiSuccess(200, 'Debit note', EX_DN)
+  @ApiValidationError()
+  @ApiNotFound('Debit note')
+  @Get(':id')
+  get(@Param('id', uuid) id: string) {
+    return this.acc.getDebitNote(id);
+  }
+
+  @ApiOperation({ summary: 'Create a draft debit note against a submitted purchase invoice' })
+  @ApiSuccess(201, 'Draft debit note created', EX_DN)
+  @ApiValidationError()
+  @ApiNotFound('Company, purchase invoice, or line')
+  @ApiError(409, 'Purchase invoice not submitted', 'CONFLICT_STATE')
+  @Post()
+  create(@CurrentUser() u: AuthUser, @Body() dto: CreateDebitNoteDto) {
+    return this.acc.createDebitNote(u.id, dto);
+  }
+
+  @ApiOperation({ summary: 'Submit a draft debit note (reduces invoice outstanding & syncs to ERPNext)' })
+  @ApiSuccess(200, 'Submitted; sync queued', { ...EX_DN, status: 'SUBMITTED' })
+  @ApiValidationError()
+  @ApiNotFound('Debit note')
+  @ApiError(409, 'Only DRAFT debit notes can be submitted', 'CONFLICT_STATE')
+  @Post(':id/submit')
+  @HttpCode(200)
+  submit(@CurrentUser() u: AuthUser, @Param('id', uuid) id: string, @Req() req: Request) {
+    return this.acc.submitDebitNote(u.id, id, requestContext(req));
+  }
+
+  @ApiOperation({ summary: 'Retry a failed debit note sync' })
+  @ApiSuccess(200, 'Retry queued', EX_DN)
+  @ApiValidationError()
+  @ApiNotFound('Debit note')
+  @RETRY_NOTHING()
+  @Post(':id/retry-sync')
+  @HttpCode(200)
+  retrySync(@Param('id', uuid) id: string) {
+    return this.acc.retryDebitNoteSync(id);
+  }
+}
+
+@ApiTags('purchase')
+@ApiBearerAuth('user')
+@ApiError(401, 'Not logged in, or the access token has expired or was revoked', 'UNAUTHENTICATED')
+@Controller('supplier-payments')
+export class SupplierPaymentsController {
+  constructor(private readonly acc: PurchaseAccountingService) {}
+
+  @ApiOperation({ summary: 'List supplier payments' })
+  @ApiSuccess(200, 'Supplier payments', [EX_PAY])
+  @Get()
+  list() {
+    return this.acc.listPayments();
+  }
+
+  @ApiOperation({ summary: 'Get one supplier payment by id' })
+  @ApiSuccess(200, 'Supplier payment', EX_PAY)
+  @ApiValidationError()
+  @ApiNotFound('Supplier payment')
+  @Get(':id')
+  get(@Param('id', uuid) id: string) {
+    return this.acc.getPayment(id);
+  }
+
+  @ApiOperation({ summary: 'Create a draft supplier payment allocated to submitted purchase invoices' })
+  @ApiSuccess(201, 'Draft supplier payment created', EX_PAY)
+  @ApiValidationError()
+  @ApiNotFound('Company, supplier, bank account, or invoice')
+  @ApiError(409, 'Invalid invoice status or disabled reference', 'CONFLICT_STATE')
+  @Post()
+  create(@CurrentUser() u: AuthUser, @Body() dto: CreateSupplierPaymentDto) {
+    return this.acc.createPayment(u.id, dto);
+  }
+
+  @ApiOperation({ summary: 'Submit a draft supplier payment (updates paid/outstanding & syncs Payment Entry)' })
+  @ApiSuccess(200, 'Submitted; sync queued', { ...EX_PAY, status: 'SUBMITTED' })
+  @ApiValidationError()
+  @ApiNotFound('Supplier payment')
+  @ApiError(409, 'Only DRAFT payments can be submitted or outstanding exceeded', 'CONFLICT_STATE')
+  @Post(':id/submit')
+  @HttpCode(200)
+  submit(@CurrentUser() u: AuthUser, @Param('id', uuid) id: string, @Req() req: Request) {
+    return this.acc.submitPayment(u.id, id, requestContext(req));
+  }
+
+  @ApiOperation({ summary: 'Retry a failed supplier payment sync' })
+  @ApiSuccess(200, 'Retry queued', EX_PAY)
+  @ApiValidationError()
+  @ApiNotFound('Supplier payment')
+  @RETRY_NOTHING()
+  @Post(':id/retry-sync')
+  @HttpCode(200)
+  retrySync(@Param('id', uuid) id: string) {
+    return this.acc.retryPaymentSync(id);
+  }
+}

@@ -1,0 +1,230 @@
+import { Injectable } from '@nestjs/common';
+import { ErpNextClient } from '../erpnext/erpnext.client.js';
+import { PrismaService } from '../prisma/prisma.service.js';
+import { requireActiveTenant } from '../tenants/active-tenant.js';
+import type { DebitNoteDto, PurchaseInvoiceDto, SupplierPaymentDto } from './dto/purchase.dto.js';
+
+interface ErpCompany {
+  name: string;
+  abbr: string;
+  gstin?: string | null;
+  default_payable_account?: string | null;
+  default_cash_account?: string | null;
+}
+
+interface ErpVoucher {
+  name: string;
+  docstatus: 0 | 1 | 2;
+}
+
+@Injectable()
+export class PurchaseService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly erp: ErpNextClient,
+  ) {}
+
+  async syncPurchaseInvoice(
+    tenantId: string,
+    dto: PurchaseInvoiceDto,
+  ): Promise<{ erpName: string }> {
+    const co = await this.companyDoc(tenantId);
+    if (dto.erpName) {
+      const cur = await this.erp.getDoc<ErpVoucher>('Purchase Invoice', dto.erpName);
+      if (cur) {
+        if (dto.status === 'CANCELLED' && cur.docstatus === 1) {
+          await this.erp.updateDoc('Purchase Invoice', cur.name, { docstatus: 2 });
+        } else if (dto.status === 'SUBMITTED' && cur.docstatus === 0) {
+          await this.erp.updateDoc('Purchase Invoice', cur.name, { docstatus: 1 });
+        }
+        return { erpName: cur.name };
+      }
+    }
+
+    const sup = await this.erp.getDoc<{
+      supplier_primary_address?: string | null;
+      gstin?: string | null;
+    }>('Supplier', dto.supplierErpName);
+    if (sup?.supplier_primary_address && sup?.gstin) {
+      const addr = await this.erp.getDoc<{ gstin?: string | null }>('Address', sup.supplier_primary_address);
+      if (addr && !addr.gstin) {
+        await this.erp.updateDoc('Address', sup.supplier_primary_address, { gstin: sup.gstin });
+      }
+    }
+    const taxes = this.buildInputGstTaxes(co.abbr, dto.cgstAmount, dto.sgstAmount, dto.igstAmount);
+    const doc = await this.erp.insertDoc<{ name: string }>('Purchase Invoice', {
+      title: `${dto.code} - ${dto.supplierErpName}`,
+      company: co.name,
+      supplier: dto.supplierErpName,
+      ...(sup?.supplier_primary_address ? { supplier_address: sup.supplier_primary_address } : {}),
+      ...(sup?.gstin ? { supplier_gstin: sup.gstin } : {}),
+      ...(co.gstin ? { company_gstin: co.gstin } : {}),
+      bill_no: dto.billNo,
+      bill_date: dto.billDate,
+      posting_date: dto.postingDate,
+      set_posting_time: 1,
+      currency: 'INR',
+      conversion_rate: 1,
+      update_stock: 0,
+      credit_to: co.default_payable_account || `Creditors - ${co.abbr}`,
+      ...(dto.paymentTerms ? { payment_terms_template: dto.paymentTerms } : {}),
+      apply_tds: dto.applyTds ? 1 : 0,
+      ...(dto.applyTds && dto.tdsCategory ? { tax_withholding_category: dto.tdsCategory } : {}),
+      items: dto.items.map((i) => ({
+        item_code: i.itemCode,
+        qty: i.qty,
+        rate: i.rate,
+        uom: i.uom,
+      })),
+      ...(taxes.length ? { taxes } : {}),
+    });
+    if (dto.status === 'SUBMITTED') {
+      await this.erp.updateDoc('Purchase Invoice', doc.name, { docstatus: 1 });
+    }
+    return { erpName: doc.name };
+  }
+
+  async syncDebitNote(tenantId: string, dto: DebitNoteDto): Promise<{ erpName: string }> {
+    const co = await this.companyDoc(tenantId);
+    if (dto.erpName) {
+      const cur = await this.erp.getDoc<ErpVoucher>('Purchase Invoice', dto.erpName);
+      if (cur) {
+        if (dto.status === 'CANCELLED' && cur.docstatus === 1) {
+          await this.erp.updateDoc('Purchase Invoice', cur.name, { docstatus: 2 });
+        }
+        return { erpName: cur.name };
+      }
+    }
+
+    const sup = await this.erp.getDoc<{
+      supplier_primary_address?: string | null;
+      gstin?: string | null;
+    }>('Supplier', dto.supplierErpName);
+    const origPi = await this.erp.getDoc<{ items?: { name: string; item_code: string }[] }>(
+      'Purchase Invoice',
+      dto.returnAgainstErpName,
+    );
+    const taxes = this.buildInputGstTaxes(
+      co.abbr,
+      -Math.abs(dto.cgstAmount),
+      -Math.abs(dto.sgstAmount),
+      -Math.abs(dto.igstAmount),
+    );
+    const doc = await this.erp.insertDoc<{ name: string }>('Purchase Invoice', {
+      title: `${dto.code} - ${dto.supplierErpName}`,
+      is_return: 1,
+      return_against: dto.returnAgainstErpName,
+      update_outstanding_for_self: 0,
+      company: co.name,
+      supplier: dto.supplierErpName,
+      bill_no: dto.code,
+      bill_date: dto.postingDate,
+      ...(sup?.supplier_primary_address ? { supplier_address: sup.supplier_primary_address } : {}),
+      ...(sup?.gstin ? { supplier_gstin: sup.gstin } : {}),
+      ...(co.gstin ? { company_gstin: co.gstin } : {}),
+      posting_date: dto.postingDate,
+      set_posting_time: 1,
+      currency: 'INR',
+      conversion_rate: 1,
+      update_stock: 0,
+      credit_to: co.default_payable_account || `Creditors - ${co.abbr}`,
+      remarks: dto.reason ?? undefined,
+      items: dto.items.map((i) => {
+        const piRow = origPi?.items?.find((r) => r.item_code === i.itemCode);
+        return {
+          item_code: i.itemCode,
+          qty: -Math.abs(i.qty),
+          rate: i.rate,
+          uom: i.uom,
+          ...(piRow ? { purchase_invoice_item: piRow.name } : {}),
+        };
+      }),
+      ...(taxes.length ? { taxes } : {}),
+    });
+    if (dto.status === 'SUBMITTED') {
+      await this.erp.updateDoc('Purchase Invoice', doc.name, { docstatus: 1 });
+    }
+    return { erpName: doc.name };
+  }
+
+  async syncSupplierPayment(
+    tenantId: string,
+    dto: SupplierPaymentDto,
+  ): Promise<{ erpName: string }> {
+    const co = await this.companyDoc(tenantId);
+    if (dto.erpName) {
+      const cur = await this.erp.getDoc<ErpVoucher>('Payment Entry', dto.erpName);
+      if (cur) {
+        if (dto.status === 'CANCELLED' && cur.docstatus === 1) {
+          await this.erp.updateDoc('Payment Entry', cur.name, { docstatus: 2 });
+        }
+        return { erpName: cur.name };
+      }
+    }
+
+    const paidFrom =
+      dto.bankLedger || co.default_cash_account || `Cash - ${co.abbr}`;
+    const paidTo = co.default_payable_account || `Creditors - ${co.abbr}`;
+    const doc = await this.erp.insertDoc<{ name: string }>('Payment Entry', {
+      payment_type: 'Pay',
+      company: co.name,
+      posting_date: dto.postingDate,
+      mode_of_payment: dto.modeOfPayment,
+      party_type: 'Supplier',
+      party: dto.supplierErpName,
+      paid_from: paidFrom,
+      paid_to: paidTo,
+      paid_amount: dto.amount,
+      received_amount: dto.amount,
+      source_exchange_rate: 1,
+      target_exchange_rate: 1,
+      ...(dto.referenceNo ? { reference_no: dto.referenceNo } : {}),
+      ...(dto.referenceDate ? { reference_date: dto.referenceDate } : {}),
+      references: dto.allocations.map((a) => ({
+        reference_doctype: 'Purchase Invoice',
+        reference_name: a.invoiceErpName,
+        allocated_amount: a.allocatedAmount,
+      })),
+    });
+    if (dto.status === 'SUBMITTED') {
+      await this.erp.updateDoc('Payment Entry', doc.name, { docstatus: 1 });
+    }
+    return { erpName: doc.name };
+  }
+
+  private buildInputGstTaxes(abbr: string, cgst: number, sgst: number, igst: number) {
+    const rows: Record<string, unknown>[] = [];
+    if (cgst !== 0) {
+      rows.push({
+        charge_type: 'Actual',
+        account_head: `Input Tax CGST - ${abbr}`,
+        description: 'Input Tax CGST',
+        tax_amount: cgst,
+      });
+    }
+    if (sgst !== 0) {
+      rows.push({
+        charge_type: 'Actual',
+        account_head: `Input Tax SGST - ${abbr}`,
+        description: 'Input Tax SGST',
+        tax_amount: sgst,
+      });
+    }
+    if (igst !== 0) {
+      rows.push({
+        charge_type: 'Actual',
+        account_head: `Input Tax IGST - ${abbr}`,
+        description: 'Input Tax IGST',
+        tax_amount: igst,
+      });
+    }
+    return rows;
+  }
+
+  private async companyDoc(tenantId: string): Promise<ErpCompany> {
+    const tenant = await requireActiveTenant(this.prisma, tenantId);
+    const co = await this.erp.getDoc<ErpCompany>('Company', tenant.erpCompany);
+    if (!co) throw new Error(`ERPNext Company not found: ${tenant.erpCompany}`);
+    return co;
+  }
+}

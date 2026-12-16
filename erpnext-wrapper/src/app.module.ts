@@ -13,6 +13,7 @@ import { MastersModule } from './masters/masters.module.js';
 import { HealthModule } from './health/health.module.js';
 import { PartiesModule } from './parties/parties.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
+import { PurchaseModule } from './purchase/purchase.module.js';
 import { SuppliersModule } from './suppliers/suppliers.module.js';
 
 @Module({
@@ -26,6 +27,7 @@ import { SuppliersModule } from './suppliers/suppliers.module.js';
     PartiesModule,
     SuppliersModule,
     CustomersModule,
+    PurchaseModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: ServiceAuthGuard },

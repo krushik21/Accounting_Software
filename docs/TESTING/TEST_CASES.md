@@ -130,3 +130,12 @@ Automated: `backend/test/customers.e2e-spec.ts` (real PostgreSQL, Wrapper replac
 | Date | Commit / env | Result | Notes |
 |---|---|---|---|
 | 2026-12-16 | feature/CUS-customers, iMac, PostgreSQL 16 + real ERPNext 16 + India Compliance | **PASS** | Automated: 3/3 E2E tests in `customers.e2e-spec.ts`, 32/32 backend unit tests, 72/72 wrapper unit tests, 4/4 `api-docs.e2e-spec.ts` on both apps. Live ERPNext: created registered customer `CUST-0001` (`24AAACR5055K1ZD`, PAN `AAACR5055K`, credit limit `500000`, primary billing + shipping addresses, primary contact) and unregistered customer `CUST-0002` (`ABCPK1234F`, contact), added HDFC & ICICI bank accounts with default switch, and tested disable/enable. Verified `Customer`, `Address`, `Contact`, and `Bank Account` directly in ERPNext. |
+
+## TC-PUR: Purchase Orders, Receipts, Returns, Stock, Invoices, Debit Notes & Payments (REQ-PUR-001..007)
+
+Automated: `backend/test/purchase.e2e-spec.ts` (real PostgreSQL, Wrapper replaced by a recorder), `erpnext-wrapper/src/purchase/purchase.service.spec.ts`.
+
+### Results
+| Date | Commit / env | Result | Notes |
+|---|---|---|---|
+| 2026-12-16 | feature/PUR-purchase, iMac, PostgreSQL 16 + real ERPNext 16 + India Compliance | **PASS** | Automated: `purchase.e2e-spec.ts` (1/1 full flow), `erpnext-wrapper` unit tests (74/74), `api-docs.e2e-spec.ts` (4/4 both apps). Live ERPNext: submitted PO (`PO-0007`), PR (`PR-0007`, stock +100), Purchase Return (`PRET-0007`, stock -10 → 90), Purchase Invoice (`PINV-0007` → `PINV-26-00004`, ₹26,250 incl. GST, `update_stock: 0`), Debit Note (`DN-0004` → `PINV-26-00005`, -₹2,625, `is_return: 1`), and Supplier Payment (`PAY-0001` → `ACC-PAY-2026-00001`, ₹23,625). Verified `Purchase Invoice` (`outstanding_amount: 0.0`) and `Payment Entry` directly in ERPNext. |
