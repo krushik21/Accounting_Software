@@ -50,7 +50,6 @@ export const hsnFormSchema = z.object({
     .trim()
     .regex(/^([0-9]{6}|[0-9]{8})$/, 'HSN / SAC code must be 6 or 8 digits'),
   description: z.string().trim().max(300, 'Description max 300 characters').optional().or(z.literal('')),
-  kind: z.enum(['GOODS', 'SERVICE'], { message: 'Select kind' }),
   gstRate: z.number({ message: 'Select GST rate' }),
   gstTreatment: z.enum(['TAXABLE', 'NIL_RATED', 'EXEMPT', 'NON_GST'], {
     message: 'Select GST treatment',

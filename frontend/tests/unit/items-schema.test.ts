@@ -73,12 +73,11 @@ describe('itemFormSchema', () => {
 });
 
 describe('hsnFormSchema', () => {
-  it('validates 4–8 digit HSN code', () => {
+  it('validates 6 or 8 digit HSN code', () => {
     expect(
       hsnFormSchema.safeParse({
         code: '620520',
         description: 'Cotton shirts',
-        kind: 'GOODS',
         gstRate: 5,
         gstTreatment: 'TAXABLE',
         validFrom: '2025-09-22',
@@ -88,7 +87,6 @@ describe('hsnFormSchema', () => {
     expect(
       hsnFormSchema.safeParse({
         code: '12',
-        kind: 'GOODS',
         gstRate: 5,
         gstTreatment: 'TAXABLE',
         validFrom: '2025-09-22',

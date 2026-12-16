@@ -123,9 +123,8 @@ export function HsnTab({ canEdit }: { canEdit: boolean }) {
     defaultValues: {
       code: '',
       description: '',
-      kind: 'GOODS',
-      gstRate: 5,
-      gstTreatment: 'TAXABLE',
+      gstRate: Number.NaN,
+      gstTreatment: '' as 'TAXABLE',
       validFrom: '2025-09-22',
     },
   });
@@ -135,7 +134,6 @@ export function HsnTab({ canEdit }: { canEdit: boolean }) {
     reset({
       code: '',
       description: '',
-      kind: '' as ItemType,
       gstRate: Number.NaN,
       gstTreatment: '' as 'TAXABLE',
       validFrom: '2025-09-22',
@@ -148,7 +146,6 @@ export function HsnTab({ canEdit }: { canEdit: boolean }) {
     reset({
       code: entry.code,
       description: entry.description.slice(0, 300),
-      kind: entry.code.startsWith('99') ? 'SERVICE' : 'GOODS',
       gstRate: Number.NaN,
       gstTreatment: '' as 'TAXABLE',
       validFrom: '2025-09-22',
@@ -161,7 +158,6 @@ export function HsnTab({ canEdit }: { canEdit: boolean }) {
       {
         code: values.code,
         description: values.description?.trim() || undefined,
-        kind: values.kind,
         rates: [
           {
             validFrom: values.validFrom,
@@ -374,11 +370,13 @@ export function HsnTab({ canEdit }: { canEdit: boolean }) {
                 <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
                 <span>{modalErr.message}</span>
               </div>
-              {modalErr.details.length > 0 ? (
+              {modalErr.details.filter((d) => d.issue !== modalErr.message).length > 0 ? (
                 <ul className="mt-1 list-disc space-y-0.5 pl-6">
-                  {modalErr.details.map((d, i) => (
-                    <li key={i}>{d.issue}</li>
-                  ))}
+                  {modalErr.details
+                    .filter((d) => d.issue !== modalErr.message)
+                    .map((d, i) => (
+                      <li key={i}>{d.issue}</li>
+                    ))}
                 </ul>
               ) : null}
             </div>
@@ -404,8 +402,7 @@ export function HsnTab({ canEdit }: { canEdit: boolean }) {
                     type="button"
                     onClick={() => {
                       setValue('code', entry.code, { shouldValidate: true });
-                      setValue('description', entry.description);
-                      setValue('kind', entry.code.startsWith('99') ? 'SERVICE' : 'GOODS');
+                      setValue('description', entry.description.slice(0, 300));
                     }}
                     className="flex w-full items-start gap-2 rounded px-2 py-1 text-left text-xs hover:bg-blue-50"
                   >
@@ -417,19 +414,9 @@ export function HsnTab({ canEdit }: { canEdit: boolean }) {
             ) : null}
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-2">
-            <FormField label="HSN / SAC Code" htmlFor="hsn-code" required error={errors.code?.message}>
-              <Input id="hsn-code" placeholder="620520" className="font-mono" {...register('code')} />
-            </FormField>
-
-            <FormField label="Kind" htmlFor="hsn-kind" required error={errors.kind?.message}>
-              <Select id="hsn-kind" {...register('kind')}>
-                <option value="">Select kind</option>
-                <option value="GOODS">GOODS (HSN)</option>
-                <option value="SERVICE">SERVICE (SAC)</option>
-              </Select>
-            </FormField>
-          </div>
+          <FormField label="HSN / SAC Code" htmlFor="hsn-code" required error={errors.code?.message}>
+            <Input id="hsn-code" placeholder="620520 (99xxxx for Service)" className="font-mono" {...register('code')} />
+          </FormField>
 
           <FormField
             label="Description"

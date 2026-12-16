@@ -29,7 +29,6 @@ export interface HsnCode {
 export interface CreateHsnCodeInput {
   code: string;
   description?: string;
-  kind: ItemType;
   rates?: {
     validFrom: string;
     gstRate: number;
