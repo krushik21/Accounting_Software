@@ -69,6 +69,7 @@ const COLUMNS: ColumnDef<HsnCode, unknown>[] = [
 ];
 
 export function HsnTab({ canEdit }: { canEdit: boolean }) {
+  const [view, setView] = useState<'configured' | 'catalog'>('configured');
   const [search, setSearch] = useState('');
   const [catalogSearch, setCatalogSearch] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
@@ -76,7 +77,10 @@ export function HsnTab({ canEdit }: { canEdit: boolean }) {
   const debouncedSearch = useDebounce(search, 300);
   const debouncedCatalogSearch = useDebounce(catalogSearch, 250);
   const { data: hsns, isLoading, error, refetch } = useHsnCodes(debouncedSearch);
-  const { data: catalogMatches } = useSearchHsnCatalog(debouncedCatalogSearch, modalOpen);
+  const {
+    data: catalogMatches,
+    isLoading: catalogLoading,
+  } = useSearchHsnCatalog(debouncedCatalogSearch, modalOpen || view === 'catalog');
   const createMutation = useCreateHsnCode();
   const importMutation = useImportHsnCatalog();
 
@@ -111,6 +115,19 @@ export function HsnTab({ canEdit }: { canEdit: boolean }) {
     setModalOpen(true);
   };
 
+  const openModalWithCatalogEntry = (entry: { code: string; description: string }) => {
+    createMutation.reset();
+    reset({
+      code: entry.code,
+      description: entry.description,
+      kind: entry.code.startsWith('99') ? 'SERVICE' : 'GOODS',
+      gstRate: 5,
+      gstTreatment: 'TAXABLE',
+      validFrom: '2025-09-22',
+    });
+    setModalOpen(true);
+  };
+
   const onSubmit = (values: HsnFormValues) => {
     createMutation.mutate(
       {
@@ -134,51 +151,133 @@ export function HsnTab({ canEdit }: { canEdit: boolean }) {
 
   return (
     <div className="space-y-4">
-      <FilterBar
-        actions={
-          canEdit ? (
-            <div className="flex flex-wrap gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => importMutation.mutate()}
-                disabled={importMutation.isPending}
+      <div className="flex flex-wrap items-center gap-2">
+        <Button
+          variant={view === 'configured' ? 'default' : 'outline'}
+          size="sm"
+          onClick={() => setView('configured')}
+        >
+          Configured HSN / SAC ({hsns?.length ?? 0})
+        </Button>
+        <Button
+          variant={view === 'catalog' ? 'default' : 'outline'}
+          size="sm"
+          onClick={() => setView('catalog')}
+        >
+          Browse GST Catalog
+        </Button>
+      </div>
+
+      {view === 'configured' ? (
+        <>
+          <FilterBar
+            actions={
+              canEdit ? (
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => importMutation.mutate()}
+                    disabled={importMutation.isPending}
+                  >
+                    <Download className="h-4 w-4" />
+                    {importMutation.isPending ? 'Importing...' : 'Import GST Catalog'}
+                  </Button>
+                  <Button size="sm" onClick={openModal}>
+                    <Plus className="h-4 w-4" />
+                    Add HSN / SAC
+                  </Button>
+                </div>
+              ) : null
+            }
+          >
+            <SearchInput
+              value={search}
+              onChange={setSearch}
+              placeholder="Search configured HSN / SAC code or description..."
+            />
+          </FilterBar>
+
+          {importMutation.isSuccess ? (
+            <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-700">
+              GST Catalog synced ({importMutation.data.total} total: {importMutation.data.added}{' '}
+              added, {importMutation.data.updated} updated). Switch to{' '}
+              <button
+                type="button"
+                onClick={() => setView('catalog')}
+                className="font-semibold underline"
               >
-                <Download className="h-4 w-4" />
-                {importMutation.isPending ? 'Importing...' : 'Import GST Catalog'}
-              </Button>
-              <Button size="sm" onClick={openModal}>
-                <Plus className="h-4 w-4" />
-                Add HSN / SAC
-              </Button>
+                Browse GST Catalog
+              </button>{' '}
+              to search all imported codes and assign GST rates.
             </div>
-          ) : null
-        }
-      >
-        <SearchInput
-          value={search}
-          onChange={setSearch}
-          placeholder="Search HSN / SAC code or description..."
-        />
-      </FilterBar>
+          ) : null}
 
-      {importMutation.isSuccess ? (
-        <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-700">
-          GST Catalog synced ({importMutation.data.total} total: {importMutation.data.added} added,{' '}
-          {importMutation.data.updated} updated). Use &ldquo;Add HSN / SAC&rdquo; to pick any code
-          and assign its GST rate.
-        </div>
-      ) : null}
+          <DataTable
+            data={hsns ?? []}
+            columns={COLUMNS}
+            isLoading={isLoading}
+            error={
+              apiErr ? { message: apiErr.message, correlationId: apiErr.correlationId } : null
+            }
+            onRetry={() => void refetch()}
+            emptyTitle="No HSN / SAC codes"
+            emptyDescription="Import the built-in GST textile catalog or add an HSN/SAC code."
+          />
+        </>
+      ) : (
+        <>
+          <FilterBar>
+            <SearchInput
+              value={catalogSearch}
+              onChange={setCatalogSearch}
+              placeholder="Search 18,000+ GST catalog codes (e.g. 5208, cotton, 9965)..."
+            />
+          </FilterBar>
 
-      <DataTable
-        data={hsns ?? []}
-        columns={COLUMNS}
-        isLoading={isLoading}
-        error={apiErr ? { message: apiErr.message, correlationId: apiErr.correlationId } : null}
-        onRetry={() => void refetch()}
-        emptyTitle="No HSN / SAC codes"
-        emptyDescription="Import the built-in GST textile catalog or add an HSN/SAC code."
-      />
+          <DataTable
+            data={catalogMatches ?? []}
+            columns={[
+              {
+                accessorKey: 'code',
+                header: 'Code',
+                cell: ({ row }) => (
+                  <span className="font-mono text-xs font-semibold text-blue-700">
+                    {row.original.code}
+                  </span>
+                ),
+              },
+              {
+                accessorKey: 'description',
+                header: 'Description',
+                cell: ({ row }) => (
+                  <span className="text-sm text-slate-700">{row.original.description}</span>
+                ),
+              },
+              {
+                id: 'activate',
+                header: () => <div className="text-right">Action</div>,
+                cell: ({ row }) =>
+                  canEdit ? (
+                    <div className="flex justify-end">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => openModalWithCatalogEntry(row.original)}
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                        Set GST Rate
+                      </Button>
+                    </div>
+                  ) : null,
+              },
+            ]}
+            isLoading={catalogLoading}
+            emptyTitle="No matching catalog codes"
+            emptyDescription="Click Import GST Catalog first or try another search term."
+          />
+        </>
+      )}
 
       <Dialog
         open={modalOpen}
