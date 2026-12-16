@@ -86,6 +86,7 @@ export interface Item {
 export interface ListItemsParams extends PaginationParams {
   itemType?: ItemType | '';
   itemGroupId?: string;
+  itemGroupIds?: string[];
 }
 
 export interface PaginatedItemsResponse extends PaginatedMeta {

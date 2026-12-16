@@ -364,6 +364,24 @@ export class ListItemsQuery {
   @MaxLength(100)
   search?: string;
   @ApiPropertyOptional() @IsOptional() @IsUUID('4') itemGroupId?: string;
+  @ApiPropertyOptional({
+    type: [String],
+    description: 'Filter by multiple item group IDs (comma-separated or repeated)',
+  })
+  @IsOptional()
+  @Transform(({ value }) => {
+    if (Array.isArray(value)) return value.filter(Boolean);
+    if (typeof value === 'string') {
+      return value
+        .split(',')
+        .map((v) => v.trim())
+        .filter(Boolean);
+    }
+    return value;
+  })
+  @IsArray()
+  @IsUUID('4', { each: true })
+  itemGroupIds?: string[];
   @ApiPropertyOptional({ enum: ['GOODS', 'SERVICE'] })
   @IsOptional()
   @IsIn(['GOODS', 'SERVICE'])

@@ -21,7 +21,11 @@ export const itemsApi = {
     if (params.pageSize) query.set('pageSize', String(params.pageSize));
     if (params.search?.trim()) query.set('search', params.search.trim());
     if (params.itemType) query.set('itemType', params.itemType);
-    if (params.itemGroupId) query.set('itemGroupId', params.itemGroupId);
+    if (params.itemGroupIds?.length) {
+      query.set('itemGroupIds', params.itemGroupIds.join(','));
+    } else if (params.itemGroupId) {
+      query.set('itemGroupId', params.itemGroupId);
+    }
 
     const qs = query.toString();
     return unwrapApiResponse<PaginatedItemsResponse>(

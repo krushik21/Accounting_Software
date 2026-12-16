@@ -2,8 +2,8 @@
 
 import { zodResolver } from '@hookform/resolvers/zod';
 import type { ColumnDef } from '@tanstack/react-table';
-import { AlertCircle, Pencil, Plus, RefreshCw } from 'lucide-react';
-import { useState } from 'react';
+import { AlertCircle, ChevronDown, Pencil, Plus, RefreshCw } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { CurrencyDisplay } from '@/components/common/CurrencyDisplay';
 import { FilterBar } from '@/components/common/FilterBar';
@@ -35,9 +35,22 @@ import type { Item, ItemType } from '../types/items.types';
 export function ItemsTab({ canEdit }: { canEdit: boolean }) {
   const [search, setSearch] = useState('');
   const [itemTypeFilter, setItemTypeFilter] = useState<ItemType | ''>('');
-  const [groupFilter, setGroupFilter] = useState('');
+  const [selectedGroupIds, setSelectedGroupIds] = useState<string[]>([]);
+  const [groupMenuOpen, setGroupMenuOpen] = useState(false);
+  const groupMenuRef = useRef<HTMLDivElement>(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<Item | null>(null);
+
+  useEffect(() => {
+    if (!groupMenuOpen) return;
+    const handleClickOutside = (event: MouseEvent) => {
+      if (groupMenuRef.current && !groupMenuRef.current.contains(event.target as Node)) {
+        setGroupMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [groupMenuOpen]);
 
   const debouncedSearch = useDebounce(search, 300);
   const { page, pageSize, setPage, setPageSize, resetPage } = usePagination();
@@ -47,7 +60,7 @@ export function ItemsTab({ canEdit }: { canEdit: boolean }) {
     pageSize,
     search: debouncedSearch,
     itemType: itemTypeFilter,
-    itemGroupId: groupFilter || undefined,
+    itemGroupIds: selectedGroupIds.length > 0 ? selectedGroupIds : undefined,
   });
 
   const { data: itemGroups } = useMasterList('ITEM_GROUP');
@@ -343,22 +356,64 @@ export function ItemsTab({ canEdit }: { canEdit: boolean }) {
           <option value="GOODS">Goods</option>
           <option value="SERVICE">Service</option>
         </Select>
-        <Select
-          aria-label="Filter by item group"
-          value={groupFilter}
-          onChange={(e) => {
-            setGroupFilter(e.target.value);
-            resetPage();
-          }}
-          className="w-44"
-        >
-          <option value="">All Groups</option>
-          {activeGroups.map((g) => (
-            <option key={g.id} value={g.id}>
-              {g.name}
-            </option>
-          ))}
-        </Select>
+        <div className="relative" ref={groupMenuRef}>
+          <button
+            type="button"
+            onClick={() => setGroupMenuOpen((prev) => !prev)}
+            className="flex h-9 min-w-44 items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-700 shadow-2xs transition-colors hover:bg-slate-50"
+          >
+            <span className="truncate">
+              {selectedGroupIds.length === 0
+                ? 'All Groups'
+                : selectedGroupIds.length === 1
+                  ? (activeGroups.find((g) => g.id === selectedGroupIds[0])?.name ?? '1 Group')
+                  : `${selectedGroupIds.length} Groups`}
+            </span>
+            <ChevronDown className="h-4 w-4 shrink-0 text-slate-400" />
+          </button>
+
+          {groupMenuOpen ? (
+            <div className="absolute left-0 z-30 mt-1.5 w-60 rounded-xl border border-slate-200 bg-white p-2 shadow-lg">
+              <div className="mb-1 flex items-center justify-between border-b border-slate-100 px-2 pb-1.5">
+                <span className="text-xs font-semibold text-slate-500">Select Item Groups</span>
+                {selectedGroupIds.length > 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedGroupIds([]);
+                      resetPage();
+                    }}
+                    className="text-xs font-medium text-blue-600 hover:text-blue-700"
+                  >
+                    Clear
+                  </button>
+                ) : null}
+              </div>
+              <div className="max-h-56 space-y-0.5 overflow-y-auto">
+                {activeGroups.map((g) => {
+                  const checked = selectedGroupIds.includes(g.id);
+                  return (
+                    <label
+                      key={g.id}
+                      className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm text-slate-700 hover:bg-blue-50/60"
+                    >
+                      <Checkbox
+                        checked={checked}
+                        onChange={() => {
+                          setSelectedGroupIds((prev) =>
+                            checked ? prev.filter((id) => id !== g.id) : [...prev, g.id],
+                          );
+                          resetPage();
+                        }}
+                      />
+                      <span className="truncate">{g.name}</span>
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+          ) : null}
+        </div>
       </FilterBar>
 
       <DataTable

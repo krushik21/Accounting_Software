@@ -118,7 +118,11 @@ export class ItemsService {
             ],
           }
         : {}),
-      ...(q.itemGroupId ? { itemGroupId: q.itemGroupId } : {}),
+      ...(q.itemGroupIds?.length
+        ? { itemGroupId: { in: q.itemGroupIds } }
+        : q.itemGroupId
+          ? { itemGroupId: q.itemGroupId }
+          : {}),
       ...(q.itemType ? { itemType: q.itemType as 'GOODS' | 'SERVICE' } : {}),
       ...(q.kind === 'MAIN' ? { hasVariants: true } : {}),
       ...(q.kind === 'VARIANT' ? { variantOfId: { not: null } } : {}),
