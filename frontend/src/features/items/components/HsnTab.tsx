@@ -323,6 +323,13 @@ export function HsnTab({ canEdit }: { canEdit: boolean }) {
                       </div>
                     );
                   }
+                  if (!row.original.usableOnItems) {
+                    return (
+                      <div className="flex justify-end">
+                        <StatusBadge status="DRAFT" label="Heading (4-digit)" />
+                      </div>
+                    );
+                  }
                   if (!canEdit) return null;
                   return (
                     <div className="flex justify-end">
@@ -366,26 +373,37 @@ export function HsnTab({ canEdit }: { canEdit: boolean }) {
           {modalErr ? (
             <div
               role="alert"
-              className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700"
+              className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700"
             >
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-              <span>{modalErr.message}</span>
+              <div className="flex items-start gap-2 font-medium">
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>{modalErr.message}</span>
+              </div>
+              {modalErr.details.length > 0 ? (
+                <ul className="mt-1 list-disc space-y-0.5 pl-6">
+                  {modalErr.details.map((d, i) => (
+                    <li key={i}>{d.issue}</li>
+                  ))}
+                </ul>
+              ) : null}
             </div>
           ) : null}
 
           <div className="space-y-2 rounded-lg border border-slate-200 bg-slate-50/70 p-3">
             <p className="text-xs font-medium text-slate-700">
-              Search Imported GST Catalog (optional)
+              Search Imported GST Catalog (6 or 8 digit usable codes)
             </p>
             <Input
               value={catalogSearch}
               onChange={(e) => setCatalogSearch(e.target.value)}
-              placeholder="Search e.g. 5208, cotton, 9965..."
+              placeholder="Search e.g. 51061010, 5208, cotton, 9965..."
               className="h-8 text-xs"
             />
-            {catalogMatches && catalogMatches.length > 0 ? (
+            {catalogMatches.filter((e) => e.usableOnItems).length > 0 ? (
               <div className="max-h-28 space-y-1 overflow-y-auto pt-1">
-                {catalogMatches.map((entry) => (
+                {catalogMatches
+                  .filter((entry) => entry.usableOnItems)
+                  .map((entry) => (
                   <button
                     key={entry.code}
                     type="button"

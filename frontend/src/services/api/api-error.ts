@@ -36,8 +36,13 @@ export function normalizeApiError(error: unknown): ApiClientError {
     const envelope = error.response?.data;
 
     if (envelope && envelope.success === false && envelope.error) {
+      const firstDetail = envelope.error.details?.[0]?.issue;
+      const rawMessage = envelope.error.message || 'Request failed';
+      const friendlyMessage =
+        rawMessage === 'Bad Request Exception' && firstDetail ? firstDetail : rawMessage;
+
       return new ApiClientError({
-        message: envelope.error.message || 'Request failed',
+        message: friendlyMessage,
         status,
         code: envelope.error.code || 'INTERNAL_ERROR',
         details: envelope.error.details ?? [],
