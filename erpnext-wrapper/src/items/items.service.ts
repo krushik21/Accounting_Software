@@ -215,7 +215,8 @@ export class ItemsService {
         item_tax_template: match.name,
         valid_from: r.validFrom,
         minimum_net_rate: r.minNetRate,
-        maximum_net_rate: r.maxNetRate ?? 0,
+        // ERPNext rejects maximum_net_rate < minimum_net_rate, and treats 0 as "no range" only when min is 0.
+        maximum_net_rate: r.maxNetRate ?? (r.minNetRate > 0 ? 999999999 : 0),
         tax_category: '',
       };
     });
