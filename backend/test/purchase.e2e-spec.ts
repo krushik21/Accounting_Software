@@ -1,0 +1,389 @@
+/**
+ * Purchase end-to-end against a real PostgreSQL (REQ-PUR-001..007; ADR-017).
+ * The Wrapper is replaced by a recorder; the worker is driven with drain(). Needs TEST_DATABASE_URL.
+ */
+import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
+import { HttpStatus, INestApplication, ValidationPipe } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import { PrismaPg } from '@prisma/adapter-pg';
+import request from 'supertest';
+import {
+  AccountingEngineClient,
+  type CallContext,
+} from '../src/accounting-engine/accounting-engine.client.js';
+import { AppError, ErrorCode } from '../src/common/error-codes.js';
+import { createFirstAdmin } from '../src/cli/create-first-admin.js';
+import { PrismaClient } from '../src/generated/prisma/client.js';
+import { SyncWorkerService } from '../src/sync/sync-worker.service.js';
+
+const DB = process.env.TEST_DATABASE_URL;
+const ADMIN = { email: 'owner@example.com', fullName: 'Owner', password: 'owner-pass-1' };
+const COMPANY = {
+  name: 'Shree Krishna Textiles',
+  abbreviation: 'SKT',
+  legalName: 'Shree Krishna Textiles Private Limited',
+  gstin: '24AAPFU0939F1Z1',
+  stateCode: '24',
+  addressLine1: 'Plot 12, Ring Road',
+  city: 'Surat',
+  pincode: '395003',
+  booksStartDate: '2026-12-01',
+};
+
+interface Call {
+  method: string;
+  path: string;
+  ctx: CallContext;
+  body: Record<string, unknown>;
+}
+
+describe.skipIf(!DB)('Purchase (e2e, real database)', () => {
+  let app: INestApplication;
+  let db: PrismaClient;
+  let worker: SyncWorkerService;
+  let auth: string;
+  const calls: Call[] = [];
+  let supplierId: string;
+  let itemId: string;
+  let uomId: string;
+  let warehouseId: string;
+  let bankAccountId: string;
+  let tdsId: string;
+
+  const engine = {
+    ready: async () => ({ status: 'ready', checks: {} }),
+    request: async (
+      method: string,
+      path: string,
+      ctx: CallContext,
+      body: Record<string, unknown>,
+    ) => {
+      calls.push({ method, path, ctx, body });
+      if (path === '/companies') return { companyRef: body.companyName, status: 'READY' };
+      if (path.startsWith('/masters/lists/')) return { erpName: body.name };
+      if (path.startsWith('/masters/bank-accounts/')) {
+        return { erpLedger: `${body.accountName} - SKT`, erpBankAccount: `${body.accountName} - ${body.bankName}` };
+      }
+      if (path === '/masters/settings') return { applied: true };
+      if (path === '/tds-sections') {
+        return {
+          sections: [
+            {
+              name: '194C - Individual/HUF',
+              categoryName: '194C - Individual/HUF',
+              rates: [{ rate: 1, singleThreshold: 30000, cumulativeThreshold: 100000, fromDate: '2025-04-01', toDate: '2026-03-31' }],
+            },
+          ],
+        };
+      }
+      if (path.startsWith('/tds-sections/') && path.endsWith('/account')) return { name: '194C', account: body.account };
+      if (path.startsWith('/hsn-codes?')) {
+        return { codes: [{ code: '520812', description: 'Plain weave, of cotton' }], next: null };
+      }
+      if (path.startsWith('/items/')) return { erpName: body.itemCode };
+      if (path.startsWith('/suppliers/')) {
+        const addresses = (body.addresses as { ref: string }[]) ?? [];
+        const contacts = (body.contacts as { ref: string }[]) ?? [];
+        return {
+          erpName: body.name,
+          addresses: addresses.map((a, i) => ({ ref: a.ref, erpName: `Addr-${i}` })),
+          contacts: contacts.map((c, i) => ({ ref: c.ref, erpName: `Contact-${i}` })),
+        };
+      }
+      if (path.startsWith('/purchase-invoices/')) {
+        return {
+          erpName: `ACC-PINV-${body.code}`,
+          subtotal: 25000,
+          cgstAmount: Number(body.cgstAmount ?? 0),
+          sgstAmount: Number(body.sgstAmount ?? 0),
+          igstAmount: Number(body.igstAmount ?? 0),
+          tdsAmount: 0,
+          totalAmount: 25000 + Number(body.cgstAmount ?? 0) + Number(body.sgstAmount ?? 0) + Number(body.igstAmount ?? 0),
+        };
+      }
+      if (path.startsWith('/debit-notes/')) return { erpName: `ACC-DN-${body.code}` };
+      if (path.startsWith('/supplier-payments/')) return { erpName: `ACC-PAY-${body.code}` };
+      throw new AppError(ErrorCode.NOT_FOUND, `Unhandled mock ${path}`, HttpStatus.NOT_FOUND);
+    },
+  };
+
+  const http = () => request(app.getHttpServer());
+  const post = (url: string, body: object = {}) =>
+    http().post(url).set('Authorization', auth).send(body);
+  const put = (url: string, body: object) =>
+    http().put(url).set('Authorization', auth).send(body);
+  const get = (url: string) => http().get(url).set('Authorization', auth);
+
+  async function cleanAll() {
+    await db.syncJob.deleteMany();
+    await db.supplierPaymentAllocation.deleteMany();
+    await db.supplierPayment.deleteMany();
+    await db.debitNoteItem.deleteMany();
+    await db.debitNote.deleteMany();
+    await db.purchaseInvoiceItem.deleteMany();
+    await db.purchaseInvoice.deleteMany();
+    await db.stockLedgerEntry.deleteMany();
+    await db.purchaseReturnItem.deleteMany();
+    await db.purchaseReturn.deleteMany();
+    await db.purchaseReceiptItem.deleteMany();
+    await db.purchaseReceipt.deleteMany();
+    await db.purchaseOrderItem.deleteMany();
+    await db.purchaseOrder.deleteMany();
+    await db.supplierBankAccount.deleteMany();
+    await db.supplierContact.deleteMany();
+    await db.supplierAddress.deleteMany();
+    await db.supplier.deleteMany();
+    await db.itemAttributeLink.deleteMany();
+    await db.itemUnit.deleteMany();
+    await db.item.deleteMany();
+    await db.hsnTaxRate.deleteMany();
+    await db.hsnCode.deleteMany();
+    await db.hsnCatalogEntry.deleteMany();
+    await db.companySettings.deleteMany();
+    await db.companyBankAccount.deleteMany();
+    await db.paymentTermsTemplate.deleteMany();
+    await db.masterListEntry.deleteMany();
+    await db.company.deleteMany();
+    await db.refreshSession.deleteMany();
+    await db.user.deleteMany();
+  }
+
+  beforeAll(async () => {
+    Object.assign(process.env, {
+      DATABASE_URL: DB,
+      ACCOUNTING_ENGINE_URL: 'http://wrapper.test/api/v1',
+      AUTH_JWT_SECRET: 'e2e-secret-e2e-secret-e2e-secret-1234',
+      SYNC_WORKER_ENABLED: 'false',
+    });
+    db = new PrismaClient({ adapter: new PrismaPg({ connectionString: DB! }) });
+    const { AppModule } = await import('../src/app.module.js');
+    const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
+      .overrideProvider(AccountingEngineClient)
+      .useValue(engine)
+      .compile();
+    app = moduleRef.createNestApplication();
+    app.setGlobalPrefix('api');
+    app.useGlobalPipes(
+      new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }),
+    );
+    await app.init();
+    worker = app.get(SyncWorkerService);
+  });
+
+  afterAll(async () => {
+    await cleanAll();
+    await app?.close();
+    await db?.$disconnect();
+  });
+
+  beforeEach(async () => {
+    calls.length = 0;
+    await cleanAll();
+    await createFirstAdmin(db, ADMIN);
+    const res = await http()
+      .post('/api/auth/login')
+      .send({ email: ADMIN.email, password: ADMIN.password });
+    auth = `Bearer ${res.body.data.accessToken}`;
+
+    await post('/api/companies', COMPANY).expect(201);
+    await worker.drain();
+
+    const bank = await post('/api/masters/bank-accounts', {
+      bankName: 'HDFC Bank',
+      accountName: 'HDFC Main',
+      accountNumber: '50200011223344',
+      ifsc: 'HDFC0001234',
+      isDefault: true,
+    }).expect(201);
+    bankAccountId = bank.body.data.id;
+
+    const sg = await post('/api/masters/lists/SUPPLIER_GROUP', { name: 'Fabric Mills' }).expect(201);
+    const ig = await post('/api/masters/lists/ITEM_GROUP', { name: 'Fabric' }).expect(201);
+    const uom = await post('/api/masters/lists/UOM', { name: 'Metre', wholeNumberOnly: false }).expect(201);
+    uomId = uom.body.data.id;
+    const wh = await post('/api/masters/lists/WAREHOUSE', { name: 'Main Godown' }).expect(201);
+    warehouseId = wh.body.data.id;
+    await worker.drain();
+
+    await put('/api/masters/settings', {
+      supplierBillNoUnique: true,
+      bankTransferAccountId: bankAccountId,
+    }).expect(200);
+    await worker.drain();
+
+    await post('/api/tds-sections/import').expect(200);
+    await put('/api/tds-sections/ledger', { tdsPayableLedger: 'TDS Payable - SKT' }).expect(200);
+    const tdsList = await get('/api/tds-sections').expect(200);
+    tdsId = tdsList.body.data.sections[0].id;
+
+    await post('/api/hsn-catalog/import').expect(200);
+    const hsn = await post('/api/hsn-codes', {
+      code: '520812',
+      description: 'Plain weave, of cotton',
+      rates: [{ validFrom: '2025-09-22', gstRate: 5, gstTreatment: 'TAXABLE' }],
+    }).expect(201);
+
+    const item = await post('/api/items', {
+      itemCode: 'FAB-001',
+      itemName: 'Cotton Poplin',
+      itemType: 'GOODS',
+      itemGroupId: ig.body.data.id,
+      stockUomId: uomId,
+      hsnCodeId: hsn.body.data.id,
+      canBuy: true,
+      canSell: true,
+    }).expect(201);
+    itemId = item.body.data.id;
+
+    const sup = await post('/api/suppliers', {
+      name: 'Ramesh Textiles',
+      supplierType: 'COMPANY',
+      supplierGroupId: sg.body.data.id,
+      gstCategory: 'REGISTERED_REGULAR',
+      gstin: '24AAACR5055K1ZD',
+      tdsCategoryId: tdsId,
+      addresses: [
+        { addressType: 'BILLING', line1: '42 Ring Road', city: 'Surat', stateCode: '24', pincode: '395002', isPrimary: true },
+      ],
+    }).expect(201);
+    supplierId = sup.body.data.id;
+    await worker.drain();
+  });
+
+  it('runs complete Purchase Flow: PO -> PR -> Purchase Return -> Stock -> PI -> Debit Note -> Payment (REQ-PUR-001..007)', async () => {
+    // 1. Purchase Order
+    const po = await post('/api/purchase-orders', {
+      supplierId,
+      orderDate: '2026-12-16',
+      items: [{ itemId, uomId, qty: 100, rate: 250 }],
+    }).expect(201);
+    expect(po.body.data.code).toBe('PO-0001');
+    const poId = po.body.data.id;
+    const poItemId = po.body.data.items[0].id;
+    await post(`/api/purchase-orders/${poId}/submit`).expect(200);
+
+    // 2. Purchase Receipt (adds local stock)
+    const pr = await post('/api/purchase-receipts', {
+      supplierId,
+      purchaseOrderId: poId,
+      warehouseId,
+      receiptDate: '2026-12-16',
+      supplierChallanNo: 'CH-101',
+      items: [{ itemId, poItemId, uomId, qty: 100, rate: 250, lotNumber: 'LOT-001' }],
+    }).expect(201);
+    expect(pr.body.data.code).toBe('PR-0001');
+    const prId = pr.body.data.id;
+    const prItemId = pr.body.data.items[0].id;
+    await post(`/api/purchase-receipts/${prId}/submit`).expect(200);
+
+    const poAfter = await get(`/api/purchase-orders/${poId}`).expect(200);
+    expect(poAfter.body.data.status).toBe('RECEIVED');
+
+    const stock1 = await get(`/api/stock/balance?itemId=${itemId}&warehouseId=${warehouseId}`).expect(200);
+    expect(stock1.body.data[0].qty).toBe(100);
+
+    // 3. Purchase Return (reduces local stock)
+    const pret = await post('/api/purchase-returns', {
+      purchaseReceiptId: prId,
+      returnDate: '2026-12-16',
+      reason: 'Shade variation',
+      items: [{ prItemId, qty: 10 }],
+    }).expect(201);
+    expect(pret.body.data.code).toBe('PRET-0001');
+    await post(`/api/purchase-returns/${pret.body.data.id}/submit`).expect(200);
+
+    const stock2 = await get(`/api/stock/balance?itemId=${itemId}&warehouseId=${warehouseId}`).expect(200);
+    expect(stock2.body.data[0].qty).toBe(90);
+
+    // Over-return rejected
+    await post('/api/purchase-returns', {
+      purchaseReceiptId: prId,
+      returnDate: '2026-12-16',
+      items: [{ prItemId, qty: 95 }],
+    }).expect(400);
+
+    // 4. Purchase Invoice (GST + TDS + unique billNo + isUsed + ERPNext sync)
+    const pi = await post('/api/purchase-invoices', {
+      supplierId,
+      purchaseOrderId: poId,
+      purchaseReceiptId: prId,
+      billNo: 'RT/2026/001',
+      billDate: '2026-12-16',
+      postingDate: '2026-12-16',
+      applyTds: true,
+      items: [{ itemId, poItemId, prItemId, uomId, qty: 100, rate: 250 }],
+    }).expect(201);
+    expect(pi.body.data.code).toBe('PINV-0001');
+    expect(pi.body.data.status).toBe('DRAFT');
+    expect(pi.body.data.erpName).toBe('ACC-PINV-PINV-0001');
+    expect(pi.body.data.syncStatus).toBe('SUCCESS');
+    expect(pi.body.data.subtotal).toBe(25000);
+    expect(pi.body.data.cgstAmount).toBe(625);
+    expect(pi.body.data.sgstAmount).toBe(625);
+    expect(pi.body.data.totalAmount).toBe(26250);
+    const piId = pi.body.data.id;
+    const piItemId = pi.body.data.items[0].id;
+
+    // Duplicate supplier billNo rejected
+    await post('/api/purchase-invoices', {
+      supplierId,
+      billNo: 'RT/2026/001',
+      billDate: '2026-12-16',
+      postingDate: '2026-12-16',
+      items: [{ itemId, uomId, qty: 10, rate: 250 }],
+    }).expect(409);
+
+    await post(`/api/purchase-invoices/${piId}/submit`).expect(200);
+    await worker.drain();
+
+    const piAfter = await get(`/api/purchase-invoices/${piId}`).expect(200);
+    expect(piAfter.body.data.syncStatus).toBe('SUCCESS');
+    expect(piAfter.body.data.erpName).toBe('ACC-PINV-PINV-0001');
+
+    // Supplier & Item marked isUsed
+    const supAfter = await get(`/api/suppliers/${supplierId}`).expect(200);
+    expect(supAfter.body.data.isUsed).toBe(true);
+    const itemAfter = await get(`/api/items/${itemId}`).expect(200);
+    expect(itemAfter.body.data.isUsed).toBe(true);
+
+    // 5. Debit Note (reduces PI outstanding & syncs)
+    const dn = await post('/api/debit-notes', {
+      purchaseInvoiceId: piId,
+      postingDate: '2026-12-16',
+      reason: 'Damaged cloth',
+      items: [{ piItemId, qty: 10 }],
+    }).expect(201);
+    expect(dn.body.data.code).toBe('DN-0001');
+    expect(dn.body.data.totalAmount).toBe(2625);
+    await post(`/api/debit-notes/${dn.body.data.id}/submit`).expect(200);
+    await worker.drain();
+
+    const dnAfter = await get(`/api/debit-notes/${dn.body.data.id}`).expect(200);
+    expect(dnAfter.body.data.syncStatus).toBe('SUCCESS');
+
+    const piAfterDn = await get(`/api/purchase-invoices/${piId}`).expect(200);
+    expect(piAfterDn.body.data.outstandingAmount).toBe(23625);
+
+    // 6. Supplier Payment (settles remaining 23625 & syncs)
+    const pay = await post('/api/supplier-payments', {
+      supplierId,
+      postingDate: '2026-12-16',
+      modeOfPayment: 'Bank Transfer',
+      bankAccountId,
+      amount: 23625,
+      referenceNo: 'UTR123456',
+      referenceDate: '2026-12-16',
+      allocations: [{ purchaseInvoiceId: piId, allocatedAmount: 23625 }],
+    }).expect(201);
+    expect(pay.body.data.code).toBe('PAY-0001');
+    await post(`/api/supplier-payments/${pay.body.data.id}/submit`).expect(200);
+    await worker.drain();
+
+    const payAfter = await get(`/api/supplier-payments/${pay.body.data.id}`).expect(200);
+    expect(payAfter.body.data.syncStatus).toBe('SUCCESS');
+
+    const piSettled = await get(`/api/purchase-invoices/${piId}`).expect(200);
+    expect(piSettled.body.data.paidAmount).toBe(23625);
+    expect(piSettled.body.data.outstandingAmount).toBe(0);
+  });
+});

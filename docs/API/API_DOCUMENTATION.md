@@ -221,3 +221,37 @@ Service token and `X-Tenant-Id` required.
 |---|---|---|---|
 | PUT | `/api/v1/customers/{ref}` | full customer + creditLimit + addresses + contacts | `{ erpName, addresses: [{ ref, erpName }], contacts: [{ ref, erpName }] }` |
 | PUT | `/api/v1/customers/{ref}/bank-accounts/{bankRef}` | `{ customerErpName, erpBankAccount?, bankName, accountHolderName, accountNumber, ifsc, branch?, isDefault, isActive }` | `{ erpBankAccount }` |
+
+## 10. Backend API: purchase & stock (built 2026-12-16)
+Bearer JWT required on every route.
+
+| Method | Path | Body / Query | Result | Errors |
+|---|---|---|---|---|
+| GET / POST | `/api/purchase-orders` | `{ supplierId, orderDate, expectedDate?, paymentTermsId?, notes?, items[] }` | PO (`PO-XXXX`, app-only) | 400, 404, 409 |
+| GET | `/api/purchase-orders/:id` | | PO | 400, 404 |
+| POST | `/api/purchase-orders/:id/submit` / `cancel` | | PO (`SUBMITTED` / `CANCELLED`) | 400, 404, 409 |
+| GET / POST | `/api/purchase-receipts` | `{ supplierId, purchaseOrderId?, warehouseId, receiptDate, supplierChallanNo?, items[] }` | PR (`PR-XXXX`, app-only) | 400, 404, 409 |
+| GET | `/api/purchase-receipts/:id` | | PR | 400, 404 |
+| POST | `/api/purchase-receipts/:id/submit` | | PR (`SUBMITTED`, adds local stock) | 400, 404, 409 |
+| GET / POST | `/api/purchase-returns` | `{ purchaseReceiptId, returnDate, reason?, items[] }` | Purchase Return (`PRET-XXXX`, app-only) | 400, 404, 409 |
+| GET | `/api/purchase-returns/:id` | | Purchase Return | 400, 404 |
+| POST | `/api/purchase-returns/:id/submit` | | Purchase Return (`SUBMITTED`, reduces local stock) | 400, 404, 409 |
+| GET | `/api/stock/balance` | `?itemId=&warehouseId=` | `[{ itemId, warehouseId, uomId, lotNumber, qty }]` | 400 |
+| GET / POST | `/api/purchase-invoices` | `{ supplierId, purchaseOrderId?, purchaseReceiptId?, billNo, billDate, postingDate, paymentTermsId?, applyTds?, tdsCategoryId?, items[] }` | PI (`PINV-XXXX`, computes GST) | 400, 404, 409 |
+| GET | `/api/purchase-invoices/:id` | | PI | 400, 404 |
+| POST | `/api/purchase-invoices/:id/submit` / `retry-sync` | | PI (`SUBMITTED`, PENDING -> ERPNext) | 400, 404, 409 |
+| GET / POST | `/api/debit-notes` | `{ purchaseInvoiceId, postingDate, reason?, items[] }` | Debit Note (`DN-XXXX`) | 400, 404, 409 |
+| GET | `/api/debit-notes/:id` | | Debit Note | 400, 404 |
+| POST | `/api/debit-notes/:id/submit` / `retry-sync` | | Debit Note (`SUBMITTED`, PENDING -> ERPNext) | 400, 404, 409 |
+| GET / POST | `/api/supplier-payments` | `{ supplierId, postingDate, modeOfPayment, bankAccountId?, amount, referenceNo?, referenceDate?, allocations[] }` | Payment (`PAY-XXXX`) | 400, 404, 409 |
+| GET | `/api/supplier-payments/:id` | | Payment | 400, 404 |
+| POST | `/api/supplier-payments/:id/submit` / `retry-sync` | | Payment (`SUBMITTED`, PENDING -> ERPNext) | 400, 404, 409 |
+
+## 11. Wrapper API: purchase (built 2026-12-16)
+Service token and `X-Tenant-Id` required.
+
+| Method | Path | Body | Result |
+|---|---|---|---|
+| PUT | `/api/v1/purchase-invoices/{ref}` | invoice + GST + TDS (`update_stock: 0`) | `{ erpName }` |
+| PUT | `/api/v1/debit-notes/{ref}` | debit note (`is_return: 1`, `return_against`, `update_outstanding_for_self: 0`, `update_stock: 0`) | `{ erpName }` |
+| PUT | `/api/v1/supplier-payments/{ref}` | payment (`Payment Entry`, `Pay`, `Supplier`) | `{ erpName }` |

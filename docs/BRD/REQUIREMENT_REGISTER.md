@@ -15,7 +15,7 @@ Tracks every requirement through business approval, development and testing. BRD
 | SUP | Supplier management | FIRST RELEASE, REQ-SUP-001..011 CODE_COMPLETED & PASSED 2026-12-16 |
 | ITM | Item management | FIRST RELEASE, REQ-ITM-001..010 APPROVED 2026-12-15 |
 | SAL | Sales management | FIRST RELEASE (owner, 2026-12-14) |
-| PUR | Purchase management | FIRST RELEASE (owner, 2026-12-14) |
+| PUR | Purchase management | FIRST RELEASE, REQ-PUR-001..007 CODE_COMPLETED & PASSED 2026-12-16 |
 | INV | Inventory management | PROPOSED (implied by PR/DN, ASSUMPTION) |
 | ACC | Accounting | PROPOSED |
 | RPT | Reports | FIRST RELEASE (owner, 2026-12-14) |
@@ -98,10 +98,15 @@ Tracks every requirement through business approval, development and testing. BRD
 | REQ-ITM-009 | Item | Edit and disable rules: key fields lock once used | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Owner decision cards 2026-12-15; approved 06:05 UTC |
 | REQ-ITM-011 | Item | Shared HSN/SAC list imported from ERPNext; HSN codes picked from it (rates stay ours) | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Owner decision card 2026-12-15 06:23 UTC |
 | REQ-ITM-010 | Item | Sync items and options to ERPNext as non-stock items (outbox, status, retry) | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Owner decision cards 2026-12-15; approved 06:05 UTC |
-| REQ-PUR-001 | Purchase | Purchase Order, in our app only (ADR-017) | DRAFT | NOT_STARTED | PENDING | Owner 2026-12-14 |
-| REQ-PUR-002 | Purchase | Purchase Receipt (goods received; stock in our app), our app only (ADR-017) | DRAFT | NOT_STARTED | PENDING | Owner 2026-12-14 |
-| REQ-PUR-003 | Purchase | Purchase Invoice (supplier bill): our DB and ERPNext, no stock update in ERPNext (ADR-017) | DRAFT | NOT_STARTED | PENDING | Owner 2026-12-14 |
-| REQ-PUR-004 | Purchase | Payment to supplier: our DB and ERPNext (ADR-017) | DRAFT | NOT_STARTED | PENDING | Owner 2026-12-14 |
+| REQ-PUR-001 | Purchase | Purchase Order (`PO-XXXX`), in our app only (ADR-017) | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Owner 2026-12-16 |
+| REQ-PUR-002 | Purchase | Purchase Receipt (`PR-XXXX`), goods received & stock in our app only (ADR-017) | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Owner 2026-12-16 |
+| REQ-PUR-003 | Purchase | Purchase Return (`PRET-XXXX`), goods returned against PR, stock reduced in our app only (ADR-017) | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Owner 2026-12-16 |
+| REQ-PUR-004 | Purchase | Purchase Invoice (`PINV-XXXX`, supplier bill with GST & TDS): our DB and ERPNext (`update_stock: 0`, ADR-017) | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Owner 2026-12-16 |
+| REQ-PUR-005 | Purchase | Debit Note (`DN-XXXX`, financial return against PI): our DB and ERPNext (`is_return: 1`, ADR-017) | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Owner 2026-12-16 |
+| REQ-PUR-006 | Purchase | Payment to supplier (`PAY-XXXX`): our DB and ERPNext `Payment Entry` (ADR-017) | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Owner 2026-12-16 |
+| REQ-PUR-007 | Purchase | Local stock balance & outbox retry-sync for Purchase Invoices, Debit Notes, and Payments | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Owner 2026-12-16 |
+| REQ-SUB-001 | Subcontracting (Phase 2) | Outsourced job work (Subcontracting Order, Send to Subcontractor, Subcontracting Receipt, Service PI & returns) | DRAFT | NOT_STARTED | PENDING | Deferred to Phase 2 (Owner 2026-12-16) |
+| REQ-SUB-002 | Subcontracting (Phase 2) | Inward job work (Subcontracting Inward Order, Customer-owned warehouse, Work Order/Manufacture, Service SI & returns) | DRAFT | NOT_STARTED | PENDING | Deferred to Phase 2 (Owner 2026-12-16) |
 | REQ-SAL-001 | Sales | Sales Order, in our app only (ADR-017) | DRAFT | NOT_STARTED | PENDING | Owner 2026-12-14 |
 | REQ-SAL-002 | Sales | Delivery Note (goods sent; stock in our app), our app only (ADR-017) | DRAFT | NOT_STARTED | PENDING | Owner 2026-12-14 |
 | REQ-SAL-003 | Sales | Sales Invoice: our DB and ERPNext, no stock update in ERPNext (ADR-017) | DRAFT | NOT_STARTED | PENDING | Owner 2026-12-14 |

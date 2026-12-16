@@ -238,6 +238,20 @@ Scope: all COMPANY tables (company_id, sync columns where sent to ERPNext, creat
 
 **`supplier_bank_accounts`** (REQ-SUP-004): id, supplier_id FK, bank_name, account_holder_name, account_number (6–18 digits CHECK), ifsc (CHECK like company_bank_accounts), branch, is_default, is_active, erp_bank_account, sync columns. Unique (supplier_id, account_number); partial unique index: one active default per supplier.
 
+### 2.9 PURCHASE & STOCK tables (APPROVED 2026-12-16; REQ-PUR-001..007)
+
+Scope: all COMPANY tables. Orders, receipts, returns, and stock ledger stay in PostgreSQL only (`ADR-017`); Purchase Invoices, Debit Notes, and Supplier Payments sync to ERPNext via `sync_jobs`.
+
+- **`purchase_orders`** & **`purchase_order_items`**: `code` (`PO-0001`), `supplier_id`, `order_date`, `expected_date`, `payment_terms_id`, `status` (`DRAFT` / `SUBMITTED` / `PARTIALLY_RECEIVED` / `RECEIVED` / `CANCELLED`), `total_amount`.
+- **`purchase_receipts`** & **`purchase_receipt_items`**: `code` (`PR-0001`), `supplier_id`, `purchase_order_id?`, `warehouse_id`, `receipt_date`, `supplier_challan_no`, `status` (`DRAFT` / `SUBMITTED` / `CANCELLED`), `lot_number?`, `total_amount`.
+- **`purchase_returns`** & **`purchase_return_items`**: `code` (`PRET-0001`), `purchase_receipt_id`, `supplier_id`, `return_date`, `reason`, `status` (`DRAFT` / `SUBMITTED` / `CANCELLED`), `total_amount`.
+- **`stock_ledger_entries`**: `company_id`, `item_id`, `warehouse_id`, `uom_id`, `lot_number`, `voucher_type` (`PURCHASE_RECEIPT` / `PURCHASE_RETURN` / ...), `voucher_id`, `qty_delta` (`+` on receipt, `-` on return), `rate`, `posting_date`.
+- **`purchase_invoices`** & **`purchase_invoice_items`**: `code` (`PINV-0001`), `supplier_id`, `purchase_order_id?`, `purchase_receipt_id?`, `bill_no`, `bill_date`, `posting_date`, `payment_terms_id?`, `apply_tds`, `tds_category_id?`, `subtotal`, `cgst_amount`, `sgst_amount`, `igst_amount`, `tds_amount`, `total_amount`, `paid_amount`, `outstanding_amount`, `status` (`DRAFT` / `SUBMITTED` / `CANCELLED`), `erp_name`, `sync_status`, `sync_error`.
+- **`debit_notes`** & **`debit_note_items`**: `code` (`DN-0001`), `purchase_invoice_id`, `supplier_id`, `posting_date`, `reason`, `subtotal`, `cgst_amount`, `sgst_amount`, `igst_amount`, `total_amount`, `status` (`DRAFT` / `SUBMITTED` / `CANCELLED`), `erp_name`, `sync_status`, `sync_error`.
+- **`supplier_payments`** & **`supplier_payment_allocations`**: `code` (`PAY-0001`), `supplier_id`, `posting_date`, `mode_of_payment`, `bank_account_id?`, `amount`, `reference_no`, `reference_date`, `status` (`DRAFT` / `SUBMITTED` / `CANCELLED`), `erp_name`, `sync_status`, `sync_error`.
+
+Sync entity types added to `sync_jobs`: `PURCHASE_INVOICE`, `DEBIT_NOTE`, `SUPPLIER_PAYMENT`.
+
 **TDS sections** (REQ-SUP-007): rows in the existing `master_list_entries` with list_type TDS_CATEGORY, origin ERPNEXT_DEFAULT, erp_name = ERPNext Tax Withholding Category name. The TDS payable ledger is the existing `company_settings.tds_payable_ledger`.
 
 Sync entity types added to `sync_jobs`: SUPPLIER (with addresses + contacts), SUPPLIER_BANK_ACCOUNT, TDS_CATEGORY (adds the company ledger row in ERPNext).

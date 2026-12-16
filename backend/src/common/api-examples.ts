@@ -414,3 +414,75 @@ export const EX_CUSTOMER = {
   ],
   bankAccounts: [EX_CUSTOMER_BANK],
 };
+
+export const EX_PO = {
+  id: '11111111-0000-4111-8111-111111111101',
+  code: 'PO-0001',
+  supplierId: EX_SUPPLIER.id,
+  orderDate: '2026-12-16',
+  status: 'DRAFT',
+  totalAmount: 25000,
+};
+
+export const EX_PR = {
+  id: '22222222-0000-4222-8222-222222222201',
+  code: 'PR-0001',
+  supplierId: EX_SUPPLIER.id,
+  status: 'DRAFT',
+  totalAmount: 25000,
+};
+
+export const EX_PRET = {
+  id: '33333333-0000-4333-8333-333333333301',
+  code: 'PRET-0001',
+  supplierId: EX_SUPPLIER.id,
+  status: 'DRAFT',
+  totalAmount: 2500,
+};
+
+export const EX_STOCK = {
+  itemId: EX_ITEM.id,
+  warehouseId: 'c3d4e5f6-a7b8-4c9d-8e1f-2a3b4c5d6e99',
+  uomId: 'c3d4e5f6-a7b8-4c9d-8e1f-2a3b4c5d6e81',
+  lotNumber: 'LOT-001',
+  qty: 90,
+};
+
+export const EX_PI = {
+  id: '44444444-0000-4444-8444-444444444401',
+  code: 'PINV-0001',
+  supplierId: EX_SUPPLIER.id,
+  billNo: 'RT/2026/001',
+  subtotal: 25000,
+  cgstAmount: 625,
+  sgstAmount: 625,
+  igstAmount: 0,
+  totalAmount: 26250,
+  paidAmount: 0,
+  outstandingAmount: 26250,
+  status: 'DRAFT',
+  ...SYNC,
+};
+
+export const EX_DN = {
+  id: '55555555-0000-4555-8555-555555555501',
+  code: 'DN-0001',
+  purchaseInvoiceId: EX_PI.id,
+  subtotal: 2500,
+  cgstAmount: 62.5,
+  sgstAmount: 62.5,
+  igstAmount: 0,
+  totalAmount: 2625,
+  status: 'DRAFT',
+  ...SYNC,
+};
+
+export const EX_PAY = {
+  id: '66666666-0000-4666-8666-666666666601',
+  code: 'PAY-0001',
+  supplierId: EX_SUPPLIER.id,
+  modeOfPayment: 'Bank Transfer',
+  amount: 23625,
+  status: 'DRAFT',
+  ...SYNC,
+};
