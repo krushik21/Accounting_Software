@@ -1,0 +1,69 @@
+export type Side = 'purchase' | 'sales';
+export type DocKey = 'order' | 'movement' | 'return' | 'invoice' | 'note' | 'payment';
+
+export interface Ref {
+  id: string;
+  code?: string;
+  name?: string;
+}
+
+export interface DocLine {
+  id: string;
+  itemId: string;
+  uomId: string;
+  qty: number | string;
+  rate?: number | string;
+  lotNumber?: string | null;
+  receivedQty?: number | string;
+  deliveredQty?: number | string;
+  billedQty?: number | string;
+  returnedQty?: number | string;
+  debitedQty?: number | string;
+  creditedQty?: number | string;
+  item: { id: string; itemCode: string; itemName: string; trackLots?: boolean };
+  uom: { id: string; name: string };
+}
+
+export interface DocAllocation {
+  id: string;
+  allocatedAmount: number | string;
+  tdsAmount?: number | string;
+  purchaseInvoice?: { id: string; code: string; billNo?: string };
+  salesInvoice?: { id: string; code: string };
+}
+
+/** One shape for every purchase / sales document; each screen reads only what it needs. */
+export interface TradeDoc {
+  id: string;
+  code: string;
+  status: string;
+  syncStatus?: string;
+  syncError?: string | null;
+  cancelReason?: string | null;
+  totalAmount?: number;
+  amount?: number | string;
+  paidAmount?: number;
+  outstandingAmount?: number;
+  tdsAmount?: number;
+  billNo?: string;
+  reason?: string | null;
+  notes?: string | null;
+  modeOfPayment?: string;
+  paymentTerms?: Ref | null;
+  supplier?: Ref;
+  customer?: Ref;
+  warehouse?: Ref;
+  purchaseReceipt?: Ref;
+  purchaseInvoice?: Ref;
+  deliveryNote?: Ref;
+  salesInvoice?: Ref;
+  purchaseOrderId?: string | null;
+  salesOrderId?: string | null;
+  orderDate?: string;
+  receiptDate?: string;
+  deliveryDate?: string;
+  returnDate?: string;
+  postingDate?: string;
+  items?: DocLine[];
+  allocations?: DocAllocation[];
+}
