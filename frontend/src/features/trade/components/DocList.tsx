@@ -137,14 +137,16 @@ export function DocList({ kind }: { kind: DocKind }) {
         }
       >
         <SearchInput value={search} onChange={setSearch} placeholder="Search number or name" />
-        <Select aria-label="Status" value={status} onChange={(e) => setStatus(e.target.value)}>
-          <option value="">All statuses</option>
-          {statuses.map((s) => (
-            <option key={s} value={s}>
-              {s.replace(/_/g, ' ').toLowerCase()}
-            </option>
-          ))}
-        </Select>
+        <div className="w-44">
+          <Select aria-label="Status" value={status} onChange={(e) => setStatus(e.target.value)}>
+            <option value="">All statuses</option>
+            {statuses.map((s) => (
+              <option key={s} value={s}>
+                {s.replace(/_/g, ' ').toLowerCase()}
+              </option>
+            ))}
+          </Select>
+        </div>
       </FilterBar>
 
       <DataTable

@@ -22,7 +22,10 @@ export function MainLayout({ children }: { children: ReactNode }) {
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         <Header onOpenMobileNav={() => setMobileOpen(true)} />
         <div className="flex-1 overflow-y-auto">
-          <main key={pathname} className="animate-page-enter mx-auto w-full max-w-7xl p-4 sm:p-6">
+          <main
+            key={pathname}
+            className="animate-page-enter mx-auto w-full max-w-[110rem] p-4 sm:p-6"
+          >
             <RouteGuard>{children}</RouteGuard>
           </main>
         </div>
