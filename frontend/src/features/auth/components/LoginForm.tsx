@@ -1,7 +1,7 @@
 'use client';
 
 import { zodResolver } from '@hookform/resolvers/zod';
-import { AlertCircle, Eye, EyeOff, FileSpreadsheet, Lock, Mail } from 'lucide-react';
+import { Eye, EyeOff, FileSpreadsheet, Lock, Mail } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
@@ -12,6 +12,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { APP_ROUTES } from '@/constants/routes';
 import { publicEnv } from '@/config/environment';
+import { ErrorBanner } from '@/components/forms/ErrorBanner';
 import { ApiClientError } from '@/services/api/api-error';
 import { useLogin } from '../hooks/useAuth';
 import { loginSchema, type LoginFormValues } from '../schemas/auth.schema';
@@ -58,15 +59,8 @@ export function LoginForm() {
 
       <CardContent>
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
-          {apiError ? (
-            <div
-              role="alert"
-              className="flex items-start gap-2.5 rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-sm text-red-700"
-            >
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-              <span>{apiError.message}</span>
-            </div>
-          ) : null}
+          {/* a failed sign-in is shown as a toast, like every other server error */}
+          <ErrorBanner error={apiError} />
 
           <FormField label="Email Address" htmlFor="email" required error={errors.email?.message}>
             <div className="relative">
