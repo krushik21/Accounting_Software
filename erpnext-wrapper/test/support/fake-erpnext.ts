@@ -186,4 +186,10 @@ export class FakeErpNext {
     this.writes.push(`update:${doctype}:${name}`);
     return cur as unknown as T;
   }
+
+  async deleteDoc(doctype: string, name: string): Promise<void> {
+    this.maybeFail(`delete:${doctype}`);
+    if (!this.table(doctype).delete(name)) throw new WrapperError(ErrorCode.NOT_FOUND, 'not found', 404);
+    this.writes.push(`delete:${doctype}:${name}`);
+  }
 }

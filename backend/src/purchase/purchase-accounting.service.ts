@@ -9,6 +9,7 @@ import { AccountingEngineClient } from '../accounting-engine/accounting-engine.c
 import type { RequestContext } from '../auth/auth.service.js';
 import { AppError, ErrorCode } from '../common/error-codes.js';
 import { noteQtyProblem } from '../common/tax/note-quantity.js';
+import { directInvoiceCancelProblem, tdsDepositWindowPassed } from '../common/cancel-rules.js';
 import { assertBooksOpen } from '../common/books-lock.js';
 import { nextDocCode } from '../common/doc-number.js';
 import { billQtyProblem } from '../common/tax/bill-quantity.js';
@@ -735,6 +736,155 @@ export class PurchaseAccountingService {
         data: { debitedQty: { decrement: l.qty } },
       });
     }
+  }
+
+  // ---- Cancel (ADR-010: cancel and correction rule) ----
+
+  /**
+   * Cancels an invoice directly. Allowed only on the day it was made, with no payment, no note and
+   * the books open; otherwise correct it with a debit note (and a new invoice if needed).
+   */
+  async cancelInvoice(actorId: string, id: string, reason: string, ctx: RequestContext) {
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const inv = await tx.purchaseInvoice.findUnique({ where: { id }, include: { items: true } });
+      if (!inv) throw notFound('Purchase invoice');
+      if (inv.status === 'CANCELLED') throw conflict('Purchase invoice is already cancelled');
+      if (inv.status === 'SUBMITTED') {
+        await assertBooksOpen(tx, inv.companyId, inv.postingDate, 'Purchase invoice');
+        const notes = await tx.debitNote.count({ where: { purchaseInvoiceId: id, status: { not: 'CANCELLED' } } });
+        const problem = directInvoiceCancelProblem({
+          createdAt: inv.createdAt,
+          now: new Date(),
+          hasPayment: Number(inv.paidAmount) > 0,
+          hasNotes: notes > 0,
+          noteName: 'debit note',
+        });
+        if (problem) throw conflict(problem);
+      } else {
+        const notes = await tx.debitNote.count({ where: { purchaseInvoiceId: id, status: { not: 'CANCELLED' } } });
+        if (notes > 0) throw conflict('Cancel its debit notes first');
+      }
+      // Give the quantity back to the receipt/delivery (or order) lines it was billed against.
+      for (const l of inv.items) {
+        if (l.prItemId) {
+          await tx.purchaseReceiptItem.update({ where: { id: l.prItemId }, data: { billedQty: { decrement: l.qty } } });
+        } else if (l.poItemId) {
+          await tx.purchaseOrderItem.update({ where: { id: l.poItemId }, data: { billedQty: { decrement: l.qty } } });
+        }
+      }
+      const res = await tx.purchaseInvoice.update({
+        where: { id },
+        data: {
+          status: 'CANCELLED',
+          outstandingAmount: 0,
+          cancelledAt: new Date(),
+          cancelledById: actorId,
+          cancelReason: reason,
+          ...(inv.status === 'SUBMITTED' ? { syncStatus: 'PENDING', syncError: null } : {}),
+        },
+        include: PI_INCLUDE,
+      });
+      if (inv.status === 'SUBMITTED') {
+        const co = await tx.company.findUniqueOrThrow({ where: { id: inv.companyId } });
+        await this.enqueue(tx, co.id, PURCHASE_INVOICE_ENTITY, id, actorId, ctx);
+      }
+      return res;
+    });
+    this.worker.nudge();
+    return serPi(updated);
+  }
+
+  /** Cancels a debit note: the invoice balance and the note quantity come back. Blocked in a locked period. */
+  async cancelNote(actorId: string, id: string, reason: string, ctx: RequestContext) {
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const note = await tx.debitNote.findUnique({ where: { id }, include: { items: true } });
+      if (!note) throw notFound('Debit note');
+      if (note.status === 'CANCELLED') throw conflict('Debit note is already cancelled');
+      if (note.status === 'SUBMITTED') {
+        await assertBooksOpen(tx, note.companyId, note.postingDate, 'Debit note');
+        const inv = await tx.purchaseInvoice.findUniqueOrThrow({ where: { id: note.purchaseInvoiceId } });
+        const others = await tx.debitNote.aggregate({
+          where: { purchaseInvoiceId: inv.id, status: 'SUBMITTED', id: { not: id } },
+          _sum: { totalAmount: true },
+        });
+        const cap = Math.max(0, round2(Number(inv.totalAmount) - Number(inv.tdsAmount) - Number(inv.paidAmount) - Number(others._sum.totalAmount ?? 0)));
+        const restored = Math.min(round2(Number(inv.outstandingAmount) + Number(note.totalAmount)), cap);
+        await tx.purchaseInvoice.update({ where: { id: inv.id }, data: { outstandingAmount: restored } });
+      }
+      for (const l of note.items) {
+        await tx.purchaseInvoiceItem.update({
+          where: { id: l.piItemId },
+          data: { debitedQty: { decrement: l.qty } },
+        });
+      }
+      const res = await tx.debitNote.update({
+        where: { id },
+        data: {
+          status: 'CANCELLED',
+          cancelledAt: new Date(),
+          cancelledById: actorId,
+          cancelReason: reason,
+          ...(note.status === 'SUBMITTED' ? { syncStatus: 'PENDING', syncError: null } : {}),
+        },
+        include: DN_INCLUDE,
+      });
+      if (note.status === 'SUBMITTED') {
+        const co = await tx.company.findUniqueOrThrow({ where: { id: note.companyId } });
+        await this.enqueue(tx, co.id, DEBIT_NOTE_ENTITY, id, actorId, ctx);
+      }
+      return res;
+    });
+    this.worker.nudge();
+    return serDn(updated);
+  }
+
+  /** Cancels a supplier payment: the invoices it settled become unpaid again. */
+  async cancelPayment(actorId: string, id: string, reason: string, ctx: RequestContext) {
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const pay = await tx.supplierPayment.findUnique({ where: { id }, include: { allocations: true } });
+      if (!pay) throw notFound('Supplier payment');
+      if (pay.status === 'CANCELLED') throw conflict('Supplier payment is already cancelled');
+      if (pay.status === 'SUBMITTED') {
+        await assertBooksOpen(tx, pay.companyId, pay.postingDate, 'Supplier payment');
+        // TDS cut from this supplier's bills is due to the government by the 7th of the next month.
+        // The app does not record deposits, so once that date has passed we assume it was deposited.
+        const invs = await tx.purchaseInvoice.findMany({
+          where: { id: { in: pay.allocations.map((a) => a.purchaseInvoiceId) }, tdsAmount: { gt: 0 } },
+        });
+        const now = new Date();
+        const late = invs.find((i) => tdsDepositWindowPassed(i.postingDate, now));
+        if (late) {
+          throw conflict(
+            `Cannot cancel: TDS on ${late.code} was due to the government by the 7th of the following month and may already be deposited. Ask your CA before reversing it`,
+          );
+        }
+        for (const a of pay.allocations) {
+          const settled = Number(a.allocatedAmount);
+          await tx.purchaseInvoice.update({
+            where: { id: a.purchaseInvoiceId },
+            data: { paidAmount: { decrement: settled }, outstandingAmount: { increment: settled } },
+          });
+        }
+      }
+      const res = await tx.supplierPayment.update({
+        where: { id },
+        data: {
+          status: 'CANCELLED',
+          cancelledAt: new Date(),
+          cancelledById: actorId,
+          cancelReason: reason,
+          ...(pay.status === 'SUBMITTED' ? { syncStatus: 'PENDING', syncError: null } : {}),
+        },
+        include: PAY_INCLUDE,
+      });
+      if (pay.status === 'SUBMITTED') {
+        const co = await tx.company.findUniqueOrThrow({ where: { id: pay.companyId } });
+        await this.enqueue(tx, co.id, SUPPLIER_PAYMENT_ENTITY, id, actorId, ctx);
+      }
+      return res;
+    });
+    this.worker.nudge();
+    return serPay(updated);
   }
 
   private async readyCompany(): Promise<Company> {

@@ -15,6 +15,16 @@ Pending decisions are presented to the owner one at a time with options and a re
 - **Supersedes:** v1 design in which an `integrations/erpnext` module lived inside the single NestJS backend (setup guide §5). See [history/ARCHITECTURE_v1_SUPERSEDED.md](history/ARCHITECTURE_v1_SUPERSEDED.md).
 - **Consequences:** extra network hop; need for service-to-service auth (ADR-012), contract versioning and sharing (ADR-013), Wrapper data store decision (ADR-011), distributed idempotency (see ARCHITECTURE.md §3.1).
 
+### ADR-010: Cancel and correction rule for posted documents
+- **Status:** DECIDED BY PROJECT OWNER (2026-12-18); the tax-law parts still need CA confirmation.
+- **Decision:** A draft can be edited or deleted freely. A submitted document is never edited. It is cancelled (when nothing depends on it) or corrected with a reversing document. Every cancel needs a reason and records who and when; the cancelled document stays visible and its number is never reused.
+  - Orders, receipts, deliveries, returns (app only): cancel while nothing depends on them; stock is reversed with opposite ledger lines (history kept) and order quantities are given back.
+  - Invoices: a direct cancel only on the day the invoice was made, with no payment, no note against it, and the books open. After that: debit/credit note plus a new invoice.
+  - Debit/credit notes and payments: cancel, restoring the invoice balance. A supplier payment on a bill whose TDS was probably already deposited (after the 7th of the next month) is blocked: ask the CA.
+  - **Books lock:** company setting `booksLockedUntil`, set after filing a GST return. Nothing dated on or before it may be added or cancelled.
+  - Synced documents are cancelled in ERPNext (docstatus 2) through the existing outbox; a document cancelled before it ever reached ERPNext is simply skipped, and a draft in ERPNext is deleted.
+- **Open:** the app does not record TDS deposits, so the "7th of the next month" rule is an assumption; bank reconciliation is not in the app, so "not reconciled" is not checked; staff roles (Q-003).
+
 ### ADR-005: GST support via India Compliance (was ADR-004)
 - **Status:** APPROVED BY PROJECT OWNER (2026-12-14)
 - **Decision:** ERPNext v16 runs with the India Compliance app. Needs a custom frappe_docker image. Installing it on existing sites needs owner go-ahead and a backup first. E-invoice / e-way bill use still open (Q-008).
@@ -90,7 +100,6 @@ Pending decisions are presented to the owner one at a time with options and a re
 | ADR-003 (was 002) | Invoice totals / GST preview before saving | ERPNext calculates GST; the user needs totals while typing. | (a) Wrapper `POST /sales-invoices/calculate` runs ERPNext calculation without saving; (b) Main Backend estimates, ERPNext figures win | (a), to keep one source of tax logic | PENDING |
 | ADR-004 (was 003) | Tenant mapping: one ERPNext site with many companies, or one site per business | Isolation, backups, upgrades, cost. Now owned by the Wrapper. | (a) one site, many companies; (b) site per business; (c) mixed | Needs Q-001 answer first | PENDING |
 | ADR-016 (new) | Sync model for transactional documents sent to ERPNext: since ADR-017 only purchase/sales invoices, credit/debit notes and payments | The user usually needs the accounting answer (GST amounts, document number) right away; split out of ADR-007 when master-data sync was decided. | (a) synchronous call with outbox as fallback; (b) outbox only, UI shows posting status | Design when the purchase/sales modules start | PENDING |
-| ADR-010 (was 009) | Edit / cancel rules for posted documents | ERPNext only allows cancel + amend after submit. Business rule (who, when) needed. | | Business question first | PENDING |
 | ADR-013 (new) | How Main Backend and Wrapper share the API contract | Avoid code coupling yet keep types in sync. | (a) OpenAPI spec published by Wrapper, client generated in Main Backend; (b) shared TypeScript package in monorepo | (a) | PENDING |
 | ADR-014 (new) | Wrapper port and runtime placement | Ports 3000/3001/8080 taken. | 3002 / other | 3002 | PENDING |
 | ADR-015 (new) | Who provisions a new business in ERPNext (company and, if needed, site) | Creating an ERPNext site is a server-side bench command, not a REST call. Creating a company is a REST call. | (a) Wrapper creates company via API, sites created by an ops script; (b) all manual | Depends on ADR-004 | PENDING |

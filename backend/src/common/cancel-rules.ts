@@ -38,3 +38,22 @@ export function tdsDepositWindowPassed(deductedOn: Date, now: Date): boolean {
   const todayUtcMidnight = Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate());
   return todayUtcMidnight > deadline;
 }
+
+/**
+ * A submitted invoice is never edited. It may be cancelled directly only on the day it was made,
+ * before anything depends on it; after that the correction is a debit/credit note plus a new invoice.
+ */
+export function directInvoiceCancelProblem(a: {
+  createdAt: Date;
+  now: Date;
+  hasPayment: boolean;
+  hasNotes: boolean;
+  noteName: string;
+}): string | null {
+  if (a.hasPayment) return 'Cannot cancel: a payment is already recorded against it. Cancel the payment first';
+  if (a.hasNotes) return `Cannot cancel: a ${a.noteName} exists against it. Cancel the note first`;
+  if (!isSameDay(a.createdAt, a.now)) {
+    return `Cannot cancel an invoice after the day it was made. Correct it with a ${a.noteName} and, if needed, a new invoice`;
+  }
+  return null;
+}

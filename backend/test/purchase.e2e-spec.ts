@@ -605,4 +605,72 @@ describe.skipIf(!DB)('Purchase (e2e, real database)', () => {
     await put('/api/masters/settings', { booksLockedUntil: null }).expect(200);
     await post(`/api/purchase-orders/${draft.body.data.id}/cancel`, { reason: 'Not needed' }).expect(200);
   });
+
+  it('cancels invoices (same day only), debit notes and payments, and blocks a payment cancel once TDS is due', async () => {
+    const bill = async (billNo: string, postingDate = '2026-12-16') => {
+      const r = await post('/api/purchase-invoices', {
+        supplierId, billNo, billDate: postingDate, postingDate, applyTds: false,
+        items: [{ itemId, uomId, qty: 10, rate: 100 }],
+      }).expect(201);
+      await post(`/api/purchase-invoices/${r.body.data.id}/submit`).expect(200);
+      await worker.drain();
+      return r.body.data as { id: string; items: { id: string }[]; outstandingAmount: number; totalAmount: number };
+    };
+    const inv = (id: string) => get(`/api/purchase-invoices/${id}`).expect(200).then((r) => r.body.data);
+
+    // Same-day, clean invoice: reason required, then cancelled and synced.
+    const a = await bill('CX/A');
+    await post(`/api/purchase-invoices/${a.id}/cancel`, {}).expect(400);
+    const done = await post(`/api/purchase-invoices/${a.id}/cancel`, { reason: 'Wrong supplier bill' }).expect(200);
+    expect(done.body.data.status).toBe('CANCELLED');
+    expect(done.body.data.cancelReason).toBe('Wrong supplier bill');
+    await worker.drain();
+    expect((await inv(a.id)).syncStatus).toBe('SUCCESS');
+    await post(`/api/purchase-invoices/${a.id}/cancel`, { reason: 'Again' }).expect(409);
+
+    // A debit note blocks the invoice cancel; cancelling the note restores balance and quantity.
+    const b = await bill('CX/B');
+    const dn = await post('/api/debit-notes', {
+      purchaseInvoiceId: b.id, postingDate: '2026-12-16', reason: 'Damaged',
+      items: [{ piItemId: b.items[0].id, qty: 4 }],
+    }).expect(201);
+    await post(`/api/debit-notes/${dn.body.data.id}/submit`).expect(200);
+    await worker.drain();
+    const before = (await inv(b.id)).outstandingAmount as number;
+    expect(before).toBeLessThan(b.outstandingAmount);
+    await post(`/api/purchase-invoices/${b.id}/cancel`, { reason: 'Mistake' }).expect(409);
+    await post(`/api/debit-notes/${dn.body.data.id}/cancel`, { reason: 'Not needed' }).expect(200);
+    await worker.drain();
+    expect((await inv(b.id)).outstandingAmount).toBe(b.outstandingAmount);
+    // The quantity is free again: a full-quantity note is accepted.
+    await post('/api/debit-notes', {
+      purchaseInvoiceId: b.id, postingDate: '2026-12-16', reason: 'Full',
+      items: [{ piItemId: b.items[0].id, qty: 10 }],
+    }).expect(201);
+
+    // A payment blocks the invoice cancel; cancelling the payment makes the invoice unpaid again.
+    const c = await bill('CX/C', '2026-12-16');
+    const pay = await post('/api/supplier-payments', {
+      supplierId, postingDate: '2026-12-16', modeOfPayment: 'Bank Transfer', bankAccountId,
+      amount: c.outstandingAmount, referenceNo: 'UTR9', referenceDate: '2026-12-16',
+      allocations: [{ purchaseInvoiceId: c.id, allocatedAmount: c.outstandingAmount }],
+    }).expect(201);
+    await post(`/api/supplier-payments/${pay.body.data.id}/submit`).expect(200);
+    await worker.drain();
+    expect((await inv(c.id)).outstandingAmount).toBe(0);
+    await post(`/api/purchase-invoices/${c.id}/cancel`, { reason: 'Mistake' }).expect(409);
+
+    // TDS was cut on this bill and its deposit date (7th of next month) has passed: ask the CA.
+    await db.purchaseInvoice.update({ where: { id: c.id }, data: { tdsAmount: 50, postingDate: new Date('2026-10-05') } });
+    await post(`/api/supplier-payments/${pay.body.data.id}/cancel`, { reason: 'Wrong account' }).expect(409);
+    await db.purchaseInvoice.update({ where: { id: c.id }, data: { tdsAmount: 0 } });
+    const cp = await post(`/api/supplier-payments/${pay.body.data.id}/cancel`, { reason: 'Wrong account' }).expect(200);
+    expect(cp.body.data.status).toBe('CANCELLED');
+    expect((await inv(c.id)).outstandingAmount).toBe(c.outstandingAmount);
+    expect((await inv(c.id)).paidAmount).toBe(0);
+
+    // After the day it was made, an invoice can no longer be cancelled directly.
+    await db.purchaseInvoice.update({ where: { id: c.id }, data: { createdAt: new Date(Date.now() - 2 * 86_400_000) } });
+    await post(`/api/purchase-invoices/${c.id}/cancel`, { reason: 'Too late' }).expect(409);
+  });
 });

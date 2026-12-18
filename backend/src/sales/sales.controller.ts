@@ -242,6 +242,17 @@ export class SalesInvoicesController {
     return this.acc.submitInvoice(u.id, id, requestContext(req));
   }
 
+  @ApiOperation({ summary: 'Cancel a submitted invoice directly: only on the day it was made, with no payment or credit note against it, and the books open. A reason is required' })
+  @ApiSuccess(200, 'Cancelled; sync queued', { ...EX_SINV, status: 'CANCELLED' })
+  @ApiValidationError()
+  @ApiNotFound('Sales invoice')
+  @ApiError(409, 'Not same-day, paid, has a credit note, or the books are locked', 'CONFLICT_STATE')
+  @Post(':id/cancel')
+  @HttpCode(200)
+  cancel(@CurrentUser() u: AuthUser, @Param('id', uuid) id: string, @Body() dto: CancelDocumentDto, @Req() req: Request) {
+    return this.acc.cancelInvoice(u.id, id, dto.reason, requestContext(req));
+  }
+
   @ApiOperation({ summary: 'Retry a failed sales invoice sync' })
   @ApiSuccess(200, 'Retry queued', EX_SINV)
   @ApiValidationError()
@@ -298,6 +309,17 @@ export class CreditNotesController {
     return this.acc.submitCreditNote(u.id, id, requestContext(req));
   }
 
+  @ApiOperation({ summary: 'Cancel a submitted or draft credit note: the invoice balance and note quantity come back. A reason is required' })
+  @ApiSuccess(200, 'Cancelled; sync queued', { ...EX_CN, status: 'CANCELLED' })
+  @ApiValidationError()
+  @ApiNotFound('Credit note')
+  @ApiError(409, 'The books are locked for that date', 'CONFLICT_STATE')
+  @Post(':id/cancel')
+  @HttpCode(200)
+  cancel(@CurrentUser() u: AuthUser, @Param('id', uuid) id: string, @Body() dto: CancelDocumentDto, @Req() req: Request) {
+    return this.acc.cancelNote(u.id, id, dto.reason, requestContext(req));
+  }
+
   @ApiOperation({ summary: 'Retry a failed credit note sync' })
   @ApiSuccess(200, 'Retry queued', EX_CN)
   @ApiValidationError()
@@ -352,6 +374,17 @@ export class CustomerPaymentsController {
   @HttpCode(200)
   submit(@CurrentUser() u: AuthUser, @Param('id', uuid) id: string, @Req() req: Request) {
     return this.acc.submitPayment(u.id, id, requestContext(req));
+  }
+
+  @ApiOperation({ summary: 'Cancel a customer receipt: the invoices become unpaid again. A reason is required' })
+  @ApiSuccess(200, 'Cancelled; sync queued', { ...EX_REC, status: 'CANCELLED' })
+  @ApiValidationError()
+  @ApiNotFound('Customer receipt')
+  @ApiError(409, 'The books are locked for that date', 'CONFLICT_STATE')
+  @Post(':id/cancel')
+  @HttpCode(200)
+  cancel(@CurrentUser() u: AuthUser, @Param('id', uuid) id: string, @Body() dto: CancelDocumentDto, @Req() req: Request) {
+    return this.acc.cancelPayment(u.id, id, dto.reason, requestContext(req));
   }
 
   @ApiOperation({ summary: 'Retry a failed customer payment sync' })

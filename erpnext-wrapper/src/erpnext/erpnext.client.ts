@@ -83,6 +83,11 @@ export class ErpNextClient {
     return body.data;
   }
 
+  /** Deletes a draft document (docstatus 0). Submitted documents are cancelled, never deleted. */
+  async deleteDoc(doctype: string, name: string): Promise<void> {
+    await this.request('DELETE', `/api/resource/${enc(doctype)}/${enc(name)}`);
+  }
+
   /**
    * True once ERPNext's first-time setup (the "setup wizard") has run for the erpnext app.
    * Until then ERPNext has no basic masters (warehouse types, UOMs, groups) and no Company can be made.
