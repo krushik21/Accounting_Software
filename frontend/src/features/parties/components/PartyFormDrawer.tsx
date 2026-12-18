@@ -15,7 +15,7 @@ import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { useMasterList, usePaymentTerms } from '@/features/masters/hooks/useMasters';
-import { applyServerFieldErrors } from '@/lib/form-errors';
+import { applyServerFieldErrors, onInvalidSubmit } from '@/lib/form-errors';
 import { parseMoney } from '@/lib/money';
 import { allowAlphanumericUpperOnly, allowDigitsOnly } from '@/lib/input-sanitizers';
 import { GST_STATES, gstinProblem, panFromGstin } from '@/lib/validators/india';
@@ -246,7 +246,7 @@ export function PartyFormDrawer({
       ];
     }
     create.mutate(body, { onSuccess: onClose, onError: fail });
-  });
+  }, onInvalidSubmit);
 
   const lockedRow = (label: string, value: string) => <LockedField label={label} value={value} />;
 

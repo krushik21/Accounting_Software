@@ -48,6 +48,7 @@ export function useCreateParty(kind: PartyKind) {
   const done = useInvalidate(kind);
   return useMutation({
     mutationFn: (body: PartyBody) => partiesApi.create(kind, body),
+    meta: { successMessage: `${kind === 'customer' ? 'Customer' : 'Supplier'} created` },
     onSuccess: () => void done(),
   });
 }
@@ -57,6 +58,7 @@ export function useUpdateParty(kind: PartyKind) {
   return useMutation({
     mutationFn: ({ id, body }: { id: string; body: PartyBody }) =>
       partiesApi.update(kind, id, body),
+    meta: { successMessage: `${kind === 'customer' ? 'Customer' : 'Supplier'} saved` },
     onSuccess: () => void done(),
   });
 }
@@ -66,6 +68,7 @@ export function useTogglePartyActive(kind: PartyKind) {
   return useMutation({
     mutationFn: ({ id, active }: { id: string; active: boolean }) =>
       partiesApi.setActive(kind, id, active),
+    meta: { successMessage: 'Status updated' },
     onSuccess: () => void done(),
   });
 }

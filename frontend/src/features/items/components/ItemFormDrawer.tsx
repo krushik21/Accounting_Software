@@ -12,6 +12,7 @@ import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { useMasterList } from '@/features/masters/hooks/useMasters';
+import { onInvalidSubmit } from '@/lib/form-errors';
 import { allowAlphanumericUpperOnly } from '@/lib/input-sanitizers';
 import { compareMoney, parseMoney } from '@/lib/money';
 import { ApiClientError } from '@/services/api/api-error';
@@ -229,7 +230,7 @@ export function ItemFormDrawer({
       }
     >
       <DrawerForm
-        onSubmit={handleSubmit(onSubmit)}
+        onSubmit={handleSubmit(onSubmit, onInvalidSubmit)}
         body={
           <>
             <ErrorBanner error={modalError} />
