@@ -6,7 +6,7 @@ import {
   setSessionCookies,
   type TokenPair,
 } from '@/lib/session-cookies';
-import type { ApiSuccessEnvelope } from '@/types/api.types';
+import { refreshSession } from '@/lib/refresh-session';
 
 async function forwardToBackend(
   request: NextRequest,
@@ -41,23 +41,14 @@ async function handleProxy(request: NextRequest, context: { params: Promise<{ pa
   let refreshedTokens: TokenPair | null = null;
 
   if (backendRes.status === 401 && refreshToken) {
-    const refreshRes = await fetch(`${backendApiUrl}/auth/refresh`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ refreshToken }),
-    });
-
-    if (refreshRes.ok) {
-      const refreshJson = (await refreshRes.json()) as ApiSuccessEnvelope<TokenPair>;
-      if (refreshJson.success) {
-        refreshedTokens = refreshJson.data;
-        backendRes = await forwardToBackend(
-          request,
-          targetUrl,
-          refreshedTokens.accessToken,
-          bodyBuffer,
-        );
-      }
+    refreshedTokens = await refreshSession(backendApiUrl, refreshToken);
+    if (refreshedTokens) {
+      backendRes = await forwardToBackend(
+        request,
+        targetUrl,
+        refreshedTokens.accessToken,
+        bodyBuffer,
+      );
     }
   }
 

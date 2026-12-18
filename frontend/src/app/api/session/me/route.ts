@@ -1,10 +1,10 @@
 import { NextResponse } from 'next/server';
+import { refreshSession } from '@/lib/refresh-session';
 import { getServerEnv } from '@/config/environment';
 import {
   clearSessionCookies,
   getSessionTokens,
   setSessionCookies,
-  type TokenPair,
 } from '@/lib/session-cookies';
 import type { ApiErrorEnvelope, ApiSuccessEnvelope } from '@/types/api.types';
 import type { AuthUser } from '@/types/common.types';
@@ -45,21 +45,13 @@ export async function GET() {
   }
 
   if (refreshToken) {
-    const refreshRes = await fetch(`${backendApiUrl}/auth/refresh`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ refreshToken }),
-    });
-
-    if (refreshRes.ok) {
-      const refreshJson = (await refreshRes.json()) as ApiSuccessEnvelope<TokenPair>;
-      if (refreshJson.success) {
-        const meRes = await fetchMe(backendApiUrl, refreshJson.data.accessToken);
-        const meJson = (await meRes.json()) as ApiSuccessEnvelope<AuthUser> | ApiErrorEnvelope;
-        const response = NextResponse.json(meJson, { status: meRes.status });
-        setSessionCookies(response, refreshJson.data);
-        return response;
-      }
+    const tokens = await refreshSession(backendApiUrl, refreshToken);
+    if (tokens) {
+      const meRes = await fetchMe(backendApiUrl, tokens.accessToken);
+      const meJson = (await meRes.json()) as ApiSuccessEnvelope<AuthUser> | ApiErrorEnvelope;
+      const response = NextResponse.json(meJson, { status: meRes.status });
+      setSessionCookies(response, tokens);
+      return response;
     }
   }
 
