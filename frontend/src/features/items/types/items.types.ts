@@ -116,6 +116,7 @@ export interface Item {
   hsnCode: { id: string; code: string; description: string | null };
   gstToday: GstRateRow[];
   canBuy: boolean;
+  itcBlocked: boolean;
   canSell: boolean;
   hasVariants: boolean;
   variantCount: number;
@@ -153,6 +154,7 @@ export interface CreateItemInput {
   stockUomId?: string;
   hsnCodeId: string;
   canBuy?: boolean;
+  itcBlocked?: boolean;
   canSell?: boolean;
   standardSellingRate?: number | null;
   standardBuyingRate?: number | null;
@@ -169,6 +171,7 @@ export interface UpdateItemInput {
   stockUomId?: string;
   hsnCodeId?: string;
   canBuy?: boolean;
+  itcBlocked?: boolean;
   canSell?: boolean;
   standardSellingRate?: number | null;
   standardBuyingRate?: number | null;

@@ -19,6 +19,7 @@ const goods = {
   stockUomId: UUID_2,
   hsnCodeId: UUID_3,
   canBuy: true,
+  itcBlocked: false,
   canSell: true,
   standardSellingRate: '899',
   standardBuyingRate: '610',
