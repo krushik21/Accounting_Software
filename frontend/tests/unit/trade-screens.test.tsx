@@ -153,7 +153,7 @@ describe('Purchases screen', () => {
   it('lists purchase orders and switches to bills', async () => {
     renderModule('purchase');
     expect(await screen.findByText('PO-0001')).toBeInTheDocument();
-    expect(screen.getByText(/Rathi Textiles/)).toBeInTheDocument();
+    expect(screen.getAllByText(/Rathi Textiles/)[0]).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Bills' }));
     await waitFor(() =>
       expect(calls.get.some((u) => u.includes('/proxy/purchase-invoices'))).toBe(true),
