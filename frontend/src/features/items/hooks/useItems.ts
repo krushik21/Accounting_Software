@@ -34,6 +34,7 @@ export function useCreateItem() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (input: CreateItemInput) => itemsApi.createItem(input),
+    meta: { successMessage: 'Item created' },
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ITEMS_KEYS.all });
     },
@@ -45,6 +46,7 @@ export function useUpdateItem() {
   return useMutation({
     mutationFn: ({ id, input }: { id: string; input: UpdateItemInput }) =>
       itemsApi.updateItem(id, input),
+    meta: { successMessage: 'Item saved' },
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ITEMS_KEYS.all });
     },

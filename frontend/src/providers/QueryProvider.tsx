@@ -1,12 +1,20 @@
 'use client';
 
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MutationCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { toast } from '@/lib/toast';
 import { useState, type ReactNode } from 'react';
 
 export function QueryProvider({ children }: { children: ReactNode }) {
   const [queryClient] = useState(
     () =>
       new QueryClient({
+        // A mutation that sets meta.successMessage tells the user it worked.
+        mutationCache: new MutationCache({
+          onSuccess: (_data, _vars, _ctx, mutation) => {
+            const msg = mutation.meta?.successMessage;
+            if (typeof msg === 'string') toast.success(msg);
+          },
+        }),
         defaultOptions: {
           queries: {
             staleTime: 30_000,
