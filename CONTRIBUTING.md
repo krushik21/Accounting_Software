@@ -29,3 +29,6 @@ Types: feat, fix, docs, chore, test, refactor, ci. Scopes: frontend, backend, wr
 - Call ERPNext from `frontend/` or `backend/`.
 - Access ERPNext's MariaDB directly.
 - Re-implement accounting or GST calculations outside ERPNext.
+
+## Accounting notes
+Changes involving GST, TDS, RCM, ITC, TCS, MSME, place of supply or accounting documents must update the matching file in `docs/ACCOUNTING_INFO/` and its `CHANGELOG.md` in the same PR.
