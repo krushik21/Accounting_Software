@@ -89,6 +89,7 @@ export function ItemsTab({ canEdit }: { canEdit: boolean }) {
     stockUomId: '',
     hsnCodeId: '',
     canBuy: true,
+    itcBlocked: false,
     canSell: true,
     standardSellingRate: '',
     standardBuyingRate: '',
@@ -182,6 +183,7 @@ export function ItemsTab({ canEdit }: { canEdit: boolean }) {
       stockUomId: item.stockUom?.id ?? '',
       hsnCodeId: item.hsnCode.id,
       canBuy: item.canBuy,
+      itcBlocked: item.itcBlocked,
       canSell: item.canSell,
       standardSellingRate:
         item.standardSellingRate !== null ? String(item.standardSellingRate) : '',
@@ -227,6 +229,7 @@ export function ItemsTab({ canEdit }: { canEdit: boolean }) {
             itemGroupId: values.itemGroupId,
             hsnCodeId: values.hsnCodeId,
             canBuy: values.canBuy,
+            itcBlocked: values.itcBlocked,
             canSell: values.canSell,
             standardSellingRate: sellingRateNum,
             standardBuyingRate: buyingRateNum,
@@ -258,6 +261,7 @@ export function ItemsTab({ canEdit }: { canEdit: boolean }) {
         stockUomId: isGoods ? values.stockUomId : undefined,
         hsnCodeId: values.hsnCodeId,
         canBuy: values.canBuy,
+        itcBlocked: values.itcBlocked,
         canSell: values.canSell,
         standardSellingRate: sellingRateNum,
         standardBuyingRate: buyingRateNum,
@@ -718,6 +722,13 @@ export function ItemsTab({ canEdit }: { canEdit: boolean }) {
                 <label className="flex cursor-pointer items-center gap-2">
                   <Checkbox {...register('canBuy')} />
                   <span>Can Buy</span>
+                </label>
+                <label
+                  className="flex cursor-pointer items-center gap-2"
+                  title="Section 17(5): GST paid on purchases of this item cannot be claimed as input tax credit (e.g. food, club fees, motor cars, personal use)"
+                >
+                  <Checkbox {...register('itcBlocked')} />
+                  <span>Input tax credit blocked</span>
                 </label>
                 <label className="flex cursor-pointer items-center gap-2">
                   <Checkbox {...register('canSell')} />

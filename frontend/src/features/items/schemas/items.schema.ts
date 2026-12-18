@@ -60,6 +60,7 @@ export const itemFormSchema = z
     stockUomId: z.string().optional().or(z.literal('')),
     hsnCodeId: z.string().uuid('Select an HSN / SAC code'),
     canBuy: z.boolean(),
+    itcBlocked: z.boolean(),
     canSell: z.boolean(),
     standardSellingRate: moneyField('Selling rate'),
     standardBuyingRate: moneyField('Buying rate'),
