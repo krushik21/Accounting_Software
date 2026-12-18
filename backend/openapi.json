@@ -3324,6 +3324,7 @@
                       "billQtyTolerancePercent": 0,
                       "receiptQtyTolerancePercent": 0,
                       "deliveryQtyTolerancePercent": 0,
+                      "booksLockedUntil": null,
                       "termsAndConditions": "1. Goods once sold will not be taken back.\n2. Subject to Surat jurisdiction.",
                       "msmeUdyamNo": "UDYAM-GJ-22-0012345",
                       "lutNo": "AD240326001234A",
@@ -3451,6 +3452,7 @@
                       "billQtyTolerancePercent": 0,
                       "receiptQtyTolerancePercent": 0,
                       "deliveryQtyTolerancePercent": 0,
+                      "booksLockedUntil": null,
                       "termsAndConditions": "1. Goods once sold will not be taken back.\n2. Subject to Surat jurisdiction.",
                       "msmeUdyamNo": "UDYAM-GJ-22-0012345",
                       "lutNo": "AD240326001234A",
@@ -3624,6 +3626,7 @@
                       "billQtyTolerancePercent": 0,
                       "receiptQtyTolerancePercent": 0,
                       "deliveryQtyTolerancePercent": 0,
+                      "booksLockedUntil": null,
                       "termsAndConditions": "1. Goods once sold will not be taken back.\n2. Subject to Surat jurisdiction.",
                       "msmeUdyamNo": "UDYAM-GJ-22-0012345",
                       "lutNo": "AD240326001234A",
@@ -3821,6 +3824,7 @@
                       "billQtyTolerancePercent": 0,
                       "receiptQtyTolerancePercent": 0,
                       "deliveryQtyTolerancePercent": 0,
+                      "booksLockedUntil": null,
                       "termsAndConditions": "1. Goods once sold will not be taken back.\n2. Subject to Surat jurisdiction.",
                       "msmeUdyamNo": "UDYAM-GJ-22-0012345",
                       "lutNo": "AD240326001234A",
@@ -16544,6 +16548,16 @@
             }
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancelDocumentDto"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Purchase order cancelled",
@@ -16689,7 +16703,7 @@
             "user": []
           }
         ],
-        "summary": "Cancel a purchase order (if no receipts exist)",
+        "summary": "Cancel a purchase order (only if nothing was received); a reason is required",
         "tags": [
           "purchase"
         ]
@@ -17263,6 +17277,179 @@
         ]
       }
     },
+    "/api/purchase-receipts/{id}/cancel": {
+      "post": {
+        "operationId": "PurchaseReceiptsController_cancel",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancelDocumentDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Purchase receipt cancelled",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "data": {},
+                    "meta": {
+                      "$ref": "#/components/schemas/MetaDoc"
+                    }
+                  },
+                  "example": {
+                    "success": true,
+                    "data": {
+                      "id": "22222222-0000-4222-8222-222222222201",
+                      "code": "PR-0001",
+                      "supplierId": "e1f2a3b4-0000-4e1f-8a2b-3c4d5e6f7a01",
+                      "status": "CANCELLED",
+                      "totalAmount": 25000
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request body or a parameter is not valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelopeDoc"
+                    }
+                  ],
+                  "example": {
+                    "success": false,
+                    "error": {
+                      "code": "VALIDATION_FAILED",
+                      "message": "The request body or a parameter is not valid",
+                      "details": [],
+                      "retryable": false
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in, or the access token has expired or was revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelopeDoc"
+                    }
+                  ],
+                  "example": {
+                    "success": false,
+                    "error": {
+                      "code": "UNAUTHENTICATED",
+                      "message": "Not logged in, or the access token has expired or was revoked",
+                      "details": [],
+                      "retryable": false
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Purchase receipt not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelopeDoc"
+                    }
+                  ],
+                  "example": {
+                    "success": false,
+                    "error": {
+                      "code": "NOT_FOUND",
+                      "message": "Purchase receipt not found",
+                      "details": [],
+                      "retryable": false
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Returned, billed, already sold, or the books are locked for that date",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelopeDoc"
+                    }
+                  ],
+                  "example": {
+                    "success": false,
+                    "error": {
+                      "code": "CONFLICT_STATE",
+                      "message": "Returned, billed, already sold, or the books are locked for that date",
+                      "details": [],
+                      "retryable": false
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "user": []
+          }
+        ],
+        "summary": "Cancel a purchase receipt: goods leave stock again; blocked if returned, billed or already sold. A reason is required",
+        "tags": [
+          "purchase"
+        ]
+      }
+    },
     "/api/purchase-returns": {
       "get": {
         "operationId": "PurchaseReturnsController_list",
@@ -17798,6 +17985,179 @@
           }
         ],
         "summary": "Submit a draft purchase return (reduces local stock)",
+        "tags": [
+          "purchase"
+        ]
+      }
+    },
+    "/api/purchase-returns/{id}/cancel": {
+      "post": {
+        "operationId": "PurchaseReturnsController_cancel",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancelDocumentDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Purchase return cancelled",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "data": {},
+                    "meta": {
+                      "$ref": "#/components/schemas/MetaDoc"
+                    }
+                  },
+                  "example": {
+                    "success": true,
+                    "data": {
+                      "id": "33333333-0000-4333-8333-333333333301",
+                      "code": "PRET-0001",
+                      "supplierId": "e1f2a3b4-0000-4e1f-8a2b-3c4d5e6f7a01",
+                      "status": "CANCELLED",
+                      "totalAmount": 2500
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request body or a parameter is not valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelopeDoc"
+                    }
+                  ],
+                  "example": {
+                    "success": false,
+                    "error": {
+                      "code": "VALIDATION_FAILED",
+                      "message": "The request body or a parameter is not valid",
+                      "details": [],
+                      "retryable": false
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in, or the access token has expired or was revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelopeDoc"
+                    }
+                  ],
+                  "example": {
+                    "success": false,
+                    "error": {
+                      "code": "UNAUTHENTICATED",
+                      "message": "Not logged in, or the access token has expired or was revoked",
+                      "details": [],
+                      "retryable": false
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Purchase return not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelopeDoc"
+                    }
+                  ],
+                  "example": {
+                    "success": false,
+                    "error": {
+                      "code": "NOT_FOUND",
+                      "message": "Purchase return not found",
+                      "details": [],
+                      "retryable": false
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The books are locked for that date",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelopeDoc"
+                    }
+                  ],
+                  "example": {
+                    "success": false,
+                    "error": {
+                      "code": "CONFLICT_STATE",
+                      "message": "The books are locked for that date",
+                      "details": [],
+                      "retryable": false
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "user": []
+          }
+        ],
+        "summary": "Cancel a purchase return: goods come back into stock. A reason is required",
         "tags": [
           "purchase"
         ]
@@ -20710,6 +21070,16 @@
             }
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancelDocumentDto"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Sales order cancelled",
@@ -21401,6 +21771,179 @@
         ]
       }
     },
+    "/api/delivery-notes/{id}/cancel": {
+      "post": {
+        "operationId": "DeliveryNotesController_cancel",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancelDocumentDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Delivery note cancelled",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "data": {},
+                    "meta": {
+                      "$ref": "#/components/schemas/MetaDoc"
+                    }
+                  },
+                  "example": {
+                    "success": true,
+                    "data": {
+                      "id": "88888888-0000-4888-8888-888888888801",
+                      "code": "DLN-0001",
+                      "customerId": "f1a2b3c4-0000-4f1a-8b2c-3d4e5f6a7b01",
+                      "status": "CANCELLED",
+                      "totalAmount": 20000
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request body or a parameter is not valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelopeDoc"
+                    }
+                  ],
+                  "example": {
+                    "success": false,
+                    "error": {
+                      "code": "VALIDATION_FAILED",
+                      "message": "The request body or a parameter is not valid",
+                      "details": [],
+                      "retryable": false
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in, or the access token has expired or was revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelopeDoc"
+                    }
+                  ],
+                  "example": {
+                    "success": false,
+                    "error": {
+                      "code": "UNAUTHENTICATED",
+                      "message": "Not logged in, or the access token has expired or was revoked",
+                      "details": [],
+                      "retryable": false
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Delivery note not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelopeDoc"
+                    }
+                  ],
+                  "example": {
+                    "success": false,
+                    "error": {
+                      "code": "NOT_FOUND",
+                      "message": "Delivery note not found",
+                      "details": [],
+                      "retryable": false
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Returned, invoiced, or the books are locked for that date",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelopeDoc"
+                    }
+                  ],
+                  "example": {
+                    "success": false,
+                    "error": {
+                      "code": "CONFLICT_STATE",
+                      "message": "Returned, invoiced, or the books are locked for that date",
+                      "details": [],
+                      "retryable": false
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "user": []
+          }
+        ],
+        "summary": "Cancel a delivery note: goods come back into stock; blocked if returned or invoiced. A reason is required",
+        "tags": [
+          "sales"
+        ]
+      }
+    },
     "/api/sales-returns": {
       "get": {
         "operationId": "SalesReturnsController_list",
@@ -21936,6 +22479,179 @@
           }
         ],
         "summary": "Submit a draft sales return (adds local stock back)",
+        "tags": [
+          "sales"
+        ]
+      }
+    },
+    "/api/sales-returns/{id}/cancel": {
+      "post": {
+        "operationId": "SalesReturnsController_cancel",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancelDocumentDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Sales return cancelled",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "data": {},
+                    "meta": {
+                      "$ref": "#/components/schemas/MetaDoc"
+                    }
+                  },
+                  "example": {
+                    "success": true,
+                    "data": {
+                      "id": "99999999-0000-4999-8999-999999999901",
+                      "code": "SRET-0001",
+                      "customerId": "f1a2b3c4-0000-4f1a-8b2c-3d4e5f6a7b01",
+                      "status": "CANCELLED",
+                      "totalAmount": 2000
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request body or a parameter is not valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelopeDoc"
+                    }
+                  ],
+                  "example": {
+                    "success": false,
+                    "error": {
+                      "code": "VALIDATION_FAILED",
+                      "message": "The request body or a parameter is not valid",
+                      "details": [],
+                      "retryable": false
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in, or the access token has expired or was revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelopeDoc"
+                    }
+                  ],
+                  "example": {
+                    "success": false,
+                    "error": {
+                      "code": "UNAUTHENTICATED",
+                      "message": "Not logged in, or the access token has expired or was revoked",
+                      "details": [],
+                      "retryable": false
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Sales return not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelopeDoc"
+                    }
+                  ],
+                  "example": {
+                    "success": false,
+                    "error": {
+                      "code": "NOT_FOUND",
+                      "message": "Sales return not found",
+                      "details": [],
+                      "retryable": false
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Goods no longer in stock, or the books are locked for that date",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelopeDoc"
+                    }
+                  ],
+                  "example": {
+                    "success": false,
+                    "error": {
+                      "code": "CONFLICT_STATE",
+                      "message": "Goods no longer in stock, or the books are locked for that date",
+                      "details": [],
+                      "retryable": false
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "user": []
+          }
+        ],
+        "summary": "Cancel a sales return: the goods leave stock again. A reason is required",
         "tags": [
           "sales"
         ]
@@ -26380,6 +27096,12 @@
             "description": "Q-024: may stock go below zero (deliveries and purchase returns beyond the balance)? Default no",
             "example": false
           },
+          "booksLockedUntil": {
+            "type": "string",
+            "nullable": true,
+            "example": "2026-11-30",
+            "description": "Books are locked up to and including this date: nothing dated on or before it can be added or cancelled (null clears)"
+          },
           "billQtyTolerancePercent": {
             "type": "number",
             "description": "How far (in percent) a supplier bill line may exceed the received or ordered quantity; 0 = not at all",
@@ -27617,6 +28339,19 @@
           "supplierId",
           "orderDate",
           "items"
+        ]
+      },
+      "CancelDocumentDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "example": "Entered against the wrong supplier",
+            "description": "Why it is cancelled (kept on the record)"
+          }
+        },
+        "required": [
+          "reason"
         ]
       },
       "PurchaseReceiptLineDto": {

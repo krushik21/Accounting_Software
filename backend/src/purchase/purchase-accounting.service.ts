@@ -9,6 +9,7 @@ import { AccountingEngineClient } from '../accounting-engine/accounting-engine.c
 import type { RequestContext } from '../auth/auth.service.js';
 import { AppError, ErrorCode } from '../common/error-codes.js';
 import { noteQtyProblem } from '../common/tax/note-quantity.js';
+import { assertBooksOpen } from '../common/books-lock.js';
 import { nextDocCode } from '../common/doc-number.js';
 import { billQtyProblem } from '../common/tax/bill-quantity.js';
 import { Prisma, type Company } from '../generated/prisma/client.js';
@@ -195,6 +196,7 @@ export class PurchaseAccountingService {
         if (msme) warnings.push(msme);
       }
 
+      await assertBooksOpen(tx, co.id, dto.postingDate, 'Purchase invoice');
       const code = await nextDocCode(tx, co.id, 'PINV');
       return tx.purchaseInvoice.create({
         data: {
@@ -419,6 +421,7 @@ export class PurchaseAccountingService {
       // Reverse charge: GST was never owed to the supplier, so the note reduces only the taxable value.
       const totalAmount = pi.isReverseCharge ? subtotal : round2(subtotal + cgstAmount + sgstAmount + igstAmount);
 
+      await assertBooksOpen(tx, co.id, dto.postingDate, 'Debit note');
       const code = await nextDocCode(tx, co.id, 'DN');
       return tx.debitNote.create({
         data: {
@@ -595,6 +598,7 @@ export class PurchaseAccountingService {
         }
       }
 
+      await assertBooksOpen(tx, co.id, dto.postingDate, 'Supplier payment');
       const code = await nextDocCode(tx, co.id, 'PAY');
       return tx.supplierPayment.create({
         data: {

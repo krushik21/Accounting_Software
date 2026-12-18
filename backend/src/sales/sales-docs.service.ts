@@ -1,7 +1,9 @@
+import { reverseStock } from '../common/stock-reversal.js';
 import { lockStock } from '../common/stock-lock.js';
 import { receiptQtyProblem } from '../common/tax/receipt-quantity.js';
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { AppError, ErrorCode } from '../common/error-codes.js';
+import { assertBooksOpen } from '../common/books-lock.js';
 import { nextDocCode } from '../common/doc-number.js';
 import { Prisma, type Company } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -57,6 +59,7 @@ export class SalesDocsService {
       await this.requireActiveCustomer(tx, dto.customerId);
       const lines = await this.buildLines(tx, dto.items);
       const totalAmount = lines.reduce((s, l) => s + l.amount, 0);
+      await assertBooksOpen(tx, co.id, dto.orderDate, 'Sales order');
       const code = await nextDocCode(tx, co.id, 'SO');
       return tx.salesOrder.create({
         data: {
@@ -89,16 +92,24 @@ export class SalesDocsService {
     return serDoc(updated);
   }
 
-  async cancelOrder(id: string) {
-    const row = await this.prisma.salesOrder.findUnique({ where: { id } });
-    if (!row) throw notFound('Sales order');
-    if (row.status === 'DELIVERED' || row.status === 'PARTIALLY_DELIVERED') {
-      throw conflict('Cannot cancel a sales order that already has deliveries');
-    }
-    const updated = await this.prisma.salesOrder.update({
-      where: { id },
-      data: { status: 'CANCELLED' },
-      include: SO_INCLUDE,
+  async cancelOrder(actorId: string, id: string, reason: string) {
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const row = await tx.salesOrder.findUnique({ where: { id } });
+      if (!row) throw notFound('Sales order');
+      if (row.status === 'CANCELLED') throw conflict('Sales order is already cancelled');
+      if (row.status === 'DELIVERED' || row.status === 'PARTIALLY_DELIVERED') {
+        throw conflict('Cannot cancel a sales order that already has deliveries');
+      }
+      await assertBooksOpen(tx, row.companyId, row.orderDate, 'Sales order');
+      const open = await tx.deliveryNote.count({
+        where: { salesOrderId: id, status: { not: 'CANCELLED' } },
+      });
+      if (open > 0) throw conflict('Cancel its draft delivery notes first');
+      return tx.salesOrder.update({
+        where: { id },
+        data: { status: 'CANCELLED', ...cancelStamp(actorId, reason) },
+        include: SO_INCLUDE,
+      });
     });
     return serDoc(updated);
   }
@@ -136,6 +147,7 @@ export class SalesDocsService {
       await this.checkAgainstOrder(tx, dto, Number(settings?.deliveryQtyTolerancePercent ?? 0));
       const lines = await this.buildLines(tx, dto.items);
       const totalAmount = lines.reduce((s, l) => s + l.amount, 0);
+      await assertBooksOpen(tx, co.id, dto.deliveryDate, 'Delivery note');
       const code = await nextDocCode(tx, co.id, 'DLN');
       return tx.deliveryNote.create({
         data: {
@@ -235,6 +247,50 @@ export class SalesDocsService {
     return serDoc(updated);
   }
 
+  /** Cancels a delivery note: goods come back into stock. Blocked once returned or invoiced. */
+  async cancelDelivery(actorId: string, id: string, reason: string) {
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const dln = await tx.deliveryNote.findUnique({ where: { id }, include: { items: true } });
+      if (!dln) throw notFound('Delivery note');
+      if (dln.status === 'CANCELLED') throw conflict('Delivery note is already cancelled');
+      if (dln.status === 'SUBMITTED') {
+        await assertBooksOpen(tx, dln.companyId, dln.deliveryDate, 'Delivery note');
+        const returns = await tx.salesReturn.count({
+          where: { deliveryNoteId: id, status: { not: 'CANCELLED' } },
+        });
+        if (returns > 0) throw conflict('Cancel its sales returns first');
+        if (dln.items.some((l) => Number(l.billedQty) > 0)) {
+          throw conflict('Cannot cancel: a sales invoice is raised against this delivery note');
+        }
+        const settings = await tx.companySettings.findUnique({ where: { companyId: dln.companyId } });
+        await reverseStock(tx, 'DELIVERY_NOTE', id, Boolean(settings?.negativeStockAllowed));
+        for (const line of dln.items) {
+          if (line.soItemId) {
+            await tx.salesOrderItem.update({
+              where: { id: line.soItemId },
+              data: { deliveredQty: { decrement: line.qty } },
+            });
+          }
+        }
+        if (dln.salesOrderId) {
+          const soItems = await tx.salesOrderItem.findMany({ where: { salesOrderId: dln.salesOrderId } });
+          const any = soItems.some((x) => Number(x.deliveredQty) > 0);
+          const all = soItems.every((x) => Number(x.deliveredQty) >= Number(x.qty));
+          await tx.salesOrder.update({
+            where: { id: dln.salesOrderId },
+            data: { status: all ? 'DELIVERED' : any ? 'PARTIALLY_DELIVERED' : 'SUBMITTED' },
+          });
+        }
+      }
+      return tx.deliveryNote.update({
+        where: { id },
+        data: { status: 'CANCELLED', ...cancelStamp(actorId, reason) },
+        include: DLN_INCLUDE,
+      });
+    });
+    return serDoc(updated);
+  }
+
   // ---- Sales Returns ----
 
   async listReturns() {
@@ -280,6 +336,7 @@ export class SalesDocsService {
         };
       });
       const totalAmount = lines.reduce((s, l) => s + l.amount, 0);
+      await assertBooksOpen(tx, co.id, dto.returnDate, 'Sales return');
       const code = await nextDocCode(tx, co.id, 'SRET');
       return tx.salesReturn.create({
         data: {
@@ -309,15 +366,14 @@ export class SalesDocsService {
       if (ret.status !== 'DRAFT') throw conflict('Only DRAFT sales returns can be submitted');
 
       for (const line of ret.items) {
-        const dlnItem = await tx.deliveryNoteItem.findUniqueOrThrow({ where: { id: line.dlnItemId } });
-        const avail = Number(dlnItem.qty) - Number(dlnItem.returnedQty);
-        if (Number(line.qty) > avail) {
-          throw conflict(`Return qty exceeds remaining qty on delivery line`);
-        }
-        await tx.deliveryNoteItem.update({
+        // Atomic increment first, then check: two returns submitted at once cannot both pass.
+        const dlnItem = await tx.deliveryNoteItem.update({
           where: { id: line.dlnItemId },
           data: { returnedQty: { increment: line.qty } },
         });
+        if (Number(dlnItem.returnedQty) > Number(dlnItem.qty)) {
+          throw conflict('Return qty exceeds remaining qty on delivery line');
+        }
         await tx.stockLedgerEntry.create({
           data: {
             companyId: ret.companyId,
@@ -336,6 +392,32 @@ export class SalesDocsService {
       return tx.salesReturn.update({
         where: { id },
         data: { status: 'SUBMITTED' },
+        include: SRET_INCLUDE,
+      });
+    });
+    return serDoc(updated);
+  }
+
+  /** Cancels a sales return: the returned goods leave stock again (they must still be there). */
+  async cancelReturn(actorId: string, id: string, reason: string) {
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const ret = await tx.salesReturn.findUnique({ where: { id }, include: { items: true } });
+      if (!ret) throw notFound('Sales return');
+      if (ret.status === 'CANCELLED') throw conflict('Sales return is already cancelled');
+      if (ret.status === 'SUBMITTED') {
+        await assertBooksOpen(tx, ret.companyId, ret.returnDate, 'Sales return');
+        const settings = await tx.companySettings.findUnique({ where: { companyId: ret.companyId } });
+        await reverseStock(tx, 'SALES_RETURN', id, Boolean(settings?.negativeStockAllowed));
+        for (const line of ret.items) {
+          await tx.deliveryNoteItem.update({
+            where: { id: line.dlnItemId },
+            data: { returnedQty: { decrement: line.qty } },
+          });
+        }
+      }
+      return tx.salesReturn.update({
+        where: { id },
+        data: { status: 'CANCELLED', ...cancelStamp(actorId, reason) },
         include: SRET_INCLUDE,
       });
     });
@@ -423,6 +505,10 @@ function round2(n: number): number {
 
 function serDoc<T extends { totalAmount: Prisma.Decimal }>(d: T) {
   return { ...d, totalAmount: Number(d.totalAmount) };
+}
+
+function cancelStamp(actorId: string, reason: string) {
+  return { cancelledAt: new Date(), cancelledById: actorId, cancelReason: reason };
 }
 
 function notFound(what: string): AppError {

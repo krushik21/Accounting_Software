@@ -43,3 +43,7 @@
 
 ## Document numbering (2026-12-18)
 - All document codes (PO, PR, PRET, PINV, DN, PAY here; SO, DLN, SRET, SINV, CN, REC in sales) come from a per-company counter table (`document_counters`) incremented atomically in the same transaction as the document. Two saves at once get different numbers; a rolled-back save gives its number back; a number is never reused after a document is deleted (a refused invoice leaves a gap).
+
+## Cancelling (2026-12-18, ADR-010)
+- `POST /purchase-orders|purchase-receipts|purchase-returns/:id/cancel` with a mandatory `reason`. A submitted receipt can be cancelled only when no active return and no invoice refer to it and the goods are still in stock (unless `negativeStockAllowed`); it writes reversing stock lines (`isReversal`), gives back the PO received qty and recomputes the PO status. A submitted return puts the goods back in stock. Cancelled documents stay on file with `cancelledAt`, `cancelledById`, `cancelReason`.
+- Company setting `booksLockedUntil`: documents dated on or before it cannot be created or cancelled.

@@ -32,3 +32,6 @@
 
 ## Credit note quantity limit (2026-12-18)
 - All credit notes against one invoice line together may not exceed the invoiced qty (`creditedQty` on the line, drafts counted, reserved atomically; given back if the accounting engine refuses the note).
+
+## Cancelling (2026-12-18, ADR-010)
+- `POST /sales-orders|delivery-notes|sales-returns/:id/cancel` with a mandatory `reason`. A submitted delivery note can be cancelled only when no active sales return and no invoice refer to it; it puts the goods back in stock and gives back the sales-order delivered qty. A submitted sales return takes its goods out of stock again (they must still be there). The books lock (`booksLockedUntil`) applies to creating and cancelling any document.

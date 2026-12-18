@@ -291,6 +291,7 @@ model CompanySettings {
   billQtyTolerancePercent      Decimal         @default(0) @map("bill_qty_tolerance_percent") @db.Decimal(5, 2) /// how far a bill line may exceed received / ordered qty
   receiptQtyTolerancePercent   Decimal         @default(0) @map("receipt_qty_tolerance_percent") @db.Decimal(5, 2) /// how far a receipt may exceed the ordered qty
   deliveryQtyTolerancePercent  Decimal         @default(0) @map("delivery_qty_tolerance_percent") @db.Decimal(5, 2) /// how far a delivery may exceed the ordered qty
+  booksLockedUntil             DateTime?       @map("books_locked_until") @db.Date /// nothing dated on or before this day may be added or cancelled
   termsAndConditions           String?         @map("terms_and_conditions") /// MST-007
   msmeUdyamNo                  String?         @map("msme_udyam_no") /// MST-008
   lutNo                        String?         @map("lut_no") /// MST-008
@@ -803,6 +804,9 @@ model PurchaseOrder {
   totalAmount    Decimal             @map("total_amount") @db.Decimal(14, 2)
   notes          String?
   createdById    String?             @map("created_by_id") @db.Uuid
+  cancelledAt   DateTime?  @map("cancelled_at") @db.Timestamptz(3)
+  cancelReason  String?    @map("cancel_reason")
+  cancelledById String?    @map("cancelled_by_id") @db.Uuid
   createdAt      DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt      DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
 
@@ -854,6 +858,9 @@ model PurchaseReceipt {
   totalAmount       Decimal        @map("total_amount") @db.Decimal(14, 2)
   notes             String?
   createdById       String?        @map("created_by_id") @db.Uuid
+  cancelledAt   DateTime?  @map("cancelled_at") @db.Timestamptz(3)
+  cancelReason  String?    @map("cancel_reason")
+  cancelledById String?    @map("cancelled_by_id") @db.Uuid
   createdAt         DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt         DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
 
@@ -906,6 +913,9 @@ model PurchaseReturn {
   status            DocStatus @default(DRAFT)
   totalAmount       Decimal   @map("total_amount") @db.Decimal(14, 2)
   createdById       String?   @map("created_by_id") @db.Uuid
+  cancelledAt   DateTime?  @map("cancelled_at") @db.Timestamptz(3)
+  cancelReason  String?    @map("cancel_reason")
+  cancelledById String?    @map("cancelled_by_id") @db.Uuid
   createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
@@ -955,6 +965,7 @@ model StockLedgerEntry {
   rate          Decimal          @db.Decimal(14, 2)
   postingDate   DateTime         @map("posting_date") @db.Date
   createdAt     DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  isReversal  Boolean  @default(false) @map("is_reversal") /// written when a document is cancelled; cancels out the original line
 
   company   Company         @relation(fields: [companyId], references: [id], onDelete: Restrict)
   item      Item            @relation(fields: [itemId], references: [id], onDelete: Restrict)
@@ -996,6 +1007,9 @@ model PurchaseInvoice {
   syncStatus        SyncStatus      @default(PENDING) @map("sync_status")
   syncError         String?         @map("sync_error")
   createdById       String?         @map("created_by_id") @db.Uuid
+  cancelledAt   DateTime?  @map("cancelled_at") @db.Timestamptz(3)
+  cancelReason  String?    @map("cancel_reason")
+  cancelledById String?    @map("cancelled_by_id") @db.Uuid
   createdAt         DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt         DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
 
@@ -1064,6 +1078,9 @@ model DebitNote {
   syncStatus        SyncStatus @default(PENDING) @map("sync_status")
   syncError         String?    @map("sync_error")
   createdById       String?    @map("created_by_id") @db.Uuid
+  cancelledAt   DateTime?  @map("cancelled_at") @db.Timestamptz(3)
+  cancelReason  String?    @map("cancel_reason")
+  cancelledById String?    @map("cancelled_by_id") @db.Uuid
   createdAt         DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt         DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
 
@@ -1118,6 +1135,9 @@ model SupplierPayment {
   syncStatus    SyncStatus @default(PENDING) @map("sync_status")
   syncError     String?    @map("sync_error")
   createdById   String?    @map("created_by_id") @db.Uuid
+  cancelledAt   DateTime?  @map("cancelled_at") @db.Timestamptz(3)
+  cancelReason  String?    @map("cancel_reason")
+  cancelledById String?    @map("cancelled_by_id") @db.Uuid
   createdAt     DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt     DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
 
@@ -1166,6 +1186,9 @@ model SalesOrder {
   totalAmount    Decimal          @map("total_amount") @db.Decimal(14, 2)
   notes          String?
   createdById    String?          @map("created_by_id") @db.Uuid
+  cancelledAt   DateTime?  @map("cancelled_at") @db.Timestamptz(3)
+  cancelReason  String?    @map("cancel_reason")
+  cancelledById String?    @map("cancelled_by_id") @db.Uuid
   createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt      DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
 
@@ -1216,6 +1239,9 @@ model DeliveryNote {
   totalAmount   Decimal        @map("total_amount") @db.Decimal(14, 2)
   notes         String?
   createdById   String?        @map("created_by_id") @db.Uuid
+  cancelledAt   DateTime?  @map("cancelled_at") @db.Timestamptz(3)
+  cancelReason  String?    @map("cancel_reason")
+  cancelledById String?    @map("cancelled_by_id") @db.Uuid
   createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt     DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
 
@@ -1268,6 +1294,9 @@ model SalesReturn {
   status         DocStatus @default(DRAFT)
   totalAmount    Decimal   @map("total_amount") @db.Decimal(14, 2)
   createdById    String?   @map("created_by_id") @db.Uuid
+  cancelledAt   DateTime?  @map("cancelled_at") @db.Timestamptz(3)
+  cancelReason  String?    @map("cancel_reason")
+  cancelledById String?    @map("cancelled_by_id") @db.Uuid
   createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
@@ -1326,6 +1355,9 @@ model SalesInvoice {
   syncStatus        SyncStatus @default(PENDING) @map("sync_status")
   syncError         String?    @map("sync_error")
   createdById       String?    @map("created_by_id") @db.Uuid
+  cancelledAt   DateTime?  @map("cancelled_at") @db.Timestamptz(3)
+  cancelReason  String?    @map("cancel_reason")
+  cancelledById String?    @map("cancelled_by_id") @db.Uuid
   createdAt         DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt         DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
 
@@ -1391,6 +1423,9 @@ model CreditNote {
   syncStatus     SyncStatus @default(PENDING) @map("sync_status")
   syncError      String?    @map("sync_error")
   createdById    String?    @map("created_by_id") @db.Uuid
+  cancelledAt   DateTime?  @map("cancelled_at") @db.Timestamptz(3)
+  cancelReason  String?    @map("cancel_reason")
+  cancelledById String?    @map("cancelled_by_id") @db.Uuid
   createdAt      DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt      DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
 
@@ -1446,6 +1481,9 @@ model CustomerPayment {
   syncStatus    SyncStatus @default(PENDING) @map("sync_status")
   syncError     String?    @map("sync_error")
   createdById   String?    @map("created_by_id") @db.Uuid
+  cancelledAt   DateTime?  @map("cancelled_at") @db.Timestamptz(3)
+  cancelReason  String?    @map("cancel_reason")
+  cancelledById String?    @map("cancelled_by_id") @db.Uuid
   createdAt     DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt     DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
 

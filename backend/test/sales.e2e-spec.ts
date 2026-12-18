@@ -472,4 +472,48 @@ describe.skipIf(!DB)('Sales (e2e, real database)', () => {
     const after = await get(`/api/stock/balance?itemId=${itemId}&warehouseId=${warehouseId}`).expect(200);
     expect(after.body.data[0].qty).toBe(-20);
   });
+
+  it('cancels deliveries and returns, keeps the order and stock right, and blocks cancelling what was invoiced', async () => {
+    const so = await post('/api/sales-orders', {
+      customerId, orderDate: '2026-12-16', items: [{ itemId, uomId, qty: 50, rate: 400 }],
+    }).expect(201);
+    const soId = so.body.data.id as string;
+    const soItemId = so.body.data.items[0].id as string;
+    await post(`/api/sales-orders/${soId}/submit`).expect(200);
+    const stock = async () =>
+      (await get(`/api/stock/balance?itemId=${itemId}&warehouseId=${warehouseId}`).expect(200)).body.data[0]?.qty ?? 0;
+    const deliver = async (qty: number) => {
+      const d = await post('/api/delivery-notes', {
+        customerId, salesOrderId: soId, warehouseId, deliveryDate: '2026-12-17',
+        items: [{ itemId, soItemId, uomId, qty, rate: 400 }],
+      }).expect(201);
+      await post(`/api/delivery-notes/${d.body.data.id}/submit`).expect(200);
+      return d.body.data as { id: string; items: { id: string }[] };
+    };
+
+    const d1 = await deliver(30);
+    expect(await stock()).toBe(70);
+    await post(`/api/sales-orders/${soId}/cancel`, { reason: 'Not needed' }).expect(409);
+    const sret = await post('/api/sales-returns', {
+      deliveryNoteId: d1.id, returnDate: '2026-12-17', reason: 'Shade',
+      items: [{ dlnItemId: d1.items[0].id, qty: 5 }],
+    }).expect(201);
+    await post(`/api/sales-returns/${sret.body.data.id}/submit`).expect(200);
+    expect(await stock()).toBe(75);
+    await post(`/api/delivery-notes/${d1.id}/cancel`, { reason: 'Wrong customer' }).expect(409);
+    await post(`/api/sales-returns/${sret.body.data.id}/cancel`, { reason: 'Not returned after all' }).expect(200);
+    expect(await stock()).toBe(70);
+
+    await post(`/api/delivery-notes/${d1.id}/cancel`, { reason: 'Wrong customer' }).expect(200);
+    expect(await stock()).toBe(100);
+    expect((await get(`/api/sales-orders/${soId}`)).body.data.status).toBe('SUBMITTED');
+
+    // Delivered and then invoiced: the delivery can no longer be cancelled.
+    const d2 = await deliver(20);
+    await post('/api/sales-invoices', {
+      customerId, salesOrderId: soId, deliveryNoteId: d2.id, postingDate: '2026-12-17',
+      items: [{ itemId, soItemId, dlnItemId: d2.items[0].id, uomId, qty: 20, rate: 400 }],
+    }).expect(201);
+    await post(`/api/delivery-notes/${d2.id}/cancel`, { reason: 'Too late' }).expect(409);
+  });
 });

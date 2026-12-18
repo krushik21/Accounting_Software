@@ -22,6 +22,22 @@ ERPNext is used **only as the accounting engine** (ledger, GST amounts, tax retu
 ## Double entry in one paragraph
 Every transaction is recorded twice, with equal debits and credits. Buying fabric on credit for ₹1,000 plus ₹50 GST: **Debit** Purchases ₹1,000, **Debit** GST Input ₹50, **Credit** Supplier (payable) ₹1,050. Paying the supplier: **Debit** Supplier ₹1,050, **Credit** Bank ₹1,050. You never write these entries yourself; ERPNext posts them from the invoice. You only need to know the sums must balance and that **a submitted document is never edited, only reversed** (open decision ADR-010 on how users correct mistakes).
 
+## Cancelling and correcting (rule agreed 2026-12-18)
+A **draft** can be cancelled freely. A **submitted** document is never edited; it is cancelled (when safe) or reversed with a note. Every cancel needs a **reason**, records who and when, and the document stays visible as "Cancelled" (its number is never reused).
+
+| Document | Cancel allowed when | What the cancel does |
+|---|---|---|
+| PO / Sales Order | nothing received or delivered yet, no draft receipts or deliveries | closes the order |
+| Purchase Receipt | not returned, not billed, and the goods are still in stock | takes the goods out of stock, re-opens the PO quantity |
+| Delivery Note | not returned, not invoiced | puts the goods back in stock, re-opens the sales order quantity |
+| Purchase / Sales Return | the goods can move back (they must still be in stock for a sales return) | reverses the stock movement |
+
+Stock is never deleted: a cancel writes opposite lines in the stock ledger, so the history shows both.
+
+**Books lock.** After you file a GST return, set "books locked until" to the last day of that period (Masters settings, `booksLockedUntil`). Nothing dated on or before that day can then be added or cancelled. This protects the figures you already reported to the government. Clear or move it when you need to.
+
+Invoices, notes and payments (which go to ERPNext) follow stricter rules, described below once built.
+
 ## Money rules in code
 - Use whole paise for arithmetic (`frontend/src/lib/money.ts`). Never add rupee floats.
 - Round GST **per line to 2 decimals**; totals are the sum of the rounded lines.
