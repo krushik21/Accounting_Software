@@ -117,6 +117,16 @@ export class CreditNoteDto {
   @IsString()
   reason?: string | null;
 
+  @ApiPropertyOptional({ nullable: true, description: 'Place of supply copied from the invoice' })
+  @IsOptional()
+  @IsString()
+  placeOfSupply?: string | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsBoolean()
+  isExport?: boolean;
+
   @ApiProperty()
   @IsNumber()
   @Min(0)
@@ -152,6 +162,12 @@ export class CustomerPaymentAllocationDto {
   @IsNumber()
   @Min(0.01)
   allocatedAmount!: number;
+
+  @ApiPropertyOptional({ description: 'TDS the customer deducted on this invoice' })
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  tdsAmount?: number;
 }
 
 export class CustomerPaymentDto {
@@ -195,6 +211,12 @@ export class CustomerPaymentDto {
   @IsOptional()
   @IsString()
   referenceDate?: string | null;
+
+  @ApiPropertyOptional({ description: 'Total TDS the customer deducted (not cash received)' })
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  tdsAmount?: number;
 
   @ApiProperty({ enum: ['SUBMITTED', 'CANCELLED'] })
   @IsIn(['SUBMITTED', 'CANCELLED'])

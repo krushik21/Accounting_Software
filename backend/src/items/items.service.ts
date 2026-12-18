@@ -51,6 +51,7 @@ export function itemView(i: ItemRow) {
     hsnCode: { id: i.hsnCode.id, code: i.hsnCode.code, description: i.hsnCode.description },
     gstToday: ratesOn(i.hsnCode.rates.map(fromDb), todayIso()),
     canBuy: i.canBuy,
+    itcBlocked: i.itcBlocked,
     canSell: i.canSell,
     hasVariants: i.hasVariants,
     variantOf: i.variantOf
@@ -90,6 +91,7 @@ export const INHERITED_FIELDS = [
   'stockUomId',
   'hsnCodeId',
   'canBuy',
+  'itcBlocked',
   'canSell',
   'trackLots',
 ] as const;
@@ -170,6 +172,7 @@ export class ItemsService {
           stockUomId,
           hsnCodeId: dto.hsnCodeId,
           canBuy: dto.canBuy ?? true,
+          itcBlocked: dto.itcBlocked ?? false,
           canSell: dto.canSell ?? true,
           hasVariants: isMain,
           trackLots: !!dto.trackLots,
@@ -271,6 +274,7 @@ export class ItemsService {
         stockUomId,
         ...(dto.hsnCodeId !== undefined ? { hsnCodeId: dto.hsnCodeId } : {}),
         ...(dto.canBuy !== undefined ? { canBuy: dto.canBuy } : {}),
+        ...(dto.itcBlocked !== undefined ? { itcBlocked: dto.itcBlocked } : {}),
         ...(dto.canSell !== undefined ? { canSell: dto.canSell } : {}),
         ...(dto.trackLots !== undefined ? { trackLots: dto.trackLots } : {}),
         ...(dto.standardSellingRate !== undefined
@@ -295,6 +299,7 @@ export class ItemsService {
           stockUomId: updated.stockUomId,
           hsnCodeId: updated.hsnCodeId,
           canBuy: updated.canBuy,
+          itcBlocked: updated.itcBlocked,
           canSell: updated.canSell,
           trackLots: updated.trackLots,
         } satisfies Record<(typeof INHERITED_FIELDS)[number], unknown>;
@@ -418,6 +423,7 @@ export class ItemsService {
             stockUomId: main.stockUomId,
             hsnCodeId: main.hsnCodeId,
             canBuy: main.canBuy,
+            itcBlocked: main.itcBlocked,
             canSell: main.canSell,
             trackLots: main.trackLots,
             variantOfId: main.id,
@@ -627,6 +633,7 @@ function changedFields(cur: ItemRow, dto: UpdateItemDto): string[] {
     'stockUomId',
     'hsnCodeId',
     'canBuy',
+    'itcBlocked',
     'canSell',
     'trackLots',
   ] as const;

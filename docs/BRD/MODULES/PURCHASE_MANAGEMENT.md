@@ -24,3 +24,4 @@
 - GST on a purchase invoice follows the supplier's GST category: composition / unregistered = no GST; SEZ = IGST; reverse charge = GST computed but not owed to the supplier. Overseas suppliers are rejected (imports not supported).
 - `isReverseCharge` defaults to the supplier's switch; `applyTds` defaults to yes when the supplier has a TDS section. The create response carries `warnings` (no PAN, MSME > 45 days, TDS switched off).
 - `placeOfSupply` (company state) is stored on the invoice and sent to ERPNext.
+- Items can be flagged `itcBlocked` (s.17(5)); bill lines default `itcEligible` from the item and can be overridden. Debit notes copy reverse charge and place of supply from the bill.

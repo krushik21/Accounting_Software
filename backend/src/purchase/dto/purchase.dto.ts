@@ -175,6 +175,13 @@ export class PurchaseInvoiceLineDto extends PurchaseLineDto {
   @IsOptional()
   @IsUUID('4')
   prItemId?: string | null;
+
+  @ApiPropertyOptional({
+    description: 'false = input tax credit not claimed on this line. Default: from the item (s.17(5) flag).',
+  })
+  @IsOptional()
+  @IsBoolean()
+  itcEligible?: boolean;
 }
 
 export class CreatePurchaseInvoiceDto {
