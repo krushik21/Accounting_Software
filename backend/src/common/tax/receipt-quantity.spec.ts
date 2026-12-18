@@ -15,6 +15,9 @@ describe('receiptQtyProblem', () => {
     expect(receiptQtyProblem({ ...base, requested: 50, alreadyTaken: 60 })).toMatch(/only 40 is still pending/);
     expect(receiptQtyProblem({ ...base, requested: 40, alreadyTaken: 60 })).toBeNull();
   });
+  it('can say Delivering for the sales side', () => {
+    expect(receiptQtyProblem({ ...base, requested: 101, verb: 'Delivering' })).toMatch(/^Delivering 101/);
+  });
   it('applies the tolerance', () => {
     expect(receiptQtyProblem({ ...base, requested: 103, tolerancePercent: 3 })).toBeNull();
     expect(receiptQtyProblem({ ...base, requested: 104, tolerancePercent: 3 })).toMatch(/3% tolerance/);

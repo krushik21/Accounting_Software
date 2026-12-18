@@ -628,17 +628,17 @@ export class PurchaseAccountingService {
       if (pay.status !== 'DRAFT') throw conflict('Only DRAFT payments can be submitted');
 
       for (const a of pay.allocations) {
-        const pi = await tx.purchaseInvoice.findUniqueOrThrow({ where: { id: a.purchaseInvoiceId } });
-        if (Number(a.allocatedAmount) > Number(pi.outstandingAmount)) {
-          throw conflict(`Allocated amount exceeds remaining outstanding on ${pi.code}`);
-        }
-        await tx.purchaseInvoice.update({
-          where: { id: pi.id },
+        // Atomic decrement first, then check: two payments submitted at once cannot both pass.
+        const pi = await tx.purchaseInvoice.update({
+          where: { id: a.purchaseInvoiceId },
           data: {
             paidAmount: { increment: a.allocatedAmount },
             outstandingAmount: { decrement: a.allocatedAmount },
           },
         });
+        if (Number(pi.outstandingAmount) < 0) {
+          throw conflict(`Allocated amount exceeds remaining outstanding on ${pi.code}`);
+        }
       }
 
       const res = await tx.supplierPayment.update({

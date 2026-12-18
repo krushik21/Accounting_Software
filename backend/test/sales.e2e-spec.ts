@@ -407,4 +407,69 @@ describe.skipIf(!DB)('Sales (e2e, real database)', () => {
     expect(siSettled.body.data.paidAmount).toBe(18900);
     expect(siSettled.body.data.outstandingAmount).toBe(0);
   });
+
+  it('delivers against a sales order in parts, bills only what was delivered, and refuses over-delivery', async () => {
+    const so = await post('/api/sales-orders', {
+      customerId, orderDate: '2026-12-16', items: [{ itemId, uomId, qty: 50, rate: 400 }],
+    }).expect(201);
+    const soId = so.body.data.id as string;
+    const soItemId = so.body.data.items[0].id as string;
+    await post(`/api/sales-orders/${soId}/submit`).expect(200);
+
+    const delivery = (qty: number) =>
+      post('/api/delivery-notes', {
+        customerId, salesOrderId: soId, warehouseId, deliveryDate: '2026-12-17',
+        items: [{ itemId, soItemId, uomId, qty, rate: 400 }],
+      });
+    await delivery(51).expect(400);
+    await post('/api/delivery-notes', {
+      customerId, salesOrderId: soId, warehouseId, deliveryDate: '2026-12-17',
+      items: [{ itemId, uomId, qty: 5, rate: 400 }],
+    }).expect(400);
+
+    const first = await delivery(30).expect(201);
+    await delivery(30).expect(400); // 30 on a draft + 30 = 60 > 50
+    await post(`/api/delivery-notes/${first.body.data.id}/submit`).expect(200);
+    expect((await get(`/api/sales-orders/${soId}`)).body.data.status).toBe('PARTIALLY_DELIVERED');
+    const second = await delivery(20).expect(201);
+    await post(`/api/delivery-notes/${second.body.data.id}/submit`).expect(200);
+    expect((await get(`/api/sales-orders/${soId}`)).body.data.status).toBe('DELIVERED');
+
+    // An invoice may bill at most what was delivered on the line it picks.
+    const dlnItemId = first.body.data.items[0].id as string;
+    const invoice = (qty: number) =>
+      post('/api/sales-invoices', {
+        customerId, salesOrderId: soId, deliveryNoteId: first.body.data.id, postingDate: '2026-12-17',
+        items: [{ itemId, soItemId, dlnItemId, uomId, qty, rate: 400 }],
+      });
+    await invoice(31).expect(400);
+    await invoice(30).expect(201);
+    await invoice(1).expect(400);
+  });
+
+  it('lets only one of two deliveries submitted at once take the last stock, unless negative stock is allowed', async () => {
+    // 100 in stock from the seed receipt.
+    const draft = () =>
+      post('/api/delivery-notes', {
+        customerId, warehouseId, deliveryDate: '2026-12-17',
+        items: [{ itemId, uomId, qty: 70, rate: 400 }],
+      }).expect(201);
+    const [a, b] = [await draft(), await draft()];
+    const results = await Promise.all([
+      post(`/api/delivery-notes/${a.body.data.id}/submit`),
+      post(`/api/delivery-notes/${b.body.data.id}/submit`),
+    ]);
+    expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+    const bal = await get(`/api/stock/balance?itemId=${itemId}&warehouseId=${warehouseId}`).expect(200);
+    expect(bal.body.data[0].qty).toBe(30);
+
+    await put('/api/masters/settings', { negativeStockAllowed: true }).expect(200);
+    const big = await post('/api/delivery-notes', {
+      customerId, warehouseId, deliveryDate: '2026-12-17',
+      items: [{ itemId, uomId, qty: 50, rate: 400 }],
+    }).expect(201);
+    await post(`/api/delivery-notes/${big.body.data.id}/submit`).expect(200);
+    const after = await get(`/api/stock/balance?itemId=${itemId}&warehouseId=${warehouseId}`).expect(200);
+    expect(after.body.data[0].qty).toBe(-20);
+  });
 });

@@ -1,9 +1,10 @@
+import { lockStock } from '../common/stock-lock.js';
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { AppError, ErrorCode } from '../common/error-codes.js';
 import { nextDocCode } from '../common/doc-number.js';
 import { Prisma, type Company } from '../generated/prisma/client.js';
 import type { PurchaseOrderStatus } from '../generated/prisma/enums.js';
-import { receiptQtyProblem } from './receipt-quantity.js';
+import { receiptQtyProblem } from '../common/tax/receipt-quantity.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type {
   CreatePurchaseOrderDto,
@@ -305,17 +306,34 @@ export class PurchaseDocsService {
       });
       if (!ret) throw notFound('Purchase return');
       if (ret.status !== 'DRAFT') throw conflict('Only DRAFT purchase returns can be submitted');
+      const settings = await tx.companySettings.findUnique({ where: { companyId: ret.companyId } });
 
       for (const line of ret.items) {
-        const prItem = await tx.purchaseReceiptItem.findUniqueOrThrow({ where: { id: line.prItemId } });
-        const avail = Number(prItem.qty) - Number(prItem.returnedQty);
-        if (Number(line.qty) > avail) {
-          throw conflict(`Return qty exceeds remaining qty on receipt line`);
-        }
-        await tx.purchaseReceiptItem.update({
+        const warehouseId = ret.purchaseReceipt.warehouseId;
+        await lockStock(tx, ret.companyId, line.itemId, warehouseId);
+        // Atomic increment first, then check: two returns submitted at once cannot both pass.
+        const prItem = await tx.purchaseReceiptItem.update({
           where: { id: line.prItemId },
           data: { returnedQty: { increment: line.qty } },
         });
+        if (Number(prItem.returnedQty) > Number(prItem.qty)) {
+          throw conflict('Return qty exceeds remaining qty on receipt line');
+        }
+        // Goods already sold or sent back cannot be returned to the supplier (unless the company allows negative stock).
+        const stock = await tx.stockLedgerEntry.aggregate({
+          where: {
+            companyId: ret.companyId,
+            itemId: line.itemId,
+            warehouseId,
+            uomId: line.uomId,
+            ...(line.lotNumber ? { lotNumber: line.lotNumber } : {}),
+          },
+          _sum: { qtyDelta: true },
+        });
+        const avail = Number(stock._sum.qtyDelta ?? 0);
+        if (Number(line.qty) > avail && !settings?.negativeStockAllowed) {
+          throw conflict(`Insufficient stock to return (available: ${avail}, requested: ${line.qty})`);
+        }
         await tx.stockLedgerEntry.create({
           data: {
             companyId: ret.companyId,

@@ -11,6 +11,8 @@ export interface ReceiptQtyCheck {
   /** Already received on submitted receipts plus on other draft receipts. */
   alreadyTaken: number;
   tolerancePercent: number;
+  /** Wording: goods coming in (default) or going out. */
+  verb?: 'Receiving' | 'Delivering';
 }
 
 const round3 = (n: number) => Math.round(n * 1000 + 1e-9) / 1000;
@@ -22,5 +24,5 @@ export function receiptQtyProblem(c: ReceiptQtyCheck): string | null {
   if (after <= limit) return null;
   const left = Math.max(0, round3(limit - c.alreadyTaken));
   const tol = c.tolerancePercent > 0 ? ` (including ${c.tolerancePercent}% tolerance)` : '';
-  return `Receiving ${after} in total is more than the ordered qty ${c.ordered}${tol}; only ${left} is still pending`;
+  return `${c.verb ?? 'Receiving'} ${after} in total is more than the ordered qty ${c.ordered}${tol}; only ${left} is still pending`;
 }
