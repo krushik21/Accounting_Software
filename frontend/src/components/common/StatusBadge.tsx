@@ -9,6 +9,11 @@ const STATUS_STYLE_MAP: Record<string, { label: string; variant: StatusVariant }
   PAID: { label: 'Paid', variant: 'success' },
   ACTIVE: { label: 'Active', variant: 'success' },
   PENDING: { label: 'Pending', variant: 'warning' },
+  RECEIVED: { label: 'Received', variant: 'success' },
+  DELIVERED: { label: 'Delivered', variant: 'success' },
+  PARTIALLY_RECEIVED: { label: 'Part received', variant: 'warning' },
+  PARTIALLY_DELIVERED: { label: 'Part delivered', variant: 'warning' },
+  PARTIALLY_PAID: { label: 'Part paid', variant: 'warning' },
   PARTIAL: { label: 'Partial', variant: 'warning' },
   DRAFT: { label: 'Draft', variant: 'neutral' },
   INACTIVE: { label: 'Inactive', variant: 'neutral' },
@@ -29,7 +34,7 @@ export interface StatusBadgeProps {
 export function StatusBadge({ status, label, className }: StatusBadgeProps) {
   const normalized = status.toUpperCase();
   const mapped = STATUS_STYLE_MAP[normalized] ?? {
-    label: status,
+    label: status.charAt(0).toUpperCase() + status.slice(1).toLowerCase().replace(/_/g, ' '),
     variant: 'neutral' as StatusVariant,
   };
 

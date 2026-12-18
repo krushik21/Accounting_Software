@@ -6,6 +6,7 @@ import { useMemo, useState } from 'react';
 import { FilterBar } from '@/components/common/FilterBar';
 import { SearchInput } from '@/components/common/SearchInput';
 import { StatusBadge } from '@/components/common/StatusBadge';
+import { ErrorBanner } from '@/components/forms/ErrorBanner';
 import { ConfirmDialog } from '@/components/feedback/ConfirmDialog';
 import { DataTable } from '@/components/tables/DataTable';
 import { Button } from '@/components/ui/button';
@@ -22,6 +23,13 @@ import { PaymentDocForm } from '../forms/PaymentDocForm';
 import { SourceDocForm } from '../forms/SourceDocForm';
 import { CancelDialog } from './CancelDialog';
 import { DocViewDrawer } from './DocViewDrawer';
+
+/** An order that already has goods received / delivered cannot be cancelled: the server refuses, so do not offer it. */
+function canCancel(kind: DocKind, d: TradeDoc): boolean {
+  if (d.status === 'CANCELLED') return false;
+  if (kind.key === 'order') return d.status === 'DRAFT' || d.status === 'SUBMITTED';
+  return true;
+}
 
 export function DocList({ kind }: { kind: DocKind }) {
   const { data, isLoading, error, refetch } = useDocs(kind);
@@ -106,7 +114,7 @@ export function DocList({ kind }: { kind: DocKind }) {
                 Retry sync
               </Button>
             ) : null}
-            {d.status !== 'CANCELLED' ? (
+            {canCancel(kind, d) ? (
               <Button size="sm" variant="outline" onClick={() => setToCancel(d)}>
                 Cancel
               </Button>
@@ -137,14 +145,16 @@ export function DocList({ kind }: { kind: DocKind }) {
         }
       >
         <SearchInput value={search} onChange={setSearch} placeholder="Search number or name" />
-        <Select aria-label="Status" value={status} onChange={(e) => setStatus(e.target.value)}>
-          <option value="">All statuses</option>
-          {statuses.map((s) => (
-            <option key={s} value={s}>
-              {s.replace(/_/g, ' ').toLowerCase()}
-            </option>
-          ))}
-        </Select>
+        <div className="w-44">
+          <Select aria-label="Status" value={status} onChange={(e) => setStatus(e.target.value)}>
+            <option value="">All statuses</option>
+            {statuses.map((s) => (
+              <option key={s} value={s}>
+                {s.replace(/_/g, ' ').toLowerCase()}
+              </option>
+            ))}
+          </Select>
+        </div>
       </FilterBar>
 
       <DataTable
@@ -163,6 +173,9 @@ export function DocList({ kind }: { kind: DocKind }) {
         emptyDescription={`Create the first ${kind.label.toLowerCase()} with the button above.`}
         onRowClick={setViewing}
       />
+
+      {/* a failed submit / cancel / retry must be seen: show the server's reason as a toast */}
+      <ErrorBanner error={submitM.error ?? cancelM.error ?? retryM.error} />
 
       {creating ? <Form kind={kind} open onClose={() => setCreating(false)} /> : null}
       <DocViewDrawer kind={kind} doc={viewing} onClose={() => setViewing(null)} />

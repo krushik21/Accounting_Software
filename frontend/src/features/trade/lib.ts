@@ -40,3 +40,8 @@ export function isPositiveQty(text: string): boolean {
 export function isRate(text: string): boolean {
   return /^\d{1,11}(\.\d{1,2})?$/.test(text.trim());
 }
+
+/** True when some line still has quantity that no bill / invoice (even a draft) has taken. */
+export function hasUnbilled(d: TradeDoc): boolean {
+  return (d.items ?? []).some((l) => pendingQty(l, 'billedQty') > 0);
+}
