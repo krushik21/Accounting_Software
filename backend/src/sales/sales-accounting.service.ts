@@ -3,6 +3,7 @@ import { HttpStatus, Injectable, Logger } from '@nestjs/common';
 import { AccountingEngineClient } from '../accounting-engine/accounting-engine.client.js';
 import type { RequestContext } from '../auth/auth.service.js';
 import { AppError, ErrorCode } from '../common/error-codes.js';
+import { noteQtyProblem } from '../common/tax/note-quantity.js';
 import { Prisma, type Company } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { OutboxService } from '../sync/outbox.service.js';
@@ -322,16 +323,26 @@ export class SalesAccountingService {
       if (!si) throw notFound('Sales invoice');
       if (si.status !== 'SUBMITTED') throw conflict('Sales invoice must be SUBMITTED before creating a credit note');
 
-      const lines = dto.items.map((reqLine) => {
+      const lines = [];
+      for (const reqLine of dto.items) {
         const siItem = si.items.find((x) => x.id === reqLine.siItemId);
         if (!siItem) throw notFound('Sales invoice line');
-        if (reqLine.qty > Number(siItem.qty)) {
-          throw invalid(`Credit note qty (${reqLine.qty}) exceeds invoiced qty (${siItem.qty})`);
-        }
+        // Atomic increment first, then check: earlier notes (and drafts) count, concurrent saves cannot both pass.
+        const after = await tx.salesInvoiceItem.update({
+          where: { id: siItem.id },
+          data: { creditedQty: { increment: reqLine.qty } },
+        });
+        const problem = noteQtyProblem({
+          requested: reqLine.qty,
+          invoiced: Number(siItem.qty),
+          alreadyNoted: Number(after.creditedQty) - reqLine.qty,
+          noun: 'Credit note',
+        });
+        if (problem) throw invalid(problem);
         const rate = Number(siItem.rate);
         const amount = round2(reqLine.qty * rate);
         const ratio = Number(siItem.qty) > 0 ? reqLine.qty / Number(siItem.qty) : 0;
-        return {
+        lines.push({
           siItemId: siItem.id,
           itemId: siItem.itemId,
           uomId: siItem.uomId,
@@ -342,8 +353,8 @@ export class SalesAccountingService {
           cgstAmount: round2(Number(siItem.cgstAmount) * ratio),
           sgstAmount: round2(Number(siItem.sgstAmount) * ratio),
           igstAmount: round2(Number(siItem.igstAmount) * ratio),
-        };
-      });
+        });
+      }
       const subtotal = round2(lines.reduce((s, x) => s + x.amount, 0));
       const cgstAmount = round2(lines.reduce((s, x) => s + x.cgstAmount, 0));
       const sgstAmount = round2(lines.reduce((s, x) => s + x.sgstAmount, 0));
@@ -433,6 +444,7 @@ export class SalesAccountingService {
         return serCn(synced);
       } catch (e) {
         if (e instanceof AppError && !e.retryable) {
+          await this.releaseCreditedQty(full.id);
           await this.prisma.creditNote.delete({ where: { id: full.id } });
           throw e;
         }
@@ -605,6 +617,17 @@ export class SalesAccountingService {
   }
 
   // ---- Helpers ----
+
+  /** Gives the quantity back when a credit note is removed (the accounting engine refused it). */
+  private async releaseCreditedQty(creditNoteId: string) {
+    const items = await this.prisma.creditNoteItem.findMany({ where: { creditNoteId } });
+    for (const l of items) {
+      await this.prisma.salesInvoiceItem.update({
+        where: { id: l.siItemId },
+        data: { creditedQty: { decrement: l.qty } },
+      });
+    }
+  }
 
   private async readyCompany(): Promise<Company> {
     const company = await this.prisma.company.findFirst();

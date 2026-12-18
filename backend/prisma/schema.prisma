@@ -1030,6 +1030,7 @@ model PurchaseInvoiceItem {
   sgstAmount        Decimal        @default(0) @map("sgst_amount") @db.Decimal(14, 2)
   igstAmount        Decimal        @default(0) @map("igst_amount") @db.Decimal(14, 2)
   itcEligible       Boolean        @default(true) @map("itc_eligible") /// false = GST on this line is a cost, not claimable credit
+  debitedQty        Decimal        @default(0) @map("debited_qty") @db.Decimal(14, 3) /// on debit notes (counts drafts)
 
   purchaseInvoice PurchaseInvoice      @relation(fields: [purchaseInvoiceId], references: [id], onDelete: Cascade)
   poItem          PurchaseOrderItem?   @relation(fields: [poItemId], references: [id], onDelete: Restrict)
@@ -1348,6 +1349,7 @@ model SalesInvoiceItem {
   uomId          String         @map("uom_id") @db.Uuid
   uomType        MasterListType @default(UOM) @map("uom_type")
   qty            Decimal        @db.Decimal(14, 3)
+  creditedQty    Decimal        @default(0) @map("credited_qty") @db.Decimal(14, 3) /// on credit notes (counts drafts)
   rate           Decimal        @db.Decimal(14, 2)
   amount         Decimal        @db.Decimal(14, 2)
   gstRate        Decimal        @default(0) @map("gst_rate") @db.Decimal(5, 2)

@@ -37,3 +37,6 @@
 - A receipt line may not exceed the PO line's ordered qty minus what is already received and what is on other draft receipts. Company setting `receiptQtyTolerancePercent` (default 0, max 20) allows a small over-delivery. The check runs again on submit with an atomic increment, so two receipts submitted at once cannot both pass.
 - Partial receipts are supported: the PO becomes `PARTIALLY_RECEIVED` and stays open until every line is received (`RECEIVED`).
 - `GET /purchase-orders?supplierId=&status=&open=true` (open = submitted or partly received) and `GET /purchase-receipts?supplierId=&purchaseOrderId=&submitted=true` give the screens their pick-lists.
+
+## Debit note quantity limit (2026-12-18)
+- All debit notes against one invoice line together may not exceed the invoiced qty (`debitedQty` on the line, drafts counted, reserved atomically; given back if the accounting engine refuses the note).
