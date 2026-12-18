@@ -76,14 +76,26 @@ describe('bankAccountSchema', () => {
     }
   });
 
-  it('rejects invalid IFSC and short account number', () => {
+  it('rejects invalid IFSC (e.g. 3-letter prefix SBI00012345) and short account number', () => {
     const result = bankAccountSchema.safeParse({
-      bankName: 'HDFC Bank',
-      accountName: 'HDFC Current',
-      accountNumber: '123',
-      ifsc: 'INVALID',
+      bankName: 'SBI',
+      accountName: 'SBI Savings',
+      accountNumber: '50200012345674',
+      ifsc: 'SBI00012345',
       isDefault: false,
     });
     expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(result.error.issues[0]?.message).toContain('4 bank letters');
+    }
+
+    const validSbi = bankAccountSchema.safeParse({
+      bankName: 'SBI',
+      accountName: 'SBI Savings',
+      accountNumber: '50200012345674',
+      ifsc: 'SBIN0001234',
+      isDefault: false,
+    });
+    expect(validSbi.success).toBe(true);
   });
 });

@@ -23,8 +23,22 @@ export const itemFormSchema = z
     hsnCodeId: z.string().uuid('Select an HSN / SAC code'),
     canBuy: z.boolean(),
     canSell: z.boolean(),
-    standardSellingRate: z.string().optional().or(z.literal('')),
-    standardBuyingRate: z.string().optional().or(z.literal('')),
+    standardSellingRate: z
+      .string()
+      .optional()
+      .or(z.literal(''))
+      .refine(
+        (v) => !v || v.trim() === '' || (!Number.isNaN(Number(v)) && Number(v) >= 0),
+        'Selling rate must be a non-negative number',
+      ),
+    standardBuyingRate: z
+      .string()
+      .optional()
+      .or(z.literal(''))
+      .refine(
+        (v) => !v || v.trim() === '' || (!Number.isNaN(Number(v)) && Number(v) >= 0),
+        'Buying rate must be a non-negative number',
+      ),
     trackLots: z.boolean(),
   })
   .superRefine((val, ctx) => {
@@ -48,7 +62,10 @@ export const hsnFormSchema = z.object({
   code: z
     .string()
     .trim()
-    .regex(/^([0-9]{6}|[0-9]{8})$/, 'HSN / SAC code must be 6 or 8 digits'),
+    .regex(
+      /^([0-9]{6}|[0-9]{8})$/,
+      'HSN / SAC code must be 6 or 8 digits only (no letters or special characters)',
+    ),
   description: z.string().trim().max(300, 'Description max 300 characters').optional().or(z.literal('')),
   gstRate: z.number({ message: 'Select GST rate' }),
   gstTreatment: z.enum(['TAXABLE', 'NIL_RATED', 'EXEMPT', 'NON_GST'], {

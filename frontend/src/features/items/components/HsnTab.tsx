@@ -17,6 +17,7 @@ import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { useDebounce } from '@/hooks/useDebounce';
 import { usePagination } from '@/hooks/usePagination';
+import { allowDigitsOnly } from '@/lib/input-sanitizers';
 import { ApiClientError } from '@/services/api/api-error';
 import {
   useCreateHsnCode,
@@ -415,7 +416,15 @@ export function HsnTab({ canEdit }: { canEdit: boolean }) {
           </div>
 
           <FormField label="HSN / SAC Code" htmlFor="hsn-code" required error={errors.code?.message}>
-            <Input id="hsn-code" placeholder="620520 (99xxxx for Service)" className="font-mono" {...register('code')} />
+            <Input
+              id="hsn-code"
+              placeholder="620520 (99xxxx for Service)"
+              maxLength={8}
+              inputMode="numeric"
+              className="font-mono"
+              onInput={allowDigitsOnly}
+              {...register('code')}
+            />
           </FormField>
 
           <FormField

@@ -22,6 +22,7 @@ import { FormField } from '@/components/forms/FormField';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { allowDigitsOnly } from '@/lib/input-sanitizers';
 import { ApiClientError } from '@/services/api/api-error';
 import { useRetryCompanySync, useUpdateCompanyContact } from '../hooks/useCompany';
 import {
@@ -271,7 +272,13 @@ export function CompanyDetailsView({ company, canEdit }: CompanyDetailsViewProps
                       required
                       error={errors.pincode?.message}
                     >
-                      <Input id="edit-pincode" maxLength={6} {...register('pincode')} />
+                      <Input
+                        id="edit-pincode"
+                        maxLength={6}
+                        inputMode="numeric"
+                        onInput={allowDigitsOnly}
+                        {...register('pincode')}
+                      />
                     </FormField>
                   </div>
 

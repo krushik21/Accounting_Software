@@ -8,6 +8,7 @@ import { FormActions } from '@/components/forms/FormActions';
 import { FormField } from '@/components/forms/FormField';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { allowAlphanumericUpperOnly, allowDigitsOnly } from '@/lib/input-sanitizers';
 import { ApiClientError } from '@/services/api/api-error';
 import { useCreateCompany } from '../hooks/useCompany';
 import {
@@ -111,7 +112,9 @@ export function CompanySetupForm() {
             <Input
               id="abbreviation"
               placeholder="SKT"
+              maxLength={10}
               className="uppercase"
+              onInput={allowAlphanumericUpperOnly}
               {...register('abbreviation')}
             />
           </FormField>
@@ -136,6 +139,7 @@ export function CompanySetupForm() {
               placeholder="24AAPFU0939F1Z1"
               maxLength={15}
               className="font-mono uppercase"
+              onInput={allowAlphanumericUpperOnly}
               {...register('gstin')}
             />
           </FormField>
@@ -151,7 +155,9 @@ export function CompanySetupForm() {
                 id="stateCode"
                 placeholder="24"
                 maxLength={2}
+                inputMode="numeric"
                 className="font-mono"
+                onInput={allowDigitsOnly}
                 {...register('stateCode')}
               />
             </FormField>
@@ -215,7 +221,14 @@ export function CompanySetupForm() {
           </FormField>
 
           <FormField label="Pincode" htmlFor="pincode" required error={errors.pincode?.message}>
-            <Input id="pincode" placeholder="395003" maxLength={6} {...register('pincode')} />
+            <Input
+              id="pincode"
+              placeholder="395003"
+              maxLength={6}
+              inputMode="numeric"
+              onInput={allowDigitsOnly}
+              {...register('pincode')}
+            />
           </FormField>
 
           <FormField label="Phone" htmlFor="phone" error={errors.phone?.message}>

@@ -20,11 +20,15 @@ export const updateCompanyContactSchema = z.object({
   pincode: z
     .string()
     .trim()
-    .regex(/^[1-9][0-9]{5}$/, 'Pincode must be 6 digits and cannot start with 0'),
+    .regex(/^[1-9][0-9]{5}$/, 'Pincode must be 6 digits and cannot start with 0 (e.g. 395003)'),
   phone: z
     .string()
     .trim()
     .max(20, 'Phone must be at most 20 characters')
+    .refine(
+      (v) => v === '' || /^\+?[0-9][0-9\s-]{5,18}[0-9]$/.test(v),
+      'Phone must be 7–20 digits (only digits, spaces, -, and optional leading +)',
+    )
     .optional()
     .or(z.literal('')),
   email: z
@@ -48,7 +52,10 @@ export const createCompanySchema = updateCompanyContactSchema.extend({
     .pipe(
       z
         .string()
-        .regex(/^[A-Z0-9]{2,10}$/, 'Abbreviation must be 2–10 uppercase letters or digits'),
+        .regex(
+          /^[A-Z0-9]{2,10}$/,
+          'Abbreviation must be 2–10 letters or digits (no spaces or special characters)',
+        ),
     ),
   legalName: z
     .string()
@@ -59,11 +66,18 @@ export const createCompanySchema = updateCompanyContactSchema.extend({
     .string()
     .trim()
     .transform((v) => v.toUpperCase())
-    .pipe(z.string().length(15, 'GSTIN must be exactly 15 characters')),
+    .pipe(
+      z
+        .string()
+        .regex(
+          /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/,
+          'GSTIN must be 15 alphanumeric characters in valid Indian GST format (e.g. 24AAPFU0939F1Z1)',
+        ),
+    ),
   stateCode: z
     .string()
     .trim()
-    .regex(/^[0-9]{2}$/, 'State code must be 2 digits'),
+    .regex(/^[0-9]{2}$/, 'State code must be 2 digits (e.g. 24)'),
   booksStartDate: z
     .string()
     .trim()
@@ -86,7 +100,10 @@ export const bankAccountSchema = z.object({
   accountNumber: z
     .string()
     .trim()
-    .regex(/^[0-9]{6,20}$/, 'Account number must be 6–20 digits'),
+    .regex(
+      /^[0-9]{6,20}$/,
+      'Account number must be 6–20 digits only (no spaces or special characters)',
+    ),
   ifsc: z
     .string()
     .trim()
@@ -94,7 +111,10 @@ export const bankAccountSchema = z.object({
     .pipe(
       z
         .string()
-        .regex(/^[A-Z]{4}0[A-Z0-9]{6}$/, 'IFSC must be 11 characters (e.g. HDFC0001234)'),
+        .regex(
+          /^[A-Z]{4}0[A-Z0-9]{6}$/,
+          'IFSC must be 11 characters: 4 bank letters, 0, then 6 letters/digits (e.g. SBIN0001234)',
+        ),
     ),
   branch: z
     .string()
