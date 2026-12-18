@@ -23,6 +23,13 @@ import { SourceDocForm } from '../forms/SourceDocForm';
 import { CancelDialog } from './CancelDialog';
 import { DocViewDrawer } from './DocViewDrawer';
 
+/** An order that already has goods received / delivered cannot be cancelled: the server refuses, so do not offer it. */
+function canCancel(kind: DocKind, d: TradeDoc): boolean {
+  if (d.status === 'CANCELLED') return false;
+  if (kind.key === 'order') return d.status === 'DRAFT' || d.status === 'SUBMITTED';
+  return true;
+}
+
 export function DocList({ kind }: { kind: DocKind }) {
   const { data, isLoading, error, refetch } = useDocs(kind);
   const submitM = useSubmitDoc(kind);
@@ -106,7 +113,7 @@ export function DocList({ kind }: { kind: DocKind }) {
                 Retry sync
               </Button>
             ) : null}
-            {d.status !== 'CANCELLED' ? (
+            {canCancel(kind, d) ? (
               <Button size="sm" variant="outline" onClick={() => setToCancel(d)}>
                 Cancel
               </Button>
