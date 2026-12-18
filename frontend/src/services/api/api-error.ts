@@ -30,6 +30,13 @@ export class ApiClientError extends Error {
 export const SERVER_FAULT_MESSAGE =
   'Something went wrong on our side, and your changes were not saved. Please try again. If it keeps happening, contact support and quote the reference below.';
 
+/** The server has no such address: the app is newer than the server. Never show "Cannot GET /api/...". */
+export const OUT_OF_DATE_SERVER_MESSAGE =
+  'This part of the app needs a newer version of the server. Please restart or update the server and try again.';
+
+const isMissingRoute = (status: number, message: string | undefined) =>
+  status === 404 && /^Cannot (GET|POST|PUT|PATCH|DELETE) /.test(message ?? '');
+
 export function normalizeApiError(error: unknown): ApiClientError {
   if (error instanceof ApiClientError) {
     return error;
@@ -42,8 +49,9 @@ export function normalizeApiError(error: unknown): ApiClientError {
     if (envelope && envelope.success === false && envelope.error) {
       const firstDetail = envelope.error.details?.[0]?.issue;
       const rawMessage = envelope.error.message || 'Request failed';
-      const friendlyMessage =
-        status >= 500
+      const friendlyMessage = isMissingRoute(status, envelope.error.message)
+        ? OUT_OF_DATE_SERVER_MESSAGE
+        : status >= 500
           ? envelope.error.code === 'ACCOUNTING_ENGINE_ERROR' && rawMessage
             ? rawMessage
             : SERVER_FAULT_MESSAGE

@@ -77,9 +77,8 @@ export function DocList({ kind }: { kind: DocKind }) {
     { header: 'Date', cell: ({ row }) => formatDate(docDate(row.original, kind)) },
     {
       header: 'Amount',
-      cell: ({ row }) => (
-        <span className="block text-right">{formatINR(docAmount(row.original))}</span>
-      ),
+      meta: { align: 'right' },
+      cell: ({ row }) => formatINR(docAmount(row.original)),
     },
     {
       header: 'Status',

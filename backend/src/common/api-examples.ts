@@ -452,6 +452,20 @@ export const EX_STOCK = {
   qty: 90,
 };
 
+export const EX_STOCK_LEDGER = {
+  id: 'c3d4e5f6-a7b8-4c9d-8e1f-2a3b4c5d6f01',
+  postingDate: '2026-12-16',
+  voucherType: 'PURCHASE_RECEIPT',
+  voucherId: '22222222-0000-4222-8222-222222222201',
+  item: { id: EX_ITEM.id, itemCode: 'FAB-001', itemName: 'Cotton fabric' },
+  warehouse: { id: 'c3d4e5f6-a7b8-4c9d-8e1f-2a3b4c5d6e99', name: 'Main warehouse' },
+  uom: { id: 'c3d4e5f6-a7b8-4c9d-8e1f-2a3b4c5d6e81', name: 'Meter' },
+  lotNumber: 'LOT-001',
+  qtyDelta: 100,
+  rate: 250,
+  isReversal: false,
+};
+
 export const EX_PI = {
   id: '44444444-0000-4444-8444-444444444401',
   code: 'PINV-0001',
