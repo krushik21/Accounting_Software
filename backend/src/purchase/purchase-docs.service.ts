@@ -15,6 +15,7 @@ import type {
   PurchaseOrderListQuery,
   PurchaseReceiptListQuery,
   StockBalanceQuery,
+  StockLedgerQuery,
 } from './dto/purchase.dto.js';
 
 type Tx = Prisma.TransactionClient;
@@ -461,6 +462,36 @@ export class PurchaseDocsService {
       uomId: r.uomId,
       lotNumber: r.lotNumber || null,
       qty: Number(r._sum.qtyDelta ?? 0),
+    }));
+  }
+
+  /** Every stock movement, newest first: why a balance is what it is (cancelled documents show as reversals). */
+  async stockLedger(q: StockLedgerQuery) {
+    const rows = await this.prisma.stockLedgerEntry.findMany({
+      where: {
+        ...(q.itemId ? { itemId: q.itemId } : {}),
+        ...(q.warehouseId ? { warehouseId: q.warehouseId } : {}),
+      },
+      include: {
+        item: { select: { id: true, itemCode: true, itemName: true } },
+        warehouse: { select: { id: true, name: true } },
+        uom: { select: { id: true, name: true } },
+      },
+      orderBy: [{ postingDate: 'desc' }, { createdAt: 'desc' }],
+      take: q.limit ?? 100,
+    });
+    return rows.map((r) => ({
+      id: r.id,
+      postingDate: r.postingDate,
+      voucherType: r.voucherType,
+      voucherId: r.voucherId,
+      item: r.item,
+      warehouse: r.warehouse,
+      uom: r.uom,
+      lotNumber: r.lotNumber || null,
+      qtyDelta: Number(r.qtyDelta),
+      rate: Number(r.rate),
+      isReversal: r.isReversal,
     }));
   }
 

@@ -29,7 +29,11 @@ export function useDocs(
 /** Any document change can alter stock, balances and other lists, so refresh the whole trade cache. */
 function useRefresh() {
   const qc = useQueryClient();
-  return () => qc.invalidateQueries({ queryKey: TRADE_KEYS.all });
+  return () =>
+    Promise.all([
+      qc.invalidateQueries({ queryKey: TRADE_KEYS.all }),
+      qc.invalidateQueries({ queryKey: ['stock'] }),
+    ]);
 }
 
 export function useCreateDoc(kind: DocKind) {

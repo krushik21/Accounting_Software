@@ -14,7 +14,7 @@ import type { Request } from 'express';
 import { CurrentUser, type AuthUser } from '../auth/auth-user.js';
 import { CancelDocumentDto } from '../common/dto/cancel.dto.js';
 import { requestContext } from '../auth/request-context.js';
-import { EX_DN, EX_PAY, EX_PI, EX_PO, EX_PR, EX_PRET, EX_STOCK } from '../common/api-examples.js';
+import { EX_DN, EX_PAY, EX_PI, EX_PO, EX_PR, EX_PRET, EX_STOCK, EX_STOCK_LEDGER } from '../common/api-examples.js';
 import { ApiError, ApiNotFound, ApiSuccess, ApiValidationError } from '../common/api-responses.js';
 import {
   CreateDebitNoteDto,
@@ -26,6 +26,7 @@ import {
   PurchaseOrderListQuery,
   PurchaseReceiptListQuery,
   StockBalanceQuery,
+  StockLedgerQuery,
 } from './dto/purchase.dto.js';
 import { PurchaseAccountingService } from './purchase-accounting.service.js';
 import { PurchaseDocsService } from './purchase-docs.service.js';
@@ -215,6 +216,14 @@ export class StockController {
   @Get('balance')
   balance(@Query() q: StockBalanceQuery) {
     return this.docs.stockBalance(q);
+  }
+
+  @ApiOperation({ summary: 'Stock movements (newest first): receipts, deliveries, returns and their cancellations' })
+  @ApiSuccess(200, 'Stock ledger entries', [EX_STOCK_LEDGER])
+  @ApiValidationError()
+  @Get('ledger')
+  ledger(@Query() q: StockLedgerQuery) {
+    return this.docs.stockLedger(q);
   }
 }
 

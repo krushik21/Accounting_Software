@@ -296,6 +296,15 @@ describe.skipIf(!DB)('Purchase (e2e, real database)', () => {
     const stock2 = await get(`/api/stock/balance?itemId=${itemId}&warehouseId=${warehouseId}`).expect(200);
     expect(stock2.body.data[0].qty).toBe(90);
 
+    // The ledger explains the balance: +100 receipt (lot) then -10 return, newest first
+    const ledger = await get(`/api/stock/ledger?itemId=${itemId}&warehouseId=${warehouseId}`).expect(200);
+    expect(ledger.body.data.map((e: { voucherType: string; qtyDelta: number }) => [e.voucherType, e.qtyDelta])).toEqual([
+      ['PURCHASE_RETURN', -10],
+      ['PURCHASE_RECEIPT', 100],
+    ]);
+    expect(ledger.body.data[1].item.itemCode).toBeTruthy();
+    await get('/api/stock/ledger?limit=1000').expect(400);
+
     // Over-return rejected
     await post('/api/purchase-returns', {
       purchaseReceiptId: prId,

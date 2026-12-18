@@ -1387,6 +1387,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/stock/ledger': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Stock movements (newest first): receipts, deliveries, returns and their cancellations */
+    get: operations['StockController_ledger'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/purchase-invoices': {
     parameters: {
       query?: never;
@@ -9294,6 +9311,54 @@ export interface operations {
     requestBody?: never;
     responses: {
       /** @description Stock balances */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @example true */
+            success?: boolean;
+            data?: unknown;
+            meta?: components['schemas']['MetaDoc'];
+          };
+        };
+      };
+      /** @description The request body or a parameter is not valid */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Not logged in, or the access token has expired or was revoked */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+    };
+  };
+  StockController_ledger: {
+    parameters: {
+      query?: {
+        itemId?: string;
+        warehouseId?: string;
+        /** @description Newest first; at most 500 */
+        limit?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Stock ledger entries */
       200: {
         headers: {
           [name: string]: unknown;

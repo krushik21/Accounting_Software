@@ -7,11 +7,13 @@ import {
   IsBoolean,
   IsDateString,
   IsIn,
+  IsInt,
   IsNumber,
   IsOptional,
   IsString,
   IsUUID,
   Length,
+  Max,
   MaxLength,
   Min,
   ValidateNested,
@@ -363,6 +365,26 @@ export class StockBalanceQuery {
   @IsOptional()
   @IsUUID('4')
   warehouseId?: string;
+}
+
+export class StockLedgerQuery {
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsUUID('4')
+  itemId?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsUUID('4')
+  warehouseId?: string;
+
+  @ApiPropertyOptional({ default: 100, description: 'Newest first; at most 500' })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(500)
+  limit?: number;
 }
 
 export class PurchaseOrderListQuery {
