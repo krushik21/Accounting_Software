@@ -2,6 +2,7 @@
 
 import { Check, ChevronDown } from 'lucide-react';
 import * as React from 'react';
+import { createPortal } from 'react-dom';
 import { cn } from '@/lib/utils';
 
 export type SelectProps = React.SelectHTMLAttributes<HTMLSelectElement>;
@@ -60,6 +61,14 @@ export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
     const listboxId = React.useId();
 
     const containerRef = React.useRef<HTMLDivElement>(null);
+    const listRef = React.useRef<HTMLDivElement>(null);
+    const [pos, setPos] = React.useState<{
+      left: number;
+      width: number;
+      top?: number;
+      bottom?: number;
+      maxHeight: number;
+    } | null>(null);
     const selectRef = React.useRef<HTMLSelectElement | null>(null);
 
     const options = React.useMemo(() => parseOptions(children), [children]);
@@ -88,23 +97,52 @@ export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
       }
     }, [value, uncontrolledValue, options]);
 
+    // The list is drawn in a portal with fixed coordinates, so a table or card with
+    // overflow-hidden can never clip it. It opens upward when there is more room above.
+    const place = React.useCallback(() => {
+      const el = containerRef.current;
+      if (!el) return;
+      const r = el.getBoundingClientRect();
+      const below = window.innerHeight - r.bottom - 12;
+      const above = r.top - 12;
+      const up = below < 200 && above > below;
+      setPos({
+        left: r.left,
+        width: r.width,
+        maxHeight: Math.max(120, Math.min(240, up ? above : below)),
+        ...(up ? { bottom: window.innerHeight - r.top + 6 } : { top: r.bottom + 6 }),
+      });
+    }, []);
+
+    React.useLayoutEffect(() => {
+      if (open) place();
+    }, [open, place]);
+
     React.useEffect(() => {
       if (!open) return;
       const handleOutside = (event: MouseEvent) => {
-        if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
-          setOpen(false);
-        }
+        const t = event.target as Node;
+        if (containerRef.current?.contains(t) || listRef.current?.contains(t)) return;
+        setOpen(false);
       };
       const handleEscape = (event: KeyboardEvent) => {
         if (event.key === 'Escape') setOpen(false);
       };
+      const handleScroll = (event: Event) => {
+        if (listRef.current?.contains(event.target as Node)) return;
+        place();
+      };
       document.addEventListener('mousedown', handleOutside);
       window.addEventListener('keydown', handleEscape);
+      window.addEventListener('resize', place);
+      window.addEventListener('scroll', handleScroll, true);
       return () => {
         document.removeEventListener('mousedown', handleOutside);
         window.removeEventListener('keydown', handleEscape);
+        window.removeEventListener('resize', place);
+        window.removeEventListener('scroll', handleScroll, true);
       };
-    }, [open]);
+    }, [open, place]);
 
     const currentValue = value !== undefined ? String(value) : uncontrolledValue;
     const selectedOption = options.find((o) => o.value === currentValue) ??
@@ -170,36 +208,48 @@ export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
           />
         </button>
 
-        {open ? (
-          <div
-            id={listboxId}
-            role="listbox"
-            className="absolute left-0 z-50 mt-1.5 max-h-60 w-full min-w-28 overflow-y-auto rounded-xl border border-slate-200 bg-white p-1 shadow-lg"
-          >
-            {options.map((opt) => {
-              const isSelected = opt.value === currentValue;
-              return (
-                <button
-                  key={`${opt.value}-${opt.label}`}
-                  type="button"
-                  role="option"
-                  aria-selected={isSelected}
-                  disabled={opt.disabled}
-                  onClick={() => handleSelect(opt.value)}
-                  className={cn(
-                    'flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-50',
-                    isSelected
-                      ? 'bg-blue-50 font-medium text-blue-700'
-                      : 'text-slate-700 hover:bg-slate-50 hover:text-slate-900',
-                  )}
-                >
-                  <span className="truncate">{opt.label}</span>
-                  {isSelected ? <Check className="h-3.5 w-3.5 shrink-0 text-blue-600" /> : null}
-                </button>
-              );
-            })}
-          </div>
-        ) : null}
+        {open && pos && typeof document !== 'undefined'
+          ? createPortal(
+              <div
+                ref={listRef}
+                id={listboxId}
+                role="listbox"
+                style={{
+                  position: 'fixed',
+                  left: pos.left,
+                  top: pos.top,
+                  bottom: pos.bottom,
+                  width: pos.width,
+                  maxHeight: pos.maxHeight,
+                }}
+                className="z-[100] min-w-28 overflow-y-auto rounded-xl border border-slate-200 bg-white p-1 shadow-lg"
+              >
+                {options.map((opt) => {
+                  const isSelected = opt.value === currentValue;
+                  return (
+                    <button
+                      key={`${opt.value}-${opt.label}`}
+                      type="button"
+                      role="option"
+                      aria-selected={isSelected}
+                      disabled={opt.disabled}
+                      onClick={() => handleSelect(opt.value)}
+                      className={cn(
+                        'flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-50',
+                        isSelected
+                          ? 'bg-blue-50 font-medium text-blue-700'
+                          : 'text-slate-700 hover:bg-slate-50 hover:text-slate-900',
+                      )}
+                    >
+                      <span className="truncate">{opt.label}</span>
+                      {isSelected ? <Check className="h-3.5 w-3.5 shrink-0 text-blue-600" /> : null}
+                    </button>
+                  );
+                })}
+              </div>,
+              document.body,
+            )
+          : null}
       </div>
     );
   },

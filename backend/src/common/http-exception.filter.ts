@@ -41,6 +41,10 @@ export class HttpExceptionFilter implements ExceptionFilter {
       ) {
         details = (body as { message: string[] }).message.map((issue) => ({ issue }));
       }
+    } else if (isPrismaKnownError(exception)) {
+      const mapped = mapPrismaError(exception);
+      ({ status, code, message } = mapped);
+      this.logger.warn(`Database error ${exception.code} correlationId=${correlationId}: ${exception.message}`);
     } else {
       this.logger.error(
         `Unhandled error correlationId=${correlationId}`,
@@ -53,6 +57,55 @@ export class HttpExceptionFilter implements ExceptionFilter {
       error: { code, message, details, retryable },
       meta: { correlationId },
     });
+  }
+}
+
+interface PrismaKnownError {
+  code: string;
+  meta?: { target?: unknown; field_name?: unknown; modelName?: unknown; column?: unknown };
+  message: string;
+}
+
+function isPrismaKnownError(e: unknown): e is PrismaKnownError {
+  return (
+    typeof e === 'object' &&
+    e !== null &&
+    (e as { name?: string }).name === 'PrismaClientKnownRequestError' &&
+    typeof (e as { code?: unknown }).code === 'string'
+  );
+}
+
+/** Turns the common database errors into a message a user can act on (never leaks SQL). */
+function mapPrismaError(e: PrismaKnownError): { status: number; code: ErrorCode; message: string } {
+  const target = Array.isArray(e.meta?.target) ? (e.meta.target as string[]).join(', ') : String(e.meta?.target ?? '');
+  switch (e.code) {
+    case 'P2002':
+      return {
+        status: HttpStatus.CONFLICT,
+        code: ErrorCode.CONFLICT_STATE,
+        message: `A record with the same ${target || 'value'} already exists`,
+      };
+    case 'P2003':
+      return {
+        status: HttpStatus.CONFLICT,
+        code: ErrorCode.CONFLICT_STATE,
+        message: 'This record refers to something that does not exist, or is still in use by other records',
+      };
+    case 'P2025':
+      return { status: HttpStatus.NOT_FOUND, code: ErrorCode.NOT_FOUND, message: 'The record was not found (it may have been deleted)' };
+    case 'P2022':
+    case 'P2021':
+      return {
+        status: HttpStatus.INTERNAL_SERVER_ERROR,
+        code: ErrorCode.INTERNAL_ERROR,
+        message: 'The database is out of date for this version of the app. Run the database migrations (prisma migrate deploy) and restart',
+      };
+    default:
+      return {
+        status: HttpStatus.INTERNAL_SERVER_ERROR,
+        code: ErrorCode.INTERNAL_ERROR,
+        message: `Database error (${e.code}). Quote the reference id to support`,
+      };
   }
 }
 
