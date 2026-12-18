@@ -26,6 +26,12 @@
 - `placeOfSupply` (company state) is stored on the invoice and sent to ERPNext.
 - Items can be flagged `itcBlocked` (s.17(5)); bill lines default `itcEligible` from the item and can be overridden. Debit notes copy reverse charge and place of supply from the bill.
 
+## Bill quantity matching (2026-12-18)
+- A purchase invoice line linked to a receipt line (`prItemId`) may not exceed the received qty minus qty already billed (returns do not reduce it: the supplier bills what it shipped and returned goods are settled by a debit note) on other invoices. A line linked only to a PO line (`poItemId`) is checked against the ordered qty. Lines linked to neither (direct bills, Q-021) are not checked.
+- Company setting `billQtyTolerancePercent` (default 0, max 20) lets a line exceed the limit by that percent, e.g. for fabric length differences.
+- Quantity is reserved when the invoice is created (drafts count) and given back if the accounting engine refuses the invoice. There is no invoice cancel yet (ADR-010), so there is no other release.
+- The bill line's item must equal the linked receipt / order line's item.
+
 ## Receiving against a purchase order (2026-12-18)
 - A receipt against a PO must be for the same supplier, and every line must pick a PO line (`poItemId`) with the same item and unit. Goods not on the order go on a separate direct receipt (no PO).
 - A receipt line may not exceed the PO line's ordered qty minus what is already received and what is on other draft receipts. Company setting `receiptQtyTolerancePercent` (default 0, max 20) allows a small over-delivery. The check runs again on submit with an atomic increment, so two receipts submitted at once cannot both pass.

@@ -43,6 +43,7 @@ export interface SettingsView {
   supplierBillNoUnique: boolean | null;
   negativeStockAllowed: boolean;
   gstRoundOffPerComponent: boolean;
+  billQtyTolerancePercent: number;
   receiptQtyTolerancePercent: number;
   termsAndConditions: string | null;
   msmeUdyamNo: string | null;
@@ -234,6 +235,9 @@ export class ListsSettingsService {
           : {}),
         ...(dto.gstRoundOffPerComponent !== undefined
           ? { gstRoundOffPerComponent: dto.gstRoundOffPerComponent }
+          : {}),
+        ...(dto.billQtyTolerancePercent !== undefined
+          ? { billQtyTolerancePercent: dto.billQtyTolerancePercent }
           : {}),
         ...(dto.receiptQtyTolerancePercent !== undefined
           ? { receiptQtyTolerancePercent: dto.receiptQtyTolerancePercent }
@@ -479,6 +483,7 @@ function toView(s: CompanySettings | null): SettingsView {
     supplierBillNoUnique: s?.supplierBillNoUnique ?? null,
     negativeStockAllowed: s?.negativeStockAllowed ?? false,
     gstRoundOffPerComponent: s?.gstRoundOffPerComponent ?? false,
+    billQtyTolerancePercent: Number(s?.billQtyTolerancePercent ?? 0),
     receiptQtyTolerancePercent: Number(s?.receiptQtyTolerancePercent ?? 0),
     termsAndConditions: s?.termsAndConditions ?? null,
     msmeUdyamNo: s?.msmeUdyamNo ?? null,
