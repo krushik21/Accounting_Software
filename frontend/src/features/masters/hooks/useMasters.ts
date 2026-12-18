@@ -79,6 +79,7 @@ export function useUpdateMasterSettings() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (input: UpdateCompanySettingsInput) => mastersApi.updateSettings(input),
+    meta: { successMessage: 'Settings saved' },
     onSuccess: (data) => {
       qc.setQueryData(MASTERS_KEYS.settings, data);
       void qc.invalidateQueries({ queryKey: MASTERS_KEYS.readiness });

@@ -56,6 +56,10 @@ export function MastersSettingsTab({ canEdit }: { canEdit: boolean }) {
           soRequiredForSalesInvoice: settings.soRequiredForSalesInvoice,
           supplierBillNoUnique: settings.supplierBillNoUnique,
           negativeStockAllowed: settings.negativeStockAllowed,
+          billQtyTolerancePercent: String(settings.billQtyTolerancePercent ?? 0),
+          receiptQtyTolerancePercent: String(settings.receiptQtyTolerancePercent ?? 0),
+          deliveryQtyTolerancePercent: String(settings.deliveryQtyTolerancePercent ?? 0),
+          booksLockedUntil: settings.booksLockedUntil ?? '',
           gstRoundOffPerComponent: settings.gstRoundOffPerComponent,
           termsAndConditions: settings.termsAndConditions ?? '',
           msmeUdyamNo: settings.msmeUdyamNo ?? '',
@@ -95,6 +99,10 @@ export function MastersSettingsTab({ canEdit }: { canEdit: boolean }) {
       soRequiredForSalesInvoice: values.soRequiredForSalesInvoice,
       supplierBillNoUnique: values.supplierBillNoUnique,
       negativeStockAllowed: values.negativeStockAllowed,
+      billQtyTolerancePercent: Number(values.billQtyTolerancePercent || 0),
+      receiptQtyTolerancePercent: Number(values.receiptQtyTolerancePercent || 0),
+      deliveryQtyTolerancePercent: Number(values.deliveryQtyTolerancePercent || 0),
+      booksLockedUntil: values.booksLockedUntil || null,
       gstRoundOffPerComponent: values.gstRoundOffPerComponent,
       termsAndConditions: values.termsAndConditions?.trim() || null,
       msmeUdyamNo: values.msmeUdyamNo?.trim() || null,
@@ -251,6 +259,65 @@ export function MastersSettingsTab({ canEdit }: { canEdit: boolean }) {
                   <Checkbox disabled={!canEdit} {...register('gstRoundOffPerComponent')} />
                   <span>Round off GST per tax component</span>
                 </label>
+              </div>
+            </div>
+
+            <div className="space-y-3 rounded-lg border border-slate-200 bg-slate-50/70 p-4">
+              <p className="text-xs font-semibold tracking-wider text-slate-500 uppercase">
+                Quantity matching &amp; period lock
+              </p>
+              <div className="grid gap-4 sm:grid-cols-4">
+                <FormField
+                  label="Receipt over order (%)"
+                  htmlFor="receiptQtyTolerancePercent"
+                  description="How far goods received may exceed the purchase order"
+                  error={errors.receiptQtyTolerancePercent?.message}
+                >
+                  <Input
+                    id="receiptQtyTolerancePercent"
+                    inputMode="decimal"
+                    disabled={!canEdit}
+                    {...register('receiptQtyTolerancePercent')}
+                  />
+                </FormField>
+                <FormField
+                  label="Bill over received (%)"
+                  htmlFor="billQtyTolerancePercent"
+                  description="How far a purchase bill may exceed what was received"
+                  error={errors.billQtyTolerancePercent?.message}
+                >
+                  <Input
+                    id="billQtyTolerancePercent"
+                    inputMode="decimal"
+                    disabled={!canEdit}
+                    {...register('billQtyTolerancePercent')}
+                  />
+                </FormField>
+                <FormField
+                  label="Delivery over order (%)"
+                  htmlFor="deliveryQtyTolerancePercent"
+                  description="How far a delivery may exceed the sales order"
+                  error={errors.deliveryQtyTolerancePercent?.message}
+                >
+                  <Input
+                    id="deliveryQtyTolerancePercent"
+                    inputMode="decimal"
+                    disabled={!canEdit}
+                    {...register('deliveryQtyTolerancePercent')}
+                  />
+                </FormField>
+                <FormField
+                  label="Books locked until"
+                  htmlFor="booksLockedUntil"
+                  description="After you file a GST return, set this to the last day of that period. Nothing dated on or before it can be added or cancelled. Blank = no lock."
+                >
+                  <Input
+                    id="booksLockedUntil"
+                    type="date"
+                    disabled={!canEdit}
+                    {...register('booksLockedUntil')}
+                  />
+                </FormField>
               </div>
             </div>
 

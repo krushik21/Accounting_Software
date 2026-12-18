@@ -23,6 +23,14 @@ export const listEntrySchema = z.object({
   wholeNumberOnly: z.boolean(),
 });
 
+const tolerance = z
+  .string()
+  .trim()
+  .refine(
+    (v) => v === '' || (/^\d{1,2}(\.\d{1,2})?$/.test(v) && Number(v) <= 20),
+    'Enter a percentage from 0 to 20',
+  );
+
 export const companySettingsSchema = z.object({
   bankTransferAccountId: z.string().optional().or(z.literal('')),
   chequeAccountId: z.string().optional().or(z.literal('')),
@@ -33,6 +41,10 @@ export const companySettingsSchema = z.object({
   soRequiredForSalesInvoice: z.boolean(),
   supplierBillNoUnique: z.boolean(),
   negativeStockAllowed: z.boolean(),
+  billQtyTolerancePercent: tolerance,
+  receiptQtyTolerancePercent: tolerance,
+  deliveryQtyTolerancePercent: tolerance,
+  booksLockedUntil: z.string().optional().or(z.literal('')),
   gstRoundOffPerComponent: z.boolean(),
   termsAndConditions: z
     .string()
