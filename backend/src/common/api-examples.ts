@@ -102,6 +102,7 @@ export const EX_SETTINGS = {
   billQtyTolerancePercent: 0,
   receiptQtyTolerancePercent: 0,
   deliveryQtyTolerancePercent: 0,
+  booksLockedUntil: null,
   termsAndConditions: '1. Goods once sold will not be taken back.\n2. Subject to Surat jurisdiction.',
   msmeUdyamNo: 'UDYAM-GJ-22-0012345',
   lutNo: 'AD240326001234A',

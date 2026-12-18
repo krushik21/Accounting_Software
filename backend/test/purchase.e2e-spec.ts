@@ -536,4 +536,73 @@ describe.skipIf(!DB)('Purchase (e2e, real database)', () => {
     const next = await order().expect(201);
     expect(next.body.data.code).toBe('PO-0007');
   });
+
+  it('cancels receipts and returns safely, keeps the order and stock right, and honours the books lock', async () => {
+    const po = await post('/api/purchase-orders', {
+      supplierId, orderDate: '2026-12-16', items: [{ itemId, uomId, qty: 100, rate: 250 }],
+    }).expect(201);
+    const poId = po.body.data.id as string;
+    const poItemId = po.body.data.items[0].id as string;
+    await post(`/api/purchase-orders/${poId}/submit`).expect(200);
+    const stock = async () =>
+      (await get(`/api/stock/balance?itemId=${itemId}&warehouseId=${warehouseId}`).expect(200)).body.data[0]?.qty ?? 0;
+    const receive = async (qty: number) => {
+      const r = await post('/api/purchase-receipts', {
+        supplierId, purchaseOrderId: poId, warehouseId, receiptDate: '2026-12-17',
+        items: [{ itemId, uomId, qty, rate: 250, poItemId }],
+      }).expect(201);
+      await post(`/api/purchase-receipts/${r.body.data.id}/submit`).expect(200);
+      return r.body.data as { id: string; items: { id: string }[] };
+    };
+
+    // A reason is required; a PO with a receipt cannot be cancelled.
+    const r1 = await receive(60);
+    await post(`/api/purchase-receipts/${r1.id}/cancel`, {}).expect(400);
+    await post(`/api/purchase-orders/${poId}/cancel`, { reason: 'Changed my mind' }).expect(409);
+    expect(await stock()).toBe(60);
+
+    // A return blocks cancelling its receipt until the return is cancelled.
+    const ret = await post('/api/purchase-returns', {
+      purchaseReceiptId: r1.id, returnDate: '2026-12-17', reason: 'Damaged',
+      items: [{ prItemId: r1.items[0].id, qty: 10 }],
+    }).expect(201);
+    await post(`/api/purchase-returns/${ret.body.data.id}/submit`).expect(200);
+    expect(await stock()).toBe(50);
+    await post(`/api/purchase-receipts/${r1.id}/cancel`, { reason: 'Wrong entry' }).expect(409);
+    await post(`/api/purchase-returns/${ret.body.data.id}/cancel`, { reason: 'Return not needed' }).expect(200);
+    expect(await stock()).toBe(60);
+
+    // Cancelling the receipt takes the goods out again and re-opens the order.
+    const cancelled = await post(`/api/purchase-receipts/${r1.id}/cancel`, { reason: 'Wrong entry' }).expect(200);
+    expect(cancelled.body.data.status).toBe('CANCELLED');
+    expect(cancelled.body.data.cancelReason).toBe('Wrong entry');
+    expect(await stock()).toBe(0);
+    expect((await get(`/api/purchase-orders/${poId}`)).body.data.status).toBe('SUBMITTED');
+    await post(`/api/purchase-receipts/${r1.id}/cancel`, { reason: 'Again' }).expect(409);
+
+    // Quantity is free again, and a receipt that has been billed cannot be cancelled.
+    const r2 = await receive(100);
+    expect((await get(`/api/purchase-orders/${poId}`)).body.data.status).toBe('RECEIVED');
+    await post('/api/purchase-invoices', {
+      supplierId, purchaseReceiptId: r2.id, billNo: 'CX/1', billDate: '2026-12-17', postingDate: '2026-12-17',
+      applyTds: false, items: [{ itemId, prItemId: r2.items[0].id, uomId, qty: 100, rate: 250 }],
+    }).expect(201);
+    await post(`/api/purchase-receipts/${r2.id}/cancel`, { reason: 'Wrong entry' }).expect(409);
+
+    // Books lock: nothing dated on or before the lock date can be added or cancelled.
+    await put('/api/masters/settings', { booksLockedUntil: '2026-12-31' }).expect(200);
+    await post('/api/purchase-orders', {
+      supplierId, orderDate: '2026-12-20', items: [{ itemId, uomId, qty: 1, rate: 100 }],
+    }).expect(409);
+    await post('/api/purchase-orders', {
+      supplierId, orderDate: '2027-01-02', items: [{ itemId, uomId, qty: 1, rate: 100 }],
+    }).expect(201);
+    const draft = await post('/api/purchase-orders', {
+      supplierId, orderDate: '2027-01-03', items: [{ itemId, uomId, qty: 1, rate: 100 }],
+    }).expect(201);
+    await put('/api/masters/settings', { booksLockedUntil: '2027-01-31' }).expect(200);
+    await post(`/api/purchase-orders/${draft.body.data.id}/cancel`, { reason: 'Locked period' }).expect(409);
+    await put('/api/masters/settings', { booksLockedUntil: null }).expect(200);
+    await post(`/api/purchase-orders/${draft.body.data.id}/cancel`, { reason: 'Not needed' }).expect(200);
+  });
 });

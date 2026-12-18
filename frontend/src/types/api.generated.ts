@@ -1224,7 +1224,7 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** Cancel a purchase order (if no receipts exist) */
+    /** Cancel a purchase order (only if nothing was received); a reason is required */
     post: operations['PurchaseOrdersController_cancel'];
     delete?: never;
     options?: never;
@@ -1284,6 +1284,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/purchase-receipts/{id}/cancel': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Cancel a purchase receipt: goods leave stock again; blocked if returned, billed or already sold. A reason is required */
+    post: operations['PurchaseReceiptsController_cancel'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/purchase-returns': {
     parameters: {
       query?: never;
@@ -1330,6 +1347,23 @@ export interface paths {
     put?: never;
     /** Submit a draft purchase return (reduces local stock) */
     post: operations['PurchaseReturnsController_submit'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/purchase-returns/{id}/cancel': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Cancel a purchase return: goods come back into stock. A reason is required */
+    post: operations['PurchaseReturnsController_cancel'];
     delete?: never;
     options?: never;
     head?: never;
@@ -1681,6 +1715,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/delivery-notes/{id}/cancel': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Cancel a delivery note: goods come back into stock; blocked if returned or invoiced. A reason is required */
+    post: operations['DeliveryNotesController_cancel'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/sales-returns': {
     parameters: {
       query?: never;
@@ -1727,6 +1778,23 @@ export interface paths {
     put?: never;
     /** Submit a draft sales return (adds local stock back) */
     post: operations['SalesReturnsController_submit'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/sales-returns/{id}/cancel': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Cancel a sales return: the goods leave stock again. A reason is required */
+    post: operations['SalesReturnsController_cancel'];
     delete?: never;
     options?: never;
     head?: never;
@@ -2364,6 +2432,11 @@ export interface components {
        */
       negativeStockAllowed?: boolean;
       /**
+       * @description Books are locked up to and including this date: nothing dated on or before it can be added or cancelled (null clears)
+       * @example 2026-11-30
+       */
+      booksLockedUntil?: string | null;
+      /**
        * @description How far (in percent) a supplier bill line may exceed the received or ordered quantity; 0 = not at all
        * @example 0
        */
@@ -2929,6 +3002,13 @@ export interface components {
       paymentTermsId?: string | null;
       notes?: string | null;
       items: components['schemas']['PurchaseLineDto'][];
+    };
+    CancelDocumentDto: {
+      /**
+       * @description Why it is cancelled (kept on the record)
+       * @example Entered against the wrong supplier
+       */
+      reason: string;
     };
     PurchaseReceiptLineDto: {
       itemId: string;
@@ -8468,7 +8548,11 @@ export interface operations {
       };
       cookie?: never;
     };
-    requestBody?: never;
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CancelDocumentDto'];
+      };
+    };
     responses: {
       /** @description Purchase order cancelled */
       200: {
@@ -8745,6 +8829,73 @@ export interface operations {
       };
     };
   };
+  PurchaseReceiptsController_cancel: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CancelDocumentDto'];
+      };
+    };
+    responses: {
+      /** @description Purchase receipt cancelled */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @example true */
+            success?: boolean;
+            data?: unknown;
+            meta?: components['schemas']['MetaDoc'];
+          };
+        };
+      };
+      /** @description The request body or a parameter is not valid */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Not logged in, or the access token has expired or was revoked */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Purchase receipt not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Returned, billed, already sold, or the books are locked for that date */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+    };
+  };
   PurchaseReturnsController_list: {
     parameters: {
       query?: never;
@@ -8951,6 +9102,73 @@ export interface operations {
         };
       };
       /** @description Only DRAFT purchase returns can be submitted or qty exceeded */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+    };
+  };
+  PurchaseReturnsController_cancel: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CancelDocumentDto'];
+      };
+    };
+    responses: {
+      /** @description Purchase return cancelled */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @example true */
+            success?: boolean;
+            data?: unknown;
+            meta?: components['schemas']['MetaDoc'];
+          };
+        };
+      };
+      /** @description The request body or a parameter is not valid */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Not logged in, or the access token has expired or was revoked */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Purchase return not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description The books are locked for that date */
       409: {
         headers: {
           [name: string]: unknown;
@@ -10069,7 +10287,11 @@ export interface operations {
       };
       cookie?: never;
     };
-    requestBody?: never;
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CancelDocumentDto'];
+      };
+    };
     responses: {
       /** @description Sales order cancelled */
       200: {
@@ -10339,6 +10561,73 @@ export interface operations {
       };
     };
   };
+  DeliveryNotesController_cancel: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CancelDocumentDto'];
+      };
+    };
+    responses: {
+      /** @description Delivery note cancelled */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @example true */
+            success?: boolean;
+            data?: unknown;
+            meta?: components['schemas']['MetaDoc'];
+          };
+        };
+      };
+      /** @description The request body or a parameter is not valid */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Not logged in, or the access token has expired or was revoked */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Delivery note not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Returned, invoiced, or the books are locked for that date */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+    };
+  };
   SalesReturnsController_list: {
     parameters: {
       query?: never;
@@ -10545,6 +10834,73 @@ export interface operations {
         };
       };
       /** @description Only DRAFT sales returns can be submitted or qty exceeded */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+    };
+  };
+  SalesReturnsController_cancel: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CancelDocumentDto'];
+      };
+    };
+    responses: {
+      /** @description Sales return cancelled */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @example true */
+            success?: boolean;
+            data?: unknown;
+            meta?: components['schemas']['MetaDoc'];
+          };
+        };
+      };
+      /** @description The request body or a parameter is not valid */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Not logged in, or the access token has expired or was revoked */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Sales return not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Goods no longer in stock, or the books are locked for that date */
       409: {
         headers: {
           [name: string]: unknown;

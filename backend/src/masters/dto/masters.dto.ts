@@ -2,6 +2,7 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import {
   IsBoolean,
+  IsDateString,
   IsInt,
   IsNumber,
   IsOptional,
@@ -212,6 +213,10 @@ export class UpdateSettingsDto {
   @IsOptional()
   @IsBoolean()
   negativeStockAllowed?: boolean;
+  @ApiPropertyOptional({ type: String, nullable: true, example: '2026-11-30', description: 'Books are locked up to and including this date: nothing dated on or before it can be added or cancelled (null clears)' })
+  @IsOptional()
+  @IsDateString()
+  booksLockedUntil?: string | null;
   @ApiPropertyOptional({ description: 'How far (in percent) a supplier bill line may exceed the received or ordered quantity; 0 = not at all', example: 0 })
   @IsOptional()
   @IsNumber({ maxDecimalPlaces: 2 })

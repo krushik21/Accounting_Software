@@ -12,6 +12,7 @@ import {
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Request } from 'express';
 import { CurrentUser, type AuthUser } from '../auth/auth-user.js';
+import { CancelDocumentDto } from '../common/dto/cancel.dto.js';
 import { requestContext } from '../auth/request-context.js';
 import { EX_DN, EX_PAY, EX_PI, EX_PO, EX_PR, EX_PRET, EX_STOCK } from '../common/api-examples.js';
 import { ApiError, ApiNotFound, ApiSuccess, ApiValidationError } from '../common/api-responses.js';
@@ -77,15 +78,15 @@ export class PurchaseOrdersController {
     return this.docs.submitOrder(id);
   }
 
-  @ApiOperation({ summary: 'Cancel a purchase order (if no receipts exist)' })
+  @ApiOperation({ summary: 'Cancel a purchase order (only if nothing was received); a reason is required' })
   @ApiSuccess(200, 'Purchase order cancelled', { ...EX_PO, status: 'CANCELLED' })
   @ApiValidationError()
   @ApiNotFound('Purchase order')
   @ApiError(409, 'Cannot cancel a purchase order with receipts', 'CONFLICT_STATE')
   @Post(':id/cancel')
   @HttpCode(200)
-  cancel(@Param('id', uuid) id: string) {
-    return this.docs.cancelOrder(id);
+  cancel(@CurrentUser() u: AuthUser, @Param('id', uuid) id: string, @Body() dto: CancelDocumentDto) {
+    return this.docs.cancelOrder(u.id, id, dto.reason);
   }
 }
 
@@ -132,6 +133,17 @@ export class PurchaseReceiptsController {
   submit(@Param('id', uuid) id: string) {
     return this.docs.submitReceipt(id);
   }
+
+  @ApiOperation({ summary: 'Cancel a purchase receipt: goods leave stock again; blocked if returned, billed or already sold. A reason is required' })
+  @ApiSuccess(200, 'Purchase receipt cancelled', { ...EX_PR, status: 'CANCELLED' })
+  @ApiValidationError()
+  @ApiNotFound('Purchase receipt')
+  @ApiError(409, 'Returned, billed, already sold, or the books are locked for that date', 'CONFLICT_STATE')
+  @Post(':id/cancel')
+  @HttpCode(200)
+  cancel(@CurrentUser() u: AuthUser, @Param('id', uuid) id: string, @Body() dto: CancelDocumentDto) {
+    return this.docs.cancelReceipt(u.id, id, dto.reason);
+  }
 }
 
 @ApiTags('purchase')
@@ -176,6 +188,17 @@ export class PurchaseReturnsController {
   @HttpCode(200)
   submit(@Param('id', uuid) id: string) {
     return this.docs.submitReturn(id);
+  }
+
+  @ApiOperation({ summary: 'Cancel a purchase return: goods come back into stock. A reason is required' })
+  @ApiSuccess(200, 'Purchase return cancelled', { ...EX_PRET, status: 'CANCELLED' })
+  @ApiValidationError()
+  @ApiNotFound('Purchase return')
+  @ApiError(409, 'The books are locked for that date', 'CONFLICT_STATE')
+  @Post(':id/cancel')
+  @HttpCode(200)
+  cancel(@CurrentUser() u: AuthUser, @Param('id', uuid) id: string, @Body() dto: CancelDocumentDto) {
+    return this.docs.cancelReturn(u.id, id, dto.reason);
   }
 }
 

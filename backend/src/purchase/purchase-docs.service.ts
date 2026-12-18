@@ -1,6 +1,8 @@
+import { reverseStock } from '../common/stock-reversal.js';
 import { lockStock } from '../common/stock-lock.js';
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { AppError, ErrorCode } from '../common/error-codes.js';
+import { assertBooksOpen } from '../common/books-lock.js';
 import { nextDocCode } from '../common/doc-number.js';
 import { Prisma, type Company } from '../generated/prisma/client.js';
 import type { PurchaseOrderStatus } from '../generated/prisma/enums.js';
@@ -66,6 +68,7 @@ export class PurchaseDocsService {
       await this.requireActiveSupplier(tx, dto.supplierId);
       const lines = await this.buildLines(tx, dto.items);
       const totalAmount = lines.reduce((s, l) => s + l.amount, 0);
+      await assertBooksOpen(tx, co.id, dto.orderDate, 'Purchase order');
       const code = await nextDocCode(tx, co.id, 'PO');
       return tx.purchaseOrder.create({
         data: {
@@ -98,16 +101,24 @@ export class PurchaseDocsService {
     return serDoc(updated);
   }
 
-  async cancelOrder(id: string) {
-    const row = await this.prisma.purchaseOrder.findUnique({ where: { id } });
-    if (!row) throw notFound('Purchase order');
-    if (row.status === 'RECEIVED' || row.status === 'PARTIALLY_RECEIVED') {
-      throw conflict('Cannot cancel a purchase order that already has receipts');
-    }
-    const updated = await this.prisma.purchaseOrder.update({
-      where: { id },
-      data: { status: 'CANCELLED' },
-      include: PO_INCLUDE,
+  async cancelOrder(actorId: string, id: string, reason: string) {
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const row = await tx.purchaseOrder.findUnique({ where: { id } });
+      if (!row) throw notFound('Purchase order');
+      if (row.status === 'CANCELLED') throw conflict('Purchase order is already cancelled');
+      if (row.status === 'RECEIVED' || row.status === 'PARTIALLY_RECEIVED') {
+        throw conflict('Cannot cancel a purchase order that already has receipts');
+      }
+      await assertBooksOpen(tx, row.companyId, row.orderDate, 'Purchase order');
+      const open = await tx.purchaseReceipt.count({
+        where: { purchaseOrderId: id, status: { not: 'CANCELLED' } },
+      });
+      if (open > 0) throw conflict('Cancel its draft purchase receipts first');
+      return tx.purchaseOrder.update({
+        where: { id },
+        data: { status: 'CANCELLED', ...cancelStamp(actorId, reason) },
+        include: PO_INCLUDE,
+      });
     });
     return serDoc(updated);
   }
@@ -150,6 +161,7 @@ export class PurchaseDocsService {
       await this.checkAgainstOrder(tx, dto, Number(settings?.receiptQtyTolerancePercent ?? 0));
       const lines = await this.buildLines(tx, dto.items);
       const totalAmount = lines.reduce((s, l) => s + l.amount, 0);
+      await assertBooksOpen(tx, co.id, dto.receiptDate, 'Purchase receipt');
       const code = await nextDocCode(tx, co.id, 'PR');
       return tx.purchaseReceipt.create({
         data: {
@@ -234,6 +246,53 @@ export class PurchaseDocsService {
     return serDoc(updated);
   }
 
+  /**
+   * Cancels a receipt. A submitted receipt takes its goods back out of stock, so it cannot be
+   * cancelled once the goods were returned, billed, or already sold.
+   */
+  async cancelReceipt(actorId: string, id: string, reason: string) {
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const pr = await tx.purchaseReceipt.findUnique({ where: { id }, include: { items: true } });
+      if (!pr) throw notFound('Purchase receipt');
+      if (pr.status === 'CANCELLED') throw conflict('Purchase receipt is already cancelled');
+      if (pr.status === 'SUBMITTED') {
+        await assertBooksOpen(tx, pr.companyId, pr.receiptDate, 'Purchase receipt');
+        const returns = await tx.purchaseReturn.count({
+          where: { purchaseReceiptId: id, status: { not: 'CANCELLED' } },
+        });
+        if (returns > 0) throw conflict('Cancel its purchase returns first');
+        if (pr.items.some((l) => Number(l.billedQty) > 0)) {
+          throw conflict('Cannot cancel: a purchase invoice is raised against this receipt');
+        }
+        const settings = await tx.companySettings.findUnique({ where: { companyId: pr.companyId } });
+        await reverseStock(tx, 'PURCHASE_RECEIPT', id, Boolean(settings?.negativeStockAllowed));
+        for (const line of pr.items) {
+          if (line.poItemId) {
+            await tx.purchaseOrderItem.update({
+              where: { id: line.poItemId },
+              data: { receivedQty: { decrement: line.qty } },
+            });
+          }
+        }
+        if (pr.purchaseOrderId) {
+          const poItems = await tx.purchaseOrderItem.findMany({ where: { purchaseOrderId: pr.purchaseOrderId } });
+          const any = poItems.some((x) => Number(x.receivedQty) > 0);
+          const all = poItems.every((x) => Number(x.receivedQty) >= Number(x.qty));
+          await tx.purchaseOrder.update({
+            where: { id: pr.purchaseOrderId },
+            data: { status: all ? 'RECEIVED' : any ? 'PARTIALLY_RECEIVED' : 'SUBMITTED' },
+          });
+        }
+      }
+      return tx.purchaseReceipt.update({
+        where: { id },
+        data: { status: 'CANCELLED', ...cancelStamp(actorId, reason) },
+        include: PR_INCLUDE,
+      });
+    });
+    return serDoc(updated);
+  }
+
   // ---- Purchase Returns ----
 
   async listReturns() {
@@ -279,6 +338,7 @@ export class PurchaseDocsService {
         };
       });
       const totalAmount = lines.reduce((s, l) => s + l.amount, 0);
+      await assertBooksOpen(tx, co.id, dto.returnDate, 'Purchase return');
       const code = await nextDocCode(tx, co.id, 'PRET');
       return tx.purchaseReturn.create({
         data: {
@@ -352,6 +412,32 @@ export class PurchaseDocsService {
       return tx.purchaseReturn.update({
         where: { id },
         data: { status: 'SUBMITTED' },
+        include: PRET_INCLUDE,
+      });
+    });
+    return serDoc(updated);
+  }
+
+  /** Cancels a purchase return: the goods come back into stock and the receipt line can be returned again. */
+  async cancelReturn(actorId: string, id: string, reason: string) {
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const ret = await tx.purchaseReturn.findUnique({ where: { id }, include: { items: true } });
+      if (!ret) throw notFound('Purchase return');
+      if (ret.status === 'CANCELLED') throw conflict('Purchase return is already cancelled');
+      if (ret.status === 'SUBMITTED') {
+        await assertBooksOpen(tx, ret.companyId, ret.returnDate, 'Purchase return');
+        const settings = await tx.companySettings.findUnique({ where: { companyId: ret.companyId } });
+        await reverseStock(tx, 'PURCHASE_RETURN', id, Boolean(settings?.negativeStockAllowed));
+        for (const line of ret.items) {
+          await tx.purchaseReceiptItem.update({
+            where: { id: line.prItemId },
+            data: { returnedQty: { decrement: line.qty } },
+          });
+        }
+      }
+      return tx.purchaseReturn.update({
+        where: { id },
+        data: { status: 'CANCELLED', ...cancelStamp(actorId, reason) },
         include: PRET_INCLUDE,
       });
     });
@@ -450,6 +536,10 @@ export class PurchaseDocsService {
     }
     return out;
   }
+}
+
+function cancelStamp(actorId: string, reason: string) {
+  return { cancelledAt: new Date(), cancelledById: actorId, cancelReason: reason };
 }
 
 function round2(n: number): number {

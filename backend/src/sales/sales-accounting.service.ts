@@ -5,6 +5,7 @@ import type { RequestContext } from '../auth/auth.service.js';
 import { billQtyProblem } from '../common/tax/bill-quantity.js';
 import { AppError, ErrorCode } from '../common/error-codes.js';
 import { noteQtyProblem } from '../common/tax/note-quantity.js';
+import { assertBooksOpen } from '../common/books-lock.js';
 import { nextDocCode } from '../common/doc-number.js';
 import { Prisma, type Company } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -168,6 +169,7 @@ export class SalesAccountingService {
         }
       }
 
+      await assertBooksOpen(tx, co.id, dto.postingDate, 'Sales invoice');
       const code = await nextDocCode(tx, co.id, 'SINV');
       return tx.salesInvoice.create({
         data: {
@@ -365,6 +367,7 @@ export class SalesAccountingService {
       const igstAmount = round2(lines.reduce((s, x) => s + x.igstAmount, 0));
       const totalAmount = round2(subtotal + cgstAmount + sgstAmount + igstAmount);
 
+      await assertBooksOpen(tx, co.id, dto.postingDate, 'Credit note');
       const code = await nextDocCode(tx, co.id, 'CN');
       return tx.creditNote.create({
         data: {
@@ -546,6 +549,7 @@ export class SalesAccountingService {
       }
       const totalTds = round2(dto.allocations.reduce((s, a) => s + (a.tdsAmount ?? 0), 0));
 
+      await assertBooksOpen(tx, co.id, dto.postingDate, 'Customer receipt');
       const code = await nextDocCode(tx, co.id, 'REC');
       return tx.customerPayment.create({
         data: {

@@ -42,6 +42,7 @@ export interface SettingsView {
   soRequiredForSalesInvoice: boolean | null;
   supplierBillNoUnique: boolean | null;
   negativeStockAllowed: boolean;
+  booksLockedUntil: string | null;
   gstRoundOffPerComponent: boolean;
   billQtyTolerancePercent: number;
   receiptQtyTolerancePercent: number;
@@ -239,6 +240,9 @@ export class ListsSettingsService {
           : {}),
         ...(dto.negativeStockAllowed !== undefined
           ? { negativeStockAllowed: dto.negativeStockAllowed }
+          : {}),
+        ...(dto.booksLockedUntil !== undefined
+          ? { booksLockedUntil: dto.booksLockedUntil ? new Date(dto.booksLockedUntil) : null }
           : {}),
         ...(dto.billQtyTolerancePercent !== undefined
           ? { billQtyTolerancePercent: dto.billQtyTolerancePercent }
@@ -489,6 +493,7 @@ function toView(s: CompanySettings | null): SettingsView {
     soRequiredForSalesInvoice: s?.soRequiredForSalesInvoice ?? null,
     supplierBillNoUnique: s?.supplierBillNoUnique ?? null,
     negativeStockAllowed: s?.negativeStockAllowed ?? false,
+    booksLockedUntil: s?.booksLockedUntil ? s.booksLockedUntil.toISOString().slice(0, 10) : null,
     gstRoundOffPerComponent: s?.gstRoundOffPerComponent ?? false,
     billQtyTolerancePercent: Number(s?.billQtyTolerancePercent ?? 0),
     receiptQtyTolerancePercent: Number(s?.receiptQtyTolerancePercent ?? 0),

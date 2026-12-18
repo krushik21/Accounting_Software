@@ -11,6 +11,7 @@ import {
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Request } from 'express';
 import { CurrentUser, type AuthUser } from '../auth/auth-user.js';
+import { CancelDocumentDto } from '../common/dto/cancel.dto.js';
 import { requestContext } from '../auth/request-context.js';
 import { EX_CN, EX_DLN, EX_REC, EX_SINV, EX_SO, EX_SRET } from '../common/api-examples.js';
 import { ApiError, ApiNotFound, ApiSuccess, ApiValidationError } from '../common/api-responses.js';
@@ -80,8 +81,8 @@ export class SalesOrdersController {
   @ApiError(409, 'Cannot cancel a sales order with deliveries', 'CONFLICT_STATE')
   @Post(':id/cancel')
   @HttpCode(200)
-  cancel(@Param('id', uuid) id: string) {
-    return this.docs.cancelOrder(id);
+  cancel(@CurrentUser() u: AuthUser, @Param('id', uuid) id: string, @Body() dto: CancelDocumentDto) {
+    return this.docs.cancelOrder(u.id, id, dto.reason);
   }
 }
 
@@ -128,6 +129,17 @@ export class DeliveryNotesController {
   submit(@Param('id', uuid) id: string) {
     return this.docs.submitDelivery(id);
   }
+
+  @ApiOperation({ summary: 'Cancel a delivery note: goods come back into stock; blocked if returned or invoiced. A reason is required' })
+  @ApiSuccess(200, 'Delivery note cancelled', { ...EX_DLN, status: 'CANCELLED' })
+  @ApiValidationError()
+  @ApiNotFound('Delivery note')
+  @ApiError(409, 'Returned, invoiced, or the books are locked for that date', 'CONFLICT_STATE')
+  @Post(':id/cancel')
+  @HttpCode(200)
+  cancel(@CurrentUser() u: AuthUser, @Param('id', uuid) id: string, @Body() dto: CancelDocumentDto) {
+    return this.docs.cancelDelivery(u.id, id, dto.reason);
+  }
 }
 
 @ApiTags('sales')
@@ -172,6 +184,17 @@ export class SalesReturnsController {
   @HttpCode(200)
   submit(@Param('id', uuid) id: string) {
     return this.docs.submitReturn(id);
+  }
+
+  @ApiOperation({ summary: 'Cancel a sales return: the goods leave stock again. A reason is required' })
+  @ApiSuccess(200, 'Sales return cancelled', { ...EX_SRET, status: 'CANCELLED' })
+  @ApiValidationError()
+  @ApiNotFound('Sales return')
+  @ApiError(409, 'Goods no longer in stock, or the books are locked for that date', 'CONFLICT_STATE')
+  @Post(':id/cancel')
+  @HttpCode(200)
+  cancel(@CurrentUser() u: AuthUser, @Param('id', uuid) id: string, @Body() dto: CancelDocumentDto) {
+    return this.docs.cancelReturn(u.id, id, dto.reason);
   }
 }
 
