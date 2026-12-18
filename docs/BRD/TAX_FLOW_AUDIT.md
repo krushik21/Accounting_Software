@@ -14,7 +14,7 @@
 | MSME (s.43B(h)) | Party flag; due-date warning | Flag stored, nothing used it | ✅ Warning when credit days > 45 for Micro/Small |
 | Place of supply | Stored on every invoice (GSTR-1 needs it) | Not stored; sales used the **billing** state | ✅ Stored on purchase bills and sales invoices; sales uses the delivery (shipping) state |
 | TCS | Party flag + per document | Not built | Not needed for goods – see §3 |
-| TDS deducted by customers | Receipt records TDS receivable | Not built | ❌ Gap G1 |
+| TDS deducted by customers | Receipt records TDS receivable | Not built | ✅ Per-invoice `tdsAmount` on customer receipts (follow-up PR) |
 
 ## 2. Fixed in this PR
 
@@ -45,11 +45,11 @@ Warnings come back in `warnings: string[]` on the create purchase-invoice respon
 
 | # | Gap | Why it matters | Suggested fix |
 |---|---|---|---|
-| G1 | **TDS deducted by customers** on our receipts is not recorded | Customer pays less than the invoice; invoice stays "outstanding"; no TDS receivable for Form 26AS matching | Add `tdsDeducted` per allocation on customer payment, book to a TDS Receivable ledger |
-| G2 | **ITC blocked / ineligible (s.17(5))**: food, club fees, motor cars, personal use | Overclaimed ITC | Item- or line-level `itcEligible` flag, send "Ineligible ITC" to ERPNext |
+| G1 ✅ | **TDS deducted by customers** on our receipts is not recorded — *fixed in the follow-up PR* | Customer pays less than the invoice; invoice stays "outstanding"; no TDS receivable for Form 26AS matching | Add `tdsDeducted` per allocation on customer payment, book to a TDS Receivable ledger |
+| G2 ✅ | *Fixed in the follow-up PR (item flag + line flag).* **ITC blocked / ineligible (s.17(5))**: food, club fees, motor cars, personal use | Overclaimed ITC | Item- or line-level `itcEligible` flag, send "Ineligible ITC" to ERPNext |
 | G3 | **E-invoice and e-way bill** not implemented | Mandatory above the turnover / consignment thresholds | Needs India Compliance credentials; separate PR |
 | G4 | **Lower-deduction certificate (s.197)** for suppliers | TDS cut at full rate although the certificate allows less | Certificate number, rate, validity on supplier |
-| G5 | Credit / debit notes copy lines pro-rata from the original but do not carry `isReverseCharge` / place of supply | RCM debit notes net wrongly | Copy the two fields |
+| G5 ✅ | *Fixed in the follow-up PR.* Credit / debit notes copy lines pro-rata from the original but do not carry `isReverseCharge` / place of supply | RCM debit notes net wrongly | Copy the two fields |
 | G6 | TDS base: should exclude GST when GST is shown separately (CBDT Circular 23/2017) | Over-deduction | Confirm the ERPNext withholding category uses net total |
 | G7 | MSME payment ageing report and due-date alerts | Needed to use the s.43B(h) flag | Reports module |
 | G8 | Imports (overseas suppliers, bill of entry, IGST on import) | Rejected for now | Separate flow |
@@ -69,3 +69,10 @@ Warnings come back in `warnings: string[]` on the create purchase-invoice respon
 - Finance Act 2025 summaries: [TCS on sale of goods omitted](https://taxguru.in/income-tax/budget-2025-tcs-sale-goods-omitted-april-2025.html), [analysis of key amendments](https://taxguru.in/income-tax/analysis-finance-act-2025-key-direct-tax-amendments.html)
 - Reverse charge: [Section 9(4) abeyance and revival](https://taxguru.in/goods-and-service-tax/gst-reverse-charge-section-9-4-abeyance-amendment-revival.html), [GST Council RCM flyer](https://www.gstcouncil.gov.in/sites/default/files/e-version-gst-flyers/Reverse%20charge%20Mechanism.pdf)
 - MSME: [ClearTax on s.43B(h)](https://cleartax.in/s/section-43bh-of-income-tax-act), [Tally guide](https://tallysolutions.com/accounting/section-43b-h-msme-payment-rules-compliance/)
+
+## 7. Follow-up PR: G1, G2, G5 (2026-12-18)
+
+- **G1 customer TDS:** each allocation on a customer receipt takes an optional `tdsAmount`. `amount` is the cash received; cash + TDS settle the invoice. TDS above 20% of the invoice's taxable value is rejected as a typing error. In ERPNext the Payment Entry gets a deduction row to account `TDS Receivable - <company abbr>`, which **must exist in the chart of accounts** (unverified here). Reconcile it with Form 26AS.
+- **G2 blocked ITC:** `Item.itcBlocked` (s.17(5)) marks items whose credit is not allowed; the purchase bill line takes `itcEligible` from the item unless the user overrides. A warning is returned when a blocked line carries GST. Sent to ERPNext as `is_ineligible_for_itc` on the item row (**field name unverified**). There is no UI yet for the item flag.
+- **G5 notes:** debit notes copy `isReverseCharge` and `placeOfSupply`; credit notes copy `placeOfSupply` and `isExport`. A debit note against a reverse-charge bill reduces only the taxable value (GST was never owed to the supplier).
+- Open for the CA: s.17(5) is a list of categories, not only items, so the item flag is a practical shortcut; the bill-line override covers the rest.

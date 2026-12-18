@@ -240,6 +240,10 @@ export class CreateItemDto {
   @IsUUID('4')
   hsnCodeId!: string;
   @ApiPropertyOptional({ default: true }) @IsOptional() @IsBoolean() canBuy?: boolean;
+  @ApiPropertyOptional({ default: false, description: 'Input tax credit blocked under s.17(5)' })
+  @IsOptional()
+  @IsBoolean()
+  itcBlocked?: boolean;
   @ApiPropertyOptional({ default: true }) @IsOptional() @IsBoolean() canSell?: boolean;
   @ApiPropertyOptional({
     type: [String],
@@ -297,6 +301,7 @@ export class UpdateItemDto {
   stockUomId?: string;
   @ApiPropertyOptional() @IsOptional() @IsUUID('4') hsnCodeId?: string;
   @ApiPropertyOptional() @IsOptional() @IsBoolean() canBuy?: boolean;
+  @ApiPropertyOptional() @IsOptional() @IsBoolean() itcBlocked?: boolean;
   @ApiPropertyOptional() @IsOptional() @IsBoolean() canSell?: boolean;
   @ApiPropertyOptional({
     type: [String],

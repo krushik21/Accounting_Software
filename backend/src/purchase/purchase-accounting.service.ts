@@ -157,7 +157,12 @@ export class PurchaseAccountingService {
           cgstAmount,
           sgstAmount,
           igstAmount,
+          // s.17(5): credit is blocked when the item master says so, unless the user overrides on the bill.
+          itcEligible: l.itcEligible ?? !item.itcBlocked,
         });
+      }
+      if (lines.some((x) => !x.itcEligible && x.cgstAmount + x.sgstAmount + x.igstAmount > 0)) {
+        warnings.push('Input tax credit is blocked on some lines (s.17(5)): their GST is a cost, not credit');
       }
 
       const subtotal = round2(lines.reduce((s, x) => s + x.amount, 0));
@@ -271,6 +276,7 @@ export class PurchaseAccountingService {
               uom: l.uom.erpName!,
               qty: Number(l.qty),
               rate: Number(l.rate),
+              itcEligible: l.itcEligible,
             })),
           },
         );
@@ -396,7 +402,8 @@ export class PurchaseAccountingService {
       const cgstAmount = round2(lines.reduce((s, x) => s + x.cgstAmount, 0));
       const sgstAmount = round2(lines.reduce((s, x) => s + x.sgstAmount, 0));
       const igstAmount = round2(lines.reduce((s, x) => s + x.igstAmount, 0));
-      const totalAmount = round2(subtotal + cgstAmount + sgstAmount + igstAmount);
+      // Reverse charge: GST was never owed to the supplier, so the note reduces only the taxable value.
+      const totalAmount = pi.isReverseCharge ? subtotal : round2(subtotal + cgstAmount + sgstAmount + igstAmount);
 
       const count = await tx.debitNote.count({ where: { companyId: co.id } });
       const code = `DN-${String(count + 1).padStart(4, '0')}`;
@@ -408,6 +415,8 @@ export class PurchaseAccountingService {
           supplierId: pi.supplierId,
           postingDate: new Date(dto.postingDate),
           reason: dto.reason ?? null,
+          isReverseCharge: pi.isReverseCharge,
+          placeOfSupply: pi.placeOfSupply,
           subtotal,
           cgstAmount,
           sgstAmount,
@@ -448,6 +457,8 @@ export class PurchaseAccountingService {
             supplierErpName: full.supplier.erpName,
             postingDate: full.postingDate.toISOString().slice(0, 10),
             reason: full.reason,
+            isReverseCharge: full.isReverseCharge,
+            placeOfSupply: full.placeOfSupply,
             cgstAmount: Number(full.cgstAmount),
             sgstAmount: Number(full.sgstAmount),
             igstAmount: Number(full.igstAmount),
@@ -468,7 +479,7 @@ export class PurchaseAccountingService {
             cgstAmount: res.cgstAmount ?? Number(full.cgstAmount),
             sgstAmount: res.sgstAmount ?? Number(full.sgstAmount),
             igstAmount: res.igstAmount ?? Number(full.igstAmount),
-            totalAmount: res.totalAmount ?? Number(full.totalAmount),
+            totalAmount: full.isReverseCharge ? Number(full.totalAmount) : (res.totalAmount ?? Number(full.totalAmount)),
             syncStatus: 'SUCCESS',
             syncError: null,
           },

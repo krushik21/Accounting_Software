@@ -29,6 +29,11 @@ export class PurchaseInvoiceLineDto {
   @IsNumber()
   @Min(0)
   rate!: number;
+
+  @ApiPropertyOptional({ description: 'false = ITC blocked on this line (s.17(5))' })
+  @IsOptional()
+  @IsBoolean()
+  itcEligible?: boolean;
 }
 
 export class PurchaseInvoiceDto {
@@ -133,6 +138,16 @@ export class DebitNoteDto {
   @IsOptional()
   @IsString()
   reason?: string | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsBoolean()
+  isReverseCharge?: boolean;
+
+  @ApiPropertyOptional({ nullable: true })
+  @IsOptional()
+  @IsString()
+  placeOfSupply?: string | null;
 
   @ApiProperty()
   @IsNumber()

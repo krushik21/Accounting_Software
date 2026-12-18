@@ -189,6 +189,20 @@ export function msmePaymentWarning(msmeType: string, creditDays: number): string
   return null;
 }
 
+/**
+ * TDS a customer deducted from a receipt (Form 26AS / 26Q credit). Sanity limit: the highest rate in
+ * the Act is 20% (s.206AA, no PAN), so more than 20% of the invoice's taxable value is a typing error.
+ * Returns a message, or null when the amount is acceptable.
+ */
+export function customerTdsProblem(tdsAmount: number, invoiceSubtotal: number): string | null {
+  if (tdsAmount <= 0) return null;
+  const limit = round2(invoiceSubtotal * 0.2);
+  if (tdsAmount > limit) {
+    return `TDS ${tdsAmount} is above 20% of the invoice's taxable value (${limit}); check the amount`;
+  }
+  return null;
+}
+
 export function round2(n: number): number {
   return Math.round(n * 100) / 100;
 }

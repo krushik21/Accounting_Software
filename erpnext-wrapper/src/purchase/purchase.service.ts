@@ -99,6 +99,7 @@ export class PurchaseService {
         qty: i.qty,
         rate: i.rate,
         uom: i.uom,
+        ...(i.itcEligible === false ? { is_ineligible_for_itc: 1 } : {}),
       })),
       ...(taxes.length ? { taxes } : {}),
     });
@@ -157,6 +158,8 @@ export class PurchaseService {
       update_stock: 0,
       credit_to: co.default_payable_account || `Creditors - ${co.abbr}`,
       remarks: dto.reason ?? undefined,
+      ...(dto.isReverseCharge ? { is_reverse_charge: 1 } : {}),
+      ...(placeOfSupplyLabel(dto.placeOfSupply) ? { place_of_supply: placeOfSupplyLabel(dto.placeOfSupply) } : {}),
       items: dto.items.map((i) => {
         const piRow = origPi?.items?.find((r) => r.item_code === i.itemCode);
         return {

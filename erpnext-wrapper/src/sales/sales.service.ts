@@ -11,6 +11,7 @@ interface ErpCompany {
   gstin?: string | null;
   default_receivable_account?: string | null;
   default_cash_account?: string | null;
+  cost_center?: string | null;
 }
 
 interface ErpVoucher {
@@ -146,6 +147,7 @@ export class SalesService {
       update_stock: 0,
       debit_to: co.default_receivable_account || `Debtors - ${co.abbr}`,
       remarks: dto.reason ?? undefined,
+      ...(placeOfSupplyLabel(dto.placeOfSupply) ? { place_of_supply: placeOfSupplyLabel(dto.placeOfSupply) } : {}),
       items: dto.items.map((i) => {
         const siRow = origSi?.items?.find((r) => r.item_code === i.itemCode);
         return {
@@ -180,6 +182,7 @@ export class SalesService {
       }
     }
 
+    const tds = dto.tdsAmount ?? 0;
     const paidFrom = co.default_receivable_account || `Debtors - ${co.abbr}`;
     const paidTo = dto.bankLedger || co.default_cash_account || `Cash - ${co.abbr}`;
     const doc = await this.erp.insertDoc<{ name: string }>('Payment Entry', {
@@ -197,11 +200,24 @@ export class SalesService {
       target_exchange_rate: 1,
       ...(dto.referenceNo ? { reference_no: dto.referenceNo } : {}),
       ...(dto.referenceDate ? { reference_date: dto.referenceDate } : {}),
+      // Each invoice is settled by cash plus the TDS the customer kept; the TDS goes to a
+      // "TDS Receivable" asset account through a deduction row (needs that account in the chart).
       references: dto.allocations.map((a) => ({
         reference_doctype: 'Sales Invoice',
         reference_name: a.invoiceErpName,
-        allocated_amount: a.allocatedAmount,
+        allocated_amount: Math.round((a.allocatedAmount + (a.tdsAmount ?? 0)) * 100) / 100,
       })),
+      ...(tds > 0
+        ? {
+            deductions: [
+              {
+                account: `TDS Receivable - ${co.abbr}`,
+                amount: tds,
+                ...(co.cost_center ? { cost_center: co.cost_center } : {}),
+              },
+            ],
+          }
+        : {}),
     });
     if (dto.status === 'SUBMITTED') {
       await this.erp.updateDoc('Payment Entry', doc.name, { docstatus: 1 });

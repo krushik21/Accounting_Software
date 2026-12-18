@@ -253,6 +253,17 @@ export class CustomerPaymentAllocationLineDto {
   @IsNumber({ maxDecimalPlaces: 2 })
   @Min(0.01)
   allocatedAmount!: number;
+
+  @ApiPropertyOptional({
+    example: 100,
+    description:
+      'TDS the customer deducted on this invoice. Settles the invoice but is not cash received: ' +
+      'it is booked as TDS receivable (match it with Form 26AS).',
+  })
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  tdsAmount?: number;
 }
 
 export class CreateCustomerPaymentDto {
@@ -273,7 +284,7 @@ export class CreateCustomerPaymentDto {
   @IsUUID('4')
   bankAccountId?: string | null;
 
-  @ApiProperty({ example: 10000 })
+  @ApiProperty({ example: 10000, description: 'Cash actually received (excluding TDS the customer deducted)' })
   @IsNumber({ maxDecimalPlaces: 2 })
   @Min(0.01)
   amount!: number;

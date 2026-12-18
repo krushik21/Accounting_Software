@@ -341,6 +341,7 @@ model Item {
   stockUomType        MasterListType @default(UOM) @map("stock_uom_type") /// always UOM (DB check)
   hsnCodeId           String         @map("hsn_code_id") @db.Uuid
   canBuy              Boolean        @default(true) @map("can_buy")
+  itcBlocked          Boolean        @default(false) @map("itc_blocked") /// GST credit not allowed on purchases of this item (CGST Act s.17(5))
   canSell             Boolean        @default(true) @map("can_sell")
   hasVariants         Boolean        @default(false) @map("has_variants")
   variantOfId         String?        @map("variant_of_id") @db.Uuid
@@ -1024,6 +1025,7 @@ model PurchaseInvoiceItem {
   cgstAmount        Decimal        @default(0) @map("cgst_amount") @db.Decimal(14, 2)
   sgstAmount        Decimal        @default(0) @map("sgst_amount") @db.Decimal(14, 2)
   igstAmount        Decimal        @default(0) @map("igst_amount") @db.Decimal(14, 2)
+  itcEligible       Boolean        @default(true) @map("itc_eligible") /// false = GST on this line is a cost, not claimable credit
 
   purchaseInvoice PurchaseInvoice      @relation(fields: [purchaseInvoiceId], references: [id], onDelete: Cascade)
   poItem          PurchaseOrderItem?   @relation(fields: [poItemId], references: [id], onDelete: Restrict)
@@ -1044,6 +1046,8 @@ model DebitNote {
   supplierId        String     @map("supplier_id") @db.Uuid
   postingDate       DateTime   @map("posting_date") @db.Date
   reason            String?
+  isReverseCharge   Boolean    @default(false) @map("is_reverse_charge") /// copied from the purchase invoice
+  placeOfSupply     String?    @map("place_of_supply") /// copied from the purchase invoice
   subtotal          Decimal    @db.Decimal(14, 2)
   cgstAmount        Decimal    @default(0) @map("cgst_amount") @db.Decimal(14, 2)
   sgstAmount        Decimal    @default(0) @map("sgst_amount") @db.Decimal(14, 2)
@@ -1366,6 +1370,8 @@ model CreditNote {
   customerId     String     @map("customer_id") @db.Uuid
   postingDate    DateTime   @map("posting_date") @db.Date
   reason         String?
+  placeOfSupply  String?    @map("place_of_supply") /// copied from the sales invoice
+  isExport       Boolean    @default(false) @map("is_export") /// copied from the sales invoice
   subtotal       Decimal    @db.Decimal(14, 2)
   cgstAmount     Decimal    @default(0) @map("cgst_amount") @db.Decimal(14, 2)
   sgstAmount     Decimal    @default(0) @map("sgst_amount") @db.Decimal(14, 2)
@@ -1421,7 +1427,8 @@ model CustomerPayment {
   postingDate   DateTime   @map("posting_date") @db.Date
   modeOfPayment String     @map("mode_of_payment")
   bankAccountId String?    @map("bank_account_id") @db.Uuid
-  amount        Decimal    @db.Decimal(14, 2)
+  amount        Decimal    @db.Decimal(14, 2) /// cash actually received (excludes TDS deducted by the customer)
+  tdsAmount     Decimal    @default(0) @map("tds_amount") @db.Decimal(14, 2) /// TDS the customer deducted (receivable from the tax department)
   referenceNo   String?    @map("reference_no")
   referenceDate DateTime?  @map("reference_date") @db.Date
   status        DocStatus  @default(DRAFT)
@@ -1447,7 +1454,8 @@ model CustomerPaymentAllocation {
   id                String  @id @default(uuid()) @db.Uuid
   customerPaymentId String  @map("customer_payment_id") @db.Uuid
   salesInvoiceId    String  @map("sales_invoice_id") @db.Uuid
-  allocatedAmount   Decimal @map("allocated_amount") @db.Decimal(14, 2)
+  allocatedAmount   Decimal @map("allocated_amount") @db.Decimal(14, 2) /// cash applied to the invoice
+  tdsAmount         Decimal @default(0) @map("tds_amount") @db.Decimal(14, 2) /// TDS the customer deducted on this invoice; also settles it
 
   customerPayment CustomerPayment @relation(fields: [customerPaymentId], references: [id], onDelete: Cascade)
   salesInvoice    SalesInvoice    @relation(fields: [salesInvoiceId], references: [id], onDelete: Restrict)

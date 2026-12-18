@@ -98,6 +98,7 @@ export class PurchaseInvoiceSyncHandler implements SyncHandler, OnModuleInit {
           uom: l.uom.erpName!,
           qty: Number(l.qty),
           rate: Number(l.rate),
+          itcEligible: l.itcEligible,
         })),
       },
     );
@@ -166,6 +167,8 @@ export class DebitNoteSyncHandler implements SyncHandler, OnModuleInit {
         supplierErpName: dn.supplier.erpName,
         postingDate: dn.postingDate.toISOString().slice(0, 10),
         reason: dn.reason,
+        isReverseCharge: dn.isReverseCharge,
+        placeOfSupply: dn.placeOfSupply,
         cgstAmount: Number(dn.cgstAmount),
         sgstAmount: Number(dn.sgstAmount),
         igstAmount: Number(dn.igstAmount),

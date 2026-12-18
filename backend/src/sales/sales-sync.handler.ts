@@ -148,6 +148,8 @@ export class CreditNoteSyncHandler implements SyncHandler, OnModuleInit {
         customerErpName: cn.customer.erpName,
         postingDate: cn.postingDate.toISOString().slice(0, 10),
         reason: cn.reason,
+        placeOfSupply: cn.placeOfSupply,
+        isExport: cn.isExport,
         cgstAmount: Number(cn.cgstAmount),
         sgstAmount: Number(cn.sgstAmount),
         igstAmount: Number(cn.igstAmount),
@@ -225,9 +227,11 @@ export class CustomerPaymentSyncHandler implements SyncHandler, OnModuleInit {
         referenceNo: pay.referenceNo,
         referenceDate: pay.referenceDate ? pay.referenceDate.toISOString().slice(0, 10) : null,
         status: pay.status,
+        tdsAmount: Number(pay.tdsAmount),
         allocations: pay.allocations.map((a) => ({
           invoiceErpName: a.salesInvoice.erpName!,
           allocatedAmount: Number(a.allocatedAmount),
+          tdsAmount: Number(a.tdsAmount),
         })),
       },
     );

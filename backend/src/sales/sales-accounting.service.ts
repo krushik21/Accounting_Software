@@ -1,4 +1,4 @@
-import { decideSalesGst } from '../common/tax/tax-rules.js';
+import { customerTdsProblem, decideSalesGst } from '../common/tax/tax-rules.js';
 import { HttpStatus, Injectable, Logger } from '@nestjs/common';
 import { AccountingEngineClient } from '../accounting-engine/accounting-engine.client.js';
 import type { RequestContext } from '../auth/auth.service.js';
@@ -360,6 +360,8 @@ export class SalesAccountingService {
           customerId: si.customerId,
           postingDate: new Date(dto.postingDate),
           reason: dto.reason ?? null,
+          placeOfSupply: si.placeOfSupply,
+          isExport: si.isExport,
           subtotal,
           cgstAmount,
           sgstAmount,
@@ -400,6 +402,8 @@ export class SalesAccountingService {
             customerErpName: full.customer.erpName,
             postingDate: full.postingDate.toISOString().slice(0, 10),
             reason: full.reason,
+            placeOfSupply: full.placeOfSupply,
+            isExport: full.isExport,
             cgstAmount: Number(full.cgstAmount),
             sgstAmount: Number(full.sgstAmount),
             igstAmount: Number(full.igstAmount),
@@ -517,10 +521,15 @@ export class SalesAccountingService {
         if (!si) throw notFound('Sales invoice');
         if (si.customerId !== dto.customerId) throw invalid('Invoice belongs to a different customer');
         if (si.status !== 'SUBMITTED') throw conflict(`Invoice ${si.code} is not SUBMITTED`);
-        if (a.allocatedAmount > Number(si.outstandingAmount)) {
-          throw invalid(`Allocated amount exceeds outstanding (${si.outstandingAmount}) on ${si.code}`);
+        const tds = a.tdsAmount ?? 0;
+        // Cash plus the TDS the customer kept both settle the invoice.
+        if (round2(a.allocatedAmount + tds) > Number(si.outstandingAmount)) {
+          throw invalid(`Allocated amount plus TDS exceeds outstanding (${si.outstandingAmount}) on ${si.code}`);
         }
+        const tdsProblem = customerTdsProblem(tds, Number(si.subtotal));
+        if (tdsProblem) throw invalid(`${si.code}: ${tdsProblem}`);
       }
+      const totalTds = round2(dto.allocations.reduce((s, a) => s + (a.tdsAmount ?? 0), 0));
 
       const count = await tx.customerPayment.count({ where: { companyId: co.id } });
       const code = `REC-${String(count + 1).padStart(4, '0')}`;
@@ -533,11 +542,18 @@ export class SalesAccountingService {
           modeOfPayment: dto.modeOfPayment,
           bankAccountId: dto.bankAccountId ?? null,
           amount: dto.amount,
+          tdsAmount: totalTds,
           referenceNo: dto.referenceNo ?? null,
           referenceDate: dto.referenceDate ? new Date(dto.referenceDate) : null,
           notes: dto.notes ?? null,
           createdById: actorId,
-          allocations: { create: dto.allocations },
+          allocations: {
+            create: dto.allocations.map((a) => ({
+              salesInvoiceId: a.salesInvoiceId,
+              allocatedAmount: a.allocatedAmount,
+              tdsAmount: a.tdsAmount ?? 0,
+            })),
+          },
         },
         include: REC_INCLUDE,
       });
@@ -557,14 +573,15 @@ export class SalesAccountingService {
 
       for (const a of pay.allocations) {
         const si = await tx.salesInvoice.findUniqueOrThrow({ where: { id: a.salesInvoiceId } });
-        if (Number(a.allocatedAmount) > Number(si.outstandingAmount)) {
+        const settled = round2(Number(a.allocatedAmount) + Number(a.tdsAmount));
+        if (settled > Number(si.outstandingAmount)) {
           throw conflict(`Allocated amount exceeds remaining outstanding on ${si.code}`);
         }
         await tx.salesInvoice.update({
           where: { id: si.id },
           data: {
-            paidAmount: { increment: a.allocatedAmount },
-            outstandingAmount: { decrement: a.allocatedAmount },
+            paidAmount: { increment: settled },
+            outstandingAmount: { decrement: settled },
           },
         });
       }
@@ -670,8 +687,8 @@ function serCn<T extends { subtotal: Prisma.Decimal; cgstAmount: Prisma.Decimal;
   };
 }
 
-function serRec<T extends { amount: Prisma.Decimal }>(d: T) {
-  return { ...d, amount: Number(d.amount) };
+function serRec<T extends { amount: Prisma.Decimal; tdsAmount: Prisma.Decimal }>(d: T) {
+  return { ...d, amount: Number(d.amount), tdsAmount: Number(d.tdsAmount) };
 }
 
 function notFound(what: string): AppError {

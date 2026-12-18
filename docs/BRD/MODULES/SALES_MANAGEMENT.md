@@ -22,3 +22,4 @@
 ## Tax rules (2026-12-18, see `docs/BRD/TAX_FLOW_AUDIT.md`)
 - Place of supply is the customer's primary shipping address state, else billing; same state = CGST+SGST, otherwise IGST. SEZ customers are charged IGST.
 - Overseas customers: zero-rated export under LUT, no GST; blocked when the company LUT number is empty. `placeOfSupply` and `isExport` are stored on the invoice.
+- Customer receipts: each allocation may carry `tdsAmount` (TDS the customer deducted). `amount` is the cash received; cash + TDS settle the invoice; booked to TDS Receivable. Credit notes copy place of supply and export flag from the invoice.

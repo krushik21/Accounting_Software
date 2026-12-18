@@ -3,6 +3,7 @@ import {
   decidePurchaseGst,
   decideSalesGst,
   decideTds,
+  customerTdsProblem,
   msmePaymentWarning,
   payableToSupplier,
 } from './tax-rules.js';
@@ -94,5 +95,14 @@ describe('MSME 43B(h)', () => {
     expect(msmePaymentWarning('SMALL', 45)).toBeNull();
     expect(msmePaymentWarning('MEDIUM', 90)).toBeNull();
     expect(msmePaymentWarning('NONE', 90)).toBeNull();
+  });
+});
+
+describe('customer TDS on receipts', () => {
+  it('accepts zero and normal TDS, rejects above 20% of taxable value', () => {
+    expect(customerTdsProblem(0, 1000)).toBeNull();
+    expect(customerTdsProblem(20, 1000)).toBeNull();
+    expect(customerTdsProblem(200, 1000)).toBeNull();
+    expect(customerTdsProblem(200.01, 1000)).toMatch(/20%/);
   });
 });
