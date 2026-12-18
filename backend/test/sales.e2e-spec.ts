@@ -516,4 +516,54 @@ describe.skipIf(!DB)('Sales (e2e, real database)', () => {
     }).expect(201);
     await post(`/api/delivery-notes/${d2.id}/cancel`, { reason: 'Too late' }).expect(409);
   });
+
+  it('cancels sales invoices (same day only), credit notes and receipts', async () => {
+    const bill = async () => {
+      const r = await post('/api/sales-invoices', {
+        customerId, postingDate: '2026-12-16', items: [{ itemId, uomId, qty: 10, rate: 100 }],
+      }).expect(201);
+      await post(`/api/sales-invoices/${r.body.data.id}/submit`).expect(200);
+      await worker.drain();
+      return r.body.data as { id: string; items: { id: string }[]; outstandingAmount: number };
+    };
+    const inv = (id: string) => get(`/api/sales-invoices/${id}`).expect(200).then((r) => r.body.data);
+
+    const a = await bill();
+    await post(`/api/sales-invoices/${a.id}/cancel`, {}).expect(400);
+    const done = await post(`/api/sales-invoices/${a.id}/cancel`, { reason: 'Wrong customer' }).expect(200);
+    expect(done.body.data.status).toBe('CANCELLED');
+    await worker.drain();
+    expect((await inv(a.id)).syncStatus).toBe('SUCCESS');
+
+    const b = await bill();
+    const cn = await post('/api/credit-notes', {
+      salesInvoiceId: b.id, postingDate: '2026-12-16', reason: 'Shade',
+      items: [{ siItemId: b.items[0].id, qty: 4 }],
+    }).expect(201);
+    await post(`/api/credit-notes/${cn.body.data.id}/submit`).expect(200);
+    await worker.drain();
+    await post(`/api/sales-invoices/${b.id}/cancel`, { reason: 'Mistake' }).expect(409);
+    await post(`/api/credit-notes/${cn.body.data.id}/cancel`, { reason: 'Not needed' }).expect(200);
+    expect((await inv(b.id)).outstandingAmount).toBe(b.outstandingAmount);
+    await post('/api/credit-notes', {
+      salesInvoiceId: b.id, postingDate: '2026-12-16', reason: 'Full',
+      items: [{ siItemId: b.items[0].id, qty: 10 }],
+    }).expect(201);
+
+    const c = await bill();
+    const rec = await post('/api/customer-payments', {
+      customerId, postingDate: '2026-12-16', modeOfPayment: 'Bank Transfer', bankAccountId,
+      amount: c.outstandingAmount, referenceNo: 'UTR7', referenceDate: '2026-12-16',
+      allocations: [{ salesInvoiceId: c.id, allocatedAmount: c.outstandingAmount }],
+    }).expect(201);
+    await post(`/api/customer-payments/${rec.body.data.id}/submit`).expect(200);
+    await worker.drain();
+    expect((await inv(c.id)).outstandingAmount).toBe(0);
+    await post(`/api/sales-invoices/${c.id}/cancel`, { reason: 'Mistake' }).expect(409);
+    await post(`/api/customer-payments/${rec.body.data.id}/cancel`, { reason: 'Cheque bounced' }).expect(200);
+    expect((await inv(c.id)).outstandingAmount).toBe(c.outstandingAmount);
+    expect((await inv(c.id)).paidAmount).toBe(0);
+    await db.salesInvoice.update({ where: { id: c.id }, data: { createdAt: new Date(Date.now() - 2 * 86_400_000) } });
+    await post(`/api/sales-invoices/${c.id}/cancel`, { reason: 'Too late' }).expect(409);
+  });
 });

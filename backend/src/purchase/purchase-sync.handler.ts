@@ -55,6 +55,8 @@ export class PurchaseInvoiceSyncHandler implements SyncHandler, OnModuleInit {
       },
     });
     if (!inv || inv.status === 'DRAFT') return undefined;
+    // Cancelled before it ever reached accounting: nothing to cancel there.
+    if (inv.status === 'CANCELLED' && !inv.erpName) return undefined;
     if (!inv.supplier.erpName) throw waiting(`supplier "${inv.supplier.name}"`);
     if (inv.paymentTerms && !inv.paymentTerms.erpName)
       throw waiting(`payment terms "${inv.paymentTerms.name}"`);
@@ -149,6 +151,8 @@ export class DebitNoteSyncHandler implements SyncHandler, OnModuleInit {
       },
     });
     if (!dn || dn.status === 'DRAFT') return undefined;
+    // Cancelled before it ever reached accounting: nothing to cancel there.
+    if (dn.status === 'CANCELLED' && !dn.erpName) return undefined;
     if (!dn.supplier.erpName) throw waiting(`supplier "${dn.supplier.name}"`);
     if (!dn.purchaseInvoice.erpName) throw waiting(`purchase invoice "${dn.purchaseInvoice.code}"`);
     for (const line of dn.items) {
@@ -224,6 +228,8 @@ export class SupplierPaymentSyncHandler implements SyncHandler, OnModuleInit {
       },
     });
     if (!pay || pay.status === 'DRAFT') return undefined;
+    // Cancelled before it ever reached accounting: nothing to cancel there.
+    if (pay.status === 'CANCELLED' && !pay.erpName) return undefined;
     if (!pay.supplier.erpName) throw waiting(`supplier "${pay.supplier.name}"`);
     if (pay.bankAccount && !pay.bankAccount.erpLedger)
       throw waiting(`bank account "${pay.bankAccount.accountName}"`);

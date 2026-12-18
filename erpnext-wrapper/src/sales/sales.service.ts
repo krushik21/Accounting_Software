@@ -50,6 +50,9 @@ export class SalesService {
       if (cur) {
         if (dto.status === 'CANCELLED' && cur.docstatus === 1) {
           await this.erp.updateDoc('Sales Invoice', cur.name, { docstatus: 2 });
+        } else if (dto.status === 'CANCELLED' && (cur.docstatus ?? 0) === 0) {
+          // A draft was never posted: remove it instead of cancelling it.
+          await this.erp.deleteDoc('Sales Invoice', cur.name);
         } else if (dto.status === 'SUBMITTED' && (cur.docstatus ?? 0) === 0) {
           await this.erp.updateDoc('Sales Invoice', cur.name, { docstatus: 1 });
         }
@@ -108,6 +111,9 @@ export class SalesService {
       if (cur) {
         if (dto.status === 'CANCELLED' && cur.docstatus === 1) {
           await this.erp.updateDoc('Sales Invoice', cur.name, { docstatus: 2 });
+        } else if (dto.status === 'CANCELLED' && (cur.docstatus ?? 0) === 0) {
+          // A draft was never posted: remove it instead of cancelling it.
+          await this.erp.deleteDoc('Sales Invoice', cur.name);
         } else if (dto.status === 'SUBMITTED' && (cur.docstatus ?? 0) === 0) {
           await this.erp.updateDoc('Sales Invoice', cur.name, { docstatus: 1 });
         }
@@ -177,6 +183,9 @@ export class SalesService {
       if (cur) {
         if (dto.status === 'CANCELLED' && cur.docstatus === 1) {
           await this.erp.updateDoc('Payment Entry', cur.name, { docstatus: 2 });
+        } else if (dto.status === 'CANCELLED' && (cur.docstatus ?? 0) === 0) {
+          // A draft was never posted: remove it instead of cancelling it.
+          await this.erp.deleteDoc('Payment Entry', cur.name);
         }
         return { erpName: cur.name };
       }

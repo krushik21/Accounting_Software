@@ -5,6 +5,7 @@ import type { RequestContext } from '../auth/auth.service.js';
 import { billQtyProblem } from '../common/tax/bill-quantity.js';
 import { AppError, ErrorCode } from '../common/error-codes.js';
 import { noteQtyProblem } from '../common/tax/note-quantity.js';
+import { directInvoiceCancelProblem } from '../common/cancel-rules.js';
 import { assertBooksOpen } from '../common/books-lock.js';
 import { nextDocCode } from '../common/doc-number.js';
 import { Prisma, type Company } from '../generated/prisma/client.js';
@@ -633,6 +634,144 @@ export class SalesAccountingService {
         data: { creditedQty: { decrement: l.qty } },
       });
     }
+  }
+
+  // ---- Cancel (ADR-010: cancel and correction rule) ----
+
+  /**
+   * Cancels an invoice directly. Allowed only on the day it was made, with no payment, no note and
+   * the books open; otherwise correct it with a credit note (and a new invoice if needed).
+   */
+  async cancelInvoice(actorId: string, id: string, reason: string, ctx: RequestContext) {
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const inv = await tx.salesInvoice.findUnique({ where: { id }, include: { items: true } });
+      if (!inv) throw notFound('Sales invoice');
+      if (inv.status === 'CANCELLED') throw conflict('Sales invoice is already cancelled');
+      if (inv.status === 'SUBMITTED') {
+        await assertBooksOpen(tx, inv.companyId, inv.postingDate, 'Sales invoice');
+        const notes = await tx.creditNote.count({ where: { salesInvoiceId: id, status: { not: 'CANCELLED' } } });
+        const problem = directInvoiceCancelProblem({
+          createdAt: inv.createdAt,
+          now: new Date(),
+          hasPayment: Number(inv.paidAmount) > 0,
+          hasNotes: notes > 0,
+          noteName: 'credit note',
+        });
+        if (problem) throw conflict(problem);
+      } else {
+        const notes = await tx.creditNote.count({ where: { salesInvoiceId: id, status: { not: 'CANCELLED' } } });
+        if (notes > 0) throw conflict('Cancel its credit notes first');
+      }
+      // Give the quantity back to the receipt/delivery (or order) lines it was billed against.
+      for (const l of inv.items) {
+        if (l.dlnItemId) {
+          await tx.deliveryNoteItem.update({ where: { id: l.dlnItemId }, data: { billedQty: { decrement: l.qty } } });
+        } else if (l.soItemId) {
+          await tx.salesOrderItem.update({ where: { id: l.soItemId }, data: { billedQty: { decrement: l.qty } } });
+        }
+      }
+      const res = await tx.salesInvoice.update({
+        where: { id },
+        data: {
+          status: 'CANCELLED',
+          outstandingAmount: 0,
+          cancelledAt: new Date(),
+          cancelledById: actorId,
+          cancelReason: reason,
+          ...(inv.status === 'SUBMITTED' ? { syncStatus: 'PENDING', syncError: null } : {}),
+        },
+        include: SI_INCLUDE,
+      });
+      if (inv.status === 'SUBMITTED') {
+        const co = await tx.company.findUniqueOrThrow({ where: { id: inv.companyId } });
+        await this.enqueue(tx, co.id, SALES_INVOICE_ENTITY, id, actorId, ctx);
+      }
+      return res;
+    });
+    this.worker.nudge();
+    return serSi(updated);
+  }
+
+  /** Cancels a credit note: the invoice balance and the note quantity come back. Blocked in a locked period. */
+  async cancelNote(actorId: string, id: string, reason: string, ctx: RequestContext) {
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const note = await tx.creditNote.findUnique({ where: { id }, include: { items: true } });
+      if (!note) throw notFound('Credit note');
+      if (note.status === 'CANCELLED') throw conflict('Credit note is already cancelled');
+      if (note.status === 'SUBMITTED') {
+        await assertBooksOpen(tx, note.companyId, note.postingDate, 'Credit note');
+        const inv = await tx.salesInvoice.findUniqueOrThrow({ where: { id: note.salesInvoiceId } });
+        const others = await tx.creditNote.aggregate({
+          where: { salesInvoiceId: inv.id, status: 'SUBMITTED', id: { not: id } },
+          _sum: { totalAmount: true },
+        });
+        const cap = Math.max(0, round2(Number(inv.totalAmount) - Number(inv.paidAmount) - Number(others._sum.totalAmount ?? 0)));
+        const restored = Math.min(round2(Number(inv.outstandingAmount) + Number(note.totalAmount)), cap);
+        await tx.salesInvoice.update({ where: { id: inv.id }, data: { outstandingAmount: restored } });
+      }
+      for (const l of note.items) {
+        await tx.salesInvoiceItem.update({
+          where: { id: l.siItemId },
+          data: { creditedQty: { decrement: l.qty } },
+        });
+      }
+      const res = await tx.creditNote.update({
+        where: { id },
+        data: {
+          status: 'CANCELLED',
+          cancelledAt: new Date(),
+          cancelledById: actorId,
+          cancelReason: reason,
+          ...(note.status === 'SUBMITTED' ? { syncStatus: 'PENDING', syncError: null } : {}),
+        },
+        include: CN_INCLUDE,
+      });
+      if (note.status === 'SUBMITTED') {
+        const co = await tx.company.findUniqueOrThrow({ where: { id: note.companyId } });
+        await this.enqueue(tx, co.id, CREDIT_NOTE_ENTITY, id, actorId, ctx);
+      }
+      return res;
+    });
+    this.worker.nudge();
+    return serCn(updated);
+  }
+
+  /** Cancels a customer receipt: the invoices it settled become unpaid again. */
+  async cancelPayment(actorId: string, id: string, reason: string, ctx: RequestContext) {
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const pay = await tx.customerPayment.findUnique({ where: { id }, include: { allocations: true } });
+      if (!pay) throw notFound('Customer receipt');
+      if (pay.status === 'CANCELLED') throw conflict('Customer receipt is already cancelled');
+      if (pay.status === 'SUBMITTED') {
+        await assertBooksOpen(tx, pay.companyId, pay.postingDate, 'Customer receipt');
+
+        for (const a of pay.allocations) {
+          const settled = round2(Number(a.allocatedAmount) + Number(a.tdsAmount));
+          await tx.salesInvoice.update({
+            where: { id: a.salesInvoiceId },
+            data: { paidAmount: { decrement: settled }, outstandingAmount: { increment: settled } },
+          });
+        }
+      }
+      const res = await tx.customerPayment.update({
+        where: { id },
+        data: {
+          status: 'CANCELLED',
+          cancelledAt: new Date(),
+          cancelledById: actorId,
+          cancelReason: reason,
+          ...(pay.status === 'SUBMITTED' ? { syncStatus: 'PENDING', syncError: null } : {}),
+        },
+        include: REC_INCLUDE,
+      });
+      if (pay.status === 'SUBMITTED') {
+        const co = await tx.company.findUniqueOrThrow({ where: { id: pay.companyId } });
+        await this.enqueue(tx, co.id, CUSTOMER_PAYMENT_ENTITY, id, actorId, ctx);
+      }
+      return res;
+    });
+    this.worker.nudge();
+    return serRec(updated);
   }
 
   private async readyCompany(): Promise<Company> {

@@ -36,7 +36,13 @@ Stock is never deleted: a cancel writes opposite lines in the stock ledger, so t
 
 **Books lock.** After you file a GST return, set "books locked until" to the last day of that period (Masters settings, `booksLockedUntil`). Nothing dated on or before that day can then be added or cancelled. This protects the figures you already reported to the government. Clear or move it when you need to.
 
-Invoices, notes and payments (which go to ERPNext) follow stricter rules, described below once built.
+### Invoices, notes and payments (these also go to ERPNext)
+- **Invoice:** you can cancel it directly **only on the day you made it**, and only if no payment and no debit/credit note exists against it and the books are open. After that day the right fix is a **debit note** (purchase) or **credit note** (sales) for the wrong part, plus a new correct invoice if needed. Why: the invoice may already be in a GST return, and editing history would make your returns disagree with your books.
+- **Debit / credit note:** can be cancelled; the invoice balance and the note quantity come back.
+- **Payment / receipt:** can be cancelled; the invoice becomes unpaid again. A **supplier payment** is blocked when the bill had TDS and the 7th of the following month has passed, because that TDS was probably already deposited with the government and reversing the payment would leave your TDS return wrong. The app does not record TDS deposits, so this date is an assumption. Ask your CA.
+- A cancelled document is cancelled in ERPNext too (queued and retried like any sync).
+
+**Confirm with your CA:** that direct same-day cancel of an invoice is acceptable (e-invoice rules may differ if you are required to issue e-invoices: an IRN can only be cancelled within 24 hours on the portal), and the TDS rule above. These come from secondary sources.
 
 ## Money rules in code
 - Use whole paise for arithmetic (`frontend/src/lib/money.ts`). Never add rupee floats.

@@ -262,6 +262,17 @@ export class PurchaseInvoicesController {
     return this.acc.submitInvoice(u.id, id, requestContext(req));
   }
 
+  @ApiOperation({ summary: 'Cancel a submitted invoice directly: only on the day it was made, with no payment or debit note against it, and the books open. A reason is required' })
+  @ApiSuccess(200, 'Cancelled; sync queued', { ...EX_PI, status: 'CANCELLED' })
+  @ApiValidationError()
+  @ApiNotFound('Purchase invoice')
+  @ApiError(409, 'Not same-day, paid, has a debit note, or the books are locked', 'CONFLICT_STATE')
+  @Post(':id/cancel')
+  @HttpCode(200)
+  cancel(@CurrentUser() u: AuthUser, @Param('id', uuid) id: string, @Body() dto: CancelDocumentDto, @Req() req: Request) {
+    return this.acc.cancelInvoice(u.id, id, dto.reason, requestContext(req));
+  }
+
   @ApiOperation({ summary: 'Retry a failed purchase invoice sync' })
   @ApiSuccess(200, 'Retry queued', EX_PI)
   @ApiValidationError()
@@ -318,6 +329,17 @@ export class DebitNotesController {
     return this.acc.submitDebitNote(u.id, id, requestContext(req));
   }
 
+  @ApiOperation({ summary: 'Cancel a submitted or draft debit note: the invoice balance and note quantity come back. A reason is required' })
+  @ApiSuccess(200, 'Cancelled; sync queued', { ...EX_DN, status: 'CANCELLED' })
+  @ApiValidationError()
+  @ApiNotFound('Debit note')
+  @ApiError(409, 'The books are locked for that date', 'CONFLICT_STATE')
+  @Post(':id/cancel')
+  @HttpCode(200)
+  cancel(@CurrentUser() u: AuthUser, @Param('id', uuid) id: string, @Body() dto: CancelDocumentDto, @Req() req: Request) {
+    return this.acc.cancelNote(u.id, id, dto.reason, requestContext(req));
+  }
+
   @ApiOperation({ summary: 'Retry a failed debit note sync' })
   @ApiSuccess(200, 'Retry queued', EX_DN)
   @ApiValidationError()
@@ -372,6 +394,17 @@ export class SupplierPaymentsController {
   @HttpCode(200)
   submit(@CurrentUser() u: AuthUser, @Param('id', uuid) id: string, @Req() req: Request) {
     return this.acc.submitPayment(u.id, id, requestContext(req));
+  }
+
+  @ApiOperation({ summary: 'Cancel a supplier payment: the invoices become unpaid again. A reason is required' })
+  @ApiSuccess(200, 'Cancelled; sync queued', { ...EX_PAY, status: 'CANCELLED' })
+  @ApiValidationError()
+  @ApiNotFound('Supplier payment')
+  @ApiError(409, 'TDS may already be deposited (ask your CA), or the books are locked', 'CONFLICT_STATE')
+  @Post(':id/cancel')
+  @HttpCode(200)
+  cancel(@CurrentUser() u: AuthUser, @Param('id', uuid) id: string, @Body() dto: CancelDocumentDto, @Req() req: Request) {
+    return this.acc.cancelPayment(u.id, id, dto.reason, requestContext(req));
   }
 
   @ApiOperation({ summary: 'Retry a failed supplier payment sync' })

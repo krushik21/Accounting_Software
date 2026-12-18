@@ -35,3 +35,4 @@
 
 ## Cancelling (2026-12-18, ADR-010)
 - `POST /sales-orders|delivery-notes|sales-returns/:id/cancel` with a mandatory `reason`. A submitted delivery note can be cancelled only when no active sales return and no invoice refer to it; it puts the goods back in stock and gives back the sales-order delivered qty. A submitted sales return takes its goods out of stock again (they must still be there). The books lock (`booksLockedUntil`) applies to creating and cancelling any document.
+- `POST /sales-invoices|credit-notes|customer-payments/:id/cancel` with a mandatory `reason`. Invoice: same day only, no payment, no note, books open. Note: restores the invoice balance and note quantity. Payment: restores the invoice balance. A synced document is cancelled in ERPNext through the outbox; one cancelled before it ever synced is skipped.

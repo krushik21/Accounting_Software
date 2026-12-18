@@ -64,6 +64,32 @@ describe('PurchaseService (Wrapper unit)', () => {
     expect(erp.writes).toEqual([]);
   });
 
+  it('cancels a submitted PI (docstatus=2) and deletes a draft that was cancelled before posting', async () => {
+    const { erp, svc } = makeService();
+    const payload = {
+      erpName: null,
+      code: 'PINV-0002',
+      supplierErpName: 'Ramesh Textiles',
+      billNo: 'RT/2026/02',
+      billDate: '2026-12-16',
+      postingDate: '2026-12-16',
+      paymentTerms: null,
+      applyTds: false,
+      tdsCategory: null,
+      cgstAmount: 0,
+      sgstAmount: 0,
+      igstAmount: 0,
+      items: [{ itemCode: 'FAB-001', uom: 'Metre', qty: 10, rate: 100 }],
+    };
+    const posted = await svc.syncPurchaseInvoice('t1', { ...payload, status: 'SUBMITTED' });
+    await svc.syncPurchaseInvoice('t1', { ...payload, erpName: posted.erpName, status: 'CANCELLED' });
+    expect(erp.docs.get('Purchase Invoice')?.get(posted.erpName)?.docstatus).toBe(2);
+
+    const draft = await svc.syncPurchaseInvoice('t1', { ...payload, code: 'PINV-0003', billNo: 'RT/2026/03', status: 'DRAFT' });
+    await svc.syncPurchaseInvoice('t1', { ...payload, code: 'PINV-0003', billNo: 'RT/2026/03', erpName: draft.erpName, status: 'CANCELLED' });
+    expect(erp.docs.get('Purchase Invoice')?.has(draft.erpName)).toBe(false);
+  });
+
   it('syncs Debit Note (is_return=1) and Supplier Payment Entry', async () => {
     const { erp, svc } = makeService();
     const dn = await svc.syncDebitNote('t1', {
