@@ -18,6 +18,48 @@ const DATA: Record<string, unknown> = {
       supplier: { id: 's1', name: 'Rathi Textiles', code: 'SUP-1' },
       items: [],
     },
+    {
+      id: 'po-billed',
+      code: 'PO-BILLED',
+      status: 'SUBMITTED',
+      orderDate: '2026-12-16',
+      totalAmount: 1,
+      supplier: { id: 's1', name: 'Rathi Textiles', code: 'SUP-1' },
+      items: [
+        {
+          id: 'po-billed-l',
+          itemId: 'i1',
+          uomId: 'u1',
+          qty: '10',
+          receivedQty: '10',
+          billedQty: '10',
+          rate: '100',
+          item: { id: 'i1', itemCode: 'FAB-1', itemName: 'Cotton fabric' },
+          uom: { id: 'u1', name: 'Meter' },
+        },
+      ],
+    },
+    {
+      id: 'po-open',
+      code: 'PO-OPEN',
+      status: 'SUBMITTED',
+      orderDate: '2026-12-16',
+      totalAmount: 1,
+      supplier: { id: 's1', name: 'Rathi Textiles', code: 'SUP-1' },
+      items: [
+        {
+          id: 'po-open-l',
+          itemId: 'i1',
+          uomId: 'u1',
+          qty: '10',
+          receivedQty: '10',
+          billedQty: '4',
+          rate: '100',
+          item: { id: 'i1', itemCode: 'FAB-1', itemName: 'Cotton fabric' },
+          uom: { id: 'u1', name: 'Meter' },
+        },
+      ],
+    },
   ],
   'purchase-invoices': [],
   'sales-invoices': [
@@ -85,6 +127,10 @@ vi.mock('@/services/api/client/browser-api-client', () => ({
     },
     post: (url: string, body: unknown) => {
       calls.post.push({ url, body });
+      if (url.endsWith('/submit'))
+        return Promise.reject(
+          new Error('Insufficient stock for delivery (available: 0, requested: 5)'),
+        );
       return Promise.resolve({ id: 'new', code: 'PO-0002', status: 'DRAFT' });
     },
   },
@@ -111,7 +157,7 @@ describe('Purchases screen', () => {
   it('lists purchase orders and switches to bills', async () => {
     renderModule('purchase');
     expect(await screen.findByText('PO-0001')).toBeInTheDocument();
-    expect(screen.getByText(/Rathi Textiles/)).toBeInTheDocument();
+    expect(screen.getAllByText(/Rathi Textiles/)[0]).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Bills' }));
     await waitFor(() =>
       expect(calls.get.some((u) => u.includes('/proxy/purchase-invoices'))).toBe(true),
@@ -221,5 +267,19 @@ describe('Sales screen', () => {
       salesInvoiceId: 'si1',
       items: [{ siItemId: 'sil1', qty: 3 }],
     });
+  });
+});
+
+describe('Purchase bill form', () => {
+  afterEach(cleanup);
+
+  it('lists only orders that still have something to bill', async () => {
+    renderModule('purchase');
+    fireEvent.click(await screen.findByRole('button', { name: 'Bills' }));
+    fireEvent.click(await screen.findByRole('button', { name: /New purchase bill/i }));
+    await waitFor(() =>
+      expect(document.querySelector('select:has(option[value="po-open"])')).not.toBeNull(),
+    );
+    expect(document.querySelector('option[value="po-billed"]')).toBeNull();
   });
 });

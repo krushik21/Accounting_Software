@@ -13,7 +13,7 @@ import { toast } from '@/lib/toast';
 import { ApiClientError } from '@/services/api/api-error';
 import type { DocKind } from '../config';
 import { useCreateDoc } from '../hooks';
-import { isLive, num, pendingQty, todayIso } from '../lib';
+import { hasUnbilled, isLive, num, pendingQty, todayIso } from '../lib';
 import { useLookups, useSourceDocs } from '../lookups';
 import type { DocLine, TradeDoc } from '../types';
 import { blankLine, checkLines, LinesEditor, newKey, type FormLine } from './LinesEditor';
@@ -74,6 +74,8 @@ export function BasicDocForm({
           isLive(o) &&
           // a receipt / delivery only makes sense while goods are still pending; a bill can follow a fully received order
           (isInvoice || o.status === 'SUBMITTED' || o.status.startsWith('PARTIALLY_')) &&
+          // a bill can follow a received order, but not one that is already billed in full
+          (!isInvoice || hasUnbilled(o)) &&
           (!f.partyId || (o.supplier ?? o.customer)?.id === f.partyId),
       ),
     [orders.data, f.partyId, isInvoice],
@@ -81,7 +83,10 @@ export function BasicDocForm({
   const liveMoves = useMemo(
     () =>
       (moves.data ?? []).filter(
-        (m) => isLive(m) && (!f.partyId || (m.supplier ?? m.customer)?.id === f.partyId),
+        (m) =>
+          isLive(m) &&
+          hasUnbilled(m) &&
+          (!f.partyId || (m.supplier ?? m.customer)?.id === f.partyId),
       ),
     [moves.data, f.partyId],
   );
