@@ -28,3 +28,4 @@ Whenever you add or change anything that involves tax, GST, TDS, RCM, ITC, TCS, 
 2. Write for a developer: first what it is in everyday words, then why a business cares, then what the app does, then **Confirm with your CA**.
 3. Add a line to [CHANGELOG.md](CHANGELOG.md) with the date and what changed.
 4. If you are unsure about a legal point, write it down as "unconfirmed" instead of leaving it out.
+**Questions for your CA:** all in one list, [CA_QUESTIONS.md](CA_QUESTIONS.md).
