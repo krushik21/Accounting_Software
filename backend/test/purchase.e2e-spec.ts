@@ -468,4 +468,46 @@ describe.skipIf(!DB)('Purchase (e2e, real database)', () => {
     const ok = await receipt(102).expect(201);
     await post(`/api/purchase-receipts/${ok.body.data.id}/submit`).expect(200);
   });
+
+  it('lets only one of two returns, or two payments, submitted at once go through', async () => {
+    const rec = await post('/api/purchase-receipts', {
+      supplierId, warehouseId, receiptDate: '2026-12-17',
+      items: [{ itemId, uomId, qty: 100, rate: 250 }],
+    }).expect(201);
+    await post(`/api/purchase-receipts/${rec.body.data.id}/submit`).expect(200);
+    const prItemId = rec.body.data.items[0].id as string;
+
+    const ret = () =>
+      post('/api/purchase-returns', {
+        purchaseReceiptId: rec.body.data.id, returnDate: '2026-12-17', reason: 'Damaged',
+        items: [{ prItemId, qty: 60 }],
+      }).expect(201);
+    const [r1, r2] = [await ret(), await ret()];
+    const rets = await Promise.all([
+      post(`/api/purchase-returns/${r1.body.data.id}/submit`),
+      post(`/api/purchase-returns/${r2.body.data.id}/submit`),
+    ]);
+    expect(rets.map((r) => r.status).sort()).toEqual([200, 409]);
+
+    const pi = await post('/api/purchase-invoices', {
+      supplierId, billNo: 'RACE/1', billDate: '2026-12-17', postingDate: '2026-12-17', applyTds: false,
+      items: [{ itemId, uomId, qty: 40, rate: 250 }],
+    }).expect(201);
+    await post(`/api/purchase-invoices/${pi.body.data.id}/submit`).expect(200);
+    const total = pi.body.data.outstandingAmount as number;
+    const pay = () =>
+      post('/api/supplier-payments', {
+        supplierId, postingDate: '2026-12-17', modeOfPayment: 'Bank Transfer', bankAccountId,
+        amount: total, referenceNo: 'UTR1', referenceDate: '2026-12-17',
+        allocations: [{ purchaseInvoiceId: pi.body.data.id, allocatedAmount: total }],
+      }).expect(201);
+    const [p1, p2] = [await pay(), await pay()];
+    const pays = await Promise.all([
+      post(`/api/supplier-payments/${p1.body.data.id}/submit`),
+      post(`/api/supplier-payments/${p2.body.data.id}/submit`),
+    ]);
+    expect(pays.map((r) => r.status).sort()).toEqual([200, 409]);
+    const after = await get(`/api/purchase-invoices/${pi.body.data.id}`).expect(200);
+    expect(after.body.data.outstandingAmount).toBe(0);
+  });
 });

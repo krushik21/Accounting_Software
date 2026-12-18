@@ -23,3 +23,9 @@
 - Place of supply is the customer's primary shipping address state, else billing; same state = CGST+SGST, otherwise IGST. SEZ customers are charged IGST.
 - Overseas customers: zero-rated export under LUT, no GST; blocked when the company LUT number is empty. `placeOfSupply` and `isExport` are stored on the invoice.
 - Customer receipts: each allocation may carry `tdsAmount` (TDS the customer deducted). `amount` is the cash received; cash + TDS settle the invoice; booked to TDS Receivable. Credit notes copy place of supply and export flag from the invoice.
+
+## Delivery and invoice matching, stock and payment safety (2026-12-18)
+- A delivery note against a sales order must be for the same customer; every line picks a sales-order line with the same item and unit and may not exceed ordered − delivered − qty on other draft deliveries (company setting `deliveryQtyTolerancePercent`, default 0, max 20, allows small over-delivery). Partial deliveries leave the order `PARTIALLY_DELIVERED`. Submit re-checks with an atomic increment.
+- A sales invoice line linked to a delivery-note line may not exceed the delivered qty minus qty already invoiced (returns do not reduce it; a credit note settles returned goods); linked only to a sales-order line, the ordered qty. `billQtyTolerancePercent` applies. Quantity is reserved at create (drafts count) and given back if the accounting engine refuses the invoice.
+- Stock-reducing submits (delivery note, purchase return) lock the item+warehouse, so two submitted at once cannot both take the last unit. `negativeStockAllowed` (company setting, default no, now editable through the settings API) lets a delivery or purchase return go below zero.
+- Payments and receipts reduce the invoice outstanding with an atomic update and are refused if that would go below zero, so two payments submitted at once cannot both settle the same invoice.

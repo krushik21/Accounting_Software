@@ -290,6 +290,7 @@ model CompanySettings {
   gstRoundOffPerComponent      Boolean         @default(false) @map("gst_round_off_per_component")
   billQtyTolerancePercent      Decimal         @default(0) @map("bill_qty_tolerance_percent") @db.Decimal(5, 2) /// how far a bill line may exceed received / ordered qty
   receiptQtyTolerancePercent   Decimal         @default(0) @map("receipt_qty_tolerance_percent") @db.Decimal(5, 2) /// how far a receipt may exceed the ordered qty
+  deliveryQtyTolerancePercent  Decimal         @default(0) @map("delivery_qty_tolerance_percent") @db.Decimal(5, 2) /// how far a delivery may exceed the ordered qty
   termsAndConditions           String?         @map("terms_and_conditions") /// MST-007
   msmeUdyamNo                  String?         @map("msme_udyam_no") /// MST-008
   lutNo                        String?         @map("lut_no") /// MST-008
@@ -1187,6 +1188,7 @@ model SalesOrderItem {
   uomType      MasterListType @default(UOM) @map("uom_type")
   qty          Decimal        @db.Decimal(14, 3)
   deliveredQty Decimal        @default(0) @map("delivered_qty") @db.Decimal(14, 3)
+  billedQty      Decimal        @default(0) @map("billed_qty") @db.Decimal(14, 3) /// on sales invoices (counts drafts)
   rate         Decimal        @db.Decimal(14, 2)
   amount       Decimal        @db.Decimal(14, 2)
 
@@ -1238,6 +1240,7 @@ model DeliveryNoteItem {
   uomType        MasterListType @default(UOM) @map("uom_type")
   qty            Decimal        @db.Decimal(14, 3)
   returnedQty    Decimal        @default(0) @map("returned_qty") @db.Decimal(14, 3)
+  billedQty      Decimal        @default(0) @map("billed_qty") @db.Decimal(14, 3) /// on sales invoices (counts drafts)
   rate           Decimal        @db.Decimal(14, 2)
   amount         Decimal        @db.Decimal(14, 2)
   lotNumber      String?        @map("lot_number")

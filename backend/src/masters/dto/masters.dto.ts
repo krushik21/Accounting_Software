@@ -208,6 +208,10 @@ export class UpdateSettingsDto {
   @IsOptional()
   @IsBoolean()
   gstRoundOffPerComponent?: boolean;
+  @ApiPropertyOptional({ description: 'Q-024: may stock go below zero (deliveries and purchase returns beyond the balance)? Default no', example: false })
+  @IsOptional()
+  @IsBoolean()
+  negativeStockAllowed?: boolean;
   @ApiPropertyOptional({ description: 'How far (in percent) a supplier bill line may exceed the received or ordered quantity; 0 = not at all', example: 0 })
   @IsOptional()
   @IsNumber({ maxDecimalPlaces: 2 })
@@ -220,6 +224,12 @@ export class UpdateSettingsDto {
   @Min(0)
   @Max(20)
   receiptQtyTolerancePercent?: number;
+  @ApiPropertyOptional({ description: 'How far (in percent) a delivery note may exceed the ordered quantity; 0 = not at all', example: 0 })
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  @Max(20)
+  deliveryQtyTolerancePercent?: number;
   @ApiPropertyOptional({ type: String, nullable: true, description: 'REQ-MST-007: standard terms and conditions printed on invoices (null clears)' })
   @IsOptional()
   @Transform(trim)

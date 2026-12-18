@@ -2359,6 +2359,11 @@ export interface components {
        */
       gstRoundOffPerComponent?: boolean;
       /**
+       * @description Q-024: may stock go below zero (deliveries and purchase returns beyond the balance)? Default no
+       * @example false
+       */
+      negativeStockAllowed?: boolean;
+      /**
        * @description How far (in percent) a supplier bill line may exceed the received or ordered quantity; 0 = not at all
        * @example 0
        */
@@ -2368,6 +2373,11 @@ export interface components {
        * @example 0
        */
       receiptQtyTolerancePercent?: number;
+      /**
+       * @description How far (in percent) a delivery note may exceed the ordered quantity; 0 = not at all
+       * @example 0
+       */
+      deliveryQtyTolerancePercent?: number;
       /** @description REQ-MST-007: standard terms and conditions printed on invoices (null clears) */
       termsAndConditions?: string | null;
       /**

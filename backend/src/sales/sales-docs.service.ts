@@ -1,3 +1,5 @@
+import { lockStock } from '../common/stock-lock.js';
+import { receiptQtyProblem } from '../common/tax/receipt-quantity.js';
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { AppError, ErrorCode } from '../common/error-codes.js';
 import { Prisma, type Company } from '../generated/prisma/client.js';
@@ -128,7 +130,10 @@ export class SalesDocsService {
         if (so.status !== 'SUBMITTED' && so.status !== 'PARTIALLY_DELIVERED') {
           throw conflict('Sales order must be SUBMITTED before delivering');
         }
+        if (so.customerId !== dto.customerId) throw invalid('Sales order belongs to a different customer');
       }
+      const settings = await tx.companySettings.findUnique({ where: { companyId: co.id } });
+      await this.checkAgainstOrder(tx, dto, Number(settings?.deliveryQtyTolerancePercent ?? 0));
       const lines = await this.buildLines(tx, dto.items);
       const totalAmount = lines.reduce((s, l) => s + l.amount, 0);
       const count = await tx.deliveryNote.count({ where: { companyId: co.id } });
@@ -163,8 +168,11 @@ export class SalesDocsService {
       const dln = await tx.deliveryNote.findUnique({ where: { id }, include: { items: true } });
       if (!dln) throw notFound('Delivery note');
       if (dln.status !== 'DRAFT') throw conflict('Only DRAFT delivery notes can be submitted');
+      const settings = await tx.companySettings.findUnique({ where: { companyId: dln.companyId } });
+      const tolerance = Number(settings?.deliveryQtyTolerancePercent ?? 0);
 
       for (const line of dln.items) {
+        await lockStock(tx, dln.companyId, line.itemId, dln.warehouseId);
         const stock = await tx.stockLedgerEntry.aggregate({
           where: {
             companyId: dln.companyId,
@@ -176,7 +184,7 @@ export class SalesDocsService {
           _sum: { qtyDelta: true },
         });
         const avail = Number(stock._sum.qtyDelta ?? 0);
-        if (Number(line.qty) > avail) {
+        if (Number(line.qty) > avail && !settings?.negativeStockAllowed) {
           throw conflict(`Insufficient stock for delivery (available: ${avail}, requested: ${line.qty})`);
         }
         await tx.stockLedgerEntry.create({
@@ -194,10 +202,19 @@ export class SalesDocsService {
           },
         });
         if (line.soItemId) {
-          await tx.salesOrderItem.update({
+          // Atomic increment first, then check: two deliveries submitted at once cannot both pass.
+          const soLine = await tx.salesOrderItem.update({
             where: { id: line.soItemId },
             data: { deliveredQty: { increment: line.qty } },
           });
+          const problem = receiptQtyProblem({
+            requested: Number(line.qty),
+            ordered: Number(soLine.qty),
+            alreadyTaken: Number(soLine.deliveredQty) - Number(line.qty),
+            tolerancePercent: tolerance,
+            verb: 'Delivering',
+          });
+          if (problem) throw invalid(problem);
         }
       }
       if (dln.salesOrderId) {
@@ -350,6 +367,36 @@ export class SalesDocsService {
     if (!w || w.listType !== 'WAREHOUSE') throw notFound('Warehouse');
     if (!w.isActive) throw conflict(`Warehouse "${w.name}" is disabled`);
     return w;
+  }
+
+  /** Delivery lines must belong to the chosen sales order and fit its pending qty (other drafts count). */
+  private async checkAgainstOrder(tx: Tx, dto: CreateDeliveryNoteDto, tolerancePercent: number) {
+    const taken = new Map<string, number>();
+    for (const l of dto.items) {
+      if (!l.soItemId) {
+        if (dto.salesOrderId) throw invalid('Every line of a delivery against a sales order must pick an order line');
+        continue;
+      }
+      if (!dto.salesOrderId) throw invalid('soItemId needs salesOrderId on the delivery note');
+      const soLine = await tx.salesOrderItem.findUnique({ where: { id: l.soItemId } });
+      if (!soLine || soLine.salesOrderId !== dto.salesOrderId) throw invalid('Line does not belong to the chosen sales order');
+      if (soLine.itemId !== l.itemId) throw invalid('Delivery line item differs from the order line item');
+      if (soLine.uomId !== l.uomId) throw invalid('Delivery line unit differs from the order line unit');
+      const drafts = await tx.deliveryNoteItem.aggregate({
+        _sum: { qty: true },
+        where: { soItemId: l.soItemId, deliveryNote: { status: 'DRAFT' } },
+      });
+      const sameRequest = taken.get(l.soItemId) ?? 0;
+      const problem = receiptQtyProblem({
+        requested: l.qty,
+        ordered: Number(soLine.qty),
+        alreadyTaken: Number(soLine.deliveredQty) + Number(drafts._sum.qty ?? 0) + sameRequest,
+        tolerancePercent,
+        verb: 'Delivering',
+      });
+      if (problem) throw invalid(problem);
+      taken.set(l.soItemId, sameRequest + l.qty);
+    }
   }
 
   private async buildLines(tx: Tx, lines: { itemId: string; uomId: string; qty: number; rate: number }[]) {

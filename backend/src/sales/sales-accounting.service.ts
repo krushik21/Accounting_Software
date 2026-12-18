@@ -2,6 +2,7 @@ import { customerTdsProblem, decideSalesGst } from '../common/tax/tax-rules.js';
 import { HttpStatus, Injectable, Logger } from '@nestjs/common';
 import { AccountingEngineClient } from '../accounting-engine/accounting-engine.client.js';
 import type { RequestContext } from '../auth/auth.service.js';
+import { billQtyProblem } from '../common/tax/bill-quantity.js';
 import { AppError, ErrorCode } from '../common/error-codes.js';
 import { Prisma, type Company } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -146,6 +147,8 @@ export class SalesAccountingService {
         });
       }
 
+      await this.reserveBilledQty(tx, lines, Number(settings?.billQtyTolerancePercent ?? 0));
+
       const subtotal = round2(lines.reduce((s, x) => s + x.amount, 0));
       const cgstAmount = round2(lines.reduce((s, x) => s + x.cgstAmount, 0));
       const sgstAmount = round2(lines.reduce((s, x) => s + x.sgstAmount, 0));
@@ -250,6 +253,7 @@ export class SalesAccountingService {
         return serSi(synced);
       } catch (e) {
         if (e instanceof AppError && !e.retryable) {
+          await this.releaseBilledQty(full.id);
           await this.prisma.salesInvoice.delete({ where: { id: full.id } });
           throw e;
         }
@@ -572,18 +576,18 @@ export class SalesAccountingService {
       if (pay.status !== 'DRAFT') throw conflict('Only DRAFT payments can be submitted');
 
       for (const a of pay.allocations) {
-        const si = await tx.salesInvoice.findUniqueOrThrow({ where: { id: a.salesInvoiceId } });
         const settled = round2(Number(a.allocatedAmount) + Number(a.tdsAmount));
-        if (settled > Number(si.outstandingAmount)) {
-          throw conflict(`Allocated amount exceeds remaining outstanding on ${si.code}`);
-        }
-        await tx.salesInvoice.update({
-          where: { id: si.id },
+        // Atomic decrement first, then check: two payments submitted at once cannot both pass.
+        const si = await tx.salesInvoice.update({
+          where: { id: a.salesInvoiceId },
           data: {
             paidAmount: { increment: settled },
             outstandingAmount: { decrement: settled },
           },
         });
+        if (Number(si.outstandingAmount) < 0) {
+          throw conflict(`Allocated amount exceeds remaining outstanding on ${si.code}`);
+        }
       }
 
       const res = await tx.customerPayment.update({
@@ -632,6 +636,66 @@ export class SalesAccountingService {
       createdById: actorId,
       correlationId: ctx.correlationId,
     });
+  }
+
+  /**
+   * Counts each invoice line against its delivery-note line (or its sales-order line when there is
+   * no delivery) and rejects an invoice that would bill more than was delivered / ordered, plus the
+   * company tolerance. The increment is atomic, so two invoices saved at once cannot both pass.
+   */
+  private async reserveBilledQty(
+    tx: Prisma.TransactionClient,
+    lines: { dlnItemId: string | null; soItemId: string | null; itemId: string; qty: number }[],
+    tolerancePercent: number,
+  ) {
+    for (const l of lines) {
+      if (l.dlnItemId) {
+        const row = await tx.deliveryNoteItem.findUnique({ where: { id: l.dlnItemId } });
+        if (!row) throw notFound('Delivery note line');
+        if (row.itemId !== l.itemId) throw invalid('Invoice line item differs from the delivery line item');
+        const after = await tx.deliveryNoteItem.update({
+          where: { id: l.dlnItemId },
+          data: { billedQty: { increment: l.qty } },
+        });
+        const problem = billQtyProblem({
+          requested: l.qty,
+          // Billed against what was delivered; goods sent back are settled by a credit note.
+          available: Number(row.qty),
+          alreadyBilled: Number(after.billedQty) - l.qty,
+          tolerancePercent,
+          basis: 'delivered',
+        });
+        if (problem) throw invalid(problem);
+      } else if (l.soItemId) {
+        const row = await tx.salesOrderItem.findUnique({ where: { id: l.soItemId } });
+        if (!row) throw notFound('Sales order line');
+        if (row.itemId !== l.itemId) throw invalid('Invoice line item differs from the order line item');
+        const after = await tx.salesOrderItem.update({
+          where: { id: l.soItemId },
+          data: { billedQty: { increment: l.qty } },
+        });
+        const problem = billQtyProblem({
+          requested: l.qty,
+          available: Number(row.qty),
+          alreadyBilled: Number(after.billedQty) - l.qty,
+          tolerancePercent,
+          basis: 'ordered',
+        });
+        if (problem) throw invalid(problem);
+      }
+    }
+  }
+
+  /** Gives the quantity back when an invoice is removed (the accounting engine refused it). */
+  private async releaseBilledQty(invoiceId: string) {
+    const items = await this.prisma.salesInvoiceItem.findMany({ where: { salesInvoiceId: invoiceId } });
+    for (const l of items) {
+      if (l.dlnItemId) {
+        await this.prisma.deliveryNoteItem.update({ where: { id: l.dlnItemId }, data: { billedQty: { decrement: l.qty } } });
+      } else if (l.soItemId) {
+        await this.prisma.salesOrderItem.update({ where: { id: l.soItemId }, data: { billedQty: { decrement: l.qty } } });
+      }
+    }
   }
 
   private async retry(entityType: string, entityId: string) {

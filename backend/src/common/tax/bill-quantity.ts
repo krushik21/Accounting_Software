@@ -12,7 +12,7 @@ export interface BillQtyCheck {
   alreadyBilled: number;
   tolerancePercent: number;
   /** Words for the message: "received" or "ordered". */
-  basis: 'received' | 'ordered';
+  basis: 'received' | 'delivered' | 'ordered';
 }
 
 const round3 = (n: number) => Math.round(n * 1000 + 1e-9) / 1000;
