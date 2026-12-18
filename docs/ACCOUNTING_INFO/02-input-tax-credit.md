@@ -22,3 +22,12 @@ Never add GST into an item's cost unless the line is ineligible. Mixing the two 
 ## Confirm with your CA
 - Which of your regular purchases fall under blocked credit.
 - Whether you reverse credit for any exempt sales.
+
+## How the GSTR-3B report treats credit (Reports > GST)
+
+- **Credit you can claim** counts only purchase-bill lines marked claimable. GST on a line marked "blocked" is a cost: the report shows it separately ("GST you cannot claim") and it never reduces the tax you pay.
+- A **debit note** takes back the credit of the bill line it corrects.
+- **Reverse charge** is read from the bill itself (the "Reverse charge" tick), not from the supplier. The GST on those bills is shown as "Reverse-charge GST to pay in cash" and is not set off against the credit; the matching credit, if allowed, is in "credit you can claim".
+- If credit is more than the sales GST the net is negative: "credit left over", carried to the next period.
+
+The report is a working figure from this app's own records. It does not check the GSTR-2B statement, the time limit for claiming, or the rule-42/43 reversals. **Confirm with your CA** before filing (questions 14 and 15 in CA_QUESTIONS.md).

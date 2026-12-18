@@ -329,4 +329,20 @@ describe.skipIf(!DB)('Reports & GST (e2e, real database)', () => {
     await get('/api/reports/balance-sheet').expect(200);
     await get('/api/reports/general-ledger').expect(200);
   });
+
+  it('GSTR-3B keeps GST on a blocked-credit line out of the credit and shows it apart', async () => {
+    const before = (await get('/api/reports/gst/gstr-3b').expect(200)).body.data;
+    const pi = await post('/api/purchase-invoices', {
+      supplierId,
+      billNo: 'RT/002',
+      billDate: '2026-12-17',
+      postingDate: '2026-12-17',
+      items: [{ itemId, uomId, qty: 100, rate: 250, itcEligible: false }],
+    }).expect(201);
+    await post(`/api/purchase-invoices/${pi.body.data.id}/submit`).expect(200);
+    const after = (await get('/api/reports/gst/gstr-3b').expect(200)).body.data;
+    expect(after.eligibleItc).toEqual(before.eligibleItc);
+    expect(after.blockedItc.cgst).toBe(before.blockedItc.cgst + 625);
+    expect(after.netTaxPayable.total).toBe(before.netTaxPayable.total);
+  });
 });

@@ -1,0 +1,175 @@
+'use client';
+
+import { useQuery } from '@tanstack/react-query';
+import { Info } from 'lucide-react';
+import { useState } from 'react';
+import { PageHeader } from '@/components/common/PageHeader';
+import { ErrorState } from '@/components/feedback/ErrorState';
+import { LoadingState } from '@/components/feedback/LoadingState';
+import { FormField } from '@/components/forms/FormField';
+import { Input } from '@/components/ui/input';
+import { cn } from '@/lib/utils';
+import { ApiClientError } from '@/services/api/api-error';
+import { reportsApi } from './api';
+import { GROUPS, REPORTS, type ReportDef } from './config';
+import { financialYear, PRESETS, presetRange, type Range } from './dates';
+import type { ErpReport, Gstr1, Gstr3b, HsnSummary, Outstanding, Register } from './types';
+import { ErpReportView } from './views/ErpReportView';
+import { Gstr1View, Gstr3bView, HsnView } from './views/GstViews';
+import { OutstandingView, RegisterView } from './views/TradeViews';
+
+const pill = (on: boolean) =>
+  cn(
+    'rounded-lg px-4 py-2 text-sm font-medium transition-colors',
+    on
+      ? 'bg-blue-600 text-white shadow-xs'
+      : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900',
+  );
+
+function View({ def, data }: { def: ReportDef; data: unknown }) {
+  switch (def.id) {
+    case 'sales-register':
+      return <RegisterView data={data as Register} side="sales" />;
+    case 'purchase-register':
+      return <RegisterView data={data as Register} side="purchase" />;
+    case 'party-outstanding':
+      return <OutstandingView data={data as Outstanding} />;
+    case 'gstr-1':
+      return <Gstr1View data={data as Gstr1} />;
+    case 'gstr-3b':
+      return <Gstr3bView data={data as Gstr3b} />;
+    case 'hsn-summary':
+      return <HsnView data={data as HsnSummary} />;
+    default:
+      return <ErpReportView data={data as ErpReport} file={def.id} />;
+  }
+}
+
+export function ReportsModule() {
+  const [group, setGroup] = useState(GROUPS[0]!.id);
+  const [reportId, setReportId] = useState(REPORTS[0]!.id);
+  const [range, setRange] = useState<Range>(financialYear());
+
+  const inGroup = REPORTS.filter((r) => r.group === group);
+  const def = REPORTS.find((r) => r.id === reportId) ?? inGroup[0]!;
+  const rangeOk = !def.dates || (range.from !== '' && range.to !== '' && range.from <= range.to);
+
+  const { data, isLoading, isFetching, error, refetch } = useQuery({
+    queryKey: ['report', def.id, def.dates ? range : null],
+    queryFn: () =>
+      reportsApi.get<unknown>(
+        def.path,
+        def.dates ? { fromDate: range.from, toDate: range.to } : {},
+      ),
+    enabled: rangeOk,
+    // keep the old figures on screen while new dates load, but never another report's data
+    placeholderData: (prev, prevQuery) => (prevQuery?.queryKey[1] === def.id ? prev : undefined),
+  });
+  const apiErr = error instanceof ApiClientError ? error : null;
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title="Reports"
+        description="Registers, dues, GST returns and the books, worked out from your documents. Each table can be downloaded as a CSV for Excel."
+      />
+
+      <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-3">
+        {GROUPS.map((g) => (
+          <button
+            key={g.id}
+            type="button"
+            className={pill(g.id === group)}
+            onClick={() => {
+              setGroup(g.id);
+              setReportId(REPORTS.find((r) => r.group === g.id)!.id);
+            }}
+          >
+            {g.label}
+          </button>
+        ))}
+      </div>
+
+      <div className="flex flex-wrap gap-2">
+        {inGroup.map((r) => (
+          <button
+            key={r.id}
+            type="button"
+            className={cn(
+              'rounded-full border px-3.5 py-1.5 text-sm transition-colors',
+              r.id === def.id
+                ? 'border-blue-600 bg-blue-50 font-medium text-blue-700'
+                : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50',
+            )}
+            onClick={() => setReportId(r.id)}
+          >
+            {r.title}
+          </button>
+        ))}
+      </div>
+
+      <div className="space-y-1 rounded-xl border border-slate-200 bg-white p-4">
+        <p className="text-sm text-slate-700">{def.about}</p>
+        {def.caution ? (
+          <p className="flex items-start gap-1.5 text-sm text-amber-800">
+            <Info className="mt-0.5 h-4 w-4 shrink-0" />
+            {def.caution}
+          </p>
+        ) : null}
+      </div>
+
+      {def.dates ? (
+        <div className="flex flex-wrap items-end gap-3 rounded-xl border border-slate-200 bg-white p-3">
+          <FormField label="From" htmlFor="from" className="w-44">
+            <Input
+              id="from"
+              type="date"
+              value={range.from}
+              onChange={(e) => setRange({ ...range, from: e.target.value })}
+            />
+          </FormField>
+          <FormField
+            label="To"
+            htmlFor="to"
+            className="w-44"
+            error={rangeOk ? undefined : 'Pick a start date on or before the end date'}
+          >
+            <Input
+              id="to"
+              type="date"
+              value={range.to}
+              onChange={(e) => setRange({ ...range, to: e.target.value })}
+            />
+          </FormField>
+          <div className="flex flex-wrap gap-1.5 pb-0.5">
+            {PRESETS.map((p) => (
+              <button
+                key={p}
+                type="button"
+                onClick={() => setRange(presetRange(p))}
+                className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs text-slate-600 hover:bg-slate-50"
+              >
+                {p}
+              </button>
+            ))}
+          </div>
+          {isFetching && !isLoading ? (
+            <span className="pb-2 text-xs text-slate-500">Updating…</span>
+          ) : null}
+        </div>
+      ) : null}
+
+      {!rangeOk ? null : isLoading ? (
+        <LoadingState label="Preparing the report..." />
+      ) : error || data === undefined ? (
+        <ErrorState
+          message={apiErr?.message ?? 'Unable to prepare this report.'}
+          correlationId={apiErr?.correlationId}
+          onRetry={() => void refetch()}
+        />
+      ) : (
+        <View def={def} data={data} />
+      )}
+    </div>
+  );
+}
