@@ -672,7 +672,9 @@ export class PurchaseAccountingService {
         });
         const problem = billQtyProblem({
           requested: l.qty,
-          available: Number(row.qty) - Number(row.returnedQty),
+          // Billed against what was received: the supplier bills what it shipped, and goods sent back
+          // are settled by a debit note, so returned qty is not taken off here.
+          available: Number(row.qty),
           alreadyBilled: Number(after.billedQty) - l.qty,
           tolerancePercent,
           basis: 'received',

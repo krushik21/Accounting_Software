@@ -3322,6 +3322,7 @@
                       "negativeStockAllowed": false,
                       "gstRoundOffPerComponent": false,
                       "billQtyTolerancePercent": 0,
+                      "receiptQtyTolerancePercent": 0,
                       "termsAndConditions": "1. Goods once sold will not be taken back.\n2. Subject to Surat jurisdiction.",
                       "msmeUdyamNo": "UDYAM-GJ-22-0012345",
                       "lutNo": "AD240326001234A",
@@ -3447,6 +3448,7 @@
                       "negativeStockAllowed": false,
                       "gstRoundOffPerComponent": false,
                       "billQtyTolerancePercent": 0,
+                      "receiptQtyTolerancePercent": 0,
                       "termsAndConditions": "1. Goods once sold will not be taken back.\n2. Subject to Surat jurisdiction.",
                       "msmeUdyamNo": "UDYAM-GJ-22-0012345",
                       "lutNo": "AD240326001234A",
@@ -3618,6 +3620,7 @@
                       "negativeStockAllowed": false,
                       "gstRoundOffPerComponent": false,
                       "billQtyTolerancePercent": 0,
+                      "receiptQtyTolerancePercent": 0,
                       "termsAndConditions": "1. Goods once sold will not be taken back.\n2. Subject to Surat jurisdiction.",
                       "msmeUdyamNo": "UDYAM-GJ-22-0012345",
                       "lutNo": "AD240326001234A",
@@ -3813,6 +3816,7 @@
                       "negativeStockAllowed": false,
                       "gstRoundOffPerComponent": false,
                       "billQtyTolerancePercent": 0,
+                      "receiptQtyTolerancePercent": 0,
                       "termsAndConditions": "1. Goods once sold will not be taken back.\n2. Subject to Surat jurisdiction.",
                       "msmeUdyamNo": "UDYAM-GJ-22-0012345",
                       "lutNo": "AD240326001234A",
@@ -15948,7 +15952,41 @@
     "/api/purchase-orders": {
       "get": {
         "operationId": "PurchaseOrdersController_list",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "supplierId",
+            "required": false,
+            "in": "query",
+            "description": "Only this supplier",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "DRAFT",
+                "SUBMITTED",
+                "PARTIALLY_RECEIVED",
+                "RECEIVED",
+                "CANCELLED"
+              ]
+            }
+          },
+          {
+            "name": "open",
+            "required": false,
+            "in": "query",
+            "description": "true = only orders that can still receive goods (submitted or partly received)",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Purchase orders",
@@ -16018,7 +16056,7 @@
             "user": []
           }
         ],
-        "summary": "List purchase orders (app-only, ADR-017)",
+        "summary": "List purchase orders; filter by supplier, status, or open = can still receive goods (app-only, ADR-017)",
         "tags": [
           "purchase"
         ]
@@ -16656,7 +16694,35 @@
     "/api/purchase-receipts": {
       "get": {
         "operationId": "PurchaseReceiptsController_list",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "supplierId",
+            "required": false,
+            "in": "query",
+            "description": "Only this supplier",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "purchaseOrderId",
+            "required": false,
+            "in": "query",
+            "description": "Only receipts against this purchase order",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "submitted",
+            "required": false,
+            "in": "query",
+            "description": "true = only submitted receipts (what a bill can be raised against)",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Purchase receipts",
@@ -16725,7 +16791,7 @@
             "user": []
           }
         ],
-        "summary": "List purchase receipts (app-only, ADR-017)",
+        "summary": "List purchase receipts; filter by supplier, order, or submitted only (app-only, ADR-017)",
         "tags": [
           "purchase"
         ]
@@ -26308,6 +26374,11 @@
           "billQtyTolerancePercent": {
             "type": "number",
             "description": "How far (in percent) a supplier bill line may exceed the received or ordered quantity; 0 = not at all",
+            "example": 0
+          },
+          "receiptQtyTolerancePercent": {
+            "type": "number",
+            "description": "How far (in percent) a purchase receipt may exceed the ordered quantity; 0 = not at all",
             "example": 0
           },
           "termsAndConditions": {

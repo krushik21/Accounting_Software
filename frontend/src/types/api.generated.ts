@@ -1170,7 +1170,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** List purchase orders (app-only, ADR-017) */
+    /** List purchase orders; filter by supplier, status, or open = can still receive goods (app-only, ADR-017) */
     get: operations['PurchaseOrdersController_list'];
     put?: never;
     /** Create a draft purchase order (PO-XXXX) */
@@ -1239,7 +1239,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** List purchase receipts (app-only, ADR-017) */
+    /** List purchase receipts; filter by supplier, order, or submitted only (app-only, ADR-017) */
     get: operations['PurchaseReceiptsController_list'];
     put?: never;
     /** Create a draft purchase receipt (PR-XXXX) */
@@ -2363,6 +2363,11 @@ export interface components {
        * @example 0
        */
       billQtyTolerancePercent?: number;
+      /**
+       * @description How far (in percent) a purchase receipt may exceed the ordered quantity; 0 = not at all
+       * @example 0
+       */
+      receiptQtyTolerancePercent?: number;
       /** @description REQ-MST-007: standard terms and conditions printed on invoices (null clears) */
       termsAndConditions?: string | null;
       /**
@@ -8224,7 +8229,13 @@ export interface operations {
   };
   PurchaseOrdersController_list: {
     parameters: {
-      query?: never;
+      query?: {
+        /** @description Only this supplier */
+        supplierId?: string;
+        status?: 'DRAFT' | 'SUBMITTED' | 'PARTIALLY_RECEIVED' | 'RECEIVED' | 'CANCELLED';
+        /** @description true = only orders that can still receive goods (submitted or partly received) */
+        open?: boolean;
+      };
       header?: never;
       path?: never;
       cookie?: never;
@@ -8503,7 +8514,14 @@ export interface operations {
   };
   PurchaseReceiptsController_list: {
     parameters: {
-      query?: never;
+      query?: {
+        /** @description Only this supplier */
+        supplierId?: string;
+        /** @description Only receipts against this purchase order */
+        purchaseOrderId?: string;
+        /** @description true = only submitted receipts (what a bill can be raised against) */
+        submitted?: boolean;
+      };
       header?: never;
       path?: never;
       cookie?: never;
