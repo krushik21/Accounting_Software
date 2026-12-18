@@ -29,3 +29,6 @@
 - A sales invoice line linked to a delivery-note line may not exceed the delivered qty minus qty already invoiced (returns do not reduce it; a credit note settles returned goods); linked only to a sales-order line, the ordered qty. `billQtyTolerancePercent` applies. Quantity is reserved at create (drafts count) and given back if the accounting engine refuses the invoice.
 - Stock-reducing submits (delivery note, purchase return) lock the item+warehouse, so two submitted at once cannot both take the last unit. `negativeStockAllowed` (company setting, default no, now editable through the settings API) lets a delivery or purchase return go below zero.
 - Payments and receipts reduce the invoice outstanding with an atomic update and are refused if that would go below zero, so two payments submitted at once cannot both settle the same invoice.
+
+## Credit note quantity limit (2026-12-18)
+- All credit notes against one invoice line together may not exceed the invoiced qty (`creditedQty` on the line, drafts counted, reserved atomically; given back if the accounting engine refuses the note).

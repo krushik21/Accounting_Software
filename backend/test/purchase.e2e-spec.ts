@@ -115,6 +115,7 @@ describe.skipIf(!DB)('Purchase (e2e, real database)', () => {
   const get = (url: string) => http().get(url).set('Authorization', auth);
 
   async function cleanAll() {
+    await db.documentCounter.deleteMany();
     await db.syncJob.deleteMany();
     await db.supplierPaymentAllocation.deleteMany();
     await db.supplierPayment.deleteMany();
@@ -355,6 +356,11 @@ describe.skipIf(!DB)('Purchase (e2e, real database)', () => {
     }).expect(201);
     expect(dn.body.data.code).toBe('DN-0001');
     expect(dn.body.data.totalAmount).toBe(2625);
+    // Notes together may not return more than was invoiced: 100 invoiced, 10 already on this note.
+    await post('/api/debit-notes', {
+      purchaseInvoiceId: piId, postingDate: '2026-12-16', reason: 'Too much',
+      items: [{ piItemId, qty: 91 }],
+    }).expect(400);
     await post(`/api/debit-notes/${dn.body.data.id}/submit`).expect(200);
     await worker.drain();
 
@@ -509,5 +515,25 @@ describe.skipIf(!DB)('Purchase (e2e, real database)', () => {
     expect(pays.map((r) => r.status).sort()).toEqual([200, 409]);
     const after = await get(`/api/purchase-invoices/${pi.body.data.id}`).expect(200);
     expect(after.body.data.outstandingAmount).toBe(0);
+  });
+
+  it('gives every document its own number, even when saved at the same moment or after a delete', async () => {
+    const order = () =>
+      post('/api/purchase-orders', {
+        supplierId, orderDate: '2026-12-16', items: [{ itemId, uomId, qty: 1, rate: 100 }],
+      });
+    const results = await Promise.all([order(), order(), order(), order(), order(), order()]);
+    for (const r of results) expect(r.status).toBe(201);
+    const codes = results.map((r) => r.body.data.code as string).sort();
+    expect(new Set(codes).size).toBe(6);
+    expect(codes[0]).toBe('PO-0001');
+    expect(codes[5]).toBe('PO-0006');
+
+    // Deleting an earlier document must not make the next one reuse a number.
+    const first = results.find((r) => r.body.data.code === 'PO-0001')!;
+    await db.purchaseOrderItem.deleteMany({ where: { purchaseOrderId: first.body.data.id } });
+    await db.purchaseOrder.delete({ where: { id: first.body.data.id } });
+    const next = await order().expect(201);
+    expect(next.body.data.code).toBe('PO-0007');
   });
 });

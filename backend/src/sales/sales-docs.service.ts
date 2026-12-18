@@ -2,6 +2,7 @@ import { lockStock } from '../common/stock-lock.js';
 import { receiptQtyProblem } from '../common/tax/receipt-quantity.js';
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { AppError, ErrorCode } from '../common/error-codes.js';
+import { nextDocCode } from '../common/doc-number.js';
 import { Prisma, type Company } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type {
@@ -56,8 +57,7 @@ export class SalesDocsService {
       await this.requireActiveCustomer(tx, dto.customerId);
       const lines = await this.buildLines(tx, dto.items);
       const totalAmount = lines.reduce((s, l) => s + l.amount, 0);
-      const count = await tx.salesOrder.count({ where: { companyId: co.id } });
-      const code = `SO-${String(count + 1).padStart(4, '0')}`;
+      const code = await nextDocCode(tx, co.id, 'SO');
       return tx.salesOrder.create({
         data: {
           companyId: co.id,
@@ -136,8 +136,7 @@ export class SalesDocsService {
       await this.checkAgainstOrder(tx, dto, Number(settings?.deliveryQtyTolerancePercent ?? 0));
       const lines = await this.buildLines(tx, dto.items);
       const totalAmount = lines.reduce((s, l) => s + l.amount, 0);
-      const count = await tx.deliveryNote.count({ where: { companyId: co.id } });
-      const code = `DLN-${String(count + 1).padStart(4, '0')}`;
+      const code = await nextDocCode(tx, co.id, 'DLN');
       return tx.deliveryNote.create({
         data: {
           companyId: co.id,
@@ -281,8 +280,7 @@ export class SalesDocsService {
         };
       });
       const totalAmount = lines.reduce((s, l) => s + l.amount, 0);
-      const count = await tx.salesReturn.count({ where: { companyId: co.id } });
-      const code = `SRET-${String(count + 1).padStart(4, '0')}`;
+      const code = await nextDocCode(tx, co.id, 'SRET');
       return tx.salesReturn.create({
         data: {
           companyId: co.id,
