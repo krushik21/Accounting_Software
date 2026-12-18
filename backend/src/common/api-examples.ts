@@ -99,6 +99,7 @@ export const EX_SETTINGS = {
   supplierBillNoUnique: true,
   negativeStockAllowed: false,
   gstRoundOffPerComponent: false,
+  billQtyTolerancePercent: 0,
   termsAndConditions: '1. Goods once sold will not be taken back.\n2. Subject to Surat jurisdiction.',
   msmeUdyamNo: 'UDYAM-GJ-22-0012345',
   lutNo: 'AD240326001234A',

@@ -8,6 +8,7 @@ import { HttpStatus, Injectable, Logger } from '@nestjs/common';
 import { AccountingEngineClient } from '../accounting-engine/accounting-engine.client.js';
 import type { RequestContext } from '../auth/auth.service.js';
 import { AppError, ErrorCode } from '../common/error-codes.js';
+import { billQtyProblem } from '../common/tax/bill-quantity.js';
 import { Prisma, type Company } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { OutboxService } from '../sync/outbox.service.js';
@@ -161,6 +162,7 @@ export class PurchaseAccountingService {
           itcEligible: l.itcEligible ?? !item.itcBlocked,
         });
       }
+      await this.reserveBilledQty(tx, lines, Number(settings?.billQtyTolerancePercent ?? 0));
       if (lines.some((x) => !x.itcEligible && x.cgstAmount + x.sgstAmount + x.igstAmount > 0)) {
         warnings.push('Input tax credit is blocked on some lines (s.17(5)): their GST is a cost, not credit');
       }
@@ -304,6 +306,7 @@ export class PurchaseAccountingService {
         return { ...serPi(synced), warnings };
       } catch (e) {
         if (e instanceof AppError && !e.retryable) {
+          await this.releaseBilledQty(full.id);
           await this.prisma.purchaseInvoice.delete({ where: { id: full.id } });
           throw e;
         }
@@ -647,6 +650,65 @@ export class PurchaseAccountingService {
   }
 
   // ---- Helpers ----
+
+  /**
+   * Counts each bill line against its receipt line (or its PO line when there is no receipt) and
+   * rejects a bill that would exceed what was received / ordered (plus the company tolerance).
+   * The increment is atomic, so two bills saved at once cannot both slip under the limit.
+   */
+  private async reserveBilledQty(
+    tx: Prisma.TransactionClient,
+    lines: { prItemId: string | null; poItemId: string | null; itemId: string; qty: number }[],
+    tolerancePercent: number,
+  ) {
+    for (const l of lines) {
+      if (l.prItemId) {
+        const row = await tx.purchaseReceiptItem.findUnique({ where: { id: l.prItemId } });
+        if (!row) throw notFound('Purchase receipt line');
+        if (row.itemId !== l.itemId) throw invalid('Bill line item differs from the receipt line item');
+        const after = await tx.purchaseReceiptItem.update({
+          where: { id: l.prItemId },
+          data: { billedQty: { increment: l.qty } },
+        });
+        const problem = billQtyProblem({
+          requested: l.qty,
+          available: Number(row.qty) - Number(row.returnedQty),
+          alreadyBilled: Number(after.billedQty) - l.qty,
+          tolerancePercent,
+          basis: 'received',
+        });
+        if (problem) throw invalid(problem);
+      } else if (l.poItemId) {
+        const row = await tx.purchaseOrderItem.findUnique({ where: { id: l.poItemId } });
+        if (!row) throw notFound('Purchase order line');
+        if (row.itemId !== l.itemId) throw invalid('Bill line item differs from the order line item');
+        const after = await tx.purchaseOrderItem.update({
+          where: { id: l.poItemId },
+          data: { billedQty: { increment: l.qty } },
+        });
+        const problem = billQtyProblem({
+          requested: l.qty,
+          available: Number(row.qty),
+          alreadyBilled: Number(after.billedQty) - l.qty,
+          tolerancePercent,
+          basis: 'ordered',
+        });
+        if (problem) throw invalid(problem);
+      }
+    }
+  }
+
+  /** Gives the quantity back when a bill is removed (the accounting engine refused it). */
+  private async releaseBilledQty(invoiceId: string) {
+    const items = await this.prisma.purchaseInvoiceItem.findMany({ where: { purchaseInvoiceId: invoiceId } });
+    for (const l of items) {
+      if (l.prItemId) {
+        await this.prisma.purchaseReceiptItem.update({ where: { id: l.prItemId }, data: { billedQty: { decrement: l.qty } } });
+      } else if (l.poItemId) {
+        await this.prisma.purchaseOrderItem.update({ where: { id: l.poItemId }, data: { billedQty: { decrement: l.qty } } });
+      }
+    }
+  }
 
   private async readyCompany(): Promise<Company> {
     const company = await this.prisma.company.findFirst();

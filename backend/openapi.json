@@ -3321,6 +3321,7 @@
                       "supplierBillNoUnique": true,
                       "negativeStockAllowed": false,
                       "gstRoundOffPerComponent": false,
+                      "billQtyTolerancePercent": 0,
                       "termsAndConditions": "1. Goods once sold will not be taken back.\n2. Subject to Surat jurisdiction.",
                       "msmeUdyamNo": "UDYAM-GJ-22-0012345",
                       "lutNo": "AD240326001234A",
@@ -3445,6 +3446,7 @@
                       "supplierBillNoUnique": true,
                       "negativeStockAllowed": false,
                       "gstRoundOffPerComponent": false,
+                      "billQtyTolerancePercent": 0,
                       "termsAndConditions": "1. Goods once sold will not be taken back.\n2. Subject to Surat jurisdiction.",
                       "msmeUdyamNo": "UDYAM-GJ-22-0012345",
                       "lutNo": "AD240326001234A",
@@ -3615,6 +3617,7 @@
                       "supplierBillNoUnique": true,
                       "negativeStockAllowed": false,
                       "gstRoundOffPerComponent": false,
+                      "billQtyTolerancePercent": 0,
                       "termsAndConditions": "1. Goods once sold will not be taken back.\n2. Subject to Surat jurisdiction.",
                       "msmeUdyamNo": "UDYAM-GJ-22-0012345",
                       "lutNo": "AD240326001234A",
@@ -3809,6 +3812,7 @@
                       "supplierBillNoUnique": true,
                       "negativeStockAllowed": false,
                       "gstRoundOffPerComponent": false,
+                      "billQtyTolerancePercent": 0,
                       "termsAndConditions": "1. Goods once sold will not be taken back.\n2. Subject to Surat jurisdiction.",
                       "msmeUdyamNo": "UDYAM-GJ-22-0012345",
                       "lutNo": "AD240326001234A",
@@ -26300,6 +26304,11 @@
             "type": "boolean",
             "description": "REQ-MST-006: round off GST per tax component (recommended false)",
             "example": false
+          },
+          "billQtyTolerancePercent": {
+            "type": "number",
+            "description": "How far (in percent) a supplier bill line may exceed the received or ordered quantity; 0 = not at all",
+            "example": 0
           },
           "termsAndConditions": {
             "type": "string",

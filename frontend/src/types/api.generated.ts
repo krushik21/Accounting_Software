@@ -2358,6 +2358,11 @@ export interface components {
        * @example false
        */
       gstRoundOffPerComponent?: boolean;
+      /**
+       * @description How far (in percent) a supplier bill line may exceed the received or ordered quantity; 0 = not at all
+       * @example 0
+       */
+      billQtyTolerancePercent?: number;
       /** @description REQ-MST-007: standard terms and conditions printed on invoices (null clears) */
       termsAndConditions?: string | null;
       /**
