@@ -27,3 +27,9 @@
 | REQ-CUS-006 | Edit & disable rules | Lock type/GST/PAN once used; disable/enable customer | APPROVED |
 | REQ-CUS-007 | Search & filter | Paginated search by code/name/GSTIN + filters (group, territory, GST category, active, syncStatus) | APPROVED |
 | REQ-CUS-008 | Sync to ERPNext | Outbox sync for customers, addresses, contacts, credit limits, and bank accounts + retry-sync | APPROVED |
+
+## Screens and rule alignment (2026-12-18)
+- `/customers`: list with search (code, name, GSTIN, PAN), GST-category and active filters, sync status and retry; create/edit in a side drawer (first billing address and main contact are entered with the customer); addresses, contacts and bank accounts are managed from the details drawer.
+- Customers have no TDS or TCS fields on purpose: TCS on sale of goods (s.206C(1H)) was omitted from 1 Apr 2025, and TDS a customer deducts is recorded on the receipt, not on the party.
+- GST category, GSTIN, PAN, bank account (9–18 digits), mobile and pincode rules are the same as for suppliers. PAN must have a valid holder-type letter (4th character).
+- Known gap: an OVERSEAS customer still needs an Indian-style state and 6-digit pincode on the address; export addresses need a separate rule.

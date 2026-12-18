@@ -197,7 +197,7 @@ export class UpdateSupplierContactDto {
 export class CreateSupplierBankAccountDto {
   @ApiProperty({ example: 'HDFC Bank' }) @Transform(trim) @IsString() @Length(2, 100) bankName!: string;
   @ApiProperty({ example: 'Ramesh Textile Mills' }) @Transform(trim) @IsString() @Length(2, 100) accountHolderName!: string;
-  @ApiProperty({ example: '50200098765432' }) @Transform(trim) @Matches(/^[0-9]{6,18}$/) accountNumber!: string;
+  @ApiProperty({ example: '50200098765432' }) @Transform(trim) @Matches(/^[0-9]{9,18}$/, { message: 'accountNumber must be 9–18 digits' }) accountNumber!: string;
   @ApiProperty({ example: 'HDFC0001234' }) @Transform(trimUpper) @Matches(IFSC) ifsc!: string;
   @ApiPropertyOptional({ example: 'Ring Road, Surat' }) @IsOptional() @Transform(trim) @IsString() @MaxLength(100) branch?: string;
   @ApiPropertyOptional({ default: false }) @IsOptional() @IsBoolean() isDefault?: boolean;
@@ -206,7 +206,7 @@ export class CreateSupplierBankAccountDto {
 export class UpdateSupplierBankAccountDto {
   @ApiPropertyOptional() @IsOptional() @Transform(trim) @IsString() @Length(2, 100) bankName?: string;
   @ApiPropertyOptional() @IsOptional() @Transform(trim) @IsString() @Length(2, 100) accountHolderName?: string;
-  @ApiPropertyOptional() @IsOptional() @Transform(trim) @Matches(/^[0-9]{6,18}$/) accountNumber?: string;
+  @ApiPropertyOptional() @IsOptional() @Transform(trim) @Matches(/^[0-9]{9,18}$/, { message: 'accountNumber must be 9–18 digits' }) accountNumber?: string;
   @ApiPropertyOptional() @IsOptional() @Transform(trimUpper) @Matches(IFSC) ifsc?: string;
   @ApiPropertyOptional() @IsOptional() @Transform(trim) @IsString() @MaxLength(100) branch?: string | null;
   @ApiPropertyOptional() @IsOptional() @IsBoolean() isDefault?: boolean;

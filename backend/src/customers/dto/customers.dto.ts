@@ -5,6 +5,7 @@ import {
   ArrayMinSize,
   IsArray,
   IsBoolean,
+  IsEmail,
   IsIn,
   IsInt,
   IsNumber,
@@ -30,6 +31,7 @@ export const CUSTOMER_TYPES = ['COMPANY', 'INDIVIDUAL', 'PARTNERSHIP', 'PROPRIET
 export type CustomerTypeParam = (typeof CUSTOMER_TYPES)[number];
 
 const IFSC = /^[A-Z]{4}0[A-Z0-9]{6}$/;
+const BANK_ACCOUNT = /^[0-9]{9,18}$/;
 
 export class CreateCustomerDto {
   @ApiProperty({ example: 'Meera Garments Pvt Ltd' })
@@ -197,13 +199,13 @@ export class UpdateCustomerAddressDto {
   @ApiPropertyOptional()
   @IsOptional()
   @Transform(trim)
-  @Matches(/^(0[1-9]|[12][0-9]|3[0-8])$/)
+  @Matches(/^[0-9]{2}$/, { message: 'stateCode must be the 2-digit GST state code' })
   stateCode?: string;
 
   @ApiPropertyOptional()
   @IsOptional()
   @Transform(trim)
-  @Matches(/^[0-9]{6}$/)
+  @Matches(/^[1-9][0-9]{5}$/, { message: 'pincode must be 6 digits' })
   pincode?: string;
 
   @ApiPropertyOptional()
@@ -248,20 +250,20 @@ export class UpdateCustomerContactDto {
   @ApiPropertyOptional()
   @IsOptional()
   @Transform(trim)
-  @IsString()
+  @IsEmail({}, { message: 'email is not a valid email address' })
   @MaxLength(140)
   email?: string | null;
 
   @ApiPropertyOptional()
   @IsOptional()
   @Transform(trim)
-  @Matches(/^[0-9+\-\s]{7,20}$/)
+  @Matches(/^(\+91[- ]?)?[6-9][0-9]{9}$/, { message: 'mobile must be a 10-digit mobile number' })
   mobile?: string | null;
 
   @ApiPropertyOptional()
   @IsOptional()
   @Transform(trim)
-  @Matches(/^[0-9+\-\s]{7,20}$/)
+  @Matches(/^[0-9+\- ()]{6,20}$/, { message: 'phone must be 6–20 digits (spaces, +, - allowed)' })
   phone?: string | null;
 
   @ApiPropertyOptional()
@@ -290,7 +292,7 @@ export class CreateCustomerBankAccountDto {
 
   @ApiProperty({ example: '50200012345678' })
   @Transform(trim)
-  @Matches(/^[0-9A-Za-z]{6,34}$/)
+  @Matches(BANK_ACCOUNT, { message: 'accountNumber must be 9–18 digits' })
   accountNumber!: string;
 
   @ApiProperty({ example: 'HDFC0001234' })
@@ -329,7 +331,7 @@ export class UpdateCustomerBankAccountDto {
   @ApiPropertyOptional()
   @IsOptional()
   @Transform(trim)
-  @Matches(/^[0-9A-Za-z]{6,34}$/)
+  @Matches(BANK_ACCOUNT, { message: 'accountNumber must be 9–18 digits' })
   accountNumber?: string;
 
   @ApiPropertyOptional()
