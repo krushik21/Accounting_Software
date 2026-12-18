@@ -4,6 +4,7 @@ import { AccountingEngineClient } from '../accounting-engine/accounting-engine.c
 import type { RequestContext } from '../auth/auth.service.js';
 import { AppError, ErrorCode } from '../common/error-codes.js';
 import { noteQtyProblem } from '../common/tax/note-quantity.js';
+import { nextDocCode } from '../common/doc-number.js';
 import { Prisma, type Company } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { OutboxService } from '../sync/outbox.service.js';
@@ -164,8 +165,7 @@ export class SalesAccountingService {
         }
       }
 
-      const count = await tx.salesInvoice.count({ where: { companyId: co.id } });
-      const code = `SINV-${String(count + 1).padStart(4, '0')}`;
+      const code = await nextDocCode(tx, co.id, 'SINV');
       return tx.salesInvoice.create({
         data: {
           companyId: co.id,
@@ -361,8 +361,7 @@ export class SalesAccountingService {
       const igstAmount = round2(lines.reduce((s, x) => s + x.igstAmount, 0));
       const totalAmount = round2(subtotal + cgstAmount + sgstAmount + igstAmount);
 
-      const count = await tx.creditNote.count({ where: { companyId: co.id } });
-      const code = `CN-${String(count + 1).padStart(4, '0')}`;
+      const code = await nextDocCode(tx, co.id, 'CN');
       return tx.creditNote.create({
         data: {
           companyId: co.id,
@@ -543,8 +542,7 @@ export class SalesAccountingService {
       }
       const totalTds = round2(dto.allocations.reduce((s, a) => s + (a.tdsAmount ?? 0), 0));
 
-      const count = await tx.customerPayment.count({ where: { companyId: co.id } });
-      const code = `REC-${String(count + 1).padStart(4, '0')}`;
+      const code = await nextDocCode(tx, co.id, 'REC');
       return tx.customerPayment.create({
         data: {
           companyId: co.id,

@@ -1469,3 +1469,14 @@ model CustomerPaymentAllocation {
   @@unique([customerPaymentId, salesInvoiceId])
   @@map("customer_payment_allocations")
 }
+
+/// Next number per company and document type (PO, PR, PINV ...). Incremented atomically in the same
+/// transaction that creates the document, so numbers are never duplicated or reused.
+model DocumentCounter {
+  companyId  String @map("company_id") @db.Uuid
+  prefix     String
+  lastNumber Int    @map("last_number")
+
+  @@id([companyId, prefix])
+  @@map("document_counters")
+}
