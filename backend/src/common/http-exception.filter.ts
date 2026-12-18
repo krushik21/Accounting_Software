@@ -23,7 +23,7 @@ export class HttpExceptionFilter implements ExceptionFilter {
 
     let status: number = HttpStatus.INTERNAL_SERVER_ERROR;
     let code = ErrorCode.INTERNAL_ERROR;
-    let message = 'Unexpected error';
+    let message = 'Something went wrong on our side. Please try again';
     let retryable = false;
     let details: ErrorDetail[] = [];
 
@@ -98,13 +98,13 @@ function mapPrismaError(e: PrismaKnownError): { status: number; code: ErrorCode;
       return {
         status: HttpStatus.INTERNAL_SERVER_ERROR,
         code: ErrorCode.INTERNAL_ERROR,
-        message: 'The database is out of date for this version of the app. Run the database migrations (prisma migrate deploy) and restart',
+        message: 'The system is being updated or is not ready yet. Please try again in a few minutes',
       };
     default:
       return {
         status: HttpStatus.INTERNAL_SERVER_ERROR,
         code: ErrorCode.INTERNAL_ERROR,
-        message: `Database error (${e.code}). Quote the reference id to support`,
+        message: 'Something went wrong while saving. Please try again',
       };
   }
 }

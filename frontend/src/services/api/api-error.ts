@@ -26,6 +26,10 @@ export class ApiClientError extends Error {
   }
 }
 
+/** What a person sees for a server fault (5xx): no technical words, plus how to get help. */
+export const SERVER_FAULT_MESSAGE =
+  'Something went wrong on our side, and your changes were not saved. Please try again. If it keeps happening, contact support and quote the reference below.';
+
 export function normalizeApiError(error: unknown): ApiClientError {
   if (error instanceof ApiClientError) {
     return error;
@@ -39,7 +43,13 @@ export function normalizeApiError(error: unknown): ApiClientError {
       const firstDetail = envelope.error.details?.[0]?.issue;
       const rawMessage = envelope.error.message || 'Request failed';
       const friendlyMessage =
-        rawMessage === 'Bad Request Exception' && firstDetail ? firstDetail : rawMessage;
+        status >= 500
+          ? envelope.error.code === 'ACCOUNTING_ENGINE_ERROR' && rawMessage
+            ? rawMessage
+            : SERVER_FAULT_MESSAGE
+          : rawMessage === 'Bad Request Exception' && firstDetail
+            ? firstDetail
+            : rawMessage;
 
       return new ApiClientError({
         message: friendlyMessage,
@@ -70,7 +80,10 @@ export function normalizeApiError(error: unknown): ApiClientError {
     }
 
     return new ApiClientError({
-      message: error.message || 'Unexpected API error',
+      message:
+        status >= 500
+          ? SERVER_FAULT_MESSAGE
+          : 'The request could not be completed. Please try again.',
       status,
       code: 'INTERNAL_ERROR',
     });

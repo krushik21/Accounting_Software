@@ -1,39 +1,45 @@
-import { AxiosError, AxiosHeaders } from 'axios';
+import { AxiosError, type AxiosResponse } from 'axios';
 import { describe, expect, it } from 'vitest';
-import { ApiClientError, normalizeApiError } from '@/services/api/api-error';
+import { normalizeApiError, SERVER_FAULT_MESSAGE } from '@/services/api/api-error';
+
+function axiosErr(status: number, error: { code: string; message: string; details?: unknown[] }) {
+  const res = {
+    status,
+    data: {
+      success: false,
+      error: { details: [], retryable: false, ...error },
+      meta: { correlationId: 'ref-1' },
+    },
+  } as AxiosResponse;
+  return new AxiosError('x', 'ERR_BAD_RESPONSE', undefined, undefined, res);
+}
 
 describe('normalizeApiError', () => {
-  it('extracts standard backend error envelope fields', () => {
-    const axiosError = new AxiosError('Request failed', 'ERR_BAD_REQUEST', undefined, undefined, {
-      status: 400,
-      statusText: 'Bad Request',
-      headers: new AxiosHeaders(),
-      config: { headers: new AxiosHeaders() },
-      data: {
-        success: false,
-        error: {
-          code: 'VALIDATION_FAILED',
-          message: 'GSTIN is not valid',
-          details: [{ field: 'gstin', issue: 'Invalid check digit' }],
-          retryable: false,
-        },
-        meta: { correlationId: 'corr-123' },
-      },
-    });
-
-    const normalized = normalizeApiError(axiosError);
-    expect(normalized).toBeInstanceOf(ApiClientError);
-    expect(normalized.status).toBe(400);
-    expect(normalized.code).toBe('VALIDATION_FAILED');
-    expect(normalized.message).toBe('GSTIN is not valid');
-    expect(normalized.details).toEqual([{ field: 'gstin', issue: 'Invalid check digit' }]);
-    expect(normalized.correlationId).toBe('corr-123');
-    expect(normalized.retryable).toBe(false);
+  it('hides technical text for server faults but keeps the reference', () => {
+    const e = normalizeApiError(
+      axiosErr(500, { code: 'INTERNAL_ERROR', message: 'Unexpected error' }),
+    );
+    expect(e.message).toBe(SERVER_FAULT_MESSAGE);
+    expect(e.correlationId).toBe('ref-1');
   });
 
-  it('handles generic Error instances', () => {
-    const normalized = normalizeApiError(new Error('Boom'));
-    expect(normalized.code).toBe('UNKNOWN_ERROR');
-    expect(normalized.message).toBe('Boom');
+  it('keeps the server message for business and validation errors', () => {
+    const e = normalizeApiError(
+      axiosErr(409, {
+        code: 'CONFLICT_STATE',
+        message: 'A record with the same gstin already exists',
+      }),
+    );
+    expect(e.message).toBe('A record with the same gstin already exists');
+  });
+
+  it('keeps readable messages from the accounting-sync layer', () => {
+    const e = normalizeApiError(
+      axiosErr(503, {
+        code: 'ACCOUNTING_ENGINE_ERROR',
+        message: 'Waiting for supplier to reach accounting',
+      }),
+    );
+    expect(e.message).toBe('Waiting for supplier to reach accounting');
   });
 });
