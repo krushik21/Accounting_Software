@@ -17,15 +17,15 @@ describe('party rules (shared)', () => {
       /check digit/,
     );
     expect(checkPartyGst('UNREGISTERED', GSTIN, null)[0].issue).toMatch(/no GSTIN/);
-    expect(checkPartyGst('UNREGISTERED', null, 'ABCDE1234F')).toEqual([]);
+    expect(checkPartyGst('UNREGISTERED', null, 'ABCPE1234F')).toEqual([]);
   });
 
   it('checks PAN format and that it matches the GSTIN', () => {
     expect(checkPartyGst('UNREGISTERED', null, 'ABC')[0].field).toBe('pan');
-    expect(checkPartyGst('REGISTERED_REGULAR', GSTIN, 'ABCDE1234F')[0].issue).toMatch(/match/);
+    expect(checkPartyGst('REGISTERED_REGULAR', GSTIN, 'ABCPE1234F')[0].issue).toMatch(/match/);
     expect(checkPartyGst('REGISTERED_REGULAR', GSTIN, 'AAACR5055K')).toEqual([]);
     expect(partyPan(GSTIN, null)).toBe('AAACR5055K');
-    expect(partyPan(null, 'ABCDE1234F')).toBe('ABCDE1234F');
+    expect(partyPan(null, 'ABCPE1234F')).toBe('ABCPE1234F');
   });
 
   it('checks address state and that its GSTIN belongs to the party PAN and state', () => {
@@ -39,7 +39,7 @@ describe('party rules (shared)', () => {
       checkAddress({ addressType: 'BILLING', stateCode: '27', gstin: GSTIN }, 'AAACR5055K').length,
     ).toBeGreaterThan(0);
     expect(
-      checkAddress({ addressType: 'BILLING', stateCode: '24', gstin: GSTIN }, 'ABCDE1234F')[0]
+      checkAddress({ addressType: 'BILLING', stateCode: '24', gstin: GSTIN }, 'ABCPE1234F')[0]
         .issue,
     ).toMatch(/same PAN/);
   });
@@ -51,5 +51,12 @@ describe('party rules (shared)', () => {
     expect(checkAddressSet([b, b])).toHaveLength(1);
     expect(checkAddressSet([b, { ...b, isActive: false }])).toEqual([]);
     expect(checkContactSet([{ isPrimary: true }, { isPrimary: true }])).toHaveLength(1);
+  });
+});
+
+describe('PAN holder type', () => {
+  it('rejects an impossible 4th character', () => {
+    expect(checkPartyGst('UNREGISTERED', null, 'ABCDE1234F')[0].issue).toMatch(/holder type/);
+    expect(checkPartyGst('UNREGISTERED', null, 'ABCPE1234F')).toEqual([]);
   });
 });

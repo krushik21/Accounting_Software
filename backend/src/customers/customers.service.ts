@@ -62,6 +62,7 @@ export class CustomersService {
               { code: { contains: q.search, mode: 'insensitive' } },
               { name: { contains: q.search, mode: 'insensitive' } },
               { gstin: { contains: q.search, mode: 'insensitive' } },
+              { pan: { contains: q.search, mode: 'insensitive' } },
             ],
           }
         : {}),

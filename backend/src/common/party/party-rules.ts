@@ -38,6 +38,8 @@ export const GSTIN_REQUIRED: readonly GstCategory[] = [
 ];
 
 export const PAN_FORMAT = /^[A-Z]{5}[0-9]{4}[A-Z]$/;
+/** 4th PAN character = holder type: P person, C company, H HUF, F firm/LLP, A AOP, T trust, B BOI, G government, J juridical person, L local authority. */
+export const PAN_HOLDER_TYPES = 'PCHFATBGJL';
 
 export interface Problem {
   field: string;
@@ -62,6 +64,8 @@ export function checkPartyGst(
   }
   if (pan && !PAN_FORMAT.test(pan))
     out.push({ field: 'pan', issue: 'pan must be 10 characters like ABCDE1234F' });
+  else if (pan && !PAN_HOLDER_TYPES.includes(pan[3]!))
+    out.push({ field: 'pan', issue: `pan 4th character "${pan[3]}" is not a valid holder type (P, C, H, F, A, T, B, G, J, L)` });
   if (pan && gstin && !out.length && panFromGstin(gstin) !== pan)
     out.push({ field: 'pan', issue: 'pan must match characters 3–12 of the GSTIN' });
   return out;

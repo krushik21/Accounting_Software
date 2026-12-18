@@ -13,6 +13,9 @@ const STATUS_STYLE_MAP: Record<string, { label: string; variant: StatusVariant }
   DRAFT: { label: 'Draft', variant: 'neutral' },
   INACTIVE: { label: 'Inactive', variant: 'neutral' },
   FAILED: { label: 'Failed', variant: 'danger' },
+  IN_PROGRESS: { label: 'Syncing', variant: 'warning' },
+  PROCESSING: { label: 'Syncing', variant: 'warning' },
+  RETRY_REQUIRED: { label: 'Retry needed', variant: 'danger' },
   CANCELLED: { label: 'Cancelled', variant: 'danger' },
   OVERDUE: { label: 'Overdue', variant: 'danger' },
 };

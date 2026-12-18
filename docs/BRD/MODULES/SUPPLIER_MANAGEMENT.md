@@ -145,3 +145,9 @@ Company setup (COM), supplier groups and payment terms (REQ-MST-004/005), sync o
 - 2026-12-14: placeholder; one-line DRAFT REQ-SUP-001 "Create and maintain suppliers".
 - 2026-12-15: Owner asked to build customers and suppliers in parallel, each as one full PR like Items. Owner answers (decision cards): many addresses per party (09:17, shared), supplier bank accounts one or more (09:17), company deducts TDS (09:19, answers Q-026 for TDS), TDS sections list built in this PR (09:21), reverse charge switch per supplier (09:21), MSME details (09:21), payment terms per supplier (09:22). REQ-SUP-001 replaced by REQ-SUP-001..011 (DRAFT).
 - 2026-12-15 09:29 UTC: Owner approved the BRD, rules and supplier tables (decision card "Approve, build all in PR 48").
+
+## Screens and rule alignment (2026-12-18)
+- `/suppliers`: same list and drawers as customers, plus TDS section, reverse charge and MSME on the supplier form. TDS sections can be imported and the TDS Payable ledger set from the form when missing.
+- Form rules: a TDS section needs a PAN (from the GSTIN or typed); MSME type and Udyam number go together; the main billing address state must match the GSTIN state. A hint explains section 43B(h) for Micro/Small suppliers; Medium is not covered.
+- Category notes shown on the form: unregistered and composition suppliers = no GST and no ITC on bills; SEZ = IGST; overseas suppliers cannot be billed yet.
+- Backend aligned: PAN holder-type check, bank account 9–18 digits, customer address/contact validators same as supplier's, search also matches PAN.

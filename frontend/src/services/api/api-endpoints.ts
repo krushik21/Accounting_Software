@@ -58,6 +58,11 @@ export const API_ENDPOINTS = {
     BASE: '/proxy/customers',
     BY_ID: (id: string) => `/proxy/customers/${id}`,
   },
+  TDS_SECTIONS: {
+    BASE: '/proxy/tds-sections',
+    IMPORT: '/proxy/tds-sections/import',
+    LEDGER: '/proxy/tds-sections/ledger',
+  },
   PURCHASE: {
     ORDERS: '/proxy/purchase/orders',
     RECEIPTS: '/proxy/purchase/receipts',
