@@ -46,10 +46,10 @@ export const toast = {
   error: (title: string, lines: string[] = [], reference?: string) =>
     push({ kind: 'error', title, lines, reference }, 9000),
   /** Shows a failed API call: the server's message, each detail, and a reference for support. */
-  fromError(error: unknown) {
+  fromError(error: unknown, inlineFields: readonly string[] = []) {
     if (error instanceof ApiClientError) {
       const lines = error.details
-        .filter((d) => d.issue !== error.message)
+        .filter((d) => d.issue !== error.message && !(d.field && inlineFields.includes(d.field)))
         .map((d) => `${d.field ? `${d.field}: ` : ''}${d.issue}`);
       toast.error(error.message, lines, error.correlationId);
     } else if (error instanceof Error) {
