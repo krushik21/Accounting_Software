@@ -1,6 +1,6 @@
 'use client';
 
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { partiesApi } from '../services/parties-api';
 import type { ListPartiesParams, Party, PartyBody, PartyKind } from '../types/party.types';
 
@@ -17,6 +17,7 @@ export function useParties(kind: PartyKind, params: ListPartiesParams) {
   return useQuery({
     queryKey: PARTY_KEYS.list(kind, params),
     queryFn: () => partiesApi.list(kind, params),
+    placeholderData: keepPreviousData,
     refetchInterval: (q) => (q.state.data?.parties.some(isPending) ? 3000 : false),
   });
 }

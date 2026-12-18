@@ -1,6 +1,7 @@
 'use client';
 
-import { CheckCircle2, Clock, Download, AlertCircle } from 'lucide-react';
+import { ErrorBanner } from '@/components/forms/ErrorBanner';
+import { CheckCircle2, Clock, Download } from 'lucide-react';
 import { StatusBadge } from '@/components/common/StatusBadge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -50,15 +51,7 @@ export function ReadinessBanner({ canEdit }: { canEdit: boolean }) {
       </CardHeader>
 
       <CardContent className="space-y-3">
-        {importError ? (
-          <div
-            role="alert"
-            className="flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700"
-          >
-            <AlertCircle className="h-4 w-4 shrink-0" />
-            <span>{importError.message}</span>
-          </div>
-        ) : null}
+        <ErrorBanner error={importError} />
 
         {importMutation.isSuccess ? (
           <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-700">

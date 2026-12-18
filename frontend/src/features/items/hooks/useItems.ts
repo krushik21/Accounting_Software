@@ -1,6 +1,6 @@
 'use client';
 
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { itemsApi } from '../services/items-api';
 import type {
   CreateAttributeInput,
@@ -24,6 +24,7 @@ export function useItems(params: ListItemsParams) {
   return useQuery({
     queryKey: ITEMS_KEYS.list(params),
     queryFn: () => itemsApi.listItems(params),
+    placeholderData: keepPreviousData,
     refetchInterval: (q) =>
       q.state.data?.items.some((i) => i.syncStatus === 'PENDING') ? 3000 : false,
   });
@@ -112,6 +113,7 @@ export function useSearchHsnCatalog(
     queryKey: ['hsn-catalog', params],
     queryFn: () => itemsApi.searchHsnCatalog(params),
     enabled,
+    placeholderData: keepPreviousData,
   });
 }
 

@@ -64,7 +64,9 @@ export function DataTable<TData>({
     );
   }
 
-  if (data.length === 0) {
+  // An empty page of a non-empty list (e.g. after deleting the last row on page 3) must still show
+  // the pager, or the user is stranded with no way back.
+  if (data.length === 0 && !(pagination && pagination.total > 0)) {
     return <EmptyState title={emptyTitle} description={emptyDescription} action={emptyAction} />;
   }
 

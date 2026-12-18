@@ -1,7 +1,8 @@
 'use client';
 
+import { ErrorBanner } from '@/components/forms/ErrorBanner';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { AlertCircle, ImageIcon, RefreshCw, SlidersHorizontal, Upload } from 'lucide-react';
+import { ImageIcon, RefreshCw, SlidersHorizontal, Upload } from 'lucide-react';
 import { useRef } from 'react';
 import { useForm } from 'react-hook-form';
 import { StatusBadge } from '@/components/common/StatusBadge';
@@ -146,15 +147,7 @@ export function MastersSettingsTab({ canEdit }: { canEdit: boolean }) {
 
         <CardContent>
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-6" noValidate>
-            {mutationError ? (
-              <div
-                role="alert"
-                className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-sm text-red-700"
-              >
-                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-                <span>{mutationError.message}</span>
-              </div>
-            ) : null}
+            <ErrorBanner error={mutationError} />
 
             {updateMutation.isSuccess ? (
               <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-700">
