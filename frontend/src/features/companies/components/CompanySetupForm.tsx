@@ -1,7 +1,8 @@
 'use client';
 
+import { ErrorBanner } from '@/components/forms/ErrorBanner';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { AlertCircle, Building2, MapPin } from 'lucide-react';
+import { Building2, MapPin } from 'lucide-react';
 import { useEffect } from 'react';
 import { useForm } from 'react-hook-form';
 import { FormActions } from '@/components/forms/FormActions';
@@ -72,27 +73,7 @@ export function CompanySetupForm() {
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="space-y-6" noValidate>
-      {apiError ? (
-        <div
-          role="alert"
-          className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700"
-        >
-          <div className="flex items-start gap-2.5 font-medium">
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-            <span>{apiError.message}</span>
-          </div>
-          {apiError.details.length > 0 ? (
-            <ul className="mt-2 list-disc space-y-1 pl-6 text-xs">
-              {apiError.details.map((d, idx) => (
-                <li key={idx}>
-                  {d.field ? <span className="font-semibold">{d.field}: </span> : null}
-                  {d.issue}
-                </li>
-              ))}
-            </ul>
-          ) : null}
-        </div>
-      ) : null}
+      <ErrorBanner error={apiError} />
 
       <Card>
         <CardHeader>

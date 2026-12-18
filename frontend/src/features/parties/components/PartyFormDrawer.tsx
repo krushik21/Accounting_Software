@@ -267,7 +267,7 @@ export function PartyFormDrawer({
         onSubmit={onSubmit}
         body={
           <>
-            <ErrorBanner error={serverError} />
+            <ErrorBanner error={serverError} inlineFields={Object.keys(SERVER_FIELD)} />
 
             <section className="space-y-3">
               <h3 className="text-sm font-semibold text-slate-800">Basic details</h3>

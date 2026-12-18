@@ -1,7 +1,8 @@
 'use client';
 
+import { ErrorBanner } from '@/components/forms/ErrorBanner';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { AlertCircle, Layers, Plus, RefreshCw } from 'lucide-react';
+import { Layers, Plus, RefreshCw } from 'lucide-react';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { StatusBadge } from '@/components/common/StatusBadge';
@@ -189,15 +190,7 @@ export function MasterListsTab({ canEdit }: { canEdit: boolean }) {
         title={`Add ${LIST_TABS.find((t) => t.type === activeType)?.label ?? 'Entry'}`}
       >
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
-          {modalError ? (
-            <div
-              role="alert"
-              className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700"
-            >
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-              <span>{modalError.message}</span>
-            </div>
-          ) : null}
+          <ErrorBanner error={modalError} />
 
           <FormField label="Name" htmlFor="entry-name" required error={errors.name?.message}>
             <Input id="entry-name" placeholder="Enter name" {...register('name')} />
