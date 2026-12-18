@@ -281,56 +281,58 @@ export class ReportsService {
       }),
       this.prisma.purchaseInvoice.findMany({
         where: { status: 'SUBMITTED', ...(dateFilter ? { postingDate: dateFilter } : {}) },
-        include: { supplier: { select: { reverseCharge: true } } },
+        include: { items: true },
       }),
       this.prisma.debitNote.findMany({
         where: { status: 'SUBMITTED', ...(dateFilter ? { postingDate: dateFilter } : {}) },
+        include: { items: { include: { piItem: { select: { itcEligible: true } } } } },
       }),
     ]);
 
-    const outTaxable = round2(
-      salesInvoices.reduce((s, x) => s + Number(x.subtotal), 0) -
-        creditNotes.reduce((s, x) => s + Number(x.subtotal), 0),
-    );
-    const outCgst = round2(
-      salesInvoices.reduce((s, x) => s + Number(x.cgstAmount), 0) -
-        creditNotes.reduce((s, x) => s + Number(x.cgstAmount), 0),
-    );
-    const outSgst = round2(
-      salesInvoices.reduce((s, x) => s + Number(x.sgstAmount), 0) -
-        creditNotes.reduce((s, x) => s + Number(x.sgstAmount), 0),
-    );
-    const outIgst = round2(
-      salesInvoices.reduce((s, x) => s + Number(x.igstAmount), 0) -
-        creditNotes.reduce((s, x) => s + Number(x.igstAmount), 0),
-    );
+    const sum = (rows: { [k: string]: unknown }[], key: string) =>
+      round2(rows.reduce((t, x) => t + Number(x[key]), 0));
+    const outTaxable = round2(sum(salesInvoices, 'subtotal') - sum(creditNotes, 'subtotal'));
+    const outCgst = round2(sum(salesInvoices, 'cgstAmount') - sum(creditNotes, 'cgstAmount'));
+    const outSgst = round2(sum(salesInvoices, 'sgstAmount') - sum(creditNotes, 'sgstAmount'));
+    const outIgst = round2(sum(salesInvoices, 'igstAmount') - sum(creditNotes, 'igstAmount'));
 
-    const itcCgst = round2(
-      purchaseInvoices.reduce((s, x) => s + Number(x.cgstAmount), 0) -
-        debitNotes.reduce((s, x) => s + Number(x.cgstAmount), 0),
-    );
-    const itcSgst = round2(
-      purchaseInvoices.reduce((s, x) => s + Number(x.sgstAmount), 0) -
-        debitNotes.reduce((s, x) => s + Number(x.sgstAmount), 0),
-    );
-    const itcIgst = round2(
-      purchaseInvoices.reduce((s, x) => s + Number(x.igstAmount), 0) -
-        debitNotes.reduce((s, x) => s + Number(x.igstAmount), 0),
-    );
+    // Input credit: only lines marked claimable (itcEligible). A debit note takes back the credit of the
+    // line it corrects. GST on a blocked line is a cost, so it is shown apart and never offsets output tax.
+    const piLines = purchaseInvoices.flatMap((p) => p.items);
+    const dnLines = debitNotes.flatMap((d) => d.items);
+    const itc = (tax: 'cgstAmount' | 'sgstAmount' | 'igstAmount', eligible: boolean) =>
+      round2(
+        sum(piLines.filter((l) => l.itcEligible === eligible), tax) -
+          sum(dnLines.filter((l) => l.piItem.itcEligible === eligible), tax),
+      );
+    const itcCgst = itc('cgstAmount', true);
+    const itcSgst = itc('sgstAmount', true);
+    const itcIgst = itc('igstAmount', true);
 
-    const rcmPurchases = purchaseInvoices.filter((p) => p.supplier.reverseCharge);
-    const rcmTaxable = round2(rcmPurchases.reduce((s, x) => s + Number(x.subtotal), 0));
+    // Reverse charge is a property of the bill (not of the supplier): the company pays that GST itself, in cash.
+    const rcm = purchaseInvoices.filter((p) => p.isReverseCharge);
+    const rcmCgst = sum(rcm, 'cgstAmount');
+    const rcmSgst = sum(rcm, 'sgstAmount');
+    const rcmIgst = sum(rcm, 'igstAmount');
 
     return {
       outwardSupplies: { taxableValue: outTaxable, cgst: outCgst, sgst: outSgst, igst: outIgst },
       eligibleItc: { cgst: itcCgst, sgst: itcSgst, igst: itcIgst },
-      inwardReverseCharge: { taxableValue: rcmTaxable, count: rcmPurchases.length },
+      blockedItc: { cgst: itc('cgstAmount', false), sgst: itc('sgstAmount', false), igst: itc('igstAmount', false) },
+      inwardReverseCharge: {
+        taxableValue: sum(rcm, 'subtotal'),
+        count: rcm.length,
+        cgst: rcmCgst,
+        sgst: rcmSgst,
+        igst: rcmIgst,
+      },
       netTaxPayable: {
         cgst: round2(outCgst - itcCgst),
         sgst: round2(outSgst - itcSgst),
         igst: round2(outIgst - itcIgst),
         total: round2(outCgst + outSgst + outIgst - (itcCgst + itcSgst + itcIgst)),
       },
+      reverseChargePayableInCash: round2(rcmCgst + rcmSgst + rcmIgst),
     };
   }
 

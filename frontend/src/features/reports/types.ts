@@ -1,0 +1,106 @@
+export interface PartyRef {
+  id: string;
+  code: string;
+  name: string;
+  gstin?: string | null;
+}
+
+export interface RegisterRow {
+  id: string;
+  code: string;
+  billNo?: string;
+  postingDate: string;
+  supplier?: PartyRef;
+  customer?: PartyRef;
+  subtotal: number;
+  cgstAmount: number;
+  sgstAmount: number;
+  igstAmount: number;
+  tdsAmount?: number;
+  totalAmount: number;
+  outstandingAmount?: number;
+}
+
+export interface Register {
+  summary: Record<string, number>;
+  invoices: RegisterRow[];
+  debitNotes?: RegisterRow[];
+  creditNotes?: RegisterRow[];
+}
+
+export interface DueRow {
+  invoiceId: string;
+  code: string;
+  billNo?: string;
+  postingDate: string;
+  supplier?: PartyRef;
+  customer?: PartyRef;
+  totalAmount: number;
+  paidAmount: number;
+  outstandingAmount: number;
+}
+
+export interface Outstanding {
+  totalReceivable: number;
+  totalPayable: number;
+  receivables: DueRow[];
+  payables: DueRow[];
+}
+
+export interface GstRow {
+  code: string;
+  postingDate: string;
+  customerName: string;
+  gstin?: string | null;
+  againstInvoice?: string;
+  taxableValue: number;
+  cgst: number;
+  sgst: number;
+  igst: number;
+  invoiceValue?: number;
+  noteValue?: number;
+}
+
+export interface HsnRow {
+  hsnCode: string;
+  description: string;
+  uom: string;
+  totalQty: number;
+  taxableValue: number;
+  cgst: number;
+  sgst: number;
+  igst: number;
+}
+
+export interface Gstr1 {
+  b2b: GstRow[];
+  b2c: GstRow[];
+  cdnr: GstRow[];
+  hsnSummary: HsnRow[];
+}
+
+export interface Tax3 {
+  cgst: number;
+  sgst: number;
+  igst: number;
+}
+
+export interface Gstr3b {
+  outwardSupplies: Tax3 & { taxableValue: number };
+  eligibleItc: Tax3;
+  blockedItc?: Tax3;
+  inwardReverseCharge: { taxableValue: number; count: number } & Partial<Tax3>;
+  netTaxPayable: Tax3 & { total: number };
+  reverseChargePayableInCash?: number;
+}
+
+export interface HsnSummary {
+  outward: HsnRow[];
+  inward: HsnRow[];
+}
+
+/** What the accounting engine (ERPNext) returns for its reports. */
+export interface ErpReport {
+  columns: unknown[];
+  result: unknown[];
+}

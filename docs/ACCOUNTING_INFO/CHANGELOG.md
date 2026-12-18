@@ -8,3 +8,4 @@
 | 2026-12-18 | Added CA_QUESTIONS.md: single list of open questions for the CA |
 | 2026-12-18 | Purchases and Sales screens added to the app; the bill form shows reverse charge and TDS in plain words and the receipt form takes the TDS a customer deducted. No rule changed |
 | 2026-12-18 | Inventory screen (stock now and movements) added; no accounting rule changed |
+| 2026-12-18 | Reports screen added. GSTR-3B now counts credit only on lines marked claimable, shows blocked credit apart, reads reverse charge from the bill and shows it as cash payable; questions 14-15 added for the CA |
