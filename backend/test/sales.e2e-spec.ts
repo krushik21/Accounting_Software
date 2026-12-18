@@ -376,6 +376,12 @@ describe.skipIf(!DB)('Sales (e2e, real database)', () => {
     expect(cn.body.data.code).toBe('CN-0001');
     expect(cn.body.data.erpName).toBe('ACC-CN-CN-0001');
     expect(cn.body.data.totalAmount).toBe(2100);
+    // Notes together may not return more than was invoiced (5 already on this note).
+    const invoicedQty = Number((await get(`/api/sales-invoices/${siId}`).expect(200)).body.data.items[0].qty);
+    await post('/api/credit-notes', {
+      salesInvoiceId: siId, postingDate: '2026-12-16', reason: 'Too much',
+      items: [{ siItemId, qty: invoicedQty - 4 }],
+    }).expect(400);
     await post(`/api/credit-notes/${cn.body.data.id}/submit`).expect(200);
     await worker.drain();
 

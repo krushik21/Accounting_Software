@@ -356,6 +356,11 @@ describe.skipIf(!DB)('Purchase (e2e, real database)', () => {
     }).expect(201);
     expect(dn.body.data.code).toBe('DN-0001');
     expect(dn.body.data.totalAmount).toBe(2625);
+    // Notes together may not return more than was invoiced: 100 invoiced, 10 already on this note.
+    await post('/api/debit-notes', {
+      purchaseInvoiceId: piId, postingDate: '2026-12-16', reason: 'Too much',
+      items: [{ piItemId, qty: 91 }],
+    }).expect(400);
     await post(`/api/debit-notes/${dn.body.data.id}/submit`).expect(200);
     await worker.drain();
 

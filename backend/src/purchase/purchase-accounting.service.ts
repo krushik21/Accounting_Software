@@ -8,6 +8,7 @@ import { HttpStatus, Injectable, Logger } from '@nestjs/common';
 import { AccountingEngineClient } from '../accounting-engine/accounting-engine.client.js';
 import type { RequestContext } from '../auth/auth.service.js';
 import { AppError, ErrorCode } from '../common/error-codes.js';
+import { noteQtyProblem } from '../common/tax/note-quantity.js';
 import { nextDocCode } from '../common/doc-number.js';
 import { billQtyProblem } from '../common/tax/bill-quantity.js';
 import { Prisma, type Company } from '../generated/prisma/client.js';
@@ -379,16 +380,26 @@ export class PurchaseAccountingService {
       if (!pi) throw notFound('Purchase invoice');
       if (pi.status !== 'SUBMITTED') throw conflict('Purchase invoice must be SUBMITTED before creating a debit note');
 
-      const lines = dto.items.map((reqLine) => {
+      const lines = [];
+      for (const reqLine of dto.items) {
         const piItem = pi.items.find((x) => x.id === reqLine.piItemId);
         if (!piItem) throw notFound('Purchase invoice line');
-        if (reqLine.qty > Number(piItem.qty)) {
-          throw invalid(`Debit note qty (${reqLine.qty}) exceeds invoiced qty (${piItem.qty})`);
-        }
+        // Atomic increment first, then check: earlier notes (and drafts) count, concurrent saves cannot both pass.
+        const after = await tx.purchaseInvoiceItem.update({
+          where: { id: piItem.id },
+          data: { debitedQty: { increment: reqLine.qty } },
+        });
+        const problem = noteQtyProblem({
+          requested: reqLine.qty,
+          invoiced: Number(piItem.qty),
+          alreadyNoted: Number(after.debitedQty) - reqLine.qty,
+          noun: 'Debit note',
+        });
+        if (problem) throw invalid(problem);
         const rate = Number(piItem.rate);
         const amount = round2(reqLine.qty * rate);
         const ratio = Number(piItem.qty) > 0 ? reqLine.qty / Number(piItem.qty) : 0;
-        return {
+        lines.push({
           piItemId: piItem.id,
           itemId: piItem.itemId,
           uomId: piItem.uomId,
@@ -399,8 +410,8 @@ export class PurchaseAccountingService {
           cgstAmount: round2(Number(piItem.cgstAmount) * ratio),
           sgstAmount: round2(Number(piItem.sgstAmount) * ratio),
           igstAmount: round2(Number(piItem.igstAmount) * ratio),
-        };
-      });
+        });
+      }
       const subtotal = round2(lines.reduce((s, x) => s + x.amount, 0));
       const cgstAmount = round2(lines.reduce((s, x) => s + x.cgstAmount, 0));
       const sgstAmount = round2(lines.reduce((s, x) => s + x.sgstAmount, 0));
@@ -490,6 +501,7 @@ export class PurchaseAccountingService {
         return serDn(synced);
       } catch (e) {
         if (e instanceof AppError && !e.retryable) {
+          await this.releaseDebitedQty(full.id);
           await this.prisma.debitNote.delete({ where: { id: full.id } });
           throw e;
         }
@@ -707,6 +719,17 @@ export class PurchaseAccountingService {
       } else if (l.poItemId) {
         await this.prisma.purchaseOrderItem.update({ where: { id: l.poItemId }, data: { billedQty: { decrement: l.qty } } });
       }
+    }
+  }
+
+  /** Gives the quantity back when a debit note is removed (the accounting engine refused it). */
+  private async releaseDebitedQty(debitNoteId: string) {
+    const items = await this.prisma.debitNoteItem.findMany({ where: { debitNoteId } });
+    for (const l of items) {
+      await this.prisma.purchaseInvoiceItem.update({
+        where: { id: l.piItemId },
+        data: { debitedQty: { decrement: l.qty } },
+      });
     }
   }
 
