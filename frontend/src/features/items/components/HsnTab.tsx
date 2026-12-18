@@ -23,7 +23,7 @@ import type { HsnCode, ItemType } from '../types/items.types';
 import { HsnCreateDrawer } from './HsnCreateDrawer';
 import { HsnEditDialog } from './HsnEditDialog';
 import { HsnRateDrawer } from './HsnRateDrawer';
-import { formatRateBand, inr } from './hsnRates';
+import { formatRateBand } from './hsnRates';
 
 export { formatRateBand } from './hsnRates';
 
