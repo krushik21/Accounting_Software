@@ -14,8 +14,13 @@ import { Drawer, DrawerForm } from '@/components/ui/drawer';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
-import { useMasterList, usePaymentTerms } from '@/features/masters/hooks/useMasters';
+import {
+  useMasterList,
+  useMasterSettings,
+  usePaymentTerms,
+} from '@/features/masters/hooks/useMasters';
 import { applyServerFieldErrors, onInvalidSubmit } from '@/lib/form-errors';
+import { toast } from '@/lib/toast';
 import { parseMoney } from '@/lib/money';
 import { allowAlphanumericUpperOnly, allowDigitsOnly } from '@/lib/input-sanitizers';
 import { GST_STATES, gstinProblem, panFromGstin } from '@/lib/validators/india';
@@ -149,6 +154,12 @@ export function PartyFormDrawer({
   const update = useUpdateParty(kind);
   const [serverError, setServerError] = useState<ApiClientError | null>(null);
 
+  const { data: settings } = useMasterSettings();
+  // A new customer needs a group and a territory: if the company has no default for one, the user must pick it.
+  const defaultGroupId = kind === 'customer' ? settings?.defaultCustomerGroupId : null;
+  const noDefaultGroup = kind === 'customer' && !editing && Boolean(settings) && !defaultGroupId;
+  const noDefaultTerritory =
+    kind === 'customer' && !editing && Boolean(settings) && !settings?.defaultTerritoryId;
   const { data: groups } = useMasterList(kind === 'customer' ? 'CUSTOMER_GROUP' : 'SUPPLIER_GROUP');
   const { data: territories } = useMasterList('TERRITORY');
   const { data: terms } = usePaymentTerms();
@@ -190,6 +201,25 @@ export function PartyFormDrawer({
 
   const onSubmit = handleSubmit((v) => {
     setServerError(null);
+    let missing = false;
+    if (noDefaultGroup && !v.groupId) {
+      setError('groupId', {
+        message:
+          'Select a customer group (no company default is set; you can set one in Default Masters)',
+      });
+      missing = true;
+    }
+    if (noDefaultTerritory && !v.territoryId) {
+      setError('territoryId', {
+        message:
+          'Select a territory (no company default is set; you can set one in Default Masters)',
+      });
+      missing = true;
+    }
+    if (missing) {
+      toast.error('The form is not saved yet: please fix the highlighted fields');
+      return;
+    }
     const gstin = needsGstin ? v.gstin.trim().toUpperCase() : '';
     const str = (x: string) => (x.trim() ? x.trim() : null);
     const body: Record<string, unknown> = {
@@ -299,13 +329,15 @@ export function PartyFormDrawer({
                 <FormField
                   label={`${LABEL[kind]} Group`}
                   htmlFor="groupId"
-                  required={kind === 'supplier'}
-                  description={kind === 'customer' ? 'Blank = company default' : undefined}
+                  required={kind === 'supplier' || noDefaultGroup}
+                  description={
+                    kind === 'customer' && !noDefaultGroup ? 'Blank = company default' : undefined
+                  }
                   error={errors.groupId?.message}
                 >
                   <Select id="groupId" {...register('groupId')}>
                     <option value="">
-                      {kind === 'customer' ? 'Default group' : 'Select group'}
+                      {kind === 'customer' && !noDefaultGroup ? 'Default group' : 'Select group'}
                     </option>
                     {activeGroups.map((g) => (
                       <option key={g.id} value={g.id}>
@@ -318,11 +350,14 @@ export function PartyFormDrawer({
                   <FormField
                     label="Territory"
                     htmlFor="territoryId"
-                    description="Blank = company default"
+                    required={noDefaultTerritory}
+                    description={noDefaultTerritory ? undefined : 'Blank = company default'}
                     error={errors.territoryId?.message}
                   >
                     <Select id="territoryId" {...register('territoryId')}>
-                      <option value="">Default territory</option>
+                      <option value="">
+                        {noDefaultTerritory ? 'Select territory' : 'Default territory'}
+                      </option>
                       {activeTerritories.map((t) => (
                         <option key={t.id} value={t.id}>
                           {t.name}

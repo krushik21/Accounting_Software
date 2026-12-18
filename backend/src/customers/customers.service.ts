@@ -108,8 +108,8 @@ export class CustomersService {
       const settings = await tx.companySettings.findUnique({ where: { companyId: company.id } });
       const groupId = dto.customerGroupId ?? settings?.defaultCustomerGroupId ?? null;
       const territoryId = dto.territoryId ?? settings?.defaultTerritoryId ?? null;
-      if (!groupId) throw invalid('customerGroupId is required (no default customer group is set)');
-      if (!territoryId) throw invalid('territoryId is required (no default territory is set)');
+      if (!groupId) throw invalid('Select a customer group (no company default is set)');
+      if (!territoryId) throw invalid('Select a territory (no company default is set)');
 
       await this.requireActiveList(tx, groupId, 'CUSTOMER_GROUP', 'Customer group');
       await this.requireActiveList(tx, territoryId, 'TERRITORY', 'Territory');
