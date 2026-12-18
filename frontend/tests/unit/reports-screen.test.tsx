@@ -37,6 +37,17 @@ const DATA: Record<string, unknown> = {
     ],
     creditNotes: [],
   },
+  'reports/general-ledger': {
+    columns: [{ label: 'Voucher', fieldname: 'v', fieldtype: 'Data' }],
+    result: [{ v: 'SINV-0001' }],
+  },
+  suppliers: { suppliers: [], total: 0, page: 1, pageSize: 200 },
+  customers: {
+    customers: [{ id: 'c1', code: 'CUS-1', name: 'Shah Garments' }],
+    total: 1,
+    page: 1,
+    pageSize: 200,
+  },
   'reports/trial-balance': {
     columns: [
       { label: 'Account', fieldname: 'account', fieldtype: 'Data' },
@@ -111,5 +122,31 @@ describe('Reports screen', () => {
     fireEvent.change(document.getElementById('from')!, { target: { value: '2027-05-01' } });
     expect(await screen.findByText(/Pick a start date on or before/)).toBeInTheDocument();
     expect(urls).toHaveLength(0);
+  });
+
+  it('limits the general ledger to one customer by sending the customer id', async () => {
+    renderIt();
+    fireEvent.click(await screen.findByRole('button', { name: 'Books of account' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'General ledger' }));
+    await screen.findByText('SINV-0001');
+    fireEvent.change(
+      document.querySelector('select:has(option[value="Customer"])') as HTMLSelectElement,
+      { target: { value: 'Customer' } },
+    );
+    await screen.findByText('Customer');
+    const find = () => {
+      const el = document.querySelector(
+        'select:has(option[value="c1"])',
+      ) as HTMLSelectElement | null;
+      if (!el) throw new Error('customer list not shown yet');
+      return el;
+    };
+    const sel = await vi.waitFor(find);
+    fireEvent.change(sel, { target: { value: 'c1' } });
+    await vi.waitFor(() =>
+      expect(urls.some((u) => u.includes('partyType=Customer') && u.includes('partyId=c1'))).toBe(
+        true,
+      ),
+    );
   });
 });

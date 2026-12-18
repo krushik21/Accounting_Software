@@ -12726,6 +12726,8 @@ export interface operations {
         toDate?: string;
         partyType?: 'Customer' | 'Supplier';
         party?: string;
+        /** @description A customer or supplier of this app (needs partyType). Its accounting name is looked up for you */
+        partyId?: string;
       };
       header?: never;
       path?: never;

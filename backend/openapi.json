@@ -27236,6 +27236,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "partyId",
+            "required": false,
+            "in": "query",
+            "description": "A customer or supplier of this app (needs partyType). Its accounting name is looked up for you",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {

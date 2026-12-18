@@ -363,8 +363,29 @@ export class ReportsService {
     const co = await this.readyCompany();
     const { fromDate, toDate } = defaultFyRange(q.fromDate, q.toDate);
     const qs = new URLSearchParams({ fromDate, toDate });
+    let party = q.party;
+    if (q.partyId) {
+      if (!q.partyType) {
+        throw new AppError(ErrorCode.VALIDATION_FAILED, 'partyType is required with partyId', HttpStatus.BAD_REQUEST);
+      }
+      const row =
+        q.partyType === 'Customer'
+          ? await this.prisma.customer.findUnique({ where: { id: q.partyId }, select: { erpName: true } })
+          : await this.prisma.supplier.findUnique({ where: { id: q.partyId }, select: { erpName: true } });
+      if (!row) {
+        throw new AppError(ErrorCode.NOT_FOUND, `${q.partyType} not found`, HttpStatus.NOT_FOUND);
+      }
+      if (!row.erpName) {
+        throw new AppError(
+          ErrorCode.CONFLICT_STATE,
+          `This ${q.partyType.toLowerCase()} is not in accounting yet: wait for its sync to succeed`,
+          HttpStatus.CONFLICT,
+        );
+      }
+      party = row.erpName;
+    }
     if (q.partyType) qs.set('partyType', q.partyType);
-    if (q.party) qs.set('party', q.party);
+    if (party) qs.set('party', party);
     return this.engine.request(
       'GET',
       `/reports/accounting/${kind}?${qs.toString()}`,
