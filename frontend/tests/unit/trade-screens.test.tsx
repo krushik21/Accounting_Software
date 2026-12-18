@@ -127,6 +127,10 @@ vi.mock('@/services/api/client/browser-api-client', () => ({
     },
     post: (url: string, body: unknown) => {
       calls.post.push({ url, body });
+      if (url.endsWith('/submit'))
+        return Promise.reject(
+          new Error('Insufficient stock for delivery (available: 0, requested: 5)'),
+        );
       return Promise.resolve({ id: 'new', code: 'PO-0002', status: 'DRAFT' });
     },
   },

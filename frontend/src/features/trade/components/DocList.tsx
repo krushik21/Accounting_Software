@@ -6,6 +6,7 @@ import { useMemo, useState } from 'react';
 import { FilterBar } from '@/components/common/FilterBar';
 import { SearchInput } from '@/components/common/SearchInput';
 import { StatusBadge } from '@/components/common/StatusBadge';
+import { ErrorBanner } from '@/components/forms/ErrorBanner';
 import { ConfirmDialog } from '@/components/feedback/ConfirmDialog';
 import { DataTable } from '@/components/tables/DataTable';
 import { Button } from '@/components/ui/button';
@@ -172,6 +173,9 @@ export function DocList({ kind }: { kind: DocKind }) {
         emptyDescription={`Create the first ${kind.label.toLowerCase()} with the button above.`}
         onRowClick={setViewing}
       />
+
+      {/* a failed submit / cancel / retry must be seen: show the server's reason as a toast */}
+      <ErrorBanner error={submitM.error ?? cancelM.error ?? retryM.error} />
 
       {creating ? <Form kind={kind} open onClose={() => setCreating(false)} /> : null}
       <DocViewDrawer kind={kind} doc={viewing} onClose={() => setViewing(null)} />
