@@ -211,10 +211,21 @@ export class CreatePurchaseInvoiceDto {
   @IsUUID('4')
   paymentTermsId?: string | null;
 
-  @ApiPropertyOptional({ default: false })
+  @ApiPropertyOptional({
+    description:
+      'Deduct TDS on this bill. Default: yes when the supplier has a TDS section, otherwise no.',
+  })
   @IsOptional()
   @IsBoolean()
   applyTds?: boolean;
+
+  @ApiPropertyOptional({
+    description:
+      'Reverse charge on this bill (GST paid by the company, not to the supplier). Default: the supplier\'s reverse-charge setting.',
+  })
+  @IsOptional()
+  @IsBoolean()
+  isReverseCharge?: boolean;
 
   @ApiPropertyOptional()
   @IsOptional()

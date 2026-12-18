@@ -71,6 +71,8 @@ export class SalesInvoiceSyncHandler implements SyncHandler, OnModuleInit {
       customerErpName: inv.customer.erpName,
       postingDate: inv.postingDate.toISOString().slice(0, 10),
       paymentTerms: inv.paymentTerms?.erpName ?? null,
+      placeOfSupply: inv.placeOfSupply,
+      isExport: inv.isExport,
       cgstAmount: Number(inv.cgstAmount),
       sgstAmount: Number(inv.sgstAmount),
       igstAmount: Number(inv.igstAmount),

@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { ErpNextClient } from '../erpnext/erpnext.client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { requireActiveTenant } from '../tenants/active-tenant.js';
+import { placeOfSupplyLabel } from '../companies/india-states.js';
 import type { DebitNoteDto, PurchaseInvoiceDto, SupplierPaymentDto } from './dto/purchase.dto.js';
 
 interface ErpCompany {
@@ -72,6 +73,7 @@ export class PurchaseService {
       }
     }
     const taxes = this.buildInputGstTaxes(co.abbr, dto.cgstAmount, dto.sgstAmount, dto.igstAmount);
+    const pos = placeOfSupplyLabel(dto.placeOfSupply);
     const doc = await this.erp.insertDoc<ErpPurchaseInvoice>('Purchase Invoice', {
       title: `${dto.code} - ${dto.supplierErpName}`,
       company: co.name,
@@ -89,6 +91,8 @@ export class PurchaseService {
       credit_to: co.default_payable_account || `Creditors - ${co.abbr}`,
       ...(dto.paymentTerms ? { payment_terms_template: dto.paymentTerms } : {}),
       apply_tds: dto.applyTds ? 1 : 0,
+      ...(dto.isReverseCharge ? { is_reverse_charge: 1 } : {}),
+      ...(pos ? { place_of_supply: pos } : {}),
       ...(dto.applyTds && dto.tdsCategory ? { tax_withholding_category: dto.tdsCategory } : {}),
       items: dto.items.map((i) => ({
         item_code: i.itemCode,

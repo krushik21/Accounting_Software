@@ -87,6 +87,8 @@ export class PurchaseInvoiceSyncHandler implements SyncHandler, OnModuleInit {
         paymentTerms: inv.paymentTerms?.erpName ?? null,
         applyTds: inv.applyTds,
         tdsCategory: inv.tdsCategory?.erpName ?? null,
+        isReverseCharge: inv.isReverseCharge,
+        placeOfSupply: inv.placeOfSupply,
         cgstAmount: Number(inv.cgstAmount),
         sgstAmount: Number(inv.sgstAmount),
         igstAmount: Number(inv.igstAmount),

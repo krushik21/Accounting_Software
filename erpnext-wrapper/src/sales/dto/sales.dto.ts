@@ -2,6 +2,7 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
   IsArray,
+  IsBoolean,
   IsIn,
   IsNumber,
   IsOptional,
@@ -52,6 +53,16 @@ export class SalesInvoiceDto {
   @IsOptional()
   @IsString()
   paymentTerms?: string | null;
+
+  @ApiPropertyOptional({ description: 'GST state code of the place of supply; 96 = export' })
+  @IsOptional()
+  @IsString()
+  placeOfSupply?: string | null;
+
+  @ApiPropertyOptional({ description: 'Zero-rated export under LUT' })
+  @IsOptional()
+  @IsBoolean()
+  isExport?: boolean;
 
   @ApiProperty()
   @IsNumber()

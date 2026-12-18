@@ -1,3 +1,4 @@
+import { decideSalesGst } from '../common/tax/tax-rules.js';
 import { HttpStatus, Injectable, Logger } from '@nestjs/common';
 import { AccountingEngineClient } from '../accounting-engine/accounting-engine.client.js';
 import type { RequestContext } from '../auth/auth.service.js';
@@ -70,7 +71,7 @@ export class SalesAccountingService {
     const created = await this.prisma.$transaction(async (tx) => {
       const cust = await tx.customer.findUnique({
         where: { id: dto.customerId },
-        include: { addresses: { where: { addressType: 'BILLING', isPrimary: true, isActive: true } } },
+        include: { addresses: { where: { isPrimary: true, isActive: true } } },
       });
       if (!cust) throw notFound('Customer');
       if (!cust.isActive) throw conflict(`Customer "${cust.name}" is disabled`);
@@ -96,8 +97,19 @@ export class SalesAccountingService {
         }
       }
 
-      const custState = cust.addresses[0]?.stateCode ?? co.stateCode;
-      const intraState = custState === co.stateCode;
+      // Place of supply of goods = where they are delivered: the primary shipping address if the
+      // customer has one, otherwise the billing address.
+      const shipTo =
+        cust.addresses.find((a) => a.addressType === 'SHIPPING') ??
+        cust.addresses.find((a) => a.addressType === 'BILLING');
+      const gst = decideSalesGst({
+        customerCategory: cust.gstCategory,
+        shipToStateCode: shipTo?.stateCode ?? co.stateCode,
+        companyStateCode: co.stateCode,
+        hasLut: Boolean(settings?.lutNo),
+      });
+      if (gst.problem) throw invalid(gst.problem);
+      const intraState = gst.mode === 'CGST_SGST';
       const postingDate = new Date(dto.postingDate);
 
       const lines = [];
@@ -112,7 +124,9 @@ export class SalesAccountingService {
         if (!uom || uom.listType !== 'UOM') throw notFound('Unit');
 
         const amount = round2(l.qty * l.rate);
-        const gstRate = resolveGstRate(item.hsnCode.rates, postingDate, l.rate);
+        // Zero-rated export under LUT: no GST is charged.
+        const gstRate =
+          gst.mode === 'NONE' ? 0 : resolveGstRate(item.hsnCode.rates, postingDate, l.rate);
         const taxAmt = round2((amount * gstRate) / 100);
         const cgstAmount = intraState ? round2(taxAmt / 2) : 0;
         const sgstAmount = intraState ? round2(taxAmt - cgstAmount) : 0;
@@ -160,6 +174,8 @@ export class SalesAccountingService {
           deliveryNoteId: dto.deliveryNoteId ?? null,
           postingDate,
           paymentTermsId: dto.paymentTermsId ?? cust.paymentTermsId ?? null,
+          placeOfSupply: gst.placeOfSupply,
+          isExport: gst.zeroRated,
           subtotal,
           cgstAmount,
           sgstAmount,
@@ -201,6 +217,8 @@ export class SalesAccountingService {
             customerErpName: full.customer.erpName,
             postingDate: full.postingDate.toISOString().slice(0, 10),
             paymentTerms: full.paymentTerms?.erpName ?? null,
+            placeOfSupply: full.placeOfSupply,
+            isExport: full.isExport,
             cgstAmount: Number(full.cgstAmount),
             sgstAmount: Number(full.sgstAmount),
             igstAmount: Number(full.igstAmount),

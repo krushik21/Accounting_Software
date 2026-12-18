@@ -1,3 +1,9 @@
+import {
+  decidePurchaseGst,
+  decideTds,
+  msmePaymentWarning,
+  payableToSupplier,
+} from '../common/tax/tax-rules.js';
 import { HttpStatus, Injectable, Logger } from '@nestjs/common';
 import { AccountingEngineClient } from '../accounting-engine/accounting-engine.client.js';
 import type { RequestContext } from '../auth/auth.service.js';
@@ -68,6 +74,8 @@ export class PurchaseAccountingService {
 
   async createInvoice(actorId: string, dto: CreatePurchaseInvoiceDto, ctx: RequestContext) {
     const co = await this.readyCompany();
+    /** Non-blocking tax notes returned with the invoice (TDS without PAN, MSME credit period, …). */
+    const warnings: string[] = [];
     const created = await this.prisma.$transaction(async (tx) => {
       const sup = await tx.supplier.findUnique({
         where: { id: dto.supplierId },
@@ -103,8 +111,19 @@ export class PurchaseAccountingService {
         if (dup) throw conflict(`Supplier bill number "${dto.billNo}" already exists for "${sup.name}"`);
       }
 
+      if (sup.gstCategory === 'OVERSEAS') {
+        throw invalid('Purchases from overseas suppliers (imports) are not supported yet');
+      }
       const supState = sup.addresses[0]?.stateCode ?? co.stateCode;
-      const intraState = supState === co.stateCode;
+      const reverseCharge = dto.isReverseCharge ?? sup.reverseCharge;
+      const gst = decidePurchaseGst({
+        supplierCategory: sup.gstCategory,
+        supplierStateCode: supState,
+        companyStateCode: co.stateCode,
+        reverseCharge,
+      });
+      if (gst.note) warnings.push(gst.note);
+      const intraState = gst.mode === 'CGST_SGST';
       const postingDate = new Date(dto.postingDate);
 
       const lines = [];
@@ -119,7 +138,9 @@ export class PurchaseAccountingService {
         if (!uom || uom.listType !== 'UOM') throw notFound('Unit');
 
         const amount = round2(l.qty * l.rate);
-        const gstRate = resolveGstRate(item.hsnCode.rates, postingDate, l.rate);
+        // No GST on a bill of supply (composition / unregistered supplier without reverse charge).
+        const gstRate =
+          gst.mode === 'NONE' ? 0 : resolveGstRate(item.hsnCode.rates, postingDate, l.rate);
         const taxAmt = round2((amount * gstRate) / 100);
         const cgstAmount = intraState ? round2(taxAmt / 2) : 0;
         const sgstAmount = intraState ? round2(taxAmt - cgstAmount) : 0;
@@ -143,12 +164,26 @@ export class PurchaseAccountingService {
       const cgstAmount = round2(lines.reduce((s, x) => s + x.cgstAmount, 0));
       const sgstAmount = round2(lines.reduce((s, x) => s + x.sgstAmount, 0));
       const igstAmount = round2(lines.reduce((s, x) => s + x.igstAmount, 0));
-      const totalAmount = round2(subtotal + cgstAmount + sgstAmount + igstAmount);
+      // Under reverse charge GST is the company's own liability: it is not added to what we owe the supplier.
+      const totalAmount = payableToSupplier(subtotal, cgstAmount + sgstAmount + igstAmount, gst);
 
-      const applyTds = dto.applyTds ?? false;
+      const tds = decideTds({
+        requested: dto.applyTds,
+        supplierTdsCategoryId: sup.tdsCategoryId,
+        supplierPan: sup.pan,
+      });
+      warnings.push(...tds.warnings);
+      const applyTds = tds.apply;
       const tdsCategoryId = applyTds ? (dto.tdsCategoryId ?? sup.tdsCategoryId ?? null) : null;
       if (applyTds && !tdsCategoryId) {
         throw invalid('tdsCategoryId is required when applyTds is true');
+      }
+
+      const terms = dto.paymentTermsId ?? sup.paymentTermsId;
+      if (terms) {
+        const pt = await tx.paymentTermsTemplate.findUnique({ where: { id: terms } });
+        const msme = pt ? msmePaymentWarning(sup.msmeType, pt.creditDays) : null;
+        if (msme) warnings.push(msme);
       }
 
       const count = await tx.purchaseInvoice.count({ where: { companyId: co.id } });
@@ -167,6 +202,8 @@ export class PurchaseAccountingService {
           applyTds,
           tdsCategoryId,
           tdsCategoryType: tdsCategoryId ? 'TDS_CATEGORY' : null,
+          isReverseCharge: gst.reverseCharge,
+          placeOfSupply: gst.placeOfSupply,
           subtotal,
           cgstAmount,
           sgstAmount,
@@ -223,6 +260,8 @@ export class PurchaseAccountingService {
             paymentTerms: full.paymentTerms?.erpName ?? null,
             applyTds: full.applyTds,
             tdsCategory: full.tdsCategory?.erpName ?? null,
+            isReverseCharge: full.isReverseCharge,
+            placeOfSupply: full.placeOfSupply,
             cgstAmount: Number(full.cgstAmount),
             sgstAmount: Number(full.sgstAmount),
             igstAmount: Number(full.igstAmount),
@@ -235,7 +274,10 @@ export class PurchaseAccountingService {
             })),
           },
         );
-        const total = res.totalAmount ?? Number(full.totalAmount);
+        // Reverse charge: the GST is not owed to the supplier, so keep our own payable total.
+        const total = full.isReverseCharge
+          ? Number(full.totalAmount)
+          : (res.totalAmount ?? Number(full.totalAmount));
         const tds = res.tdsAmount ?? 0;
         const synced = await this.prisma.purchaseInvoice.update({
           where: { id: full.id },
@@ -253,7 +295,7 @@ export class PurchaseAccountingService {
           },
           include: PI_INCLUDE,
         });
-        return serPi(synced);
+        return { ...serPi(synced), warnings };
       } catch (e) {
         if (e instanceof AppError && !e.retryable) {
           await this.prisma.purchaseInvoice.delete({ where: { id: full.id } });
@@ -265,11 +307,11 @@ export class PurchaseAccountingService {
           data: { syncStatus: 'RETRY_REQUIRED', syncError: errMsg },
           include: PI_INCLUDE,
         });
-        return serPi(marked);
+        return { ...serPi(marked), warnings };
       }
     }
 
-    return serPi(created);
+    return { ...serPi(created), warnings };
   }
 
   async submitInvoice(actorId: string, id: string, ctx: RequestContext) {
