@@ -8,6 +8,8 @@ import { ErrorState } from '@/components/feedback/ErrorState';
 import { LoadingState } from '@/components/feedback/LoadingState';
 import { FormField } from '@/components/forms/FormField';
 import { Input } from '@/components/ui/input';
+import { useParties } from '@/features/parties/hooks/useParties';
+import { Select } from '@/components/ui/select';
 import { cn } from '@/lib/utils';
 import { ApiClientError } from '@/services/api/api-error';
 import { reportsApi } from './api';
@@ -25,6 +27,38 @@ const pill = (on: boolean) =>
       ? 'bg-blue-600 text-white shadow-xs'
       : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900',
   );
+
+type LedgerParty = { type: '' | 'Customer' | 'Supplier'; id: string };
+
+/** Customers or suppliers to pick from (inactive ones too: their history still matters). */
+function PartyPicker({
+  type,
+  value,
+  onChange,
+}: {
+  type: 'Customer' | 'Supplier';
+  value: string;
+  onChange: (id: string) => void;
+}) {
+  const { data, isLoading } = useParties(type === 'Customer' ? 'customer' : 'supplier', {
+    pageSize: 200,
+  });
+  return (
+    <Select
+      id="ledger-party"
+      value={value}
+      disabled={isLoading}
+      onChange={(e) => onChange(e.target.value)}
+    >
+      <option value="">{isLoading ? 'Loading…' : `All ${type.toLowerCase()}s`}</option>
+      {(data?.parties ?? []).map((p) => (
+        <option key={p.id} value={p.id}>
+          {p.name} ({p.code})
+        </option>
+      ))}
+    </Select>
+  );
+}
 
 function View({ def, data }: { def: ReportDef; data: unknown }) {
   switch (def.id) {
@@ -49,18 +83,26 @@ export function ReportsModule() {
   const [group, setGroup] = useState(GROUPS[0]!.id);
   const [reportId, setReportId] = useState(REPORTS[0]!.id);
   const [range, setRange] = useState<Range>(financialYear());
+  const [party, setParty] = useState<LedgerParty>({ type: '', id: '' });
 
   const inGroup = REPORTS.filter((r) => r.group === group);
   const def = REPORTS.find((r) => r.id === reportId) ?? inGroup[0]!;
   const rangeOk = !def.dates || (range.from !== '' && range.to !== '' && range.from <= range.to);
 
   const { data, isLoading, isFetching, error, refetch } = useQuery({
-    queryKey: ['report', def.id, def.dates ? range : null],
+    queryKey: [
+      'report',
+      def.id,
+      def.dates ? range : null,
+      def.id === 'general-ledger' ? party : null,
+    ],
     queryFn: () =>
-      reportsApi.get<unknown>(
-        def.path,
-        def.dates ? { fromDate: range.from, toDate: range.to } : {},
-      ),
+      reportsApi.get<unknown>(def.path, {
+        ...(def.dates ? { fromDate: range.from, toDate: range.to } : {}),
+        ...(def.id === 'general-ledger' && party.type
+          ? { partyType: party.type, partyId: party.id || undefined }
+          : {}),
+      }),
     enabled: rangeOk,
     // keep the old figures on screen while new dates load, but never another report's data
     placeholderData: (prev, prevQuery) => (prevQuery?.queryKey[1] === def.id ? prev : undefined),
@@ -155,6 +197,31 @@ export function ReportsModule() {
           </div>
           {isFetching && !isLoading ? (
             <span className="pb-2 text-xs text-slate-500">Updating…</span>
+          ) : null}
+        </div>
+      ) : null}
+
+      {def.id === 'general-ledger' ? (
+        <div className="flex flex-wrap items-end gap-3 rounded-xl border border-slate-200 bg-white p-3">
+          <FormField label="Whose ledger" htmlFor="ledger-type" className="w-52">
+            <Select
+              id="ledger-type"
+              value={party.type}
+              onChange={(e) => setParty({ type: e.target.value as LedgerParty['type'], id: '' })}
+            >
+              <option value="">All accounts</option>
+              <option value="Customer">One customer</option>
+              <option value="Supplier">One supplier</option>
+            </Select>
+          </FormField>
+          {party.type ? (
+            <FormField label={party.type} htmlFor="ledger-party" className="w-72">
+              <PartyPicker
+                type={party.type}
+                value={party.id}
+                onChange={(id) => setParty({ ...party, id })}
+              />
+            </FormField>
           ) : null}
         </div>
       ) : null}

@@ -52,4 +52,9 @@ export class GeneralLedgerQuery {
   @IsOptional()
   @IsString()
   party?: string;
+
+  @ApiPropertyOptional({ description: 'A customer or supplier of this app (needs partyType). Its accounting name is looked up for you' })
+  @IsOptional()
+  @IsUUID('4')
+  partyId?: string;
 }

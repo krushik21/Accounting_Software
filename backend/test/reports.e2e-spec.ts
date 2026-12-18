@@ -330,6 +330,13 @@ describe.skipIf(!DB)('Reports & GST (e2e, real database)', () => {
     await get('/api/reports/general-ledger').expect(200);
   });
 
+  it('general ledger can be limited to one customer by id', async () => {
+    await get(`/api/reports/general-ledger?partyType=Customer&partyId=${customerId}`).expect(200);
+    await get(`/api/reports/general-ledger?partyType=Supplier&partyId=${supplierId}`).expect(200);
+    await get(`/api/reports/general-ledger?partyId=${customerId}`).expect(400);
+    await get('/api/reports/general-ledger?partyType=Customer&partyId=00000000-0000-4000-8000-000000000000').expect(404);
+  });
+
   it('GSTR-3B keeps GST on a blocked-credit line out of the credit and shows it apart', async () => {
     const before = (await get('/api/reports/gst/gstr-3b').expect(200)).body.data;
     const pi = await post('/api/purchase-invoices', {
