@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { financialYearFor, GST_STATES } from './india-states.js';
+import { financialYearFor, GST_STATES, placeOfSupplyLabel } from './india-states.js';
 
 describe('financialYearFor (REQ-COM-004: April–March)', () => {
   it('April onwards belongs to the year starting that April', () => {
@@ -25,5 +25,17 @@ describe('GST state names', () => {
     expect(GST_STATES['24']).toBe('Gujarat');
     expect(GST_STATES['27']).toBe('Maharashtra');
     expect(GST_STATES['99']).toBeUndefined();
+  });
+});
+
+describe('placeOfSupplyLabel (India Compliance format)', () => {
+  it('formats state codes and exports', () => {
+    expect(placeOfSupplyLabel('24')).toBe('24-Gujarat');
+    expect(placeOfSupplyLabel('96')).toBe('96-Other Countries');
+  });
+  it('returns null for missing or unknown codes', () => {
+    expect(placeOfSupplyLabel(null)).toBeNull();
+    expect(placeOfSupplyLabel('')).toBeNull();
+    expect(placeOfSupplyLabel('99')).toBeNull();
   });
 });

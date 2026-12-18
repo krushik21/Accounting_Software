@@ -18,3 +18,7 @@
 | REQ-SAL-005 | Credit Note | Create Draft in our DB + ERPNext (`is_return: 1`, `docstatus: 0`) against submitted Sales Invoice, then Submit (`docstatus: 1`) | APPROVED |
 | REQ-SAL-006 | Customer Payment | Receive payment from customer (`REC-XXXX`) against one or more Sales Invoices; synced to ERPNext `Payment Entry` (`Receive`) | APPROVED |
 | REQ-SAL-007 | Stock & Sync | Local stock updates on Delivery/Return + outbox retry-sync for Sales Invoices, Credit Notes, and Customer Payments | APPROVED |
+
+## Tax rules (2026-12-18, see `docs/BRD/TAX_FLOW_AUDIT.md`)
+- Place of supply is the customer's primary shipping address state, else billing; same state = CGST+SGST, otherwise IGST. SEZ customers are charged IGST.
+- Overseas customers: zero-rated export under LUT, no GST; blocked when the company LUT number is empty. `placeOfSupply` and `isExport` are stored on the invoice.

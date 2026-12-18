@@ -71,6 +71,16 @@ export class PurchaseInvoiceDto {
   @IsString()
   tdsCategory?: string | null;
 
+  @ApiPropertyOptional({ description: 'Reverse charge bill (GST paid by the company)' })
+  @IsOptional()
+  @IsBoolean()
+  isReverseCharge?: boolean;
+
+  @ApiPropertyOptional({ description: 'GST state code of the place of supply, e.g. 24' })
+  @IsOptional()
+  @IsString()
+  placeOfSupply?: string | null;
+
   @ApiProperty()
   @IsNumber()
   @Min(0)

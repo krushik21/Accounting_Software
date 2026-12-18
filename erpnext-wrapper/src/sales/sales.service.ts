@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { ErpNextClient } from '../erpnext/erpnext.client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { requireActiveTenant } from '../tenants/active-tenant.js';
+import { placeOfSupplyLabel } from '../companies/india-states.js';
 import type { CreditNoteDto, CustomerPaymentDto, SalesInvoiceDto } from './dto/sales.dto.js';
 
 interface ErpCompany {
@@ -68,6 +69,7 @@ export class SalesService {
     }
 
     const taxes = this.buildOutputGstTaxes(co.abbr, dto.cgstAmount, dto.sgstAmount, dto.igstAmount);
+    const pos = placeOfSupplyLabel(dto.placeOfSupply);
     const doc = await this.erp.insertDoc<ErpSalesInvoice>('Sales Invoice', {
       title: `${dto.code} - ${dto.customerErpName}`,
       company: co.name,
@@ -82,6 +84,7 @@ export class SalesService {
       update_stock: 0,
       debit_to: co.default_receivable_account || `Debtors - ${co.abbr}`,
       ...(dto.paymentTerms ? { payment_terms_template: dto.paymentTerms } : {}),
+      ...(pos ? { place_of_supply: pos } : {}),
       items: dto.items.map((i) => ({
         item_code: i.itemCode,
         qty: i.qty,

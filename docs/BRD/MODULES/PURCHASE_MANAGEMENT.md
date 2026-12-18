@@ -19,3 +19,8 @@
 | REQ-PUR-005 | Debit Note | Create and submit Debit Notes (`DN-XXXX`, financial return against submitted Purchase Invoice); synced to ERPNext as `Purchase Invoice` (`is_return: 1`, `update_stock: 0`) | APPROVED |
 | REQ-PUR-006 | Supplier Payment | Create and submit Supplier Payments (`PAY-XXXX`) against one or more Purchase Invoices (`Cash`, `Bank Transfer`, `Cheque`, `UPI`); synced to ERPNext `Payment Entry` | APPROVED |
 | REQ-PUR-007 | Stock & Sync | Local stock balance query per item/warehouse/lot + outbox retry-sync for Purchase Invoices, Debit Notes, and Supplier Payments | APPROVED |
+
+## Tax rules (2026-12-18, see `docs/BRD/TAX_FLOW_AUDIT.md`)
+- GST on a purchase invoice follows the supplier's GST category: composition / unregistered = no GST; SEZ = IGST; reverse charge = GST computed but not owed to the supplier. Overseas suppliers are rejected (imports not supported).
+- `isReverseCharge` defaults to the supplier's switch; `applyTds` defaults to yes when the supplier has a TDS section. The create response carries `warnings` (no PAN, MSME > 45 days, TDS switched off).
+- `placeOfSupply` (company state) is stored on the invoice and sent to ERPNext.

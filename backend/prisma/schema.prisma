@@ -974,6 +974,8 @@ model PurchaseInvoice {
   applyTds          Boolean         @default(false) @map("apply_tds")
   tdsCategoryId     String?         @map("tds_category_id") @db.Uuid
   tdsCategoryType   MasterListType? @map("tds_category_type")
+  isReverseCharge   Boolean         @default(false) @map("is_reverse_charge") /// GST paid by the company (s.9(3)); not owed to the supplier
+  placeOfSupply     String?         @map("place_of_supply") /// GST state code (goods delivered to the company)
   subtotal          Decimal         @db.Decimal(14, 2)
   cgstAmount        Decimal         @default(0) @map("cgst_amount") @db.Decimal(14, 2)
   sgstAmount        Decimal         @default(0) @map("sgst_amount") @db.Decimal(14, 2)
@@ -1297,6 +1299,8 @@ model SalesInvoice {
   deliveryNoteId    String?    @map("delivery_note_id") @db.Uuid
   postingDate       DateTime   @map("posting_date") @db.Date
   paymentTermsId    String?    @map("payment_terms_id") @db.Uuid
+  placeOfSupply     String?    @map("place_of_supply") /// GST state code of delivery; "96" = export
+  isExport          Boolean    @default(false) @map("is_export") /// zero-rated export under LUT
   subtotal          Decimal    @db.Decimal(14, 2)
   cgstAmount        Decimal    @default(0) @map("cgst_amount") @db.Decimal(14, 2)
   sgstAmount        Decimal    @default(0) @map("sgst_amount") @db.Decimal(14, 2)
