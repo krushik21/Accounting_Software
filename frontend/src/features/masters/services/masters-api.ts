@@ -1,8 +1,5 @@
 import { API_ENDPOINTS } from '@/services/api/api-endpoints';
-import {
-  browserApiClient,
-  unwrapApiResponse,
-} from '@/services/api/client/browser-api-client';
+import { browserApiClient, unwrapApiResponse } from '@/services/api/client/browser-api-client';
 import type {
   CompanySettings,
   CreateListEntryInput,
@@ -49,9 +46,7 @@ export const mastersApi = {
   },
 
   getSettings(): Promise<CompanySettings> {
-    return unwrapApiResponse<CompanySettings>(
-      browserApiClient.get(API_ENDPOINTS.MASTERS.SETTINGS),
-    );
+    return unwrapApiResponse<CompanySettings>(browserApiClient.get(API_ENDPOINTS.MASTERS.SETTINGS));
   },
 
   updateSettings(input: UpdateCompanySettingsInput): Promise<CompanySettings> {

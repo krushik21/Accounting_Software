@@ -63,24 +63,24 @@ export class CreateSupplierDto {
   @IsIn(GST_CATEGORIES)
   gstCategory!: GstCategory;
 
-  @ApiPropertyOptional({ example: '24AAACR5055K1ZD' })
+  @ApiPropertyOptional({ type: String, nullable: true, example: '24AAACR5055K1ZD' })
   @IsOptional()
   @Transform(trimUpper)
   @Matches(/^[0-9A-Z]{15}$/, { message: 'gstin must be 15 letters or digits' })
   gstin?: string | null;
 
-  @ApiPropertyOptional({ example: 'AAACR5055K', description: 'Auto-taken from GSTIN if GSTIN is set' })
+  @ApiPropertyOptional({ type: String, nullable: true, example: 'AAACR5055K', description: 'Auto-taken from GSTIN if GSTIN is set' })
   @IsOptional()
   @Transform(trimUpper)
   @Matches(/^[A-Z]{5}[0-9]{4}[A-Z]$/, { message: 'pan must be 10 characters like ABCDE1234F' })
   pan?: string | null;
 
-  @ApiPropertyOptional({ description: 'Payment terms template (empty = company default)' })
+  @ApiPropertyOptional({ type: String, nullable: true, description: 'Payment terms template (empty = company default)' })
   @IsOptional()
   @IsUUID('4')
   paymentTermsId?: string | null;
 
-  @ApiPropertyOptional({ description: 'TDS section (TDS_CATEGORY list entry); requires PAN' })
+  @ApiPropertyOptional({ type: String, nullable: true, description: 'TDS section (TDS_CATEGORY list entry); requires PAN' })
   @IsOptional()
   @IsUUID('4')
   tdsCategoryId?: string | null;
@@ -95,13 +95,13 @@ export class CreateSupplierDto {
   @IsIn(MSME_TYPES)
   msmeType?: MsmeTypeParam;
 
-  @ApiPropertyOptional({ example: 'UDYAM-GJ-22-0012345' })
+  @ApiPropertyOptional({ type: String, nullable: true, example: 'UDYAM-GJ-22-0012345' })
   @IsOptional()
   @Transform(trimUpper)
   @Matches(UDYAM, { message: 'udyamNo must match UDYAM-XX-00-0000000' })
   udyamNo?: string | null;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ type: String, nullable: true })
   @IsOptional()
   @Transform(trim)
   @IsString()
@@ -144,52 +144,52 @@ export class UpdateSupplierDto {
   @IsIn(GST_CATEGORIES)
   gstCategory?: GstCategory;
 
-  @ApiPropertyOptional({ description: 'Locked once used' })
+  @ApiPropertyOptional({ type: String, nullable: true, description: 'Locked once used' })
   @IsOptional()
   @Transform(trimUpper)
   @Matches(/^[0-9A-Z]{15}$/, { message: 'gstin must be 15 letters or digits' })
   gstin?: string | null;
 
-  @ApiPropertyOptional({ description: 'Locked once used' })
+  @ApiPropertyOptional({ type: String, nullable: true, description: 'Locked once used' })
   @IsOptional()
   @Transform(trimUpper)
   @Matches(/^[A-Z]{5}[0-9]{4}[A-Z]$/, { message: 'pan must be 10 characters like ABCDE1234F' })
   pan?: string | null;
 
-  @ApiPropertyOptional() @IsOptional() @IsUUID('4') paymentTermsId?: string | null;
-  @ApiPropertyOptional() @IsOptional() @IsUUID('4') tdsCategoryId?: string | null;
+  @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @IsUUID('4') paymentTermsId?: string | null;
+  @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @IsUUID('4') tdsCategoryId?: string | null;
   @ApiPropertyOptional() @IsOptional() @IsBoolean() reverseCharge?: boolean;
   @ApiPropertyOptional({ enum: MSME_TYPES }) @IsOptional() @IsIn(MSME_TYPES) msmeType?: MsmeTypeParam;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ type: String, nullable: true })
   @IsOptional()
   @Transform(trimUpper)
   @Matches(UDYAM, { message: 'udyamNo must match UDYAM-XX-00-0000000' })
   udyamNo?: string | null;
 
-  @ApiPropertyOptional() @IsOptional() @Transform(trim) @IsString() @MaxLength(2000) notes?: string | null;
+  @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @Transform(trim) @IsString() @MaxLength(2000) notes?: string | null;
 }
 
 export class UpdateSupplierAddressDto {
   @ApiPropertyOptional({ enum: ADDRESS_TYPES }) @IsOptional() @IsIn(ADDRESS_TYPES) addressType?: AddressType;
   @ApiPropertyOptional() @IsOptional() @Transform(trim) @Matches(/^[^<>"\\]{1,100}$/) addressTitle?: string;
   @ApiPropertyOptional() @IsOptional() @Transform(trim) @Matches(/^[^<>"\\]{2,140}$/) line1?: string;
-  @ApiPropertyOptional() @IsOptional() @Transform(trim) @IsString() @MaxLength(140) line2?: string | null;
+  @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @Transform(trim) @IsString() @MaxLength(140) line2?: string | null;
   @ApiPropertyOptional() @IsOptional() @Transform(trim) @Matches(/^[^<>"\\]{2,60}$/) city?: string;
   @ApiPropertyOptional() @IsOptional() @Transform(trim) @Matches(/^[0-9]{2}$/) stateCode?: string;
   @ApiPropertyOptional() @IsOptional() @Transform(trim) @Matches(/^[1-9][0-9]{5}$/) pincode?: string;
   @ApiPropertyOptional() @IsOptional() @Transform(trim) @Matches(/^[^<>"\\]{2,60}$/) country?: string;
-  @ApiPropertyOptional() @IsOptional() @Transform(trimUpper) @Matches(/^[0-9A-Z]{15}$/) gstin?: string | null;
+  @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @Transform(trimUpper) @Matches(/^[0-9A-Z]{15}$/) gstin?: string | null;
   @ApiPropertyOptional() @IsOptional() @IsBoolean() isPrimary?: boolean;
   @ApiPropertyOptional() @IsOptional() @IsBoolean() isActive?: boolean;
 }
 
 export class UpdateSupplierContactDto {
   @ApiPropertyOptional() @IsOptional() @Transform(trim) @Matches(/^[^<>"\\]{1,60}$/) firstName?: string;
-  @ApiPropertyOptional() @IsOptional() @Transform(trim) @IsString() @MaxLength(60) lastName?: string | null;
-  @ApiPropertyOptional() @IsOptional() @Transform(trimLower) @IsEmail() @MaxLength(140) email?: string | null;
-  @ApiPropertyOptional() @IsOptional() @Transform(trim) @Matches(/^(\+91[- ]?)?[6-9][0-9]{9}$/) mobile?: string | null;
-  @ApiPropertyOptional() @IsOptional() @Transform(trim) @Matches(/^[0-9 +()-]{6,20}$/) phone?: string | null;
+  @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @Transform(trim) @IsString() @MaxLength(60) lastName?: string | null;
+  @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @Transform(trimLower) @IsEmail() @MaxLength(140) email?: string | null;
+  @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @Transform(trim) @Matches(/^(\+91[- ]?)?[6-9][0-9]{9}$/) mobile?: string | null;
+  @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @Transform(trim) @Matches(/^[0-9 +()-]{6,20}$/) phone?: string | null;
   @ApiPropertyOptional() @IsOptional() @IsBoolean() isPrimary?: boolean;
   @ApiPropertyOptional() @IsOptional() @IsBoolean() isActive?: boolean;
 }
@@ -208,7 +208,7 @@ export class UpdateSupplierBankAccountDto {
   @ApiPropertyOptional() @IsOptional() @Transform(trim) @IsString() @Length(2, 100) accountHolderName?: string;
   @ApiPropertyOptional() @IsOptional() @Transform(trim) @Matches(/^[0-9]{9,18}$/, { message: 'accountNumber must be 9–18 digits' }) accountNumber?: string;
   @ApiPropertyOptional() @IsOptional() @Transform(trimUpper) @Matches(IFSC) ifsc?: string;
-  @ApiPropertyOptional() @IsOptional() @Transform(trim) @IsString() @MaxLength(100) branch?: string | null;
+  @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @Transform(trim) @IsString() @MaxLength(100) branch?: string | null;
   @ApiPropertyOptional() @IsOptional() @IsBoolean() isDefault?: boolean;
   @ApiPropertyOptional() @IsOptional() @IsBoolean() isActive?: boolean;
 }

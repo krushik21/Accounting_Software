@@ -36,9 +36,7 @@ export async function POST() {
       body: JSON.stringify({ refreshToken }),
     });
 
-    const json = (await refreshRes.json()) as
-      | ApiSuccessEnvelope<TokenPair>
-      | ApiErrorEnvelope;
+    const json = (await refreshRes.json()) as ApiSuccessEnvelope<TokenPair> | ApiErrorEnvelope;
 
     if (!refreshRes.ok || !json.success) {
       const res = NextResponse.json(json, { status: refreshRes.status });

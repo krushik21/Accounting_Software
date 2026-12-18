@@ -1,12 +1,7 @@
 import type { SyncStatus } from '@/types/common.types';
 
 export type MasterListType =
-  | 'CUSTOMER_GROUP'
-  | 'SUPPLIER_GROUP'
-  | 'ITEM_GROUP'
-  | 'TERRITORY'
-  | 'UOM'
-  | 'WAREHOUSE';
+  'CUSTOMER_GROUP' | 'SUPPLIER_GROUP' | 'ITEM_GROUP' | 'TERRITORY' | 'UOM' | 'WAREHOUSE';
 
 export interface ReadinessItem {
   key: string;

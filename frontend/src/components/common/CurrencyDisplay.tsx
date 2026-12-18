@@ -8,5 +8,9 @@ export interface CurrencyDisplayProps {
 }
 
 export function CurrencyDisplay({ amount, compact = false, className }: CurrencyDisplayProps) {
-  return <span className={cn('tabular-nums font-medium', className)}>{formatINR(amount, { compact })}</span>;
+  return (
+    <span className={cn('font-medium tabular-nums', className)}>
+      {formatINR(amount, { compact })}
+    </span>
+  );
 }

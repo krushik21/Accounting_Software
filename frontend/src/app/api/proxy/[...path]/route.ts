@@ -27,10 +27,7 @@ async function forwardToBackend(
   });
 }
 
-async function handleProxy(
-  request: NextRequest,
-  context: { params: Promise<{ path: string[] }> },
-) {
+async function handleProxy(request: NextRequest, context: { params: Promise<{ path: string[] }> }) {
   const { path } = await context.params;
   const { backendApiUrl } = getServerEnv();
   const search = request.nextUrl.search;

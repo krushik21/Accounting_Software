@@ -48,17 +48,17 @@ export class CreatePurchaseOrderDto {
   @IsDateString()
   orderDate!: string;
 
-  @ApiPropertyOptional({ example: '2026-12-25' })
+  @ApiPropertyOptional({ type: String, nullable: true, example: '2026-12-25' })
   @IsOptional()
   @IsDateString()
   expectedDate?: string | null;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ type: String, nullable: true })
   @IsOptional()
   @IsUUID('4')
   paymentTermsId?: string | null;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ type: String, nullable: true })
   @IsOptional()
   @Transform(trim)
   @IsString()
@@ -75,12 +75,12 @@ export class CreatePurchaseOrderDto {
 }
 
 export class PurchaseReceiptLineDto extends PurchaseLineDto {
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ type: String, nullable: true })
   @IsOptional()
   @IsUUID('4')
   poItemId?: string | null;
 
-  @ApiPropertyOptional({ example: 'LOT-001' })
+  @ApiPropertyOptional({ type: String, nullable: true, example: 'LOT-001' })
   @IsOptional()
   @Transform(trim)
   @IsString()
@@ -93,7 +93,7 @@ export class CreatePurchaseReceiptDto {
   @IsUUID('4')
   supplierId!: string;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ type: String, nullable: true })
   @IsOptional()
   @IsUUID('4')
   purchaseOrderId?: string | null;
@@ -106,14 +106,14 @@ export class CreatePurchaseReceiptDto {
   @IsDateString()
   receiptDate!: string;
 
-  @ApiPropertyOptional({ example: 'CH-1024' })
+  @ApiPropertyOptional({ type: String, nullable: true, example: 'CH-1024' })
   @IsOptional()
   @Transform(trim)
   @IsString()
   @MaxLength(100)
   supplierChallanNo?: string | null;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ type: String, nullable: true })
   @IsOptional()
   @Transform(trim)
   @IsString()
@@ -149,7 +149,7 @@ export class CreatePurchaseReturnDto {
   @IsDateString()
   returnDate!: string;
 
-  @ApiPropertyOptional({ example: 'Shade variation' })
+  @ApiPropertyOptional({ type: String, nullable: true, example: 'Shade variation' })
   @IsOptional()
   @Transform(trim)
   @IsString()
@@ -166,12 +166,12 @@ export class CreatePurchaseReturnDto {
 }
 
 export class PurchaseInvoiceLineDto extends PurchaseLineDto {
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ type: String, nullable: true })
   @IsOptional()
   @IsUUID('4')
   poItemId?: string | null;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ type: String, nullable: true })
   @IsOptional()
   @IsUUID('4')
   prItemId?: string | null;
@@ -189,12 +189,12 @@ export class CreatePurchaseInvoiceDto {
   @IsUUID('4')
   supplierId!: string;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ type: String, nullable: true })
   @IsOptional()
   @IsUUID('4')
   purchaseOrderId?: string | null;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ type: String, nullable: true })
   @IsOptional()
   @IsUUID('4')
   purchaseReceiptId?: string | null;
@@ -213,7 +213,7 @@ export class CreatePurchaseInvoiceDto {
   @IsDateString()
   postingDate!: string;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ type: String, nullable: true })
   @IsOptional()
   @IsUUID('4')
   paymentTermsId?: string | null;
@@ -234,12 +234,12 @@ export class CreatePurchaseInvoiceDto {
   @IsBoolean()
   isReverseCharge?: boolean;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ type: String, nullable: true })
   @IsOptional()
   @IsUUID('4')
   tdsCategoryId?: string | null;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ type: String, nullable: true })
   @IsOptional()
   @Transform(trim)
   @IsString()
@@ -275,7 +275,7 @@ export class CreateDebitNoteDto {
   @IsDateString()
   postingDate!: string;
 
-  @ApiPropertyOptional({ example: 'Damaged material returned' })
+  @ApiPropertyOptional({ type: String, nullable: true, example: 'Damaged material returned' })
   @IsOptional()
   @Transform(trim)
   @IsString()
@@ -315,7 +315,7 @@ export class CreateSupplierPaymentDto {
   @IsIn(['Cash', 'Bank Transfer', 'Cheque', 'UPI'])
   modeOfPayment!: string;
 
-  @ApiPropertyOptional({ description: 'Required for Bank Transfer / Cheque / UPI' })
+  @ApiPropertyOptional({ type: String, nullable: true, description: 'Required for Bank Transfer / Cheque / UPI' })
   @IsOptional()
   @IsUUID('4')
   bankAccountId?: string | null;
@@ -325,19 +325,19 @@ export class CreateSupplierPaymentDto {
   @Min(0.01)
   amount!: number;
 
-  @ApiPropertyOptional({ example: 'UTR123456' })
+  @ApiPropertyOptional({ type: String, nullable: true, example: 'UTR123456' })
   @IsOptional()
   @Transform(trim)
   @IsString()
   @MaxLength(100)
   referenceNo?: string | null;
 
-  @ApiPropertyOptional({ example: '2026-12-16' })
+  @ApiPropertyOptional({ type: String, nullable: true, example: '2026-12-16' })
   @IsOptional()
   @IsDateString()
   referenceDate?: string | null;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ type: String, nullable: true })
   @IsOptional()
   @Transform(trim)
   @IsString()

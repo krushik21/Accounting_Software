@@ -119,7 +119,7 @@ export class RateRowDto {
   @IsNumber({ maxDecimalPlaces: 2 })
   @Min(0)
   minNetRate?: number;
-  @ApiPropertyOptional({
+  @ApiPropertyOptional({ type: Number, nullable: true,
     example: 2500,
     description: 'Highest net rate per stock unit (both ends included); empty = no limit',
   })
@@ -262,12 +262,12 @@ export class CreateItemDto {
   @ValidateNested({ each: true })
   @Type(() => ItemUnitDto)
   units?: ItemUnitDto[];
-  @ApiPropertyOptional({ example: 450, description: 'Before GST' })
+  @ApiPropertyOptional({ type: Number, nullable: true, example: 450, description: 'Before GST' })
   @IsOptional()
   @IsNumber({ maxDecimalPlaces: 2 })
   @Min(0)
   standardSellingRate?: number | null;
-  @ApiPropertyOptional({ example: 320, description: 'Before GST' })
+  @ApiPropertyOptional({ type: Number, nullable: true, example: 320, description: 'Before GST' })
   @IsOptional()
   @IsNumber({ maxDecimalPlaces: 2 })
   @Min(0)
@@ -320,12 +320,12 @@ export class UpdateItemDto {
   @ValidateNested({ each: true })
   @Type(() => ItemUnitDto)
   units?: ItemUnitDto[];
-  @ApiPropertyOptional({ description: 'Before GST; null clears it' })
+  @ApiPropertyOptional({ type: Number, nullable: true, description: 'Before GST; null clears it' })
   @IsOptional()
   @IsNumber({ maxDecimalPlaces: 2 })
   @Min(0)
   standardSellingRate?: number | null;
-  @ApiPropertyOptional({ description: 'Before GST; null clears it' })
+  @ApiPropertyOptional({ type: Number, nullable: true, description: 'Before GST; null clears it' })
   @IsOptional()
   @IsNumber({ maxDecimalPlaces: 2 })
   @Min(0)

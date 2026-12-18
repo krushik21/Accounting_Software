@@ -4,28 +4,22 @@ import { ApiClientError, normalizeApiError } from '@/services/api/api-error';
 
 describe('normalizeApiError', () => {
   it('extracts standard backend error envelope fields', () => {
-    const axiosError = new AxiosError(
-      'Request failed',
-      'ERR_BAD_REQUEST',
-      undefined,
-      undefined,
-      {
-        status: 400,
-        statusText: 'Bad Request',
-        headers: new AxiosHeaders(),
-        config: { headers: new AxiosHeaders() },
-        data: {
-          success: false,
-          error: {
-            code: 'VALIDATION_FAILED',
-            message: 'GSTIN is not valid',
-            details: [{ field: 'gstin', issue: 'Invalid check digit' }],
-            retryable: false,
-          },
-          meta: { correlationId: 'corr-123' },
+    const axiosError = new AxiosError('Request failed', 'ERR_BAD_REQUEST', undefined, undefined, {
+      status: 400,
+      statusText: 'Bad Request',
+      headers: new AxiosHeaders(),
+      config: { headers: new AxiosHeaders() },
+      data: {
+        success: false,
+        error: {
+          code: 'VALIDATION_FAILED',
+          message: 'GSTIN is not valid',
+          details: [{ field: 'gstin', issue: 'Invalid check digit' }],
+          retryable: false,
         },
+        meta: { correlationId: 'corr-123' },
       },
-    );
+    });
 
     const normalized = normalizeApiError(axiosError);
     expect(normalized).toBeInstanceOf(ApiClientError);

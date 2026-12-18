@@ -1,7 +1,7 @@
 'use client';
 
 import { zodResolver } from '@hookform/resolvers/zod';
-import { AlertCircle, Download, Plus, RefreshCw, Tags, Trash2 } from 'lucide-react';
+import { Download, Plus, RefreshCw, Tags, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import {
   useFieldArray,
@@ -15,6 +15,7 @@ import { EmptyState } from '@/components/feedback/EmptyState';
 import { ErrorState } from '@/components/feedback/ErrorState';
 import { LoadingState } from '@/components/feedback/LoadingState';
 import { FormActions } from '@/components/forms/FormActions';
+import { ErrorBanner } from '@/components/forms/ErrorBanner';
 import { FormField } from '@/components/forms/FormField';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -38,19 +39,6 @@ import type { ItemAttribute } from '../types/items.types';
 
 const num = (v: number | string | null | undefined) =>
   v === null || v === undefined ? '' : String(Number(v));
-
-function ErrorBanner({ error }: { error: unknown }) {
-  if (!(error instanceof ApiClientError)) return null;
-  return (
-    <div
-      role="alert"
-      className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700"
-    >
-      <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-      <span>{error.message}</span>
-    </div>
-  );
-}
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 interface ValueRowsProps {

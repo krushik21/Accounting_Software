@@ -3,6 +3,7 @@
 ## Backend Envelope Contract
 
 All Main NestJS Backend responses follow:
+
 - **Success**: `{ success: true, data: T, meta: { correlationId: string } }`
 - **Error**: `{ success: false, error: { code, message, details: [{ field?, issue }], retryable }, meta: { correlationId } }`
 

@@ -16,10 +16,7 @@ const columns: ColumnDef<SampleRow, unknown>[] = [
 describe('DataTable', () => {
   it('renders rows and columns', () => {
     const { getByText } = render(
-      <DataTable
-        data={[{ code: 'CUST-0001', name: 'Arvind Textiles' }]}
-        columns={columns}
-      />,
+      <DataTable data={[{ code: 'CUST-0001', name: 'Arvind Textiles' }]} columns={columns} />,
     );
 
     expect(getByText('Code')).toBeInTheDocument();

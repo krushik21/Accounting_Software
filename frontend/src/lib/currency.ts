@@ -1,3 +1,5 @@
+import { fromPaise, toPaise } from './money';
+
 const inrFormatter = new Intl.NumberFormat('en-IN', {
   style: 'currency',
   currency: 'INR',
@@ -18,9 +20,6 @@ export function formatINR(
   if (value === null || value === undefined || value === '') {
     return '₹0.00';
   }
-  const numeric = typeof value === 'string' ? Number(value) : value;
-  if (!Number.isFinite(numeric)) {
-    return '₹0.00';
-  }
+  const numeric = fromPaise(toPaise(value));
   return options?.compact ? inrCompactFormatter.format(numeric) : inrFormatter.format(numeric);
 }

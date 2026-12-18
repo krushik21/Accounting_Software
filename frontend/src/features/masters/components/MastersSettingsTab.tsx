@@ -23,10 +23,7 @@ import {
   useUpdateMasterSettings,
   useUploadPrintImage,
 } from '../hooks/useMasters';
-import {
-  companySettingsSchema,
-  type CompanySettingsFormValues,
-} from '../schemas/masters.schema';
+import { companySettingsSchema, type CompanySettingsFormValues } from '../schemas/masters.schema';
 
 export function MastersSettingsTab({ canEdit }: { canEdit: boolean }) {
   const logoInputRef = useRef<HTMLInputElement>(null);
@@ -127,7 +124,8 @@ export function MastersSettingsTab({ canEdit }: { canEdit: boolean }) {
                   <StatusBadge status={settings.syncStatus} />
                 </div>
                 <CardDescription>
-                  Configure payment mode ledgers, sales defaults, invoice rules, LUT/MSME, and T&amp;C.
+                  Configure payment mode ledgers, sales defaults, invoice rules, LUT/MSME, and
+                  T&amp;C.
                 </CardDescription>
               </div>
             </div>
@@ -166,7 +164,11 @@ export function MastersSettingsTab({ canEdit }: { canEdit: boolean }) {
 
             <div className="grid gap-4 sm:grid-cols-3">
               <FormField label="Bank Transfer Account" htmlFor="bankTransferAccountId">
-                <Select id="bankTransferAccountId" disabled={!canEdit} {...register('bankTransferAccountId')}>
+                <Select
+                  id="bankTransferAccountId"
+                  disabled={!canEdit}
+                  {...register('bankTransferAccountId')}
+                >
                   <option value="">Not selected</option>
                   {activeBanks.map((b) => (
                     <option key={b.id} value={b.id}>
@@ -201,7 +203,11 @@ export function MastersSettingsTab({ canEdit }: { canEdit: boolean }) {
 
             <div className="grid gap-4 sm:grid-cols-2">
               <FormField label="Default Customer Group" htmlFor="defaultCustomerGroupId">
-                <Select id="defaultCustomerGroupId" disabled={!canEdit} {...register('defaultCustomerGroupId')}>
+                <Select
+                  id="defaultCustomerGroupId"
+                  disabled={!canEdit}
+                  {...register('defaultCustomerGroupId')}
+                >
                   <option value="">Not selected</option>
                   {activeGroups.map((g) => (
                     <option key={g.id} value={g.id}>
@@ -212,7 +218,11 @@ export function MastersSettingsTab({ canEdit }: { canEdit: boolean }) {
               </FormField>
 
               <FormField label="Default Territory" htmlFor="defaultTerritoryId">
-                <Select id="defaultTerritoryId" disabled={!canEdit} {...register('defaultTerritoryId')}>
+                <Select
+                  id="defaultTerritoryId"
+                  disabled={!canEdit}
+                  {...register('defaultTerritoryId')}
+                >
                   <option value="">Not selected</option>
                   {activeTerritories.map((t) => (
                     <option key={t.id} value={t.id}>
@@ -224,7 +234,7 @@ export function MastersSettingsTab({ canEdit }: { canEdit: boolean }) {
             </div>
 
             <div className="space-y-2.5 rounded-lg border border-slate-200 bg-slate-50/70 p-4">
-              <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+              <p className="text-xs font-semibold tracking-wider text-slate-500 uppercase">
                 Accounting &amp; Inventory Rules
               </p>
               <div className="grid gap-2.5 sm:grid-cols-2">
@@ -277,7 +287,11 @@ export function MastersSettingsTab({ canEdit }: { canEdit: boolean }) {
               </FormField>
 
               <FormField label="Invoice Print Bank Account" htmlFor="printBankAccountId">
-                <Select id="printBankAccountId" disabled={!canEdit} {...register('printBankAccountId')}>
+                <Select
+                  id="printBankAccountId"
+                  disabled={!canEdit}
+                  {...register('printBankAccountId')}
+                >
                   <option value="">None</option>
                   {activeBanks.map((b) => (
                     <option key={b.id} value={b.id}>
@@ -298,16 +312,13 @@ export function MastersSettingsTab({ canEdit }: { canEdit: boolean }) {
                 rows={3}
                 disabled={!canEdit}
                 placeholder="1. Goods once sold will not be taken back."
-                className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 shadow-2xs focus-visible:border-blue-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/20 disabled:bg-slate-50"
+                className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 shadow-2xs focus-visible:border-blue-600 focus-visible:ring-2 focus-visible:ring-blue-600/20 focus-visible:outline-none disabled:bg-slate-50"
                 {...register('termsAndConditions')}
               />
             </FormField>
 
             {canEdit ? (
-              <FormActions
-                submitLabel="Save Settings"
-                isSubmitting={updateMutation.isPending}
-              />
+              <FormActions submitLabel="Save Settings" isSubmitting={updateMutation.isPending} />
             ) : null}
           </form>
         </CardContent>

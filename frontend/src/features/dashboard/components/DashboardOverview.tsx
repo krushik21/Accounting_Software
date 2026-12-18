@@ -2,15 +2,7 @@
 
 import type { ColumnDef } from '@tanstack/react-table';
 import { ArrowDownRight, ArrowUpRight, IndianRupee, ReceiptText, Wallet } from 'lucide-react';
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts';
+import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { CurrencyDisplay } from '@/components/common/CurrencyDisplay';
 import { DateDisplay } from '@/components/common/DateDisplay';
 import { PageHeader } from '@/components/common/PageHeader';
@@ -79,7 +71,9 @@ const COLUMNS: ColumnDef<FoundationPreviewRow, unknown>[] = [
     accessorKey: 'voucherNo',
     header: 'Voucher #',
     cell: ({ row }) => (
-      <span className="font-mono text-xs font-semibold text-blue-700">{row.original.voucherNo}</span>
+      <span className="font-mono text-xs font-semibold text-blue-700">
+        {row.original.voucherNo}
+      </span>
     ),
   },
   {
@@ -203,7 +197,12 @@ export function DashboardOverview() {
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={SAMPLE_CASHFLOW} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
-                <XAxis dataKey="month" tick={{ fill: '#64748b', fontSize: 12 }} axisLine={false} tickLine={false} />
+                <XAxis
+                  dataKey="month"
+                  tick={{ fill: '#64748b', fontSize: 12 }}
+                  axisLine={false}
+                  tickLine={false}
+                />
                 <YAxis tick={{ fill: '#64748b', fontSize: 12 }} axisLine={false} tickLine={false} />
                 <Tooltip />
                 <Bar dataKey="sales" name="Sales" fill="#2563eb" radius={[4, 4, 0, 0]} />
@@ -240,7 +239,9 @@ export function DashboardOverview() {
       </div>
 
       <div className="space-y-3">
-        <h2 className="text-base font-semibold text-slate-900">Recent Accounting Vouchers (Preview)</h2>
+        <h2 className="text-base font-semibold text-slate-900">
+          Recent Accounting Vouchers (Preview)
+        </h2>
         <DataTable data={PREVIEW_VOUCHERS} columns={COLUMNS} />
       </div>
     </div>
