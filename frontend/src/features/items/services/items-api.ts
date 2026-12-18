@@ -1,9 +1,7 @@
 import { API_ENDPOINTS } from '@/services/api/api-endpoints';
-import {
-  browserApiClient,
-  unwrapApiResponse,
-} from '@/services/api/client/browser-api-client';
+import { browserApiClient, unwrapApiResponse } from '@/services/api/client/browser-api-client';
 import type {
+  CreateAttributeInput,
   CreateHsnCodeInput,
   CreateItemInput,
   HsnCode,
@@ -11,6 +9,9 @@ import type {
   ItemAttribute,
   ListItemsParams,
   PaginatedItemsResponse,
+  RateRowInput,
+  UpdateAttributeInput,
+  UpdateHsnCodeInput,
   UpdateItemInput,
 } from '../types/items.types';
 
@@ -34,33 +35,23 @@ export const itemsApi = {
   },
 
   createItem(input: CreateItemInput): Promise<Item> {
-    return unwrapApiResponse<Item>(
-      browserApiClient.post(API_ENDPOINTS.ITEMS.BASE, input),
-    );
+    return unwrapApiResponse<Item>(browserApiClient.post(API_ENDPOINTS.ITEMS.BASE, input));
   },
 
   updateItem(id: string, input: UpdateItemInput): Promise<Item> {
-    return unwrapApiResponse<Item>(
-      browserApiClient.patch(API_ENDPOINTS.ITEMS.BY_ID(id), input),
-    );
+    return unwrapApiResponse<Item>(browserApiClient.patch(API_ENDPOINTS.ITEMS.BY_ID(id), input));
   },
 
   disableItem(id: string): Promise<Item> {
-    return unwrapApiResponse<Item>(
-      browserApiClient.post(API_ENDPOINTS.ITEMS.DISABLE(id)),
-    );
+    return unwrapApiResponse<Item>(browserApiClient.post(API_ENDPOINTS.ITEMS.DISABLE(id)));
   },
 
   enableItem(id: string): Promise<Item> {
-    return unwrapApiResponse<Item>(
-      browserApiClient.post(API_ENDPOINTS.ITEMS.ENABLE(id)),
-    );
+    return unwrapApiResponse<Item>(browserApiClient.post(API_ENDPOINTS.ITEMS.ENABLE(id)));
   },
 
   retryItemSync(id: string): Promise<Item> {
-    return unwrapApiResponse<Item>(
-      browserApiClient.post(API_ENDPOINTS.ITEMS.RETRY_SYNC(id)),
-    );
+    return unwrapApiResponse<Item>(browserApiClient.post(API_ENDPOINTS.ITEMS.RETRY_SYNC(id)));
   },
 
   listHsnCodes(search?: string): Promise<HsnCode[]> {
@@ -71,8 +62,18 @@ export const itemsApi = {
   },
 
   createHsnCode(input: CreateHsnCodeInput): Promise<HsnCode> {
+    return unwrapApiResponse<HsnCode>(browserApiClient.post(API_ENDPOINTS.HSN_CODES.BASE, input));
+  },
+
+  updateHsnCode(id: string, input: UpdateHsnCodeInput): Promise<HsnCode> {
     return unwrapApiResponse<HsnCode>(
-      browserApiClient.post(API_ENDPOINTS.HSN_CODES.BASE, input),
+      browserApiClient.patch(API_ENDPOINTS.HSN_CODES.BY_ID(id), input),
+    );
+  },
+
+  addHsnRate(id: string, input: RateRowInput): Promise<HsnCode> {
+    return unwrapApiResponse<HsnCode>(
+      browserApiClient.post(API_ENDPOINTS.HSN_CODES.RATES(id), input),
     );
   },
 
@@ -88,7 +89,12 @@ export const itemsApi = {
     page?: number;
     pageSize?: number;
   }): Promise<{
-    codes: { code: string; description: string; kind: 'GOODS' | 'SERVICE'; usableOnItems: boolean }[];
+    codes: {
+      code: string;
+      description: string;
+      kind: 'GOODS' | 'SERVICE';
+      usableOnItems: boolean;
+    }[];
     total: number;
     page: number;
     pageSize: number;
@@ -115,6 +121,18 @@ export const itemsApi = {
   listAttributes(): Promise<ItemAttribute[]> {
     return unwrapApiResponse<ItemAttribute[]>(
       browserApiClient.get(API_ENDPOINTS.ITEM_ATTRIBUTES.BASE),
+    );
+  },
+
+  createAttribute(input: CreateAttributeInput): Promise<ItemAttribute> {
+    return unwrapApiResponse<ItemAttribute>(
+      browserApiClient.post(API_ENDPOINTS.ITEM_ATTRIBUTES.BASE, input),
+    );
+  },
+
+  updateAttribute(id: string, input: UpdateAttributeInput): Promise<ItemAttribute> {
+    return unwrapApiResponse<ItemAttribute>(
+      browserApiClient.patch(API_ENDPOINTS.ITEM_ATTRIBUTES.BY_ID(id), input),
     );
   },
 

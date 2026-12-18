@@ -10,11 +10,16 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input';
 import { allowAlphanumericUpperOnly, allowDigitsOnly } from '@/lib/input-sanitizers';
 import { ApiClientError } from '@/services/api/api-error';
-import { useCreateCompany } from '../hooks/useCompany';
 import {
-  createCompanySchema,
-  type CreateCompanyFormValues,
-} from '../schemas/company.schema';
+  currentFinancialYearStart,
+  gstinProblem,
+  normalizeId,
+  panFromGstin,
+  panHolderType,
+  stateNameFromCode,
+} from '@/lib/validators/india';
+import { useCreateCompany } from '../hooks/useCompany';
+import { createCompanySchema, type CreateCompanyFormValues } from '../schemas/company.schema';
 
 export function CompanySetupForm() {
   const createMutation = useCreateCompany();
@@ -33,7 +38,7 @@ export function CompanySetupForm() {
       legalName: '',
       gstin: '',
       stateCode: '',
-      booksStartDate: '2026-04-01',
+      booksStartDate: currentFinancialYearStart(),
       addressLine1: '',
       addressLine2: '',
       city: '',
@@ -43,16 +48,23 @@ export function CompanySetupForm() {
     },
   });
 
-  const gstinValue = watch('gstin');
+  const gstinValue = normalizeId(watch('gstin') ?? '');
+  const booksStart = watch('booksStartDate');
+  const stateCode = watch('stateCode');
   useEffect(() => {
-    const cleaned = (gstinValue ?? '').trim();
-    if (/^[0-9]{2}/.test(cleaned)) {
-      setValue('stateCode', cleaned.slice(0, 2), { shouldValidate: true });
+    // State is always derived from the GSTIN — the user cannot type a mismatching one.
+    if (/^[0-9]{2}/.test(gstinValue)) {
+      setValue('stateCode', gstinValue.slice(0, 2), { shouldValidate: true });
+    } else {
+      setValue('stateCode', '');
     }
   }, [gstinValue, setValue]);
 
-  const apiError =
-    createMutation.error instanceof ApiClientError ? createMutation.error : null;
+  const gstinComplete = gstinValue.length === 15;
+  const gstinIssue = gstinComplete ? gstinProblem(gstinValue) : null;
+  const derivedPan = gstinComplete && !gstinIssue ? panFromGstin(gstinValue) : null;
+
+  const apiError = createMutation.error instanceof ApiClientError ? createMutation.error : null;
 
   const onSubmit = (values: CreateCompanyFormValues) => {
     createMutation.mutate(values);
@@ -133,7 +145,17 @@ export function CompanySetupForm() {
             />
           </FormField>
 
-          <FormField label="GSTIN" htmlFor="gstin" required error={errors.gstin?.message}>
+          <FormField
+            label="GSTIN"
+            htmlFor="gstin"
+            required
+            error={errors.gstin?.message ?? gstinIssue ?? undefined}
+            description={
+              derivedPan
+                ? `Valid · PAN ${derivedPan} (${panHolderType(derivedPan) ?? 'PAN'}) · ${stateNameFromCode(gstinValue.slice(0, 2)) ?? ''}`
+                : 'State and PAN are read from the GSTIN. The check digit is verified.'
+            }
+          >
             <Input
               id="gstin"
               placeholder="24AAPFU0939F1Z1"
@@ -144,33 +166,42 @@ export function CompanySetupForm() {
             />
           </FormField>
 
-          <div className="grid grid-cols-2 gap-3">
-            <FormField
-              label="State Code"
-              htmlFor="stateCode"
-              required
-              error={errors.stateCode?.message}
-            >
-              <Input
-                id="stateCode"
-                placeholder="24"
-                maxLength={2}
-                inputMode="numeric"
-                className="font-mono"
-                onInput={allowDigitsOnly}
-                {...register('stateCode')}
-              />
-            </FormField>
+          <FormField
+            label="State (from GSTIN)"
+            htmlFor="stateName"
+            error={errors.stateCode?.message}
+          >
+            <Input
+              id="stateName"
+              readOnly
+              tabIndex={-1}
+              value={
+                stateCode ? `${stateCode} – ${stateNameFromCode(stateCode) ?? 'Unknown state'}` : ''
+              }
+              placeholder="Filled automatically from GSTIN"
+              className="bg-slate-50"
+            />
+            <input type="hidden" {...register('stateCode')} />
+          </FormField>
 
-            <FormField
-              label="Books Start Date"
-              htmlFor="booksStartDate"
-              required
-              error={errors.booksStartDate?.message}
-            >
-              <Input id="booksStartDate" type="date" {...register('booksStartDate')} />
-            </FormField>
-          </div>
+          <FormField
+            label="Books Start Date"
+            htmlFor="booksStartDate"
+            required
+            description={
+              booksStart && !booksStart.endsWith('-04-01')
+                ? 'Books normally start on 1 April (start of the financial year). Locked after sync.'
+                : 'Locked after the company is synced with accounting.'
+            }
+            error={errors.booksStartDate?.message}
+          >
+            <Input
+              id="booksStartDate"
+              type="date"
+              min="2017-07-01"
+              {...register('booksStartDate')}
+            />
+          </FormField>
         </CardContent>
       </Card>
 
@@ -236,7 +267,12 @@ export function CompanySetupForm() {
           </FormField>
 
           <FormField label="Email" htmlFor="email" error={errors.email?.message}>
-            <Input id="email" type="email" placeholder="accounts@company.com" {...register('email')} />
+            <Input
+              id="email"
+              type="email"
+              placeholder="accounts@company.com"
+              {...register('email')}
+            />
           </FormField>
         </CardContent>
       </Card>

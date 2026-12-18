@@ -2,9 +2,9 @@
 
 import { zodResolver } from '@hookform/resolvers/zod';
 import type { ColumnDef } from '@tanstack/react-table';
-import { AlertCircle, ChevronDown, Pencil, Plus, RefreshCw } from 'lucide-react';
+import { AlertCircle, ChevronDown, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { useForm } from 'react-hook-form';
+import { useFieldArray, useForm } from 'react-hook-form';
 import { CurrencyDisplay } from '@/components/common/CurrencyDisplay';
 import { FilterBar } from '@/components/common/FilterBar';
 import { SearchInput } from '@/components/common/SearchInput';
@@ -14,23 +14,27 @@ import { FormField } from '@/components/forms/FormField';
 import { DataTable } from '@/components/tables/DataTable';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Dialog } from '@/components/ui/dialog';
+import { Drawer, DrawerForm } from '@/components/ui/drawer';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
+import { Textarea } from '@/components/ui/textarea';
 import { useMasterList } from '@/features/masters/hooks/useMasters';
 import { useDebounce } from '@/hooks/useDebounce';
 import { usePagination } from '@/hooks/usePagination';
+import { allowAlphanumericUpperOnly } from '@/lib/input-sanitizers';
 import { ApiClientError } from '@/services/api/api-error';
 import {
   useCreateItem,
   useHsnCodes,
+  useItemAttributes,
   useItems,
   useRetryItemSync,
   useToggleItemStatus,
   useUpdateItem,
 } from '../hooks/useItems';
 import { itemFormSchema, type ItemFormValues } from '../schemas/items.schema';
-import type { Item, ItemType } from '../types/items.types';
+import { formatRateBand } from './HsnTab';
+import type { Item, ItemType, ItemUnitInput } from '../types/items.types';
 
 export function ItemsTab({ canEdit }: { canEdit: boolean }) {
   const [search, setSearch] = useState('');
@@ -40,6 +44,10 @@ export function ItemsTab({ canEdit }: { canEdit: boolean }) {
   const groupMenuRef = useRef<HTMLDivElement>(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<Item | null>(null);
+  const editingRef = useRef<Item | null>(null);
+  useEffect(() => {
+    editingRef.current = editing;
+  }, [editing]);
 
   useEffect(() => {
     if (!groupMenuOpen) return;
@@ -72,57 +80,92 @@ export function ItemsTab({ canEdit }: { canEdit: boolean }) {
   const toggleMutation = useToggleItemStatus();
   const retryMutation = useRetryItemSync();
 
+  const BLANK: ItemFormValues = {
+    itemCode: '',
+    itemName: '',
+    description: '',
+    itemType: '' as ItemType,
+    itemGroupId: '',
+    stockUomId: '',
+    hsnCodeId: '',
+    canBuy: true,
+    canSell: true,
+    standardSellingRate: '',
+    standardBuyingRate: '',
+    trackLots: false,
+    hasVariants: false,
+    attributeIds: [],
+    units: [],
+  };
+
   const {
     register,
     handleSubmit,
     watch,
     reset,
-    formState: { errors },
+    control,
+    setValue,
+    formState: { errors, isDirty },
   } = useForm<ItemFormValues>({
-    resolver: zodResolver(itemFormSchema),
-    defaultValues: {
-      itemCode: '',
-      itemName: '',
-      description: '',
-      itemType: 'GOODS',
-      itemGroupId: '',
-      stockUomId: '',
-      hsnCodeId: '',
-      canBuy: true,
-      canSell: true,
-      standardSellingRate: '',
-      standardBuyingRate: '',
-      trackLots: false,
+    // react-hook-form drops DISABLED controls from the submitted values; locked fields of an
+    // item already used in transactions are therefore filled back in from the saved item.
+    resolver: (values, context, options) => {
+      const e = editingRef.current;
+      const locked: Partial<ItemFormValues> = e
+        ? {
+            ...(e.isUsed
+              ? { itemType: e.itemType, stockUomId: e.stockUom.id, trackLots: e.trackLots }
+              : {}),
+            ...(e.isUsed || e.variantCount > 0 ? { hasVariants: e.hasVariants } : {}),
+            itemCode: e.itemCode,
+          }
+        : {};
+      const defined = Object.fromEntries(
+        Object.entries(values).filter(([, v]) => v !== undefined),
+      ) as ItemFormValues;
+      return zodResolver(itemFormSchema)({ ...locked, ...defined }, context, options);
     },
+    defaultValues: BLANK,
   });
+  const {
+    fields: unitFields,
+    append: appendUnit,
+    remove: removeUnit,
+  } = useFieldArray({ control, name: 'units' });
+
+  const { data: attributes } = useItemAttributes();
 
   // eslint-disable-next-line react-hooks/incompatible-library
   const selectedItemType = watch('itemType');
+  const selectedHsnId = watch('hsnCodeId');
+  const hasVariants = watch('hasVariants');
+  const attributeIds = watch('attributeIds');
+  const stockUomId = watch('stockUomId');
+  const sellingRate = watch('standardSellingRate');
+  const buyingRate = watch('standardBuyingRate');
 
   const activeGroups = (itemGroups ?? []).filter((g) => g.isActive);
   const activeUoms = (uoms ?? []).filter((u) => u.isActive);
-  const matchingHsns = (hsnCodes ?? []).filter(
-    (h) => h.isActive && h.kind === selectedItemType,
-  );
+  const activeAttributes = (attributes ?? []).filter((a) => a.isActive);
+  const matchingHsns = (hsnCodes ?? []).filter((h) => h.isActive && h.kind === selectedItemType);
+  const selectedHsn = matchingHsns.find((h) => h.id === selectedHsnId);
+
+  const typeLocked = Boolean(editing?.isUsed);
+  // Variant options can change only on a main item that has no variant yet.
+  const attributesLocked = Boolean(editing && (editing.isUsed || editing.variantCount > 0));
+  const isVariantItem = editing?.kind === 'VARIANT';
+  const lowMargin =
+    sellingRate !== '' &&
+    buyingRate !== '' &&
+    sellingRate !== undefined &&
+    buyingRate !== undefined &&
+    Number(sellingRate) < Number(buyingRate);
 
   const openCreate = () => {
     setEditing(null);
     createMutation.reset();
     updateMutation.reset();
-    reset({
-      itemCode: '',
-      itemName: '',
-      description: '',
-      itemType: '' as ItemType,
-      itemGroupId: '',
-      stockUomId: '',
-      hsnCodeId: '',
-      canBuy: true,
-      canSell: true,
-      standardSellingRate: '',
-      standardBuyingRate: '',
-      trackLots: false,
-    });
+    reset(BLANK);
     setModalOpen(true);
   };
 
@@ -142,18 +185,37 @@ export function ItemsTab({ canEdit }: { canEdit: boolean }) {
       canSell: item.canSell,
       standardSellingRate:
         item.standardSellingRate !== null ? String(item.standardSellingRate) : '',
-      standardBuyingRate:
-        item.standardBuyingRate !== null ? String(item.standardBuyingRate) : '',
+      standardBuyingRate: item.standardBuyingRate !== null ? String(item.standardBuyingRate) : '',
       trackLots: item.trackLots,
+      hasVariants: item.hasVariants,
+      attributeIds: item.hasVariants ? item.attributes.map((a) => a.attributeId) : [],
+      units: item.units
+        .filter((u) => u.uomId !== item.stockUom.id)
+        .map((u) => ({
+          uomId: u.uomId,
+          conversionFactor: u.conversionFactor !== null ? String(u.conversionFactor) : '',
+          isVariable: u.isVariable,
+        })),
     });
     setModalOpen(true);
   };
 
   const onSubmit = (values: ItemFormValues) => {
-    const sellingRate =
-      values.standardSellingRate?.trim() !== '' ? Number(values.standardSellingRate) : null;
-    const buyingRate =
-      values.standardBuyingRate?.trim() !== '' ? Number(values.standardBuyingRate) : null;
+    const sellingRateNum = values.standardSellingRate?.trim()
+      ? Number(values.standardSellingRate)
+      : null;
+    const buyingRateNum = values.standardBuyingRate?.trim()
+      ? Number(values.standardBuyingRate)
+      : null;
+    const isGoods = values.itemType === 'GOODS';
+    const units: ItemUnitInput[] = isGoods
+      ? values.units.map((u) => ({
+          uomId: u.uomId,
+          conversionFactor:
+            u.isVariable || u.conversionFactor === '' ? undefined : Number(u.conversionFactor),
+          isVariable: u.isVariable,
+        }))
+      : [];
 
     if (editing) {
       updateMutation.mutate(
@@ -166,15 +228,19 @@ export function ItemsTab({ canEdit }: { canEdit: boolean }) {
             hsnCodeId: values.hsnCodeId,
             canBuy: values.canBuy,
             canSell: values.canSell,
-            standardSellingRate: sellingRate,
-            standardBuyingRate: buyingRate,
+            standardSellingRate: sellingRateNum,
+            standardBuyingRate: buyingRateNum,
+            ...(isVariantItem ? {} : { units }),
             ...(editing.isUsed
               ? {}
               : {
                   itemType: values.itemType,
-                  stockUomId: values.itemType === 'GOODS' ? values.stockUomId : undefined,
-                  trackLots: values.itemType === 'GOODS' ? values.trackLots : false,
+                  stockUomId: isGoods ? values.stockUomId : undefined,
+                  trackLots: isGoods ? values.trackLots : false,
                 }),
+            ...(!attributesLocked && values.hasVariants
+              ? { attributeIds: values.attributeIds }
+              : {}),
           },
         },
         { onSuccess: () => setModalOpen(false) },
@@ -189,13 +255,15 @@ export function ItemsTab({ canEdit }: { canEdit: boolean }) {
         description: values.description?.trim() || undefined,
         itemType: values.itemType,
         itemGroupId: values.itemGroupId,
-        stockUomId: values.itemType === 'GOODS' ? values.stockUomId : undefined,
+        stockUomId: isGoods ? values.stockUomId : undefined,
         hsnCodeId: values.hsnCodeId,
         canBuy: values.canBuy,
         canSell: values.canSell,
-        standardSellingRate: sellingRate,
-        standardBuyingRate: buyingRate,
-        trackLots: values.itemType === 'GOODS' ? values.trackLots : false,
+        standardSellingRate: sellingRateNum,
+        standardBuyingRate: buyingRateNum,
+        trackLots: isGoods ? values.trackLots : false,
+        attributeIds: values.hasVariants ? values.attributeIds : undefined,
+        units: units.length ? units : undefined,
       },
       { onSuccess: () => setModalOpen(false) },
     );
@@ -208,6 +276,13 @@ export function ItemsTab({ canEdit }: { canEdit: boolean }) {
       cell: ({ row }) => (
         <div>
           <p className="font-medium text-slate-900">{row.original.itemName}</p>
+          <p className="font-mono text-[11px] text-slate-500">
+            {row.original.itemCode}
+            {row.original.kind === 'MAIN'
+              ? ` · main item, ${row.original.variantCount} variants`
+              : ''}
+            {row.original.kind === 'VARIANT' ? ' · variant' : ''}
+          </p>
           <p className="text-xs text-slate-500">
             {row.original.itemGroup.name} · {row.original.itemType}
             {row.original.stockUom ? ` · ${row.original.stockUom.name}` : ''}
@@ -228,11 +303,15 @@ export function ItemsTab({ canEdit }: { canEdit: boolean }) {
       id: 'gstRate',
       header: 'GST Rate',
       cell: ({ row }) => {
-        const rate = row.original.gstToday[0];
-        return rate ? (
-          <span className="text-xs font-medium text-slate-700">
-            {rate.gstRate}% ({rate.gstTreatment})
-          </span>
+        const rows = row.original.gstToday;
+        return rows.length > 0 ? (
+          <div className="space-y-0.5">
+            {rows.map((r, i) => (
+              <p key={i} className="text-xs font-medium text-slate-700">
+                {formatRateBand(r)}
+              </p>
+            ))}
+          </div>
         ) : (
           <span className="text-slate-400">—</span>
         );
@@ -442,153 +521,374 @@ export function ItemsTab({ canEdit }: { canEdit: boolean }) {
         }
       />
 
-      <Dialog
+      <Drawer
         open={modalOpen}
         onClose={() => setModalOpen(false)}
+        isDirty={isDirty}
+        size="xl"
         title={editing ? `Edit ${editing.itemName}` : 'Create Item'}
-        className="max-w-2xl"
+        description={
+          editing?.isUsed
+            ? 'This item is used in transactions, so its type, unit and lot tracking are locked.'
+            : undefined
+        }
       >
-        <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
-          {modalError ? (
-            <div
-              role="alert"
-              className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700"
-            >
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-              <span>{modalError.message}</span>
-            </div>
-          ) : null}
+        <DrawerForm
+          onSubmit={handleSubmit(onSubmit)}
+          body={
+            <>
+              {modalError ? (
+                <div
+                  role="alert"
+                  className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700"
+                >
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                  <span>{modalError.message}</span>
+                </div>
+              ) : null}
 
-          <FormField label="Item Name" htmlFor="itemName" required error={errors.itemName?.message}>
-            <Input id="itemName" placeholder="40s Cotton Yarn" {...register('itemName')} />
-          </FormField>
+              <div className="grid gap-3 sm:grid-cols-3">
+                <FormField
+                  label="Item Code"
+                  htmlFor="itemCode"
+                  description={editing ? 'Cannot be changed' : 'Blank = auto (ITEM-0001)'}
+                  error={errors.itemCode?.message}
+                >
+                  <Input
+                    id="itemCode"
+                    placeholder="SHIRT-CTN"
+                    maxLength={40}
+                    className="font-mono uppercase"
+                    readOnly={Boolean(editing)}
+                    onInput={(e) => {
+                      allowAlphanumericUpperOnly(e);
+                    }}
+                    {...register('itemCode')}
+                  />
+                </FormField>
+                <FormField
+                  label="Item Name"
+                  htmlFor="itemName"
+                  required
+                  error={errors.itemName?.message}
+                  className="sm:col-span-2"
+                >
+                  <Input id="itemName" placeholder="40s Cotton Yarn" {...register('itemName')} />
+                </FormField>
+              </div>
 
-          <div className="grid gap-3 sm:grid-cols-3">
-            <FormField label="Type" htmlFor="itemType" required error={errors.itemType?.message}>
-              <Select
-                id="itemType"
-                disabled={Boolean(editing?.isUsed)}
-                {...register('itemType')}
+              <div className="grid gap-3 sm:grid-cols-3">
+                <FormField
+                  label="Type"
+                  htmlFor="itemType"
+                  required
+                  error={errors.itemType?.message}
+                >
+                  <Select
+                    id="itemType"
+                    disabled={typeLocked}
+                    {...register('itemType', {
+                      onChange: () => {
+                        setValue('hsnCodeId', '', { shouldDirty: true });
+                        setValue('stockUomId', '');
+                        setValue('trackLots', false);
+                        setValue('hasVariants', false);
+                        setValue('attributeIds', []);
+                      },
+                    })}
+                  >
+                    <option value="">Select type</option>
+                    <option value="GOODS">Goods</option>
+                    <option value="SERVICE">Service</option>
+                  </Select>
+                </FormField>
+
+                <FormField
+                  label="Item Group"
+                  htmlFor="itemGroupId"
+                  required
+                  error={errors.itemGroupId?.message}
+                >
+                  <Select id="itemGroupId" {...register('itemGroupId')}>
+                    <option value="">Select group</option>
+                    {activeGroups.map((g) => (
+                      <option key={g.id} value={g.id}>
+                        {g.name}
+                      </option>
+                    ))}
+                  </Select>
+                </FormField>
+
+                <FormField
+                  label="Stock UOM"
+                  htmlFor="stockUomId"
+                  required={selectedItemType === 'GOODS'}
+                  error={errors.stockUomId?.message}
+                >
+                  <Select
+                    id="stockUomId"
+                    disabled={selectedItemType === 'SERVICE' || typeLocked}
+                    {...register('stockUomId')}
+                  >
+                    <option value="">
+                      {selectedItemType === 'SERVICE' ? 'Nos (Auto)' : 'Select UOM'}
+                    </option>
+                    {activeUoms.map((u) => (
+                      <option key={u.id} value={u.id}>
+                        {u.name}
+                      </option>
+                    ))}
+                  </Select>
+                </FormField>
+              </div>
+
+              <FormField
+                label={selectedItemType === 'SERVICE' ? 'SAC Code' : 'HSN Code'}
+                htmlFor="hsnCodeId"
+                required
+                description={
+                  selectedHsn
+                    ? `GST today: ${
+                        (selectedHsn.ratesToday ?? []).map(formatRateBand).join('  |  ') ||
+                        'no rate set — add one in HSN / SAC'
+                      }`
+                    : selectedItemType
+                      ? 'Only active codes of the matching kind are listed'
+                      : 'Select the item type first'
+                }
+                error={errors.hsnCodeId?.message}
               >
-                <option value="">Select type</option>
-                <option value="GOODS">Goods</option>
-                <option value="SERVICE">Service</option>
-              </Select>
-            </FormField>
+                <Select id="hsnCodeId" disabled={!selectedItemType} {...register('hsnCodeId')}>
+                  <option value="">Select code</option>
+                  {matchingHsns.map((h) => (
+                    <option key={h.id} value={h.id}>
+                      {h.code}
+                      {h.description ? ` – ${h.description.slice(0, 60)}` : ''}
+                    </option>
+                  ))}
+                </Select>
+              </FormField>
 
-            <FormField
-              label="Item Group"
-              htmlFor="itemGroupId"
-              required
-              error={errors.itemGroupId?.message}
-            >
-              <Select id="itemGroupId" {...register('itemGroupId')}>
-                <option value="">Select group</option>
-                {activeGroups.map((g) => (
-                  <option key={g.id} value={g.id}>
-                    {g.name}
-                  </option>
-                ))}
-              </Select>
-            </FormField>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <FormField
+                  label="Buying Rate (₹, before GST)"
+                  htmlFor="standardBuyingRate"
+                  error={errors.standardBuyingRate?.message}
+                >
+                  <Input
+                    id="standardBuyingRate"
+                    inputMode="decimal"
+                    placeholder="0.00"
+                    {...register('standardBuyingRate')}
+                  />
+                </FormField>
+                <FormField
+                  label="Selling Rate (₹, before GST)"
+                  htmlFor="standardSellingRate"
+                  description={lowMargin ? undefined : 'Used to pick the GST price band'}
+                  error={
+                    errors.standardSellingRate?.message ??
+                    (lowMargin
+                      ? 'Selling rate is below buying rate — you will sell at a loss'
+                      : undefined)
+                  }
+                >
+                  <Input
+                    id="standardSellingRate"
+                    inputMode="decimal"
+                    placeholder="0.00"
+                    {...register('standardSellingRate')}
+                  />
+                </FormField>
+              </div>
 
-            <FormField
-              label="Stock UOM"
-              htmlFor="stockUomId"
-              required={selectedItemType === 'GOODS'}
-              error={errors.stockUomId?.message}
-            >
-              <Select
-                id="stockUomId"
-                disabled={selectedItemType === 'SERVICE' || Boolean(editing?.isUsed)}
-                {...register('stockUomId')}
+              <FormField
+                label="Description"
+                htmlFor="description"
+                error={errors.description?.message}
               >
-                <option value="">{selectedItemType === 'SERVICE' ? 'Nos (Auto)' : 'Select UOM'}</option>
-                {activeUoms.map((u) => (
-                  <option key={u.id} value={u.id}>
-                    {u.name}
-                  </option>
-                ))}
-              </Select>
-            </FormField>
-          </div>
+                <Textarea
+                  id="description"
+                  placeholder="Optional item specifications (composition, GSM, width…)"
+                  {...register('description')}
+                />
+              </FormField>
 
-          <div className="grid gap-3 sm:grid-cols-3">
-            <FormField
-              label={selectedItemType === 'SERVICE' ? 'SAC Code' : 'HSN Code'}
-              htmlFor="hsnCodeId"
-              required
-              error={errors.hsnCodeId?.message}
-            >
-              <Select id="hsnCodeId" {...register('hsnCodeId')}>
-                <option value="">Select code</option>
-                {matchingHsns.map((h) => (
-                  <option key={h.id} value={h.id}>
-                    {h.code}
-                  </option>
-                ))}
-              </Select>
-            </FormField>
+              <div className="flex flex-wrap gap-5 pt-1 text-sm text-slate-700">
+                <label className="flex cursor-pointer items-center gap-2">
+                  <Checkbox {...register('canBuy')} />
+                  <span>Can Buy</span>
+                </label>
+                <label className="flex cursor-pointer items-center gap-2">
+                  <Checkbox {...register('canSell')} />
+                  <span>Can Sell</span>
+                </label>
+                {selectedItemType === 'GOODS' ? (
+                  <label className="flex cursor-pointer items-center gap-2">
+                    <Checkbox disabled={typeLocked} {...register('trackLots')} />
+                    <span>Track Lots / Rolls</span>
+                  </label>
+                ) : null}
+              </div>
+              {errors.canSell?.message ? (
+                <p role="alert" className="text-xs font-medium text-red-600">
+                  {errors.canSell.message}
+                </p>
+              ) : null}
 
-            <FormField
-              label="Buying Rate (₹)"
-              htmlFor="standardBuyingRate"
-              error={errors.standardBuyingRate?.message}
-            >
-              <Input
-                id="standardBuyingRate"
-                type="number"
-                step="0.01"
-                min="0"
-                placeholder="0.00"
-                {...register('standardBuyingRate')}
-              />
-            </FormField>
+              {selectedItemType === 'GOODS' && !isVariantItem ? (
+                <section className="space-y-3 rounded-lg border border-slate-200 p-3">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <p className="text-sm font-semibold text-slate-800">
+                        Extra buying / selling units
+                      </p>
+                      <p className="text-xs text-slate-500">
+                        e.g. 1 Roll = 40 Meter. Mark &quot;variable&quot; when the quantity differs
+                        per roll.
+                      </p>
+                    </div>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={unitFields.length >= 10}
+                      onClick={() =>
+                        appendUnit({ uomId: '', conversionFactor: '', isVariable: false })
+                      }
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      Add unit
+                    </Button>
+                  </div>
+                  {unitFields.map((f, i) => (
+                    <div
+                      key={f.id}
+                      className="grid grid-cols-[1fr_8rem_auto_auto] items-start gap-2"
+                    >
+                      <FormField
+                        label=""
+                        htmlFor={`unit-${i}`}
+                        error={errors.units?.[i]?.uomId?.message}
+                      >
+                        <Select
+                          id={`unit-${i}`}
+                          aria-label={`Unit ${i + 1}`}
+                          {...register(`units.${i}.uomId`)}
+                        >
+                          <option value="">Select unit</option>
+                          {activeUoms
+                            .filter((u) => u.id !== stockUomId)
+                            .map((u) => (
+                              <option key={u.id} value={u.id}>
+                                {u.name}
+                              </option>
+                            ))}
+                        </Select>
+                      </FormField>
+                      <FormField
+                        label=""
+                        htmlFor={`unit-f-${i}`}
+                        error={errors.units?.[i]?.conversionFactor?.message}
+                      >
+                        <Input
+                          id={`unit-f-${i}`}
+                          aria-label={`Stock units in one (unit ${i + 1})`}
+                          inputMode="decimal"
+                          placeholder="Factor"
+                          {...register(`units.${i}.conversionFactor`)}
+                        />
+                      </FormField>
+                      <label className="mt-2 flex items-center gap-1.5 text-xs text-slate-700">
+                        <Checkbox {...register(`units.${i}.isVariable`)} />
+                        Variable
+                      </label>
+                      <button
+                        type="button"
+                        aria-label={`Remove unit ${i + 1}`}
+                        onClick={() => removeUnit(i)}
+                        className="mt-1.5 rounded p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+                  ))}
+                </section>
+              ) : null}
 
-            <FormField
-              label="Selling Rate (₹)"
-              htmlFor="standardSellingRate"
-              error={errors.standardSellingRate?.message}
-            >
-              <Input
-                id="standardSellingRate"
-                type="number"
-                step="0.01"
-                min="0"
-                placeholder="0.00"
-                {...register('standardSellingRate')}
-              />
-            </FormField>
-          </div>
-
-          <FormField label="Description" htmlFor="description" error={errors.description?.message}>
-            <Input id="description" placeholder="Optional item specifications" {...register('description')} />
-          </FormField>
-
-          <div className="flex flex-wrap gap-5 pt-1 text-sm text-slate-700">
-            <label className="flex cursor-pointer items-center gap-2">
-              <Checkbox {...register('canBuy')} />
-              <span>Can Buy</span>
-            </label>
-            <label className="flex cursor-pointer items-center gap-2">
-              <Checkbox {...register('canSell')} />
-              <span>Can Sell</span>
-            </label>
-            {selectedItemType === 'GOODS' ? (
-              <label className="flex cursor-pointer items-center gap-2">
-                <Checkbox disabled={Boolean(editing?.isUsed)} {...register('trackLots')} />
-                <span>Track Lots / Rolls</span>
-              </label>
-            ) : null}
-          </div>
-
-          <FormActions
-            onCancel={() => setModalOpen(false)}
-            submitLabel={editing ? 'Save Item' : 'Create Item'}
-            isSubmitting={createMutation.isPending || updateMutation.isPending}
-          />
-        </form>
-      </Dialog>
+              {selectedItemType === 'GOODS' && !isVariantItem ? (
+                <section className="space-y-3 rounded-lg border border-slate-200 p-3">
+                  <label className="flex cursor-pointer items-center gap-2 text-sm font-semibold text-slate-800">
+                    <Checkbox disabled={attributesLocked} {...register('hasVariants')} />
+                    <span>This item has variants (e.g. Colour, Size)</span>
+                  </label>
+                  {errors.hasVariants?.message ? (
+                    <p role="alert" className="text-xs font-medium text-red-600">
+                      {errors.hasVariants.message}
+                    </p>
+                  ) : null}
+                  {hasVariants ? (
+                    <div className="space-y-2">
+                      <p className="text-xs text-slate-500">
+                        Choose up to 5 options. They cannot change once the first variant exists.
+                      </p>
+                      <div className="flex flex-wrap gap-2">
+                        {activeAttributes.map((a) => {
+                          const checked = attributeIds.includes(a.id);
+                          return (
+                            <label
+                              key={a.id}
+                              className={`flex cursor-pointer items-center gap-2 rounded-md border px-2.5 py-1.5 text-sm ${
+                                checked
+                                  ? 'border-blue-300 bg-blue-50 text-blue-800'
+                                  : 'border-slate-200 text-slate-700'
+                              }`}
+                            >
+                              <Checkbox
+                                checked={checked}
+                                disabled={
+                                  attributesLocked || (!checked && attributeIds.length >= 5)
+                                }
+                                onChange={() =>
+                                  setValue(
+                                    'attributeIds',
+                                    checked
+                                      ? attributeIds.filter((id) => id !== a.id)
+                                      : [...attributeIds, a.id],
+                                    { shouldDirty: true, shouldValidate: true },
+                                  )
+                                }
+                              />
+                              {a.name}
+                            </label>
+                          );
+                        })}
+                        {activeAttributes.length === 0 ? (
+                          <p className="text-xs text-amber-700">
+                            No attributes yet. Add them in the Attributes tab first.
+                          </p>
+                        ) : null}
+                      </div>
+                      {errors.attributeIds?.message ? (
+                        <p role="alert" className="text-xs font-medium text-red-600">
+                          {errors.attributeIds.message}
+                        </p>
+                      ) : null}
+                    </div>
+                  ) : null}
+                </section>
+              ) : null}
+            </>
+          }
+          footer={
+            <FormActions
+              onCancel={() => setModalOpen(false)}
+              submitLabel={editing ? 'Save Item' : 'Create Item'}
+              isSubmitting={createMutation.isPending || updateMutation.isPending}
+            />
+          }
+        />
+      </Drawer>
     </div>
   );
 }

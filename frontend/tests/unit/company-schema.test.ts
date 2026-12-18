@@ -66,6 +66,7 @@ describe('bankAccountSchema', () => {
       bankName: 'HDFC Bank',
       accountName: 'HDFC Current A/c',
       accountNumber: '50200012345678',
+      confirmAccountNumber: '50200012345678',
       ifsc: 'hdfc0001234',
       branch: 'Ring Road, Surat',
       isDefault: true,
@@ -81,6 +82,7 @@ describe('bankAccountSchema', () => {
       bankName: 'SBI',
       accountName: 'SBI Savings',
       accountNumber: '50200012345674',
+      confirmAccountNumber: '50200012345674',
       ifsc: 'SBI00012345',
       isDefault: false,
     });
@@ -93,9 +95,60 @@ describe('bankAccountSchema', () => {
       bankName: 'SBI',
       accountName: 'SBI Savings',
       accountNumber: '50200012345674',
+      confirmAccountNumber: '50200012345674',
       ifsc: 'SBIN0001234',
       isDefault: false,
     });
     expect(validSbi.success).toBe(true);
+  });
+
+  it('rejects mismatched confirmation and too-short account numbers', () => {
+    const base = {
+      bankName: 'SBI',
+      accountName: 'SBI Savings',
+      ifsc: 'SBIN0001234',
+      isDefault: false,
+    };
+    const mismatch = bankAccountSchema.safeParse({
+      ...base,
+      accountNumber: '50200012345674',
+      confirmAccountNumber: '50200012345675',
+    });
+    expect(mismatch.success).toBe(false);
+    const short = bankAccountSchema.safeParse({
+      ...base,
+      accountNumber: '12345678',
+      confirmAccountNumber: '12345678',
+    });
+    expect(short.success).toBe(false);
+  });
+});
+
+describe('company GST rules', () => {
+  const base = {
+    name: 'Test Co',
+    abbreviation: 'TC',
+    legalName: 'Test Co Pvt Ltd',
+    booksStartDate: '2026-04-01',
+    addressLine1: '123 Street',
+    city: 'Surat',
+    pincode: '395003',
+  };
+  it('rejects a GSTIN with a wrong check digit', () => {
+    const r = createCompanySchema.safeParse({ ...base, gstin: '24AAPFU0939F1Z2', stateCode: '24' });
+    expect(r.success).toBe(false);
+  });
+  it('rejects a state that does not match the GSTIN', () => {
+    const r = createCompanySchema.safeParse({ ...base, gstin: '24AAPFU0939F1Z1', stateCode: '27' });
+    expect(r.success).toBe(false);
+  });
+  it('rejects an impossible books start date', () => {
+    const r = createCompanySchema.safeParse({
+      ...base,
+      gstin: '24AAPFU0939F1Z1',
+      stateCode: '24',
+      booksStartDate: '2026-02-30',
+    });
+    expect(r.success).toBe(false);
   });
 });

@@ -40,6 +40,8 @@ export const GST_STATE_CODES = new Set([
 ]);
 
 const CHARS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+/** 4th character of a PAN = holder type (P person, C company, H HUF, F firm, A AOP, B BOI, G govt, J juridical, L local authority, T trust). */
+const PAN_HOLDER_TYPES = 'PCHFATBGJL';
 const FORMAT = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
 
 /** GSTIN check character (last character), per the GSTN checksum rule. */
@@ -56,7 +58,9 @@ export function gstinCheckChar(first14: string): string {
 export function validateGstin(gstin: string, stateCode: string): string[] {
   const problems: string[] = [];
   if (!FORMAT.test(gstin))
-    return ['GSTIN format is not valid (15 characters, e.g. 24ABCDE1234F1Z5)'];
+    return ['GSTIN format is not valid (15 characters, e.g. 24AAPFU0939F1Z1)'];
+  if (!PAN_HOLDER_TYPES.includes(gstin[5]))
+    problems.push('the PAN inside the GSTIN (characters 3–12) has an invalid holder type');
   if (gstinCheckChar(gstin.slice(0, 14)) !== gstin[14])
     problems.push('GSTIN check digit does not match (typing mistake?)');
   if (!GST_STATE_CODES.has(stateCode)) problems.push('state code is not a valid GST state code');

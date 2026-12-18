@@ -5,10 +5,11 @@ export type ItemType = 'GOODS' | 'SERVICE';
 export type GstTreatment = 'TAXABLE' | 'NIL_RATED' | 'EXEMPT' | 'NON_GST';
 
 export interface GstRateRow {
-  id?: string;
   validFrom?: string;
-  minAmount?: number | null;
-  maxAmount?: number | null;
+  /** Lowest net (before-GST) rate per stock unit this row applies to. */
+  minNetRate?: number;
+  /** Highest net rate (inclusive); null = no upper limit. */
+  maxNetRate?: number | null;
   gstRate: number;
   gstTreatment: GstTreatment;
 }
@@ -26,33 +27,81 @@ export interface HsnCode {
   updatedAt: string;
 }
 
+export interface RateRowInput {
+  validFrom: string;
+  minNetRate?: number;
+  maxNetRate?: number | null;
+  gstRate: number;
+  gstTreatment: GstTreatment;
+}
+
 export interface CreateHsnCodeInput {
   code: string;
   description?: string;
-  rates?: {
-    validFrom: string;
-    gstRate: number;
-    gstTreatment: GstTreatment;
-  }[];
+  rates?: RateRowInput[];
+}
+
+export interface UpdateHsnCodeInput {
+  description?: string;
+  isActive?: boolean;
+}
+
+export interface ItemUnit {
+  uomId: string;
+  name: string;
+  conversionFactor: number | null;
+  isVariable: boolean;
+}
+
+export interface ItemUnitInput {
+  uomId: string;
+  conversionFactor?: number;
+  isVariable?: boolean;
+}
+
+export interface ItemAttributeLink {
+  attributeId: string;
+  name: string;
+  value: string | null;
 }
 
 export interface ItemAttributeValue {
   id?: string;
   value: string;
-  abbr: string;
+  abbreviation: string;
 }
 
 export interface ItemAttribute {
   id: string;
   name: string;
-  numericValues: boolean;
+  isNumeric: boolean;
   values?: ItemAttributeValue[];
-  fromRange?: number | null;
-  toRange?: number | null;
-  increment?: number | null;
+  /** Decimals arrive from the API as strings. */
+  fromRange?: number | string | null;
+  toRange?: number | string | null;
+  increment?: number | string | null;
   isActive: boolean;
+  usedByVariants?: boolean;
   syncStatus: SyncStatus;
   syncError: string | null;
+}
+
+export interface CreateAttributeInput {
+  name: string;
+  isNumeric?: boolean;
+  values?: { value: string; abbreviation: string }[];
+  fromRange?: number;
+  toRange?: number;
+  increment?: number;
+}
+
+export interface UpdateAttributeInput {
+  addValues?: { value: string; abbreviation: string }[];
+  renameValues?: { value: string; newValue: string }[];
+  fromRange?: number;
+  toRange?: number;
+  increment?: number;
+  isActive?: boolean;
 }
 
 export interface Item {
@@ -61,15 +110,18 @@ export interface Item {
   itemName: string;
   description: string | null;
   itemType: ItemType;
-  kind: 'SIMPLE' | 'MAIN' | 'VARIANT';
+  kind: 'PLAIN' | 'MAIN' | 'VARIANT';
   itemGroup: { id: string; name: string };
-  stockUom: { id: string; name: string } | null;
+  stockUom: { id: string; name: string };
   hsnCode: { id: string; code: string; description: string | null };
   gstToday: GstRateRow[];
   canBuy: boolean;
   canSell: boolean;
   hasVariants: boolean;
   variantCount: number;
+  variantOf: { id: string; itemCode: string; itemName: string } | null;
+  attributes: ItemAttributeLink[];
+  units: ItemUnit[];
   trackLots: boolean;
   standardSellingRate: number | null;
   standardBuyingRate: number | null;
@@ -105,6 +157,8 @@ export interface CreateItemInput {
   standardSellingRate?: number | null;
   standardBuyingRate?: number | null;
   trackLots?: boolean;
+  attributeIds?: string[];
+  units?: ItemUnitInput[];
 }
 
 export interface UpdateItemInput {
@@ -119,4 +173,6 @@ export interface UpdateItemInput {
   standardSellingRate?: number | null;
   standardBuyingRate?: number | null;
   trackLots?: boolean;
+  attributeIds?: string[];
+  units?: ItemUnitInput[];
 }

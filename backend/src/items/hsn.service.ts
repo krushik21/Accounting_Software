@@ -2,7 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import type { RequestContext } from '../auth/auth.service.js';
 import type { HsnCode, HsnTaxRate } from '../generated/prisma/client.js';
 import type { CreateHsnCodeDto, RateRowDto, UpdateHsnCodeDto } from './dto/items.dto.js';
-import { findOverlap, ratesOn, todayIso, type RateRow } from './item-rules.js';
+import { findOverlap, gstRateProblem, ratesOn, todayIso, type RateRow } from './item-rules.js';
 import { ItemsSync, conflict, invalid, notFound, type Tx } from './items-common.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 
@@ -189,6 +189,8 @@ function toDb(r: RateRow) {
 }
 
 function checkRow(r: RateRow) {
+  const rateProblem = gstRateProblem(r.gstRate, r.validFrom);
+  if (rateProblem) throw invalid('gstRate', rateProblem);
   if ((r.gstTreatment === 'TAXABLE') !== r.gstRate > 0)
     throw invalid(
       'gstTreatment',

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isValidUdyam } from '@/lib/validators/india';
 
 export const paymentTermsSchema = z.object({
   name: z
@@ -33,9 +34,24 @@ export const companySettingsSchema = z.object({
   supplierBillNoUnique: z.boolean(),
   negativeStockAllowed: z.boolean(),
   gstRoundOffPerComponent: z.boolean(),
-  termsAndConditions: z.string().max(4000, 'Terms & Conditions max 4000 characters').optional().or(z.literal('')),
-  msmeUdyamNo: z.string().trim().max(40, 'MSME Udyam No max 40 characters').optional().or(z.literal('')),
-  lutNo: z.string().trim().max(40, 'LUT No max 40 characters').optional().or(z.literal('')),
+  termsAndConditions: z
+    .string()
+    .max(4000, 'Terms & Conditions max 4000 characters')
+    .optional()
+    .or(z.literal('')),
+  msmeUdyamNo: z
+    .string()
+    .transform((v) => v.trim().toUpperCase())
+    .refine((v) => v === '' || isValidUdyam(v), 'Udyam number must look like UDYAM-GJ-22-0012345')
+    .optional(),
+  lutNo: z
+    .string()
+    .transform((v) => v.trim().toUpperCase())
+    .refine(
+      (v) => v === '' || /^[A-Z0-9][A-Z0-9/-]{4,39}$/.test(v),
+      'LUT / ARN must be 5–40 letters, digits, / or -',
+    )
+    .optional(),
   printBankAccountId: z.string().optional().or(z.literal('')),
 });
 
