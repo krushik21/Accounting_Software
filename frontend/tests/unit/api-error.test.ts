@@ -1,6 +1,10 @@
 import { AxiosError, type AxiosResponse } from 'axios';
 import { describe, expect, it } from 'vitest';
-import { normalizeApiError, SERVER_FAULT_MESSAGE } from '@/services/api/api-error';
+import {
+  normalizeApiError,
+  OUT_OF_DATE_SERVER_MESSAGE,
+  SERVER_FAULT_MESSAGE,
+} from '@/services/api/api-error';
 
 function axiosErr(status: number, error: { code: string; message: string; details?: unknown[] }) {
   const res = {
@@ -15,6 +19,14 @@ function axiosErr(status: number, error: { code: string; message: string; detail
 }
 
 describe('normalizeApiError', () => {
+  it('never shows "Cannot GET /api/..." when the server is older than the app', () => {
+    const e = normalizeApiError(
+      axiosErr(404, { code: 'NOT_FOUND', message: 'Cannot GET /api/stock/ledger?limit=200' }),
+    );
+    expect(e.message).toBe(OUT_OF_DATE_SERVER_MESSAGE);
+    expect(e.correlationId).toBe('ref-1');
+  });
+
   it('hides technical text for server faults but keeps the reference', () => {
     const e = normalizeApiError(
       axiosErr(500, { code: 'INTERNAL_ERROR', message: 'Unexpected error' }),

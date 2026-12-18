@@ -108,10 +108,9 @@ export function StockModule() {
     { header: 'Lot', cell: ({ row }) => row.original.lotNumber ?? '—' },
     {
       header: 'In stock',
+      meta: { align: 'right' },
       cell: ({ row }) => (
-        <span
-          className={cn('block text-right font-medium', row.original.qty < 0 && 'text-red-600')}
-        >
+        <span className={cn('font-medium', row.original.qty < 0 && 'text-red-600')}>
           {fmtQty(row.original.qty)} {uomName.get(row.original.uomId) ?? ''}
         </span>
       ),
@@ -136,10 +135,11 @@ export function StockModule() {
     { header: 'Lot', cell: ({ row }) => row.original.lotNumber ?? '—' },
     {
       header: 'Change',
+      meta: { align: 'right' },
       cell: ({ row }) => (
         <span
           className={cn(
-            'block text-right font-medium',
+            'font-medium',
             row.original.qtyDelta < 0 ? 'text-red-600' : 'text-emerald-700',
           )}
         >

@@ -1,5 +1,5 @@
 import type { ColumnDef } from '@tanstack/react-table';
-import { render } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { DataTable } from '@/components/tables/DataTable';
 
@@ -41,5 +41,22 @@ describe('DataTable', () => {
     );
     expect(getByText('Backend unavailable')).toBeInTheDocument();
     expect(getByText('Ref: cid-999')).toBeInTheDocument();
+  });
+});
+
+describe('DataTable numeric columns', () => {
+  it('right-aligns the header and the cells of a column marked align: right', () => {
+    render(
+      <DataTable
+        data={[{ n: 'a', amt: '10' }]}
+        columns={[
+          { header: 'Name', accessorKey: 'n' },
+          { header: 'Amount', accessorKey: 'amt', meta: { align: 'right' } },
+        ]}
+      />,
+    );
+    expect(screen.getByRole('columnheader', { name: 'Amount' })).toHaveClass('text-right');
+    expect(screen.getByRole('cell', { name: '10' })).toHaveClass('text-right');
+    expect(screen.getByRole('columnheader', { name: 'Name' })).not.toHaveClass('text-right');
   });
 });
