@@ -46,6 +46,10 @@ describe('companySettingsSchema', () => {
       soRequiredForSalesInvoice: false,
       supplierBillNoUnique: true,
       negativeStockAllowed: false,
+      billQtyTolerancePercent: '0',
+      receiptQtyTolerancePercent: '5',
+      deliveryQtyTolerancePercent: '0',
+      booksLockedUntil: '2026-11-30',
       gstRoundOffPerComponent: false,
       termsAndConditions: 'Subject to Surat jurisdiction.',
       msmeUdyamNo: 'UDYAM-GJ-22-0012345',
@@ -53,5 +57,27 @@ describe('companySettingsSchema', () => {
       printBankAccountId: '',
     });
     expect(res.success).toBe(true);
+  });
+
+  it('rejects a tolerance above 20% or not a number', () => {
+    const base = {
+      poRequiredForPurchaseInvoice: false,
+      soRequiredForSalesInvoice: false,
+      supplierBillNoUnique: true,
+      negativeStockAllowed: false,
+      billQtyTolerancePercent: '0',
+      receiptQtyTolerancePercent: '0',
+      deliveryQtyTolerancePercent: '0',
+      gstRoundOffPerComponent: false,
+    };
+    expect(
+      companySettingsSchema.safeParse({ ...base, billQtyTolerancePercent: '21' }).success,
+    ).toBe(false);
+    expect(
+      companySettingsSchema.safeParse({ ...base, receiptQtyTolerancePercent: 'abc' }).success,
+    ).toBe(false);
+    expect(
+      companySettingsSchema.safeParse({ ...base, deliveryQtyTolerancePercent: '20' }).success,
+    ).toBe(true);
   });
 });

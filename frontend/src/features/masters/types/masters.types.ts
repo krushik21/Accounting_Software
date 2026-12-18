@@ -77,6 +77,10 @@ export interface CompanySettings {
   soRequiredForSalesInvoice: boolean;
   supplierBillNoUnique: boolean;
   negativeStockAllowed: boolean;
+  billQtyTolerancePercent: number;
+  receiptQtyTolerancePercent: number;
+  deliveryQtyTolerancePercent: number;
+  booksLockedUntil: string | null;
   gstRoundOffPerComponent: boolean;
   termsAndConditions: string | null;
   msmeUdyamNo: string | null;
@@ -99,6 +103,10 @@ export interface UpdateCompanySettingsInput {
   soRequiredForSalesInvoice?: boolean;
   supplierBillNoUnique?: boolean;
   negativeStockAllowed?: boolean;
+  billQtyTolerancePercent?: number;
+  receiptQtyTolerancePercent?: number;
+  deliveryQtyTolerancePercent?: number;
+  booksLockedUntil?: string | null;
   gstRoundOffPerComponent?: boolean;
   termsAndConditions?: string | null;
   msmeUdyamNo?: string | null;
