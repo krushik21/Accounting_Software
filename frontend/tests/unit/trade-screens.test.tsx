@@ -18,6 +18,48 @@ const DATA: Record<string, unknown> = {
       supplier: { id: 's1', name: 'Rathi Textiles', code: 'SUP-1' },
       items: [],
     },
+    {
+      id: 'po-billed',
+      code: 'PO-BILLED',
+      status: 'SUBMITTED',
+      orderDate: '2026-12-16',
+      totalAmount: 1,
+      supplier: { id: 's1', name: 'Rathi Textiles', code: 'SUP-1' },
+      items: [
+        {
+          id: 'po-billed-l',
+          itemId: 'i1',
+          uomId: 'u1',
+          qty: '10',
+          receivedQty: '10',
+          billedQty: '10',
+          rate: '100',
+          item: { id: 'i1', itemCode: 'FAB-1', itemName: 'Cotton fabric' },
+          uom: { id: 'u1', name: 'Meter' },
+        },
+      ],
+    },
+    {
+      id: 'po-open',
+      code: 'PO-OPEN',
+      status: 'SUBMITTED',
+      orderDate: '2026-12-16',
+      totalAmount: 1,
+      supplier: { id: 's1', name: 'Rathi Textiles', code: 'SUP-1' },
+      items: [
+        {
+          id: 'po-open-l',
+          itemId: 'i1',
+          uomId: 'u1',
+          qty: '10',
+          receivedQty: '10',
+          billedQty: '4',
+          rate: '100',
+          item: { id: 'i1', itemCode: 'FAB-1', itemName: 'Cotton fabric' },
+          uom: { id: 'u1', name: 'Meter' },
+        },
+      ],
+    },
   ],
   'purchase-invoices': [],
   'sales-invoices': [
@@ -221,5 +263,19 @@ describe('Sales screen', () => {
       salesInvoiceId: 'si1',
       items: [{ siItemId: 'sil1', qty: 3 }],
     });
+  });
+});
+
+describe('Purchase bill form', () => {
+  afterEach(cleanup);
+
+  it('lists only orders that still have something to bill', async () => {
+    renderModule('purchase');
+    fireEvent.click(await screen.findByRole('button', { name: 'Bills' }));
+    fireEvent.click(await screen.findByRole('button', { name: /New purchase bill/i }));
+    await waitFor(() =>
+      expect(document.querySelector('select:has(option[value="po-open"])')).not.toBeNull(),
+    );
+    expect(document.querySelector('option[value="po-billed"]')).toBeNull();
   });
 });
