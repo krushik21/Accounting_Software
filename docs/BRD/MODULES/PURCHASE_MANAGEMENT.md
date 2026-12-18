@@ -25,3 +25,9 @@
 - `isReverseCharge` defaults to the supplier's switch; `applyTds` defaults to yes when the supplier has a TDS section. The create response carries `warnings` (no PAN, MSME > 45 days, TDS switched off).
 - `placeOfSupply` (company state) is stored on the invoice and sent to ERPNext.
 - Items can be flagged `itcBlocked` (s.17(5)); bill lines default `itcEligible` from the item and can be overridden. Debit notes copy reverse charge and place of supply from the bill.
+
+## Receiving against a purchase order (2026-12-18)
+- A receipt against a PO must be for the same supplier, and every line must pick a PO line (`poItemId`) with the same item and unit. Goods not on the order go on a separate direct receipt (no PO).
+- A receipt line may not exceed the PO line's ordered qty minus what is already received and what is on other draft receipts. Company setting `receiptQtyTolerancePercent` (default 0, max 20) allows a small over-delivery. The check runs again on submit with an atomic increment, so two receipts submitted at once cannot both pass.
+- Partial receipts are supported: the PO becomes `PARTIALLY_RECEIVED` and stays open until every line is received (`RECEIVED`).
+- `GET /purchase-orders?supplierId=&status=&open=true` (open = submitted or partly received) and `GET /purchase-receipts?supplierId=&purchaseOrderId=&submitted=true` give the screens their pick-lists.

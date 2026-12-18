@@ -22,6 +22,8 @@ import {
   CreatePurchaseReceiptDto,
   CreatePurchaseReturnDto,
   CreateSupplierPaymentDto,
+  PurchaseOrderListQuery,
+  PurchaseReceiptListQuery,
   StockBalanceQuery,
 } from './dto/purchase.dto.js';
 import { PurchaseAccountingService } from './purchase-accounting.service.js';
@@ -38,11 +40,11 @@ const RETRY_NOTHING = () =>
 export class PurchaseOrdersController {
   constructor(private readonly docs: PurchaseDocsService) {}
 
-  @ApiOperation({ summary: 'List purchase orders (app-only, ADR-017)' })
+  @ApiOperation({ summary: 'List purchase orders; filter by supplier, status, or open = can still receive goods (app-only, ADR-017)' })
   @ApiSuccess(200, 'Purchase orders', [EX_PO])
   @Get()
-  list() {
-    return this.docs.listOrders();
+  list(@Query() q: PurchaseOrderListQuery) {
+    return this.docs.listOrders(q);
   }
 
   @ApiOperation({ summary: 'Get one purchase order by id' })
@@ -94,11 +96,11 @@ export class PurchaseOrdersController {
 export class PurchaseReceiptsController {
   constructor(private readonly docs: PurchaseDocsService) {}
 
-  @ApiOperation({ summary: 'List purchase receipts (app-only, ADR-017)' })
+  @ApiOperation({ summary: 'List purchase receipts; filter by supplier, order, or submitted only (app-only, ADR-017)' })
   @ApiSuccess(200, 'Purchase receipts', [EX_PR])
   @Get()
-  list() {
-    return this.docs.listReceipts();
+  list(@Query() q: PurchaseReceiptListQuery) {
+    return this.docs.listReceipts(q);
   }
 
   @ApiOperation({ summary: 'Get one purchase receipt by id' })

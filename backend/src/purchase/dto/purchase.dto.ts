@@ -364,3 +364,39 @@ export class StockBalanceQuery {
   @IsUUID('4')
   warehouseId?: string;
 }
+
+export class PurchaseOrderListQuery {
+  @ApiPropertyOptional({ description: 'Only this supplier' })
+  @IsOptional()
+  @IsUUID('4')
+  supplierId?: string;
+
+  @ApiPropertyOptional({ enum: ['DRAFT', 'SUBMITTED', 'PARTIALLY_RECEIVED', 'RECEIVED', 'CANCELLED'] })
+  @IsOptional()
+  @IsIn(['DRAFT', 'SUBMITTED', 'PARTIALLY_RECEIVED', 'RECEIVED', 'CANCELLED'])
+  status?: string;
+
+  @ApiPropertyOptional({ description: 'true = only orders that can still receive goods (submitted or partly received)' })
+  @IsOptional()
+  @Transform(({ value }) => value === 'true' || value === true)
+  @IsBoolean()
+  open?: boolean;
+}
+
+export class PurchaseReceiptListQuery {
+  @ApiPropertyOptional({ description: 'Only this supplier' })
+  @IsOptional()
+  @IsUUID('4')
+  supplierId?: string;
+
+  @ApiPropertyOptional({ description: 'Only receipts against this purchase order' })
+  @IsOptional()
+  @IsUUID('4')
+  purchaseOrderId?: string;
+
+  @ApiPropertyOptional({ description: 'true = only submitted receipts (what a bill can be raised against)' })
+  @IsOptional()
+  @Transform(({ value }) => value === 'true' || value === true)
+  @IsBoolean()
+  submitted?: boolean;
+}
