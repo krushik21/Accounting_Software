@@ -111,6 +111,7 @@ describe.skipIf(!DB)('Sales (e2e, real database)', () => {
   const get = (url: string) => http().get(url).set('Authorization', auth);
 
   async function cleanAll() {
+    await db.documentCounter.deleteMany();
     await db.syncJob.deleteMany();
     await db.customerPaymentAllocation.deleteMany();
     await db.customerPayment.deleteMany();

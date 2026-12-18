@@ -1,5 +1,6 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { AppError, ErrorCode } from '../common/error-codes.js';
+import { nextDocCode } from '../common/doc-number.js';
 import { Prisma, type Company } from '../generated/prisma/client.js';
 import type { PurchaseOrderStatus } from '../generated/prisma/enums.js';
 import { receiptQtyProblem } from './receipt-quantity.js';
@@ -64,8 +65,7 @@ export class PurchaseDocsService {
       await this.requireActiveSupplier(tx, dto.supplierId);
       const lines = await this.buildLines(tx, dto.items);
       const totalAmount = lines.reduce((s, l) => s + l.amount, 0);
-      const count = await tx.purchaseOrder.count({ where: { companyId: co.id } });
-      const code = `PO-${String(count + 1).padStart(4, '0')}`;
+      const code = await nextDocCode(tx, co.id, 'PO');
       return tx.purchaseOrder.create({
         data: {
           companyId: co.id,
@@ -149,8 +149,7 @@ export class PurchaseDocsService {
       await this.checkAgainstOrder(tx, dto, Number(settings?.receiptQtyTolerancePercent ?? 0));
       const lines = await this.buildLines(tx, dto.items);
       const totalAmount = lines.reduce((s, l) => s + l.amount, 0);
-      const count = await tx.purchaseReceipt.count({ where: { companyId: co.id } });
-      const code = `PR-${String(count + 1).padStart(4, '0')}`;
+      const code = await nextDocCode(tx, co.id, 'PR');
       return tx.purchaseReceipt.create({
         data: {
           companyId: co.id,
@@ -279,8 +278,7 @@ export class PurchaseDocsService {
         };
       });
       const totalAmount = lines.reduce((s, l) => s + l.amount, 0);
-      const count = await tx.purchaseReturn.count({ where: { companyId: co.id } });
-      const code = `PRET-${String(count + 1).padStart(4, '0')}`;
+      const code = await nextDocCode(tx, co.id, 'PRET');
       return tx.purchaseReturn.create({
         data: {
           companyId: co.id,
