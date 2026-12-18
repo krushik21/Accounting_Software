@@ -16,6 +16,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { allowAlphanumericUpperOnly, allowDigitsOnly } from '@/lib/input-sanitizers';
 import { ApiClientError } from '@/services/api/api-error';
 import {
   useCompanyBankAccounts,
@@ -283,7 +284,10 @@ export function CompanyBankAccountsSection({ canEdit }: CompanyBankAccountsSecti
               <Input
                 id="accountNumber"
                 placeholder="50200012345678"
+                maxLength={20}
+                inputMode="numeric"
                 className="font-mono"
+                onInput={allowDigitsOnly}
                 {...register('accountNumber')}
               />
             </FormField>
@@ -291,9 +295,10 @@ export function CompanyBankAccountsSection({ canEdit }: CompanyBankAccountsSecti
             <FormField label="IFSC Code" htmlFor="ifsc" required error={errors.ifsc?.message}>
               <Input
                 id="ifsc"
-                placeholder="HDFC0001234"
+                placeholder="SBIN0001234"
                 maxLength={11}
                 className="font-mono uppercase"
+                onInput={allowAlphanumericUpperOnly}
                 {...register('ifsc')}
               />
             </FormField>
