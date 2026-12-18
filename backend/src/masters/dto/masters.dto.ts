@@ -207,26 +207,26 @@ export class UpdateSettingsDto {
   @IsOptional()
   @IsBoolean()
   gstRoundOffPerComponent?: boolean;
-  @ApiPropertyOptional({ description: 'REQ-MST-007: standard terms and conditions printed on invoices (null clears)' })
+  @ApiPropertyOptional({ type: String, nullable: true, description: 'REQ-MST-007: standard terms and conditions printed on invoices (null clears)' })
   @IsOptional()
   @Transform(trim)
   @IsString()
   @MaxLength(5000)
   termsAndConditions?: string | null;
-  @ApiPropertyOptional({ example: 'UDYAM-GJ-22-0012345', description: 'REQ-MST-008: MSME Udyam registration number (null clears)' })
+  @ApiPropertyOptional({ type: String, nullable: true, example: 'UDYAM-GJ-22-0012345', description: 'REQ-MST-008: MSME Udyam registration number (null clears)' })
   @IsOptional()
   @Transform(trimUpper)
   @Matches(/^UDYAM-[A-Z]{2}-[0-9]{2}-[0-9]{7}$/, {
     message: 'msmeUdyamNo must match UDYAM-XX-00-0000000',
   })
   msmeUdyamNo?: string | null;
-  @ApiPropertyOptional({ example: 'AD240326001234A', description: 'REQ-MST-008: GST LUT number (null clears)' })
+  @ApiPropertyOptional({ type: String, nullable: true, example: 'AD240326001234A', description: 'REQ-MST-008: GST LUT number (null clears)' })
   @IsOptional()
   @Transform(trimUpper)
   @IsString()
   @MaxLength(40)
   lutNo?: string | null;
-  @ApiPropertyOptional({ description: 'REQ-MST-008: bank account printed on GST invoices (null clears)' })
+  @ApiPropertyOptional({ type: String, nullable: true, description: 'REQ-MST-008: bank account printed on GST invoices (null clears)' })
   @IsOptional()
   @IsUUID('4')
   printBankAccountId?: string | null;

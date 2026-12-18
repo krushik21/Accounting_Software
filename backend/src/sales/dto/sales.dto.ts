@@ -46,17 +46,17 @@ export class CreateSalesOrderDto {
   @IsDateString()
   orderDate!: string;
 
-  @ApiPropertyOptional({ example: '2026-12-25' })
+  @ApiPropertyOptional({ type: String, nullable: true, example: '2026-12-25' })
   @IsOptional()
   @IsDateString()
   expectedDate?: string | null;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ type: String, nullable: true })
   @IsOptional()
   @IsUUID('4')
   paymentTermsId?: string | null;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ type: String, nullable: true })
   @IsOptional()
   @Transform(trim)
   @IsString()
@@ -73,12 +73,12 @@ export class CreateSalesOrderDto {
 }
 
 export class DeliveryNoteLineDto extends SalesLineDto {
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ type: String, nullable: true })
   @IsOptional()
   @IsUUID('4')
   soItemId?: string | null;
 
-  @ApiPropertyOptional({ example: 'LOT-001' })
+  @ApiPropertyOptional({ type: String, nullable: true, example: 'LOT-001' })
   @IsOptional()
   @Transform(trim)
   @IsString()
@@ -91,7 +91,7 @@ export class CreateDeliveryNoteDto {
   @IsUUID('4')
   customerId!: string;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ type: String, nullable: true })
   @IsOptional()
   @IsUUID('4')
   salesOrderId?: string | null;
@@ -104,7 +104,7 @@ export class CreateDeliveryNoteDto {
   @IsDateString()
   deliveryDate!: string;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ type: String, nullable: true })
   @IsOptional()
   @Transform(trim)
   @IsString()
@@ -140,7 +140,7 @@ export class CreateSalesReturnDto {
   @IsDateString()
   returnDate!: string;
 
-  @ApiPropertyOptional({ example: 'Shade variation' })
+  @ApiPropertyOptional({ type: String, nullable: true, example: 'Shade variation' })
   @IsOptional()
   @Transform(trim)
   @IsString()
@@ -157,12 +157,12 @@ export class CreateSalesReturnDto {
 }
 
 export class SalesInvoiceLineDto extends SalesLineDto {
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ type: String, nullable: true })
   @IsOptional()
   @IsUUID('4')
   soItemId?: string | null;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ type: String, nullable: true })
   @IsOptional()
   @IsUUID('4')
   dlnItemId?: string | null;
@@ -173,12 +173,12 @@ export class CreateSalesInvoiceDto {
   @IsUUID('4')
   customerId!: string;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ type: String, nullable: true })
   @IsOptional()
   @IsUUID('4')
   salesOrderId?: string | null;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ type: String, nullable: true })
   @IsOptional()
   @IsUUID('4')
   deliveryNoteId?: string | null;
@@ -187,12 +187,12 @@ export class CreateSalesInvoiceDto {
   @IsDateString()
   postingDate!: string;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ type: String, nullable: true })
   @IsOptional()
   @IsUUID('4')
   paymentTermsId?: string | null;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ type: String, nullable: true })
   @IsOptional()
   @Transform(trim)
   @IsString()
@@ -228,7 +228,7 @@ export class CreateCreditNoteDto {
   @IsDateString()
   postingDate!: string;
 
-  @ApiPropertyOptional({ example: 'Goods returned' })
+  @ApiPropertyOptional({ type: String, nullable: true, example: 'Goods returned' })
   @IsOptional()
   @Transform(trim)
   @IsString()
@@ -279,7 +279,7 @@ export class CreateCustomerPaymentDto {
   @IsIn(['Cash', 'Bank Transfer', 'Cheque', 'UPI'])
   modeOfPayment!: string;
 
-  @ApiPropertyOptional({ description: 'Required for Bank Transfer / Cheque / UPI' })
+  @ApiPropertyOptional({ type: String, nullable: true, description: 'Required for Bank Transfer / Cheque / UPI' })
   @IsOptional()
   @IsUUID('4')
   bankAccountId?: string | null;
@@ -289,19 +289,19 @@ export class CreateCustomerPaymentDto {
   @Min(0.01)
   amount!: number;
 
-  @ApiPropertyOptional({ example: 'UTR654321' })
+  @ApiPropertyOptional({ type: String, nullable: true, example: 'UTR654321' })
   @IsOptional()
   @Transform(trim)
   @IsString()
   @MaxLength(100)
   referenceNo?: string | null;
 
-  @ApiPropertyOptional({ example: '2026-12-16' })
+  @ApiPropertyOptional({ type: String, nullable: true, example: '2026-12-16' })
   @IsOptional()
   @IsDateString()
   referenceDate?: string | null;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ type: String, nullable: true })
   @IsOptional()
   @Transform(trim)
   @IsString()

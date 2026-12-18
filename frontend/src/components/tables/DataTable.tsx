@@ -1,11 +1,6 @@
 'use client';
 
-import {
-  flexRender,
-  getCoreRowModel,
-  useReactTable,
-  type ColumnDef,
-} from '@tanstack/react-table';
+import { flexRender, getCoreRowModel, useReactTable, type ColumnDef } from '@tanstack/react-table';
 import type { ReactNode } from 'react';
 import { EmptyState } from '@/components/feedback/EmptyState';
 import { ErrorState } from '@/components/feedback/ErrorState';
@@ -65,22 +60,12 @@ export function DataTable<TData>({
 
   if (error) {
     return (
-      <ErrorState
-        message={error.message}
-        correlationId={error.correlationId}
-        onRetry={onRetry}
-      />
+      <ErrorState message={error.message} correlationId={error.correlationId} onRetry={onRetry} />
     );
   }
 
   if (data.length === 0) {
-    return (
-      <EmptyState
-        title={emptyTitle}
-        description={emptyDescription}
-        action={emptyAction}
-      />
-    );
+    return <EmptyState title={emptyTitle} description={emptyDescription} action={emptyAction} />;
   }
 
   return (

@@ -15,8 +15,7 @@ export function ReadinessBanner({ canEdit }: { canEdit: boolean }) {
     return null;
   }
 
-  const importError =
-    importMutation.error instanceof ApiClientError ? importMutation.error : null;
+  const importError = importMutation.error instanceof ApiClientError ? importMutation.error : null;
 
   return (
     <Card>

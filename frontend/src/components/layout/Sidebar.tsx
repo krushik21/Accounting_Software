@@ -21,7 +21,7 @@ import type { ComponentType } from 'react';
 import { APP_ROUTES } from '@/constants/routes';
 import { publicEnv } from '@/config/environment';
 import { useCurrentCompany } from '@/features/companies/hooks/useCompany';
-import { hasPermission, type PermissionAction } from '@/lib/permissions';
+import { canOpenRoute } from '@/lib/route-access';
 import { cn } from '@/lib/utils';
 import { useAuthContext } from '@/providers/AuthProvider';
 
@@ -29,7 +29,6 @@ interface NavItem {
   label: string;
   href: string;
   icon: ComponentType<{ className?: string }>;
-  requiredPermission?: PermissionAction;
 }
 
 interface NavGroup {
@@ -68,7 +67,6 @@ const NAV_GROUPS: NavGroup[] = [
         label: 'Reports & GST',
         href: APP_ROUTES.REPORTS,
         icon: BarChart3,
-        requiredPermission: 'reports:view',
       },
     ],
   },
@@ -79,13 +77,11 @@ const NAV_GROUPS: NavGroup[] = [
         label: 'Company Settings',
         href: APP_ROUTES.COMPANIES,
         icon: Settings,
-        requiredPermission: 'company:manage',
       },
       {
         label: 'Default Masters',
         href: APP_ROUTES.MASTERS,
         icon: Layers,
-        requiredPermission: 'masters:write',
       },
     ],
   },
@@ -98,24 +94,14 @@ export interface SidebarProps {
   onCloseMobile: () => void;
 }
 
-export function Sidebar({
-  collapsed,
-  onToggleCollapse,
-  mobileOpen,
-  onCloseMobile,
-}: SidebarProps) {
+export function Sidebar({ collapsed, onToggleCollapse, mobileOpen, onCloseMobile }: SidebarProps) {
   const pathname = usePathname();
   const { user } = useAuthContext();
   const { data: company } = useCurrentCompany(Boolean(user));
 
   const visibleGroups = NAV_GROUPS.map((group) => ({
     ...group,
-    items: group.items.filter(
-      (item) =>
-        !item.requiredPermission ||
-        !user ||
-        hasPermission(user.role, item.requiredPermission),
-    ),
+    items: group.items.filter((item) => !user || canOpenRoute(user.role, item.href)),
   })).filter((group) => group.items.length > 0);
 
   const renderSidebarContent = (isMobileDrawer: boolean) => {
@@ -169,7 +155,7 @@ export function Sidebar({
           {visibleGroups.map((group) => (
             <div key={group.heading}>
               {!isCompact ? (
-                <p className="mb-1.5 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                <p className="mb-1.5 px-3 text-[11px] font-semibold tracking-wider text-slate-400 uppercase">
                   {group.heading}
                 </p>
               ) : null}

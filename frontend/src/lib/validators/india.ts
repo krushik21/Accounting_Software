@@ -1,3 +1,5 @@
+import { isMoneyText } from '../money';
+
 /**
  * Indian statutory identifier validators. Pure functions, shared by every form schema.
  * Rules mirror the backend (see backend/src/companies/gstin.ts) so the user sees the
@@ -170,7 +172,7 @@ export function maskAccountNumber(value: string): string {
 /** Up to 2 decimals, non-negative, max 99,99,99,999.99. Empty string is "not provided". */
 export function isValidMoneyInput(value: string): boolean {
   if (value.trim() === '') return true;
-  return /^\d{1,10}(\.\d{1,2})?$/.test(value.trim());
+  return isMoneyText(value);
 }
 
 // ---------------------------------------------------------------------------

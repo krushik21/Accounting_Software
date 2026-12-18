@@ -1,9 +1,6 @@
 import { API_ENDPOINTS } from '@/services/api/api-endpoints';
 import { ApiClientError } from '@/services/api/api-error';
-import {
-  browserApiClient,
-  unwrapApiResponse,
-} from '@/services/api/client/browser-api-client';
+import { browserApiClient, unwrapApiResponse } from '@/services/api/client/browser-api-client';
 import type {
   Company,
   CompanyBankAccount,
@@ -49,9 +46,7 @@ export const companyApi = {
   },
 
   retrySync(): Promise<Company> {
-    return unwrapApiResponse<Company>(
-      browserApiClient.post(API_ENDPOINTS.COMPANIES.RETRY_SYNC),
-    );
+    return unwrapApiResponse<Company>(browserApiClient.post(API_ENDPOINTS.COMPANIES.RETRY_SYNC));
   },
 
   listBankAccounts(): Promise<CompanyBankAccount[]> {

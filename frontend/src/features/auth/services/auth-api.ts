@@ -1,8 +1,5 @@
 import { API_ENDPOINTS } from '@/services/api/api-endpoints';
-import {
-  browserApiClient,
-  unwrapApiResponse,
-} from '@/services/api/client/browser-api-client';
+import { browserApiClient, unwrapApiResponse } from '@/services/api/client/browser-api-client';
 import type { AuthUser } from '@/types/common.types';
 import type { LoginRequest, LoginResponse, LogoutResponse } from '../types/auth.types';
 
@@ -14,14 +11,10 @@ export const authApi = {
   },
 
   logout(): Promise<LogoutResponse> {
-    return unwrapApiResponse<LogoutResponse>(
-      browserApiClient.post(API_ENDPOINTS.SESSION.LOGOUT),
-    );
+    return unwrapApiResponse<LogoutResponse>(browserApiClient.post(API_ENDPOINTS.SESSION.LOGOUT));
   },
 
   me(): Promise<AuthUser> {
-    return unwrapApiResponse<AuthUser>(
-      browserApiClient.get(API_ENDPOINTS.SESSION.ME),
-    );
+    return unwrapApiResponse<AuthUser>(browserApiClient.get(API_ENDPOINTS.SESSION.ME));
   },
 };

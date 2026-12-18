@@ -18,7 +18,8 @@ function parseOptions(children: React.ReactNode): ParsedOption[] {
     if (!React.isValidElement(child)) return;
     if (child.type === 'option') {
       const props = child.props as React.OptionHTMLAttributes<HTMLOptionElement>;
-      const rawValue = props.value !== undefined ? String(props.value) : String(props.children ?? '');
+      const rawValue =
+        props.value !== undefined ? String(props.value) : String(props.children ?? '');
       const label =
         typeof props.children === 'string' || typeof props.children === 'number'
           ? String(props.children)
@@ -106,8 +107,8 @@ export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
     }, [open]);
 
     const currentValue = value !== undefined ? String(value) : uncontrolledValue;
-    const selectedOption =
-      options.find((o) => o.value === currentValue) ?? options[0] ?? { value: '', label: '' };
+    const selectedOption = options.find((o) => o.value === currentValue) ??
+      options[0] ?? { value: '', label: '' };
     const isPlaceholder = selectedOption.value === '';
 
     const handleSelect = (nextValue: string) => {
@@ -156,7 +157,7 @@ export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
             if (!disabled) setOpen((prev) => !prev);
           }}
           className={cn(
-            'flex h-9 w-full items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-left text-sm shadow-2xs transition-colors focus-visible:border-blue-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/20 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:opacity-60',
+            'flex h-9 w-full items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-left text-sm shadow-2xs transition-colors focus-visible:border-blue-600 focus-visible:ring-2 focus-visible:ring-blue-600/20 focus-visible:outline-none disabled:cursor-not-allowed disabled:bg-slate-50 disabled:opacity-60',
             isPlaceholder ? 'text-slate-400' : 'text-slate-900',
           )}
         >

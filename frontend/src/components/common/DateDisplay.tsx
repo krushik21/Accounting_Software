@@ -9,7 +9,7 @@ export interface DateDisplayProps {
 
 export function DateDisplay({ value, includeTime = false, className }: DateDisplayProps) {
   return (
-    <span className={cn('tabular-nums text-slate-600', className)}>
+    <span className={cn('text-slate-600 tabular-nums', className)}>
       {includeTime ? formatDateTime(value) : formatDate(value)}
     </span>
   );

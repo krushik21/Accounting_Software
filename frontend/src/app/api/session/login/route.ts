@@ -19,9 +19,7 @@ export async function POST(request: NextRequest) {
       body: JSON.stringify({ email: body.email, password: body.password }),
     });
 
-    const loginJson = (await loginRes.json()) as
-      | ApiSuccessEnvelope<TokenPair>
-      | ApiErrorEnvelope;
+    const loginJson = (await loginRes.json()) as ApiSuccessEnvelope<TokenPair> | ApiErrorEnvelope;
 
     if (!loginRes.ok || !loginJson.success) {
       return NextResponse.json(loginJson, { status: loginRes.status });

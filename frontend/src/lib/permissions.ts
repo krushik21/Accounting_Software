@@ -30,7 +30,10 @@ const ROLE_PERMISSIONS: Record<UserRole, ReadonlySet<PermissionAction>> = {
   VIEWER: new Set<PermissionAction>(['reports:view']),
 };
 
-export function hasPermission(role: UserRole | undefined | null, action: PermissionAction): boolean {
+export function hasPermission(
+  role: UserRole | undefined | null,
+  action: PermissionAction,
+): boolean {
   if (!role) return false;
   return ROLE_PERMISSIONS[role]?.has(action) ?? false;
 }

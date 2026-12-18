@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { paiseFromText } from '@/lib/money';
 import {
   GST_RATE_OPTIONS,
   gstRateProblem,
@@ -163,8 +164,9 @@ export const hsnRateRowSchema = z
     if (treatmentIssue) {
       ctx.addIssue({ code: 'custom', path: ['gstTreatment'], message: treatmentIssue });
     }
-    const min = row.minNetRate === '' ? 0 : Number(row.minNetRate);
-    if (row.maxNetRate !== '' && Number(row.maxNetRate) <= min) {
+    const min = paiseFromText(row.minNetRate) ?? 0;
+    const max = paiseFromText(row.maxNetRate);
+    if (max !== null && max <= min) {
       ctx.addIssue({
         code: 'custom',
         path: ['maxNetRate'],
@@ -198,8 +200,8 @@ export const hsnFormSchema = z
   .superRefine((val, ctx) => {
     // Same-date rows must not overlap in price band (both ends included).
     const hi = (r: (typeof val.rates)[number]) =>
-      r.maxNetRate === '' ? Number.POSITIVE_INFINITY : Number(r.maxNetRate);
-    const lo = (r: (typeof val.rates)[number]) => (r.minNetRate === '' ? 0 : Number(r.minNetRate));
+      paiseFromText(r.maxNetRate) ?? Number.POSITIVE_INFINITY;
+    const lo = (r: (typeof val.rates)[number]) => paiseFromText(r.minNetRate) ?? 0;
     val.rates.forEach((a, i) => {
       for (let j = 0; j < i; j++) {
         const b = val.rates[j];

@@ -63,7 +63,7 @@ export function TablePagination({
             <ChevronLeft className="h-4 w-4" />
             Prev
           </Button>
-          <span className="px-2 text-xs font-medium tabular-nums text-slate-700">
+          <span className="px-2 text-xs font-medium text-slate-700 tabular-nums">
             Page {page} of {totalPages}
           </span>
           <Button

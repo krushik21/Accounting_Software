@@ -3,6 +3,7 @@
 import { usePathname } from 'next/navigation';
 import { useState, type ReactNode } from 'react';
 import { Header } from './Header';
+import { RouteGuard } from './RouteGuard';
 import { Sidebar } from './Sidebar';
 
 export function MainLayout({ children }: { children: ReactNode }) {
@@ -22,7 +23,7 @@ export function MainLayout({ children }: { children: ReactNode }) {
         <Header onOpenMobileNav={() => setMobileOpen(true)} />
         <div className="flex-1 overflow-y-auto">
           <main key={pathname} className="animate-page-enter mx-auto w-full max-w-7xl p-4 sm:p-6">
-            {children}
+            <RouteGuard>{children}</RouteGuard>
           </main>
         </div>
       </div>

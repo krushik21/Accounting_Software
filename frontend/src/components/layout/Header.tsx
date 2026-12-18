@@ -42,7 +42,7 @@ export function Header({ onOpenMobileNav }: HeaderProps) {
           </span>
         ) : null}
 
-        <div className="flex items-center gap-2 rounded-full border border-slate-200 bg-slate-50 py-1 pl-1.5 pr-3">
+        <div className="flex items-center gap-2 rounded-full border border-slate-200 bg-slate-50 py-1 pr-3 pl-1.5">
           <div className="flex h-6 w-6 items-center justify-center rounded-full bg-blue-600 text-[11px] font-semibold text-white">
             {isLoading ? '…' : getInitials(user?.email)}
           </div>

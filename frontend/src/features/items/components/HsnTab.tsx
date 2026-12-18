@@ -1,8 +1,9 @@
 'use client';
 
+import { parseMoney } from '@/lib/money';
 import { zodResolver } from '@hookform/resolvers/zod';
 import type { ColumnDef } from '@tanstack/react-table';
-import { AlertCircle, Download, Plus, Trash2 } from 'lucide-react';
+import { Download, Plus, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import {
   useFieldArray,
@@ -16,6 +17,7 @@ import { FilterBar } from '@/components/common/FilterBar';
 import { SearchInput } from '@/components/common/SearchInput';
 import { StatusBadge } from '@/components/common/StatusBadge';
 import { FormActions } from '@/components/forms/FormActions';
+import { ErrorBanner } from '@/components/forms/ErrorBanner';
 import { FormField } from '@/components/forms/FormField';
 import { DataTable } from '@/components/tables/DataTable';
 import { Button } from '@/components/ui/button';
@@ -42,7 +44,13 @@ import {
   type HsnFormValues,
   type HsnRateRowValues,
 } from '../schemas/items.schema';
-import type { GstRateRow, HsnCode, ItemType, RateRowInput } from '../types/items.types';
+import type {
+  GstRatePercent,
+  GstRateRow,
+  HsnCode,
+  ItemType,
+  RateRowInput,
+} from '../types/items.types';
 
 const TREATMENTS = ['TAXABLE', 'NIL_RATED', 'EXEMPT', 'NON_GST'] as const;
 
@@ -93,34 +101,12 @@ export function formatRateBand(r: GstRateRow): string {
 function toRateInput(row: HsnRateRowValues): RateRowInput {
   return {
     validFrom: row.validFrom,
-    minNetRate: row.minNetRate === '' ? undefined : Number(row.minNetRate),
-    maxNetRate: row.maxNetRate === '' ? null : Number(row.maxNetRate),
-    gstRate: row.gstRate,
+    minNetRate: parseMoney(row.minNetRate) ?? undefined,
+    maxNetRate: parseMoney(row.maxNetRate),
+    // The form only offers the allowed slabs (GST_RATE_OPTIONS) and zod checks them.
+    gstRate: row.gstRate as GstRatePercent,
     gstTreatment: row.gstTreatment,
   };
-}
-
-function ErrorBanner({ error }: { error: ApiClientError | null }) {
-  if (!error) return null;
-  const extra = error.details.filter((d) => d.issue !== error.message);
-  return (
-    <div
-      role="alert"
-      className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700"
-    >
-      <div className="flex items-start gap-2 font-medium">
-        <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-        <span>{error.message}</span>
-      </div>
-      {extra.length > 0 ? (
-        <ul className="mt-1 list-disc space-y-0.5 pl-6">
-          {extra.map((d, i) => (
-            <li key={i}>{d.issue}</li>
-          ))}
-        </ul>
-      ) : null}
-    </div>
-  );
 }
 
 interface RateFieldsProps {

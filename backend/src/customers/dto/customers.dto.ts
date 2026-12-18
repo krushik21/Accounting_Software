@@ -57,30 +57,30 @@ export class CreateCustomerDto {
   @IsIn(GST_CATEGORIES)
   gstCategory!: GstCategory;
 
-  @ApiPropertyOptional({ example: '24AAACR5055K1ZD' })
+  @ApiPropertyOptional({ type: String, nullable: true, example: '24AAACR5055K1ZD' })
   @IsOptional()
   @Transform(trimUpper)
   @Matches(/^[0-9A-Z]{15}$/, { message: 'gstin must be 15 letters or digits' })
   gstin?: string | null;
 
-  @ApiPropertyOptional({ example: 'AAACR5055K', description: 'Auto-taken from GSTIN if GSTIN is set' })
+  @ApiPropertyOptional({ type: String, nullable: true, example: 'AAACR5055K', description: 'Auto-taken from GSTIN if GSTIN is set' })
   @IsOptional()
   @Transform(trimUpper)
   @Matches(/^[A-Z]{5}[0-9]{4}[A-Z]$/, { message: 'pan must be 10 characters like ABCDE1234F' })
   pan?: string | null;
 
-  @ApiPropertyOptional({ description: 'Payment terms template (empty = company default)' })
+  @ApiPropertyOptional({ type: String, nullable: true, description: 'Payment terms template (empty = company default)' })
   @IsOptional()
   @IsUUID('4')
   paymentTermsId?: string | null;
 
-  @ApiPropertyOptional({ example: 500000, description: 'Optional credit limit in INR' })
+  @ApiPropertyOptional({ type: Number, nullable: true, example: 500000, description: 'Optional credit limit in INR' })
   @IsOptional()
   @IsNumber({ maxDecimalPlaces: 2 })
   @Min(0)
   creditLimit?: number | null;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ type: String, nullable: true })
   @IsOptional()
   @Transform(trim)
   @IsString()
@@ -131,30 +131,30 @@ export class UpdateCustomerDto {
   @IsIn(GST_CATEGORIES)
   gstCategory?: GstCategory;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ type: String, nullable: true })
   @IsOptional()
   @Transform(trimUpper)
   @Matches(/^[0-9A-Z]{15}$/)
   gstin?: string | null;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ type: String, nullable: true })
   @IsOptional()
   @Transform(trimUpper)
   @Matches(/^[A-Z]{5}[0-9]{4}[A-Z]$/)
   pan?: string | null;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ type: String, nullable: true })
   @IsOptional()
   @IsUUID('4')
   paymentTermsId?: string | null;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ type: Number, nullable: true })
   @IsOptional()
   @IsNumber({ maxDecimalPlaces: 2 })
   @Min(0)
   creditLimit?: number | null;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ type: String, nullable: true })
   @IsOptional()
   @Transform(trim)
   @IsString()
@@ -182,7 +182,7 @@ export class UpdateCustomerAddressDto {
   @Length(1, 200)
   line1?: string;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ type: String, nullable: true })
   @IsOptional()
   @Transform(trim)
   @IsString()
@@ -215,7 +215,7 @@ export class UpdateCustomerAddressDto {
   @Length(2, 80)
   country?: string;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ type: String, nullable: true })
   @IsOptional()
   @Transform(trimUpper)
   @Matches(/^[0-9A-Z]{15}$/)
@@ -240,27 +240,27 @@ export class UpdateCustomerContactDto {
   @Length(1, 80)
   firstName?: string;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ type: String, nullable: true })
   @IsOptional()
   @Transform(trim)
   @IsString()
   @MaxLength(80)
   lastName?: string | null;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ type: String, nullable: true })
   @IsOptional()
   @Transform(trim)
   @IsEmail({}, { message: 'email is not a valid email address' })
   @MaxLength(140)
   email?: string | null;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ type: String, nullable: true })
   @IsOptional()
   @Transform(trim)
   @Matches(/^(\+91[- ]?)?[6-9][0-9]{9}$/, { message: 'mobile must be a 10-digit mobile number' })
   mobile?: string | null;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ type: String, nullable: true })
   @IsOptional()
   @Transform(trim)
   @Matches(/^[0-9+\- ()]{6,20}$/, { message: 'phone must be 6–20 digits (spaces, +, - allowed)' })
@@ -300,7 +300,7 @@ export class CreateCustomerBankAccountDto {
   @Matches(IFSC, { message: 'ifsc must be 11 characters like HDFC0001234' })
   ifsc!: string;
 
-  @ApiPropertyOptional({ example: 'Ring Road Surat' })
+  @ApiPropertyOptional({ type: String, nullable: true, example: 'Ring Road Surat' })
   @IsOptional()
   @Transform(trim)
   @IsString()
@@ -340,7 +340,7 @@ export class UpdateCustomerBankAccountDto {
   @Matches(IFSC)
   ifsc?: string;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ type: String, nullable: true })
   @IsOptional()
   @Transform(trim)
   @IsString()

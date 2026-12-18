@@ -36,8 +36,7 @@ export function LoginForm() {
     defaultValues: { email: '', password: '', rememberMe: false },
   });
 
-  const apiError =
-    loginMutation.error instanceof ApiClientError ? loginMutation.error : null;
+  const apiError = loginMutation.error instanceof ApiClientError ? loginMutation.error : null;
 
   const onSubmit = (values: LoginFormValues) => {
     loginMutation.mutate(values);
@@ -71,7 +70,7 @@ export function LoginForm() {
 
           <FormField label="Email Address" htmlFor="email" required error={errors.email?.message}>
             <div className="relative">
-              <Mail className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <Mail className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
               <Input
                 id="email"
                 type="email"
@@ -85,20 +84,20 @@ export function LoginForm() {
 
           <FormField label="Password" htmlFor="password" required error={errors.password?.message}>
             <div className="relative">
-              <Lock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <Lock className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
               <Input
                 id="password"
                 type={showPassword ? 'text' : 'password'}
                 autoComplete="current-password"
                 placeholder="••••••••"
-                className="pl-9 pr-10"
+                className="pr-10 pl-9"
                 {...register('password')}
               />
               <button
                 type="button"
                 onClick={() => setShowPassword((prev) => !prev)}
                 aria-label={showPassword ? 'Hide password' : 'Show password'}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-1 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600"
+                className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded p-1 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600"
               >
                 {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
               </button>

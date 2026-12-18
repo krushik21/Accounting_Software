@@ -1,10 +1,12 @@
 'use client';
 
 import { zodResolver } from '@hookform/resolvers/zod';
-import { AlertCircle, Info } from 'lucide-react';
+import { Info } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useForm, type FieldPath } from 'react-hook-form';
 import { FormActions } from '@/components/forms/FormActions';
+import { ErrorBanner } from '@/components/forms/ErrorBanner';
+import { LockedField } from '@/components/forms/LockedField';
 import { FormField } from '@/components/forms/FormField';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -13,6 +15,8 @@ import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { useMasterList, usePaymentTerms } from '@/features/masters/hooks/useMasters';
+import { applyServerFieldErrors } from '@/lib/form-errors';
+import { parseMoney } from '@/lib/money';
 import { allowAlphanumericUpperOnly, allowDigitsOnly } from '@/lib/input-sanitizers';
 import { GST_STATES, gstinProblem, panFromGstin } from '@/lib/validators/india';
 import { ApiClientError } from '@/services/api/api-error';
@@ -200,7 +204,7 @@ export function PartyFormDrawer({
     };
     if (kind === 'customer') {
       body.territoryId = v.territoryId || undefined;
-      body.creditLimit = v.creditLimit.trim() ? Number(v.creditLimit) : null;
+      body.creditLimit = parseMoney(v.creditLimit);
     } else {
       body.tdsCategoryId = v.tdsCategoryId || null;
       body.reverseCharge = v.reverseCharge;
@@ -211,10 +215,7 @@ export function PartyFormDrawer({
     const fail = (err: unknown) => {
       if (!(err instanceof ApiClientError)) return;
       setServerError(err);
-      for (const d of err.details) {
-        const field = SERVER_FIELD[d.field ?? ''];
-        if (field) setError(field, { type: 'server', message: d.issue });
-      }
+      applyServerFieldErrors(err, setError, SERVER_FIELD);
     };
 
     if (editing) {
@@ -247,11 +248,7 @@ export function PartyFormDrawer({
     create.mutate(body, { onSuccess: onClose, onError: fail });
   });
 
-  const lockedRow = (label: string, value: string) => (
-    <FormField label={label} description="Locked: already used on documents">
-      <Input readOnly value={value} />
-    </FormField>
-  );
+  const lockedRow = (label: string, value: string) => <LockedField label={label} value={value} />;
 
   return (
     <Drawer
@@ -270,23 +267,7 @@ export function PartyFormDrawer({
         onSubmit={onSubmit}
         body={
           <>
-            {serverError ? (
-              <div
-                role="alert"
-                className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700"
-              >
-                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-                <div>
-                  <p>{serverError.message}</p>
-                  {serverError.details.map((d, i) => (
-                    <p key={i}>
-                      {d.field ? `${d.field}: ` : ''}
-                      {d.issue}
-                    </p>
-                  ))}
-                </div>
-              </div>
-            ) : null}
+            <ErrorBanner error={serverError} />
 
             <section className="space-y-3">
               <h3 className="text-sm font-semibold text-slate-800">Basic details</h3>

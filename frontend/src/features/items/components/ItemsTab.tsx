@@ -2,7 +2,7 @@
 
 import { zodResolver } from '@hookform/resolvers/zod';
 import type { ColumnDef } from '@tanstack/react-table';
-import { AlertCircle, ChevronDown, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react';
+import { ChevronDown, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useFieldArray, useForm } from 'react-hook-form';
 import { CurrencyDisplay } from '@/components/common/CurrencyDisplay';
@@ -10,6 +10,7 @@ import { FilterBar } from '@/components/common/FilterBar';
 import { SearchInput } from '@/components/common/SearchInput';
 import { StatusBadge } from '@/components/common/StatusBadge';
 import { FormActions } from '@/components/forms/FormActions';
+import { ErrorBanner } from '@/components/forms/ErrorBanner';
 import { FormField } from '@/components/forms/FormField';
 import { DataTable } from '@/components/tables/DataTable';
 import { Button } from '@/components/ui/button';
@@ -21,6 +22,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { useMasterList } from '@/features/masters/hooks/useMasters';
 import { useDebounce } from '@/hooks/useDebounce';
 import { usePagination } from '@/hooks/usePagination';
+import { compareMoney, parseMoney } from '@/lib/money';
 import { allowAlphanumericUpperOnly } from '@/lib/input-sanitizers';
 import { ApiClientError } from '@/services/api/api-error';
 import {
@@ -156,11 +158,9 @@ export function ItemsTab({ canEdit }: { canEdit: boolean }) {
   const attributesLocked = Boolean(editing && (editing.isUsed || editing.variantCount > 0));
   const isVariantItem = editing?.kind === 'VARIANT';
   const lowMargin =
-    sellingRate !== '' &&
-    buyingRate !== '' &&
-    sellingRate !== undefined &&
-    buyingRate !== undefined &&
-    Number(sellingRate) < Number(buyingRate);
+    parseMoney(sellingRate ?? '') !== null &&
+    parseMoney(buyingRate ?? '') !== null &&
+    compareMoney(parseMoney(sellingRate ?? '')!, parseMoney(buyingRate ?? '')!) < 0;
 
   const openCreate = () => {
     setEditing(null);
@@ -203,12 +203,8 @@ export function ItemsTab({ canEdit }: { canEdit: boolean }) {
   };
 
   const onSubmit = (values: ItemFormValues) => {
-    const sellingRateNum = values.standardSellingRate?.trim()
-      ? Number(values.standardSellingRate)
-      : null;
-    const buyingRateNum = values.standardBuyingRate?.trim()
-      ? Number(values.standardBuyingRate)
-      : null;
+    const sellingRateNum = parseMoney(values.standardSellingRate ?? '');
+    const buyingRateNum = parseMoney(values.standardBuyingRate ?? '');
     const isGoods = values.itemType === 'GOODS';
     const units: ItemUnitInput[] = isGoods
       ? values.units.map((u) => ({
@@ -541,15 +537,7 @@ export function ItemsTab({ canEdit }: { canEdit: boolean }) {
           onSubmit={handleSubmit(onSubmit)}
           body={
             <>
-              {modalError ? (
-                <div
-                  role="alert"
-                  className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700"
-                >
-                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-                  <span>{modalError.message}</span>
-                </div>
-              ) : null}
+              <ErrorBanner error={modalError} />
 
               <div className="grid gap-3 sm:grid-cols-3">
                 <FormField
