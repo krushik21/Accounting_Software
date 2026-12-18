@@ -37,3 +37,6 @@
 - A receipt line may not exceed the PO line's ordered qty minus what is already received and what is on other draft receipts. Company setting `receiptQtyTolerancePercent` (default 0, max 20) allows a small over-delivery. The check runs again on submit with an atomic increment, so two receipts submitted at once cannot both pass.
 - Partial receipts are supported: the PO becomes `PARTIALLY_RECEIVED` and stays open until every line is received (`RECEIVED`).
 - `GET /purchase-orders?supplierId=&status=&open=true` (open = submitted or partly received) and `GET /purchase-receipts?supplierId=&purchaseOrderId=&submitted=true` give the screens their pick-lists.
+
+## Document numbering (2026-12-18)
+- All document codes (PO, PR, PRET, PINV, DN, PAY here; SO, DLN, SRET, SINV, CN, REC in sales) come from a per-company counter table (`document_counters`) incremented atomically in the same transaction as the document. Two saves at once get different numbers; a rolled-back save gives its number back; a number is never reused after a document is deleted (a refused invoice leaves a gap).

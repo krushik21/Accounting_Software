@@ -8,6 +8,7 @@ import { HttpStatus, Injectable, Logger } from '@nestjs/common';
 import { AccountingEngineClient } from '../accounting-engine/accounting-engine.client.js';
 import type { RequestContext } from '../auth/auth.service.js';
 import { AppError, ErrorCode } from '../common/error-codes.js';
+import { nextDocCode } from '../common/doc-number.js';
 import { billQtyProblem } from '../common/tax/bill-quantity.js';
 import { Prisma, type Company } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -193,8 +194,7 @@ export class PurchaseAccountingService {
         if (msme) warnings.push(msme);
       }
 
-      const count = await tx.purchaseInvoice.count({ where: { companyId: co.id } });
-      const code = `PINV-${String(count + 1).padStart(4, '0')}`;
+      const code = await nextDocCode(tx, co.id, 'PINV');
       return tx.purchaseInvoice.create({
         data: {
           companyId: co.id,
@@ -408,8 +408,7 @@ export class PurchaseAccountingService {
       // Reverse charge: GST was never owed to the supplier, so the note reduces only the taxable value.
       const totalAmount = pi.isReverseCharge ? subtotal : round2(subtotal + cgstAmount + sgstAmount + igstAmount);
 
-      const count = await tx.debitNote.count({ where: { companyId: co.id } });
-      const code = `DN-${String(count + 1).padStart(4, '0')}`;
+      const code = await nextDocCode(tx, co.id, 'DN');
       return tx.debitNote.create({
         data: {
           companyId: co.id,
@@ -584,8 +583,7 @@ export class PurchaseAccountingService {
         }
       }
 
-      const count = await tx.supplierPayment.count({ where: { companyId: co.id } });
-      const code = `PAY-${String(count + 1).padStart(4, '0')}`;
+      const code = await nextDocCode(tx, co.id, 'PAY');
       return tx.supplierPayment.create({
         data: {
           companyId: co.id,
