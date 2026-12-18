@@ -48,7 +48,7 @@ export function MasterListsTab({ canEdit }: { canEdit: boolean }) {
     register,
     handleSubmit,
     reset,
-    formState: { errors },
+    formState: { errors, isDirty },
   } = useForm<ListEntryFormValues>({
     resolver: zodResolver(listEntrySchema),
     defaultValues: { name: '', wholeNumberOnly: false },
@@ -61,12 +61,9 @@ export function MasterListsTab({ canEdit }: { canEdit: boolean }) {
   };
 
   const onSubmit = (values: ListEntryFormValues) => {
-    createMutation.mutate(
-      activeType === 'UOM' ? values : { name: values.name },
-      {
-        onSuccess: () => setModalOpen(false),
-      },
-    );
+    createMutation.mutate(activeType === 'UOM' ? values : { name: values.name }, {
+      onSuccess: () => setModalOpen(false),
+    });
   };
 
   const modalError = createMutation.error instanceof ApiClientError ? createMutation.error : null;
@@ -186,6 +183,7 @@ export function MasterListsTab({ canEdit }: { canEdit: boolean }) {
       </CardContent>
 
       <Dialog
+        isDirty={isDirty}
         open={modalOpen}
         onClose={() => setModalOpen(false)}
         title={`Add ${LIST_TABS.find((t) => t.type === activeType)?.label ?? 'Entry'}`}

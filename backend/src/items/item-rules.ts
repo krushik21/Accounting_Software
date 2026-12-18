@@ -102,3 +102,22 @@ function dec(n: number): number {
 function trimNumber(s: string): string {
   return s.includes('.') ? s.replace(/0+$/, '').replace(/\.$/, '') : s;
 }
+
+/** GST 2.0 (56th GST Council, effective 22-Sep-2025) replaced the 12% and 28% slabs. */
+export const GST_RATE_CUTOFF = '2025-09-22';
+/** Rates valid for any bill date: nil, special rates (0.25% rough diamonds, 3% gold/silver), 5%, 18%. */
+export const COMMON_GST_RATES = [0, 0.25, 3, 5, 18] as const;
+/** Rates that exist only for bill dates before the cutoff. */
+export const LEGACY_GST_RATES = [12, 28] as const;
+/** Rates that exist only from the cutoff (new 40% slab for sin and luxury goods). */
+export const NEW_GST_RATES = [40] as const;
+export const ALL_GST_RATES = [0, 0.25, 3, 5, 12, 18, 28, 40] as const;
+
+/** A problem with using `rate` for bills dated `validFrom` (YYYY-MM-DD), or null. */
+export function gstRateProblem(rate: number, validFrom: string): string | null {
+  if ((LEGACY_GST_RATES as readonly number[]).includes(rate) && validFrom >= GST_RATE_CUTOFF)
+    return `${rate}% was withdrawn from ${GST_RATE_CUTOFF} (GST 2.0); use 5%, 18% or 40% for dates on or after it`;
+  if ((NEW_GST_RATES as readonly number[]).includes(rate) && validFrom < GST_RATE_CUTOFF)
+    return `${rate}% applies only from ${GST_RATE_CUTOFF}`;
+  return null;
+}

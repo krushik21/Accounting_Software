@@ -18,6 +18,7 @@ import {
   Min,
   ValidateNested,
 } from 'class-validator';
+import { ALL_GST_RATES } from '../item-rules.js';
 
 const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
 const trimUpper = ({ value }: { value: unknown }) =>
@@ -101,7 +102,7 @@ export class UpdateAttributeDto {
 
 // ---------------- HSN / SAC (REQ-ITM-006) ----------------
 
-export const GST_RATES = [0, 5, 18, 40] as const;
+export const GST_RATES = ALL_GST_RATES;
 export const GST_TREATMENTS = ['TAXABLE', 'NIL_RATED', 'EXEMPT', 'NON_GST'] as const;
 
 export class RateRowDto {

@@ -14,9 +14,10 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Dialog } from '@/components/ui/dialog';
+import { Drawer, DrawerForm } from '@/components/ui/drawer';
 import { Input } from '@/components/ui/input';
 import { allowAlphanumericUpperOnly, allowDigitsOnly } from '@/lib/input-sanitizers';
+import { maskAccountNumber } from '@/lib/validators/india';
 import { ApiClientError } from '@/services/api/api-error';
 import {
   useCompanyBankAccounts,
@@ -44,13 +45,14 @@ export function CompanyBankAccountsSection({ canEdit }: CompanyBankAccountsSecti
     register,
     handleSubmit,
     reset,
-    formState: { errors },
+    formState: { errors, isDirty },
   } = useForm<BankAccountFormValues>({
     resolver: zodResolver(bankAccountSchema),
     defaultValues: {
       bankName: '',
       accountName: '',
       accountNumber: '',
+      confirmAccountNumber: '',
       ifsc: '',
       branch: '',
       isDefault: false,
@@ -65,6 +67,7 @@ export function CompanyBankAccountsSection({ canEdit }: CompanyBankAccountsSecti
       bankName: '',
       accountName: '',
       accountNumber: '',
+      confirmAccountNumber: '',
       ifsc: '',
       branch: '',
       isDefault: (accounts?.length ?? 0) === 0,
@@ -80,6 +83,7 @@ export function CompanyBankAccountsSection({ canEdit }: CompanyBankAccountsSecti
       bankName: account.bankName,
       accountName: account.accountName,
       accountNumber: account.accountNumber,
+      confirmAccountNumber: account.accountNumber,
       ifsc: account.ifsc,
       branch: account.branch ?? '',
       isDefault: account.isDefault,
@@ -100,14 +104,13 @@ export function CompanyBankAccountsSection({ canEdit }: CompanyBankAccountsSecti
         : null;
 
   const onSubmit = (values: BankAccountFormValues) => {
+    const { confirmAccountNumber: _confirm, ...input } = values;
+    void _confirm;
     if (editingAccount) {
-      updateMutation.mutate(
-        { id: editingAccount.id, input: values },
-        { onSuccess: closeModal },
-      );
+      updateMutation.mutate({ id: editingAccount.id, input }, { onSuccess: closeModal });
       return;
     }
-    createMutation.mutate(values, { onSuccess: closeModal });
+    createMutation.mutate(input, { onSuccess: closeModal });
   };
 
   return (
@@ -182,7 +185,7 @@ export function CompanyBankAccountsSection({ canEdit }: CompanyBankAccountsSecti
                     {!account.isActive ? <StatusBadge status="INACTIVE" /> : null}
                   </div>
                   <p className="font-mono text-xs text-slate-600">
-                    A/c: {account.accountNumber} · IFSC: {account.ifsc}
+                    A/c: {maskAccountNumber(account.accountNumber)} · IFSC: {account.ifsc}
                     {account.branch ? ` · ${account.branch}` : ''}
                   </p>
                   {account.erpLedger ? (
@@ -233,96 +236,130 @@ export function CompanyBankAccountsSection({ canEdit }: CompanyBankAccountsSecti
         )}
       </CardContent>
 
-      <Dialog
+      <Drawer
         open={modalOpen}
         onClose={closeModal}
+        isDirty={isDirty}
+        size="md"
         title={editingAccount ? 'Edit Bank Account' : 'Add Company Bank Account'}
         description={
           editingAccount
             ? 'Bank name, account name, and number lock automatically once used in a transaction.'
             : 'Creates a corresponding Bank Account ledger in accounting.'
         }
-        className="max-w-lg"
       >
-        <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
-          {modalError ? (
-            <div
-              role="alert"
-              className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700"
-            >
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-              <span>{modalError.message}</span>
-            </div>
-          ) : null}
+        <DrawerForm
+          onSubmit={handleSubmit(onSubmit)}
+          body={
+            <>
+              {modalError ? (
+                <div
+                  role="alert"
+                  className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700"
+                >
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                  <span>{modalError.message}</span>
+                </div>
+              ) : null}
 
-          <div className="grid gap-3 sm:grid-cols-2">
-            <FormField label="Bank Name" htmlFor="bankName" required error={errors.bankName?.message}>
-              <Input id="bankName" placeholder="HDFC Bank" {...register('bankName')} />
-            </FormField>
+              <FormField
+                label="Bank Name"
+                htmlFor="bankName"
+                required
+                error={errors.bankName?.message}
+              >
+                <Input id="bankName" placeholder="HDFC Bank" {...register('bankName')} />
+              </FormField>
 
-            <FormField
-              label="Account / Ledger Name"
-              htmlFor="accountName"
-              required
-              error={errors.accountName?.message}
-            >
-              <Input
-                id="accountName"
-                placeholder="HDFC Current A/c"
-                {...register('accountName')}
-              />
-            </FormField>
-          </div>
+              <FormField
+                label="Account / Ledger Name"
+                htmlFor="accountName"
+                required
+                description="Name of the ledger created in accounting, e.g. HDFC Current A/c"
+                error={errors.accountName?.message}
+              >
+                <Input
+                  id="accountName"
+                  placeholder="HDFC Current A/c"
+                  {...register('accountName')}
+                />
+              </FormField>
 
-          <div className="grid gap-3 sm:grid-cols-2">
-            <FormField
-              label="Account Number"
-              htmlFor="accountNumber"
-              required
-              error={errors.accountNumber?.message}
-            >
-              <Input
-                id="accountNumber"
-                placeholder="50200012345678"
-                maxLength={20}
-                inputMode="numeric"
-                className="font-mono"
-                onInput={allowDigitsOnly}
-                {...register('accountNumber')}
-              />
-            </FormField>
+              <FormField
+                label="Account Number"
+                htmlFor="accountNumber"
+                required
+                error={errors.accountNumber?.message}
+              >
+                <Input
+                  id="accountNumber"
+                  placeholder="50200012345678"
+                  maxLength={18}
+                  inputMode="numeric"
+                  autoComplete="off"
+                  className="font-mono"
+                  onInput={allowDigitsOnly}
+                  {...register('accountNumber')}
+                />
+              </FormField>
 
-            <FormField label="IFSC Code" htmlFor="ifsc" required error={errors.ifsc?.message}>
-              <Input
-                id="ifsc"
-                placeholder="SBIN0001234"
-                maxLength={11}
-                className="font-mono uppercase"
-                onInput={allowAlphanumericUpperOnly}
-                {...register('ifsc')}
-              />
-            </FormField>
-          </div>
+              <FormField
+                label="Confirm Account Number"
+                htmlFor="confirmAccountNumber"
+                required
+                description="Re-type to avoid a wrong number reaching payment advices"
+                error={errors.confirmAccountNumber?.message}
+              >
+                <Input
+                  id="confirmAccountNumber"
+                  placeholder="Re-enter account number"
+                  maxLength={18}
+                  inputMode="numeric"
+                  autoComplete="off"
+                  className="font-mono"
+                  onInput={allowDigitsOnly}
+                  onPaste={(e) => e.preventDefault()}
+                  {...register('confirmAccountNumber')}
+                />
+              </FormField>
 
-          <FormField label="Branch" htmlFor="branch" error={errors.branch?.message}>
-            <Input id="branch" placeholder="Ring Road, Surat (optional)" {...register('branch')} />
-          </FormField>
+              <FormField label="IFSC Code" htmlFor="ifsc" required error={errors.ifsc?.message}>
+                <Input
+                  id="ifsc"
+                  placeholder="SBIN0001234"
+                  maxLength={11}
+                  className="font-mono uppercase"
+                  onInput={allowAlphanumericUpperOnly}
+                  {...register('ifsc')}
+                />
+              </FormField>
 
-          <label
-            htmlFor="isDefault"
-            className="flex cursor-pointer items-center gap-2 text-sm text-slate-700 select-none"
-          >
-            <Checkbox id="isDefault" {...register('isDefault')} />
-            <span>Set as default company bank account</span>
-          </label>
+              <FormField label="Branch" htmlFor="branch" error={errors.branch?.message}>
+                <Input
+                  id="branch"
+                  placeholder="Ring Road, Surat (optional)"
+                  {...register('branch')}
+                />
+              </FormField>
 
-          <FormActions
-            onCancel={closeModal}
-            submitLabel={editingAccount ? 'Save Changes' : 'Add Bank Account'}
-            isSubmitting={createMutation.isPending || updateMutation.isPending}
-          />
-        </form>
-      </Dialog>
+              <label
+                htmlFor="isDefault"
+                className="flex cursor-pointer items-center gap-2 text-sm text-slate-700 select-none"
+              >
+                <Checkbox id="isDefault" {...register('isDefault')} />
+                <span>Set as default company bank account</span>
+              </label>
+            </>
+          }
+          footer={
+            <FormActions
+              onCancel={closeModal}
+              submitLabel={editingAccount ? 'Save Changes' : 'Add Bank Account'}
+              isSubmitting={createMutation.isPending || updateMutation.isPending}
+            />
+          }
+        />
+      </Drawer>
     </Card>
   );
 }

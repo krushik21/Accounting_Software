@@ -3,9 +3,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { itemsApi } from '../services/items-api';
 import type {
+  CreateAttributeInput,
   CreateHsnCodeInput,
   CreateItemInput,
   ListItemsParams,
+  RateRowInput,
+  UpdateAttributeInput,
+  UpdateHsnCodeInput,
   UpdateItemInput,
 } from '../types/items.types';
 
@@ -115,8 +119,7 @@ export function useItemAttributes() {
   return useQuery({
     queryKey: ITEMS_KEYS.attributes,
     queryFn: () => itemsApi.listAttributes(),
-    refetchInterval: (q) =>
-      q.state.data?.some((a) => a.syncStatus === 'PENDING') ? 3000 : false,
+    refetchInterval: (q) => (q.state.data?.some((a) => a.syncStatus === 'PENDING') ? 3000 : false),
   });
 }
 
@@ -134,6 +137,51 @@ export function useRetryAttributeSync() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => itemsApi.retryAttributeSync(id),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ITEMS_KEYS.attributes });
+    },
+  });
+}
+
+export function useUpdateHsnCode() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, input }: { id: string; input: UpdateHsnCodeInput }) =>
+      itemsApi.updateHsnCode(id, input),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['hsn-codes'] });
+      void qc.invalidateQueries({ queryKey: ITEMS_KEYS.all });
+    },
+  });
+}
+
+export function useAddHsnRate() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, input }: { id: string; input: RateRowInput }) =>
+      itemsApi.addHsnRate(id, input),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['hsn-codes'] });
+      void qc.invalidateQueries({ queryKey: ITEMS_KEYS.all });
+    },
+  });
+}
+
+export function useCreateAttribute() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: CreateAttributeInput) => itemsApi.createAttribute(input),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ITEMS_KEYS.attributes });
+    },
+  });
+}
+
+export function useUpdateAttribute() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, input }: { id: string; input: UpdateAttributeInput }) =>
+      itemsApi.updateAttribute(id, input),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ITEMS_KEYS.attributes });
     },

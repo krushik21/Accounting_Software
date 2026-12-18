@@ -24,4 +24,11 @@ describe('GSTIN (REQ-COM-003)', () => {
       'state code is not a valid GST state code',
     );
   });
+
+  it('rejects a PAN with an invalid holder type (4th PAN character)', () => {
+    const first14 = '24ABCDE1234F1Z';
+    expect(validateGstin(first14 + gstinCheckChar(first14), '24')).toContain(
+      'the PAN inside the GSTIN (characters 3–12) has an invalid holder type',
+    );
+  });
 });

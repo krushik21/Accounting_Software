@@ -39,7 +39,7 @@ export function PaymentTermsTab({ canEdit }: { canEdit: boolean }) {
     register,
     handleSubmit,
     reset,
-    formState: { errors },
+    formState: { errors, isDirty },
   } = useForm<PaymentTermsFormValues>({
     resolver: zodResolver(paymentTermsSchema),
     defaultValues: { name: '', creditDays: 30, isDefault: false },
@@ -184,6 +184,7 @@ export function PaymentTermsTab({ canEdit }: { canEdit: boolean }) {
       </CardContent>
 
       <Dialog
+        isDirty={isDirty}
         open={modalOpen}
         onClose={() => setModalOpen(false)}
         title={editing ? 'Edit Payment Terms' : 'Add Payment Terms'}
@@ -199,11 +200,16 @@ export function PaymentTermsTab({ canEdit }: { canEdit: boolean }) {
             </div>
           ) : null}
 
-          <FormField label="Template Name" htmlFor="terms-name" required error={errors.name?.message}>
+          <FormField
+            label="Template Name"
+            htmlFor="terms-name"
+            required
+            error={errors.name?.message}
+          >
             <Input
               id="terms-name"
               placeholder="Net 30 Days"
-              disabled={Boolean(editing)}
+              readOnly={Boolean(editing)}
               {...register('name')}
             />
           </FormField>

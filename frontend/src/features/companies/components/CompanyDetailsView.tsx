@@ -21,8 +21,10 @@ import { FormActions } from '@/components/forms/FormActions';
 import { FormField } from '@/components/forms/FormField';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Drawer, DrawerForm } from '@/components/ui/drawer';
 import { Input } from '@/components/ui/input';
 import { allowDigitsOnly } from '@/lib/input-sanitizers';
+import { panHolderType, stateNameFromCode } from '@/lib/validators/india';
 import { ApiClientError } from '@/services/api/api-error';
 import { useRetryCompanySync, useUpdateCompanyContact } from '../hooks/useCompany';
 import {
@@ -48,7 +50,7 @@ export function CompanyDetailsView({ company, canEdit }: CompanyDetailsViewProps
     register,
     handleSubmit,
     reset,
-    formState: { errors },
+    formState: { errors, isDirty },
   } = useForm<UpdateCompanyContactFormValues>({
     resolver: zodResolver(updateCompanyContactSchema),
     values: {
@@ -170,134 +172,83 @@ export function CompanyDetailsView({ company, canEdit }: CompanyDetailsViewProps
       {expanded ? (
         <div className="space-y-6">
           <div className="grid gap-6 lg:grid-cols-2">
-          <Card>
-            <CardHeader>
-              <div className="flex items-center justify-between">
-                <div>
-                  <CardTitle>Legal &amp; Tax Profile</CardTitle>
-                  <CardDescription>Locked after accounting engine initialization</CardDescription>
-                </div>
-                <Lock className="h-4 w-4 text-slate-400" />
-              </div>
-            </CardHeader>
-            <CardContent>
-              <dl className="grid grid-cols-2 gap-4 text-sm">
-                <div>
-                  <dt className="text-xs font-medium text-slate-500">GSTIN</dt>
-                  <dd className="mt-1 font-mono font-medium text-slate-900">{company.gstin}</dd>
-                </div>
-                <div>
-                  <dt className="text-xs font-medium text-slate-500">PAN</dt>
-                  <dd className="mt-1 font-mono font-medium text-slate-900">{company.pan}</dd>
-                </div>
-                <div>
-                  <dt className="text-xs font-medium text-slate-500">GST State Code</dt>
-                  <dd className="mt-1 font-mono text-slate-900">{company.stateCode}</dd>
-                </div>
-                <div>
-                  <dt className="text-xs font-medium text-slate-500">Currency</dt>
-                  <dd className="mt-1 text-slate-900">{company.currency}</dd>
-                </div>
-                <div>
-                  <dt className="text-xs font-medium text-slate-500">Books Start Date</dt>
-                  <dd className="mt-1">
-                    <DateDisplay value={company.booksStartDate} />
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-xs font-medium text-slate-500">Last Updated</dt>
-                  <dd className="mt-1">
-                    <DateDisplay value={company.updatedAt} includeTime />
-                  </dd>
-                </div>
-              </dl>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <MapPin className="h-4 w-4 text-blue-600" />
+            <Card>
+              <CardHeader>
+                <div className="flex items-center justify-between">
                   <div>
-                    <CardTitle>Address &amp; Contact</CardTitle>
-                    <CardDescription>
-                      Add or update registered address, phone, and email
-                    </CardDescription>
+                    <CardTitle>Legal &amp; Tax Profile</CardTitle>
+                    <CardDescription>Locked after accounting engine initialization</CardDescription>
                   </div>
+                  <Lock className="h-4 w-4 text-slate-400" />
                 </div>
-                {canEdit && !editing ? (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setEditing(true)}
-                  >
-                    <Pencil className="h-3.5 w-3.5" />
-                    Edit
-                  </Button>
-                ) : null}
-              </div>
-            </CardHeader>
-            <CardContent>
-              {editing ? (
-                <form onSubmit={handleSubmit(onSaveContact)} className="space-y-4" noValidate>
-                  <FormField
-                    label="Address Line 1"
-                    htmlFor="edit-addressLine1"
-                    required
-                    error={errors.addressLine1?.message}
-                  >
-                    <Input id="edit-addressLine1" {...register('addressLine1')} />
-                  </FormField>
-
-                  <FormField
-                    label="Address Line 2"
-                    htmlFor="edit-addressLine2"
-                    error={errors.addressLine2?.message}
-                  >
-                    <Input
-                      id="edit-addressLine2"
-                      placeholder="Optional"
-                      {...register('addressLine2')}
-                    />
-                  </FormField>
-
-                  <div className="grid grid-cols-2 gap-3">
-                    <FormField label="City" htmlFor="edit-city" required error={errors.city?.message}>
-                      <Input id="edit-city" {...register('city')} />
-                    </FormField>
-                    <FormField
-                      label="Pincode"
-                      htmlFor="edit-pincode"
-                      required
-                      error={errors.pincode?.message}
-                    >
-                      <Input
-                        id="edit-pincode"
-                        maxLength={6}
-                        inputMode="numeric"
-                        onInput={allowDigitsOnly}
-                        {...register('pincode')}
-                      />
-                    </FormField>
+              </CardHeader>
+              <CardContent>
+                <dl className="grid grid-cols-2 gap-4 text-sm">
+                  <div>
+                    <dt className="text-xs font-medium text-slate-500">GSTIN</dt>
+                    <dd className="mt-1 font-mono font-medium text-slate-900">{company.gstin}</dd>
                   </div>
-
-                  <div className="grid grid-cols-2 gap-3">
-                    <FormField label="Phone" htmlFor="edit-phone" error={errors.phone?.message}>
-                      <Input id="edit-phone" placeholder="+91 ..." {...register('phone')} />
-                    </FormField>
-                    <FormField label="Email" htmlFor="edit-email" error={errors.email?.message}>
-                      <Input id="edit-email" type="email" {...register('email')} />
-                    </FormField>
+                  <div>
+                    <dt className="text-xs font-medium text-slate-500">PAN</dt>
+                    <dd className="mt-1 font-mono font-medium text-slate-900">
+                      {company.pan}
+                      {panHolderType(company.pan) ? (
+                        <span className="ml-1.5 font-sans text-xs font-normal text-slate-500">
+                          ({panHolderType(company.pan)})
+                        </span>
+                      ) : null}
+                    </dd>
                   </div>
+                  <div>
+                    <dt className="text-xs font-medium text-slate-500">GST State Code</dt>
+                    <dd className="mt-1 text-slate-900">
+                      <span className="font-mono">{company.stateCode}</span>
+                      {stateNameFromCode(company.stateCode)
+                        ? ` – ${stateNameFromCode(company.stateCode)}`
+                        : ''}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs font-medium text-slate-500">Currency</dt>
+                    <dd className="mt-1 text-slate-900">{company.currency}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs font-medium text-slate-500">Books Start Date</dt>
+                    <dd className="mt-1">
+                      <DateDisplay value={company.booksStartDate} />
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs font-medium text-slate-500">Last Updated</dt>
+                    <dd className="mt-1">
+                      <DateDisplay value={company.updatedAt} includeTime />
+                    </dd>
+                  </div>
+                </dl>
+              </CardContent>
+            </Card>
 
-                  <FormActions
-                    onCancel={handleCancelEdit}
-                    submitLabel="Save Contact"
-                    isSubmitting={updateMutation.isPending}
-                  />
-                </form>
-              ) : (
+            <Card>
+              <CardHeader>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <MapPin className="h-4 w-4 text-blue-600" />
+                    <div>
+                      <CardTitle>Address &amp; Contact</CardTitle>
+                      <CardDescription>
+                        Add or update registered address, phone, and email
+                      </CardDescription>
+                    </div>
+                  </div>
+                  {canEdit ? (
+                    <Button variant="outline" size="sm" onClick={() => setEditing(true)}>
+                      <Pencil className="h-3.5 w-3.5" />
+                      Edit
+                    </Button>
+                  ) : null}
+                </div>
+              </CardHeader>
+              <CardContent>
                 <div className="space-y-4 text-sm">
                   <div>
                     <p className="text-xs font-medium text-slate-500">Registered Address</p>
@@ -317,7 +268,9 @@ export function CompanyDetailsView({ company, canEdit }: CompanyDetailsViewProps
                         <p className="text-xs text-slate-500">Phone</p>
                         <p className="font-medium text-slate-900">
                           {company.phone || (
-                            <span className="text-xs font-normal text-amber-600">Not added yet</span>
+                            <span className="text-xs font-normal text-amber-600">
+                              Not added yet
+                            </span>
                           )}
                         </p>
                       </div>
@@ -328,21 +281,97 @@ export function CompanyDetailsView({ company, canEdit }: CompanyDetailsViewProps
                         <p className="text-xs text-slate-500">Email</p>
                         <p className="font-medium text-slate-900">
                           {company.email || (
-                            <span className="text-xs font-normal text-amber-600">Not added yet</span>
+                            <span className="text-xs font-normal text-amber-600">
+                              Not added yet
+                            </span>
                           )}
                         </p>
                       </div>
                     </div>
                   </div>
                 </div>
-              )}
-            </CardContent>
-          </Card>
+              </CardContent>
+            </Card>
           </div>
 
           <CompanyBankAccountsSection canEdit={canEdit} />
         </div>
       ) : null}
+
+      <Drawer
+        open={editing}
+        onClose={handleCancelEdit}
+        isDirty={isDirty}
+        size="md"
+        title="Edit Address & Contact"
+        description="Legal name, GSTIN and books start date are locked and cannot be changed here."
+      >
+        <DrawerForm
+          onSubmit={handleSubmit(onSaveContact)}
+          body={
+            <>
+              {apiError ? (
+                <div
+                  role="alert"
+                  className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700"
+                >
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                  <span>{apiError.message}</span>
+                </div>
+              ) : null}
+              <FormField
+                label="Address Line 1"
+                htmlFor="edit-addressLine1"
+                required
+                error={errors.addressLine1?.message}
+              >
+                <Input id="edit-addressLine1" {...register('addressLine1')} />
+              </FormField>
+              <FormField
+                label="Address Line 2"
+                htmlFor="edit-addressLine2"
+                error={errors.addressLine2?.message}
+              >
+                <Input
+                  id="edit-addressLine2"
+                  placeholder="Optional"
+                  {...register('addressLine2')}
+                />
+              </FormField>
+              <FormField label="City" htmlFor="edit-city" required error={errors.city?.message}>
+                <Input id="edit-city" {...register('city')} />
+              </FormField>
+              <FormField
+                label="Pincode"
+                htmlFor="edit-pincode"
+                required
+                error={errors.pincode?.message}
+              >
+                <Input
+                  id="edit-pincode"
+                  maxLength={6}
+                  inputMode="numeric"
+                  onInput={allowDigitsOnly}
+                  {...register('pincode')}
+                />
+              </FormField>
+              <FormField label="Phone" htmlFor="edit-phone" error={errors.phone?.message}>
+                <Input id="edit-phone" placeholder="+91 98250 00000" {...register('phone')} />
+              </FormField>
+              <FormField label="Email" htmlFor="edit-email" error={errors.email?.message}>
+                <Input id="edit-email" type="email" {...register('email')} />
+              </FormField>
+            </>
+          }
+          footer={
+            <FormActions
+              onCancel={handleCancelEdit}
+              submitLabel="Save Contact"
+              isSubmitting={updateMutation.isPending}
+            />
+          }
+        />
+      </Drawer>
     </div>
   );
 }
