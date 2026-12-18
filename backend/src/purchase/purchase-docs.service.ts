@@ -1,11 +1,15 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { AppError, ErrorCode } from '../common/error-codes.js';
 import { Prisma, type Company } from '../generated/prisma/client.js';
+import type { PurchaseOrderStatus } from '../generated/prisma/enums.js';
+import { receiptQtyProblem } from './receipt-quantity.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type {
   CreatePurchaseOrderDto,
   CreatePurchaseReceiptDto,
   CreatePurchaseReturnDto,
+  PurchaseOrderListQuery,
+  PurchaseReceiptListQuery,
   StockBalanceQuery,
 } from './dto/purchase.dto.js';
 
@@ -35,8 +39,13 @@ export class PurchaseDocsService {
 
   // ---- Purchase Orders ----
 
-  async listOrders() {
+  async listOrders(q: PurchaseOrderListQuery = {}) {
     const rows = await this.prisma.purchaseOrder.findMany({
+      where: {
+        ...(q.supplierId ? { supplierId: q.supplierId } : {}),
+        ...(q.status ? { status: q.status as PurchaseOrderStatus } : {}),
+        ...(q.open ? { status: { in: ['SUBMITTED', 'PARTIALLY_RECEIVED'] as PurchaseOrderStatus[] } } : {}),
+      },
       include: PO_INCLUDE,
       orderBy: { createdAt: 'desc' },
     });
@@ -104,8 +113,13 @@ export class PurchaseDocsService {
 
   // ---- Purchase Receipts ----
 
-  async listReceipts() {
+  async listReceipts(q: PurchaseReceiptListQuery = {}) {
     const rows = await this.prisma.purchaseReceipt.findMany({
+      where: {
+        ...(q.supplierId ? { supplierId: q.supplierId } : {}),
+        ...(q.purchaseOrderId ? { purchaseOrderId: q.purchaseOrderId } : {}),
+        ...(q.submitted ? { status: 'SUBMITTED' as const } : {}),
+      },
       include: PR_INCLUDE,
       orderBy: { createdAt: 'desc' },
     });
@@ -129,7 +143,10 @@ export class PurchaseDocsService {
         if (po.status !== 'SUBMITTED' && po.status !== 'PARTIALLY_RECEIVED') {
           throw conflict('Purchase order must be SUBMITTED before receiving');
         }
+        if (po.supplierId !== dto.supplierId) throw invalid('Purchase order belongs to a different supplier');
       }
+      const settings = await tx.companySettings.findUnique({ where: { companyId: co.id } });
+      await this.checkAgainstOrder(tx, dto, Number(settings?.receiptQtyTolerancePercent ?? 0));
       const lines = await this.buildLines(tx, dto.items);
       const totalAmount = lines.reduce((s, l) => s + l.amount, 0);
       const count = await tx.purchaseReceipt.count({ where: { companyId: co.id } });
@@ -165,6 +182,8 @@ export class PurchaseDocsService {
       const pr = await tx.purchaseReceipt.findUnique({ where: { id }, include: { items: true } });
       if (!pr) throw notFound('Purchase receipt');
       if (pr.status !== 'DRAFT') throw conflict('Only DRAFT purchase receipts can be submitted');
+      const settings = await tx.companySettings.findUnique({ where: { companyId: pr.companyId } });
+      const tolerance = Number(settings?.receiptQtyTolerancePercent ?? 0);
 
       for (const line of pr.items) {
         await tx.stockLedgerEntry.create({
@@ -182,10 +201,18 @@ export class PurchaseDocsService {
           },
         });
         if (line.poItemId) {
-          await tx.purchaseOrderItem.update({
+          // Atomic increment first, then check: two receipts submitted at once cannot both pass.
+          const poLine = await tx.purchaseOrderItem.update({
             where: { id: line.poItemId },
             data: { receivedQty: { increment: line.qty } },
           });
+          const problem = receiptQtyProblem({
+            requested: Number(line.qty),
+            ordered: Number(poLine.qty),
+            alreadyTaken: Number(poLine.receivedQty) - Number(line.qty),
+            tolerancePercent: tolerance,
+          });
+          if (problem) throw invalid(problem);
         }
       }
       if (pr.purchaseOrderId) {
@@ -358,6 +385,35 @@ export class PurchaseDocsService {
     if (!w || w.listType !== 'WAREHOUSE') throw notFound('Warehouse');
     if (!w.isActive) throw conflict(`Warehouse "${w.name}" is disabled`);
     return w;
+  }
+
+  /** Receipt lines must belong to the chosen PO and fit its pending qty (other draft receipts count). */
+  private async checkAgainstOrder(tx: Tx, dto: CreatePurchaseReceiptDto, tolerancePercent: number) {
+    const taken = new Map<string, number>();
+    for (const l of dto.items) {
+      if (!l.poItemId) {
+        if (dto.purchaseOrderId) throw invalid('Every line of a receipt against a purchase order must pick an order line');
+        continue;
+      }
+      if (!dto.purchaseOrderId) throw invalid('poItemId needs purchaseOrderId on the receipt');
+      const poLine = await tx.purchaseOrderItem.findUnique({ where: { id: l.poItemId } });
+      if (!poLine || poLine.purchaseOrderId !== dto.purchaseOrderId) throw invalid('Line does not belong to the chosen purchase order');
+      if (poLine.itemId !== l.itemId) throw invalid('Receipt line item differs from the order line item');
+      if (poLine.uomId !== l.uomId) throw invalid('Receipt line unit differs from the order line unit');
+      const drafts = await tx.purchaseReceiptItem.aggregate({
+        _sum: { qty: true },
+        where: { poItemId: l.poItemId, purchaseReceipt: { status: 'DRAFT' } },
+      });
+      const sameRequest = taken.get(l.poItemId) ?? 0;
+      const problem = receiptQtyProblem({
+        requested: l.qty,
+        ordered: Number(poLine.qty),
+        alreadyTaken: Number(poLine.receivedQty) + Number(drafts._sum.qty ?? 0) + sameRequest,
+        tolerancePercent,
+      });
+      if (problem) throw invalid(problem);
+      taken.set(l.poItemId, sameRequest + l.qty);
+    }
   }
 
   private async buildLines(tx: Tx, lines: { itemId: string; uomId: string; qty: number; rate: number }[]) {

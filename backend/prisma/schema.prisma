@@ -288,6 +288,7 @@ model CompanySettings {
   supplierBillNoUnique         Boolean?        @map("supplier_bill_no_unique") /// Q-023
   negativeStockAllowed         Boolean         @default(false) @map("negative_stock_allowed") /// Q-024
   gstRoundOffPerComponent      Boolean         @default(false) @map("gst_round_off_per_component")
+  receiptQtyTolerancePercent   Decimal         @default(0) @map("receipt_qty_tolerance_percent") @db.Decimal(5, 2) /// how far a receipt may exceed the ordered qty
   termsAndConditions           String?         @map("terms_and_conditions") /// MST-007
   msmeUdyamNo                  String?         @map("msme_udyam_no") /// MST-008
   lutNo                        String?         @map("lut_no") /// MST-008

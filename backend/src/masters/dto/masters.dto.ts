@@ -3,6 +3,7 @@ import { Transform } from 'class-transformer';
 import {
   IsBoolean,
   IsInt,
+  IsNumber,
   IsOptional,
   IsString,
   IsUUID,
@@ -207,6 +208,12 @@ export class UpdateSettingsDto {
   @IsOptional()
   @IsBoolean()
   gstRoundOffPerComponent?: boolean;
+  @ApiPropertyOptional({ description: 'How far (in percent) a purchase receipt may exceed the ordered quantity; 0 = not at all', example: 0 })
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  @Max(20)
+  receiptQtyTolerancePercent?: number;
   @ApiPropertyOptional({ type: String, nullable: true, description: 'REQ-MST-007: standard terms and conditions printed on invoices (null clears)' })
   @IsOptional()
   @Transform(trim)

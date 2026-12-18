@@ -386,4 +386,86 @@ describe.skipIf(!DB)('Purchase (e2e, real database)', () => {
     expect(piSettled.body.data.paidAmount).toBe(23625);
     expect(piSettled.body.data.outstandingAmount).toBe(0);
   });
+
+  it('receives against a purchase order in parts and refuses what does not fit', async () => {
+    const po = await post('/api/purchase-orders', {
+      supplierId,
+      orderDate: '2026-12-16',
+      items: [{ itemId, uomId, qty: 100, rate: 250 }],
+    }).expect(201);
+    const poId = po.body.data.id as string;
+    const poItemId = po.body.data.items[0].id as string;
+
+    // Only submitted orders can be received; drafts do not show as open.
+    await post('/api/purchase-receipts', {
+      supplierId, purchaseOrderId: poId, warehouseId, receiptDate: '2026-12-17',
+      items: [{ itemId, uomId, qty: 10, rate: 250, poItemId }],
+    }).expect(409);
+    await post(`/api/purchase-orders/${poId}/submit`).expect(200);
+    const open = await get(`/api/purchase-orders?supplierId=${supplierId}&open=true`).expect(200);
+    expect(open.body.data).toHaveLength(1);
+
+    const receipt = (qty: number, extra: object = {}) =>
+      post('/api/purchase-receipts', {
+        supplierId, purchaseOrderId: poId, warehouseId, receiptDate: '2026-12-17',
+        items: [{ itemId, uomId, qty, rate: 250, poItemId }], ...extra,
+      });
+
+    // More than ordered is refused; a line not picked from the order is refused.
+    await receipt(101).expect(400);
+    await post('/api/purchase-receipts', {
+      supplierId, purchaseOrderId: poId, warehouseId, receiptDate: '2026-12-17',
+      items: [{ itemId, uomId, qty: 5, rate: 250 }],
+    }).expect(400);
+
+    // A receipt for another supplier's order is refused.
+    const sg = await post('/api/masters/lists/SUPPLIER_GROUP', { name: 'Traders' }).expect(201);
+    const other = await post('/api/suppliers', {
+      name: 'Other Traders', supplierType: 'COMPANY', supplierGroupId: sg.body.data.id,
+      gstCategory: 'UNREGISTERED',
+      addresses: [{ addressType: 'BILLING', line1: '1 Main Road', city: 'Surat', stateCode: '24', pincode: '395002', isPrimary: true }],
+    }).expect(201);
+    await post('/api/purchase-receipts', {
+      supplierId: other.body.data.id, purchaseOrderId: poId, warehouseId, receiptDate: '2026-12-17',
+      items: [{ itemId, uomId, qty: 5, rate: 250, poItemId }],
+    }).expect(400);
+
+    // Partial receipt: 60 now. Draft quantities count, so a second draft of 50 does not fit.
+    const first = await receipt(60).expect(201);
+    await receipt(50).expect(400);
+    await post(`/api/purchase-receipts/${first.body.data.id}/submit`).expect(200);
+    const afterFirst = await get(`/api/purchase-orders/${poId}`).expect(200);
+    expect(afterFirst.body.data.status).toBe('PARTIALLY_RECEIVED');
+
+    // The rest arrives later; the order closes as RECEIVED and leaves the open list.
+    const second = await receipt(40).expect(201);
+    await post(`/api/purchase-receipts/${second.body.data.id}/submit`).expect(200);
+    const afterSecond = await get(`/api/purchase-orders/${poId}`).expect(200);
+    expect(afterSecond.body.data.status).toBe('RECEIVED');
+    const stillOpen = await get('/api/purchase-orders?open=true').expect(200);
+    expect(stillOpen.body.data).toHaveLength(0);
+    await receipt(1).expect(409);
+
+    const byOrder = await get(`/api/purchase-receipts?purchaseOrderId=${poId}&submitted=true`).expect(200);
+    expect(byOrder.body.data).toHaveLength(2);
+  });
+
+  it('allows a small over-delivery only within the receipt tolerance setting', async () => {
+    await put('/api/masters/settings', { receiptQtyTolerancePercent: 2 }).expect(200);
+    const po = await post('/api/purchase-orders', {
+      supplierId, orderDate: '2026-12-16',
+      items: [{ itemId, uomId, qty: 100, rate: 250 }],
+    }).expect(201);
+    const poId = po.body.data.id as string;
+    const poItemId = po.body.data.items[0].id as string;
+    await post(`/api/purchase-orders/${poId}/submit`).expect(200);
+    const receipt = (qty: number) =>
+      post('/api/purchase-receipts', {
+        supplierId, purchaseOrderId: poId, warehouseId, receiptDate: '2026-12-17',
+        items: [{ itemId, uomId, qty, rate: 250, poItemId }],
+      });
+    await receipt(103).expect(400);
+    const ok = await receipt(102).expect(201);
+    await post(`/api/purchase-receipts/${ok.body.data.id}/submit`).expect(200);
+  });
 });
