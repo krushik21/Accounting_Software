@@ -36,6 +36,7 @@ export function BasicDocForm({
   const isInvoice = kind.key === 'invoice';
 
   const moveKind = KINDS[side].find((k) => k.key === 'movement')!;
+  const orderKind = KINDS[side].find((k) => k.key === 'order')!;
   const lk = useLookups(side, purchase && isInvoice);
   const orders = useSourceDocs(side, 'order', !isOrder);
   const moves = useSourceDocs(side, 'movement', isInvoice);
@@ -54,7 +55,7 @@ export function BasicDocForm({
     warehouseId: '',
     challan: '',
     notes: '',
-    orderId: '',
+    orderIds: [] as string[],
     moveIds: [] as string[],
     applyTds: false,
     tdsCategoryId: '',
@@ -125,33 +126,37 @@ export function BasicDocForm({
       .filter((l) => (l.max ?? 0) > 0);
   }
 
-  /** Lines come from the chosen receipts / deliveries (one bill may cover several), else from the order. */
-  function applySources(orderId: string, moveIds: string[]) {
+  /** Lines come from the chosen receipts / deliveries (one bill may cover several), else from the chosen orders. */
+  function applySources(orderIds: string[], moveIds: string[]) {
     const picked = moveIds
       .map((id) => liveMoves.find((x) => x.id === id))
       .filter((m): m is TradeDoc => Boolean(m));
-    const order = openOrders.find((x) => x.id === orderId);
+    const chosenOrders = orderIds
+      .map((id) => openOrders.find((x) => x.id === id))
+      .filter((o): o is TradeDoc => Boolean(o));
     const next = picked.length
       ? picked.flatMap((m) => linesFrom(m, 'move'))
-      : order
-        ? linesFrom(order, 'order')
-        : [];
+      : chosenOrders.flatMap((o) => linesFrom(o, 'order'));
     setLines(next.length ? next : [blankLine()]);
     setCopied(next.length > 0);
-    if (!next.length && (picked.length || order)) toast.info('Nothing is pending on that document');
+    if (!next.length && (picked.length || chosenOrders.length))
+      toast.info('Nothing is pending on that document');
     setDirty(true);
   }
 
-  const pickOrder = (id: string) => {
-    set('orderId', id);
-    applySources(id, f.moveIds);
+  const toggleOrder = (id: string) => {
+    const orderIds = f.orderIds.includes(id)
+      ? f.orderIds.filter((x) => x !== id)
+      : [...f.orderIds, id];
+    set('orderIds', orderIds);
+    applySources(orderIds, f.moveIds);
     const o = openOrders.find((x) => x.id === id);
     if (o?.paymentTerms?.id && !f.termsId) set('termsId', o.paymentTerms.id);
   };
   const toggleMove = (id: string) => {
     const moveIds = f.moveIds.includes(id) ? f.moveIds.filter((x) => x !== id) : [...f.moveIds, id];
     set('moveIds', moveIds);
-    applySources(f.orderId, moveIds);
+    applySources(f.orderIds, moveIds);
   };
   const clearSource = () => {
     setCopied(false);
@@ -171,9 +176,19 @@ export function BasicDocForm({
       if (f.applyTds && !f.tdsCategoryId) errors.tdsCategoryId = 'Select the TDS section';
     }
     if (isInvoice && lk.settings) {
-      if (purchase && lk.settings.poRequiredForPurchaseInvoice && !f.orderId)
+      if (
+        purchase &&
+        lk.settings.poRequiredForPurchaseInvoice &&
+        !f.orderIds.length &&
+        !f.moveIds.length
+      )
         errors.orderId = 'Company setting: a purchase order is required for a bill';
-      if (!purchase && lk.settings.soRequiredForSalesInvoice && !f.orderId)
+      if (
+        !purchase &&
+        lk.settings.soRequiredForSalesInvoice &&
+        !f.orderIds.length &&
+        !f.moveIds.length
+      )
         errors.orderId = 'Company setting: a sales order is required for an invoice';
     }
     const chk = checkLines(lines, {
@@ -209,14 +224,15 @@ export function BasicDocForm({
       Object.assign(body, {
         [purchase ? 'receiptDate' : 'deliveryDate']: f.date,
         warehouseId: f.warehouseId,
-        [orderKey]: f.orderId || undefined,
+        // the header link names one order; with several, every line still points at its own order line
+        [orderKey]: f.orderIds.length === 1 ? f.orderIds[0] : undefined,
         ...(purchase ? { supplierChallanNo: f.challan.trim() || undefined } : {}),
       });
     } else {
       Object.assign(body, {
         postingDate: f.date,
         paymentTermsId: f.termsId || undefined,
-        [orderKey]: f.orderId || undefined,
+        [orderKey]: f.orderIds.length === 1 && !f.moveIds.length ? f.orderIds[0] : undefined,
         // the header link names one document; with several, every line still points at its own receipt line
         [moveKey]: f.moveIds.length === 1 ? f.moveIds[0] : undefined,
         ...(purchase
@@ -268,7 +284,7 @@ export function BasicDocForm({
                   value={f.partyId}
                   onChange={(e) => {
                     set('partyId', e.target.value);
-                    set('orderId', '');
+                    set('orderIds', []);
                     set('moveIds', []);
                     clearSource();
                   }}
@@ -330,27 +346,38 @@ export function BasicDocForm({
 
               {!isOrder ? (
                 <FormField
-                  label={purchase ? 'From purchase order' : 'From sales order'}
-                  htmlFor="orderId"
+                  className="sm:col-span-2"
+                  label={purchase ? 'From purchase orders' : 'From sales orders'}
                   error={err.orderId}
                   description={
                     isMove
-                      ? 'Optional. Copies the lines still pending on the order.'
-                      : 'Optional unless your company settings require it.'
+                      ? 'Optional. Tick one or more: copies the lines still pending on each order.'
+                      : 'Optional unless your company settings require it. Tick one or more orders.'
                   }
                 >
-                  <Select
-                    id="orderId"
-                    value={f.orderId}
-                    onChange={(e) => pickOrder(e.target.value)}
-                  >
-                    <option value="">None</option>
+                  <div className="max-h-44 space-y-1 overflow-y-auto rounded-lg border border-slate-200 p-2">
+                    {openOrders.length === 0 ? (
+                      <p className="px-1 py-1 text-sm text-slate-500">
+                        {f.partyId ? 'No open orders for this party.' : 'Select the party first.'}
+                      </p>
+                    ) : null}
                     {openOrders.map((o) => (
-                      <option key={o.id} value={o.id}>
-                        {o.code} · {(o.supplier ?? o.customer)?.name}
-                      </option>
+                      <label
+                        key={o.id}
+                        className="flex cursor-pointer items-center gap-2 rounded px-1 py-1 text-sm text-slate-700 hover:bg-slate-50"
+                      >
+                        <Checkbox
+                          checked={f.orderIds.includes(o.id)}
+                          onChange={() => toggleOrder(o.id)}
+                        />
+                        <span className="font-mono text-xs">{o.code}</span>
+                        <span className="text-slate-500">{formatDate(docDate(o, orderKind))}</span>
+                        <span className="text-slate-500">
+                          · {o.status.replace(/_/g, ' ').toLowerCase()}
+                        </span>
+                      </label>
                     ))}
-                  </Select>
+                  </div>
                 </FormField>
               ) : null}
 

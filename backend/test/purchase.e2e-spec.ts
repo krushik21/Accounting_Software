@@ -716,4 +716,39 @@ describe.skipIf(!DB)('Purchase (e2e, real database)', () => {
       items: [{ itemId, uomId, qty: 1, rate: 250, prItemId: a.lineId }],
     }).expect(400);
   });
+
+  it('one receipt can take goods from two orders; both orders move to RECEIVED and cancel back', async () => {
+    const mkOrder = async (qty: number) => {
+      const po = await post('/api/purchase-orders', {
+        supplierId, orderDate: '2026-12-16', items: [{ itemId, uomId, qty, rate: 100 }],
+      }).expect(201);
+      await post(`/api/purchase-orders/${po.body.data.id}/submit`).expect(200);
+      return { id: po.body.data.id as string, itemLine: po.body.data.items[0].id as string };
+    };
+    const a = await mkOrder(5);
+    const b = await mkOrder(7);
+    const pr = await post('/api/purchase-receipts', {
+      supplierId, warehouseId, receiptDate: '2026-12-17',
+      items: [
+        { itemId, uomId, qty: 5, rate: 100, poItemId: a.itemLine },
+        { itemId, uomId, qty: 7, rate: 100, poItemId: b.itemLine },
+      ],
+    }).expect(201);
+    await post(`/api/purchase-receipts/${pr.body.data.id}/submit`).expect(200);
+    for (const o of [a, b]) {
+      expect((await get(`/api/purchase-orders/${o.id}`).expect(200)).body.data.status).toBe('RECEIVED');
+    }
+    // an order that already has this receipt cannot be cancelled
+    await post(`/api/purchase-orders/${a.id}/cancel`, { reason: 'Changed my mind' }).expect(409);
+    await post(`/api/purchase-receipts/${pr.body.data.id}/cancel`, { reason: 'wrong' }).expect(200);
+    for (const o of [a, b]) {
+      expect((await get(`/api/purchase-orders/${o.id}`).expect(200)).body.data.status).toBe('SUBMITTED');
+    }
+    // another supplier's order line is refused
+    const other = await post('/api/purchase-receipts', {
+      supplierId: '00000000-0000-4000-8000-000000000000', warehouseId, receiptDate: '2026-12-17',
+      items: [{ itemId, uomId, qty: 1, rate: 100, poItemId: a.itemLine }],
+    });
+    expect([400, 404, 409]).toContain(other.status);
+  });
 });

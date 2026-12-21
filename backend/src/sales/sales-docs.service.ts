@@ -18,19 +18,34 @@ type Tx = Prisma.TransactionClient;
 const SO_INCLUDE = {
   customer: { select: { id: true, code: true, name: true } },
   paymentTerms: { select: { id: true, name: true } },
-  items: { include: { item: { select: { id: true, itemCode: true, itemName: true } }, uom: { select: { id: true, name: true } } } },
+  items: {
+    include: {
+      item: { select: { id: true, itemCode: true, itemName: true } },
+      uom: { select: { id: true, name: true } },
+    },
+  },
 };
 
 const DLN_INCLUDE = {
   customer: { select: { id: true, code: true, name: true } },
   warehouse: { select: { id: true, name: true } },
-  items: { include: { item: { select: { id: true, itemCode: true, itemName: true, trackLots: true } }, uom: { select: { id: true, name: true } } } },
+  items: {
+    include: {
+      item: { select: { id: true, itemCode: true, itemName: true, trackLots: true } },
+      uom: { select: { id: true, name: true } },
+    },
+  },
 };
 
 const SRET_INCLUDE = {
   customer: { select: { id: true, code: true, name: true } },
   deliveryNote: { select: { id: true, code: true } },
-  items: { include: { item: { select: { id: true, itemCode: true, itemName: true } }, uom: { select: { id: true, name: true } } } },
+  items: {
+    include: {
+      item: { select: { id: true, itemCode: true, itemName: true } },
+      uom: { select: { id: true, name: true } },
+    },
+  },
 };
 
 @Injectable()
@@ -102,7 +117,7 @@ export class SalesDocsService {
       }
       await assertBooksOpen(tx, row.companyId, row.orderDate, 'Sales order');
       const open = await tx.deliveryNote.count({
-        where: { salesOrderId: id, status: { not: 'CANCELLED' } },
+        where: { ...(await this.deliveriesOfOrder(tx, id)), status: { not: 'CANCELLED' } },
       });
       if (open > 0) throw conflict('Cancel its draft delivery notes first');
       return tx.salesOrder.update({
@@ -141,7 +156,8 @@ export class SalesDocsService {
         if (so.status !== 'SUBMITTED' && so.status !== 'PARTIALLY_DELIVERED') {
           throw conflict('Sales order must be SUBMITTED before delivering');
         }
-        if (so.customerId !== dto.customerId) throw invalid('Sales order belongs to a different customer');
+        if (so.customerId !== dto.customerId)
+          throw invalid('Sales order belongs to a different customer');
       }
       const settings = await tx.companySettings.findUnique({ where: { companyId: co.id } });
       await this.checkAgainstOrder(tx, dto, Number(settings?.deliveryQtyTolerancePercent ?? 0));
@@ -196,7 +212,9 @@ export class SalesDocsService {
         });
         const avail = Number(stock._sum.qtyDelta ?? 0);
         if (Number(line.qty) > avail && !settings?.negativeStockAllowed) {
-          throw conflict(`Insufficient stock for delivery (available: ${avail}, requested: ${line.qty})`);
+          throw conflict(
+            `Insufficient stock for delivery (available: ${avail}, requested: ${line.qty})`,
+          );
         }
         await tx.stockLedgerEntry.create({
           data: {
@@ -228,13 +246,12 @@ export class SalesDocsService {
           if (problem) throw invalid(problem);
         }
       }
-      if (dln.salesOrderId) {
-        const soItems = await tx.salesOrderItem.findMany({
-          where: { salesOrderId: dln.salesOrderId },
-        });
+      // a delivery may cover lines of several orders: refresh every order it touched
+      for (const orderId of await this.ordersTouched(tx, dln)) {
+        const soItems = await tx.salesOrderItem.findMany({ where: { salesOrderId: orderId } });
         const allDelivered = soItems.every((x) => Number(x.deliveredQty) >= Number(x.qty));
         await tx.salesOrder.update({
-          where: { id: dln.salesOrderId },
+          where: { id: orderId },
           data: { status: allDelivered ? 'DELIVERED' : 'PARTIALLY_DELIVERED' },
         });
       }
@@ -262,7 +279,9 @@ export class SalesDocsService {
         if (dln.items.some((l) => Number(l.billedQty) > 0)) {
           throw conflict('Cannot cancel: a sales invoice is raised against this delivery note');
         }
-        const settings = await tx.companySettings.findUnique({ where: { companyId: dln.companyId } });
+        const settings = await tx.companySettings.findUnique({
+          where: { companyId: dln.companyId },
+        });
         await reverseStock(tx, 'DELIVERY_NOTE', id, Boolean(settings?.negativeStockAllowed));
         for (const line of dln.items) {
           if (line.soItemId) {
@@ -272,12 +291,12 @@ export class SalesDocsService {
             });
           }
         }
-        if (dln.salesOrderId) {
-          const soItems = await tx.salesOrderItem.findMany({ where: { salesOrderId: dln.salesOrderId } });
+        for (const orderId of await this.ordersTouched(tx, dln)) {
+          const soItems = await tx.salesOrderItem.findMany({ where: { salesOrderId: orderId } });
           const any = soItems.some((x) => Number(x.deliveredQty) > 0);
           const all = soItems.every((x) => Number(x.deliveredQty) >= Number(x.qty));
           await tx.salesOrder.update({
-            where: { id: dln.salesOrderId },
+            where: { id: orderId },
             data: { status: all ? 'DELIVERED' : any ? 'PARTIALLY_DELIVERED' : 'SUBMITTED' },
           });
         }
@@ -315,7 +334,8 @@ export class SalesDocsService {
         include: { items: true },
       });
       if (!dln) throw notFound('Delivery note');
-      if (dln.status !== 'SUBMITTED') throw conflict('Delivery note must be SUBMITTED before returning');
+      if (dln.status !== 'SUBMITTED')
+        throw conflict('Delivery note must be SUBMITTED before returning');
 
       const lines = dto.items.map((reqLine) => {
         const dlnItem = dln.items.find((x) => x.id === reqLine.dlnItemId);
@@ -406,7 +426,9 @@ export class SalesDocsService {
       if (ret.status === 'CANCELLED') throw conflict('Sales return is already cancelled');
       if (ret.status === 'SUBMITTED') {
         await assertBooksOpen(tx, ret.companyId, ret.returnDate, 'Sales return');
-        const settings = await tx.companySettings.findUnique({ where: { companyId: ret.companyId } });
+        const settings = await tx.companySettings.findUnique({
+          where: { companyId: ret.companyId },
+        });
         await reverseStock(tx, 'SALES_RETURN', id, Boolean(settings?.negativeStockAllowed));
         for (const line of ret.items) {
           await tx.deliveryNoteItem.update({
@@ -449,19 +471,64 @@ export class SalesDocsService {
     return w;
   }
 
+  /** Filter: deliveries linked to an order, by the header or through any of their lines. */
+  private async deliveriesOfOrder(db: Tx | PrismaService, orderId: string) {
+    const lines = await db.salesOrderItem.findMany({
+      where: { salesOrderId: orderId },
+      select: { id: true },
+    });
+    return {
+      OR: [
+        { salesOrderId: orderId },
+        { items: { some: { soItemId: { in: lines.map((x) => x.id) } } } },
+      ],
+    };
+  }
+
+  /** Every order a delivery touches: its header order plus the orders of its lines. */
+  private async ordersTouched(
+    tx: Tx,
+    dln: { salesOrderId: string | null; items: { soItemId: string | null }[] },
+  ) {
+    const ids = new Set<string>();
+    if (dln.salesOrderId) ids.add(dln.salesOrderId);
+    const lineIds = dln.items.map((x) => x.soItemId).filter((x): x is string => Boolean(x));
+    if (lineIds.length) {
+      const rows = await tx.salesOrderItem.findMany({
+        where: { id: { in: lineIds } },
+        select: { salesOrderId: true },
+      });
+      for (const r of rows) ids.add(r.salesOrderId);
+    }
+    return [...ids];
+  }
+
   /** Delivery lines must belong to the chosen sales order and fit its pending qty (other drafts count). */
   private async checkAgainstOrder(tx: Tx, dto: CreateDeliveryNoteDto, tolerancePercent: number) {
     const taken = new Map<string, number>();
     for (const l of dto.items) {
       if (!l.soItemId) {
-        if (dto.salesOrderId) throw invalid('Every line of a delivery against a sales order must pick an order line');
+        if (dto.salesOrderId)
+          throw invalid('Every line of a delivery against a sales order must pick an order line');
         continue;
       }
-      if (!dto.salesOrderId) throw invalid('soItemId needs salesOrderId on the delivery note');
       const soLine = await tx.salesOrderItem.findUnique({ where: { id: l.soItemId } });
-      if (!soLine || soLine.salesOrderId !== dto.salesOrderId) throw invalid('Line does not belong to the chosen sales order');
-      if (soLine.itemId !== l.itemId) throw invalid('Delivery line item differs from the order line item');
-      if (soLine.uomId !== l.uomId) throw invalid('Delivery line unit differs from the order line unit');
+      if (!soLine) throw notFound('Sales order line');
+      // Without a header order, lines may come from several orders of the same customer.
+      if (dto.salesOrderId && soLine.salesOrderId !== dto.salesOrderId) {
+        throw invalid('Line does not belong to the chosen sales order');
+      }
+      const lineOrder = await tx.salesOrder.findUnique({ where: { id: soLine.salesOrderId } });
+      if (!lineOrder) throw notFound('Sales order');
+      if (lineOrder.customerId !== dto.customerId)
+        throw invalid('Sales order belongs to a different customer');
+      if (lineOrder.status !== 'SUBMITTED' && lineOrder.status !== 'PARTIALLY_DELIVERED') {
+        throw conflict(`Sales order ${lineOrder.code} must be SUBMITTED before delivering`);
+      }
+      if (soLine.itemId !== l.itemId)
+        throw invalid('Delivery line item differs from the order line item');
+      if (soLine.uomId !== l.uomId)
+        throw invalid('Delivery line unit differs from the order line unit');
       const drafts = await tx.deliveryNoteItem.aggregate({
         _sum: { qty: true },
         where: { soItemId: l.soItemId, deliveryNote: { status: 'DRAFT' } },
@@ -479,7 +546,10 @@ export class SalesDocsService {
     }
   }
 
-  private async buildLines(tx: Tx, lines: { itemId: string; uomId: string; qty: number; rate: number }[]) {
+  private async buildLines(
+    tx: Tx,
+    lines: { itemId: string; uomId: string; qty: number; rate: number }[],
+  ) {
     const out = [];
     for (const l of lines) {
       const item = await tx.item.findUnique({ where: { id: l.itemId } });

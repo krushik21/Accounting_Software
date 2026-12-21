@@ -35,13 +35,23 @@ const PI_INCLUDE = {
   supplier: { select: { id: true, code: true, name: true } },
   paymentTerms: { select: { id: true, name: true } },
   tdsCategory: { select: { id: true, name: true } },
-  items: { include: { item: { select: { id: true, itemCode: true, itemName: true } }, uom: { select: { id: true, name: true } } } },
+  items: {
+    include: {
+      item: { select: { id: true, itemCode: true, itemName: true } },
+      uom: { select: { id: true, name: true } },
+    },
+  },
 };
 
 const DN_INCLUDE = {
   supplier: { select: { id: true, code: true, name: true } },
   purchaseInvoice: { select: { id: true, code: true, billNo: true } },
-  items: { include: { item: { select: { id: true, itemCode: true, itemName: true } }, uom: { select: { id: true, name: true } } } },
+  items: {
+    include: {
+      item: { select: { id: true, itemCode: true, itemName: true } },
+      uom: { select: { id: true, name: true } },
+    },
+  },
 };
 
 const PAY_INCLUDE = {
@@ -72,7 +82,10 @@ export class PurchaseAccountingService {
   }
 
   async getInvoice(id: string) {
-    const row = await this.prisma.purchaseInvoice.findUnique({ where: { id }, include: PI_INCLUDE });
+    const row = await this.prisma.purchaseInvoice.findUnique({
+      where: { id },
+      include: PI_INCLUDE,
+    });
     if (!row) throw notFound('Purchase invoice');
     return serPi(row);
   }
@@ -84,19 +97,26 @@ export class PurchaseAccountingService {
     const created = await this.prisma.$transaction(async (tx) => {
       const sup = await tx.supplier.findUnique({
         where: { id: dto.supplierId },
-        include: { addresses: { where: { addressType: 'BILLING', isPrimary: true, isActive: true } } },
+        include: {
+          addresses: { where: { addressType: 'BILLING', isPrimary: true, isActive: true } },
+        },
       });
       if (!sup) throw notFound('Supplier');
       if (!sup.isActive) throw conflict(`Supplier "${sup.name}" is disabled`);
 
       const settings = await tx.companySettings.findUnique({ where: { companyId: co.id } });
-      if (settings?.poRequiredForPurchaseInvoice && !dto.purchaseOrderId) {
+      if (
+        settings?.poRequiredForPurchaseInvoice &&
+        !dto.purchaseOrderId &&
+        !dto.items.every((l) => l.poItemId)
+      ) {
         throw invalid('purchaseOrderId is required by company settings');
       }
       if (dto.purchaseOrderId) {
         const po = await tx.purchaseOrder.findUnique({ where: { id: dto.purchaseOrderId } });
         if (!po) throw notFound('Purchase order');
-        if (po.supplierId !== dto.supplierId) throw invalid('Purchase order belongs to a different supplier');
+        if (po.supplierId !== dto.supplierId)
+          throw invalid('Purchase order belongs to a different supplier');
         if (po.status === 'DRAFT' || po.status === 'CANCELLED') {
           throw conflict('Linked purchase order must be submitted');
         }
@@ -104,16 +124,33 @@ export class PurchaseAccountingService {
       if (dto.purchaseReceiptId) {
         const pr = await tx.purchaseReceipt.findUnique({ where: { id: dto.purchaseReceiptId } });
         if (!pr) throw notFound('Purchase receipt');
-        if (pr.supplierId !== dto.supplierId) throw invalid('Purchase receipt belongs to a different supplier');
+        if (pr.supplierId !== dto.supplierId)
+          throw invalid('Purchase receipt belongs to a different supplier');
         if (pr.status !== 'SUBMITTED') {
           throw conflict('Linked purchase receipt must be submitted');
+        }
+      }
+      // lines may come from several orders (one bill over many orders): each must be this supplier's, submitted
+      for (const l of dto.items) {
+        if (!l.poItemId) continue;
+        const poLine = await tx.purchaseOrderItem.findUnique({ where: { id: l.poItemId } });
+        if (!poLine) throw notFound('Purchase order line');
+        const lineOrder = await tx.purchaseOrder.findUnique({
+          where: { id: poLine.purchaseOrderId },
+        });
+        if (!lineOrder || lineOrder.supplierId !== dto.supplierId) {
+          throw invalid('Purchase order belongs to a different supplier');
+        }
+        if (lineOrder.status === 'DRAFT' || lineOrder.status === 'CANCELLED') {
+          throw conflict(`Purchase order ${lineOrder.code} must be submitted`);
         }
       }
       if (settings?.supplierBillNoUnique) {
         const dup = await tx.purchaseInvoice.findFirst({
           where: { supplierId: dto.supplierId, billNo: dto.billNo, status: { not: 'CANCELLED' } },
         });
-        if (dup) throw conflict(`Supplier bill number "${dto.billNo}" already exists for "${sup.name}"`);
+        if (dup)
+          throw conflict(`Supplier bill number "${dto.billNo}" already exists for "${sup.name}"`);
       }
 
       if (sup.gstCategory === 'OVERSEAS') {
@@ -135,7 +172,11 @@ export class PurchaseAccountingService {
       for (const l of dto.items) {
         const item = await tx.item.findUnique({
           where: { id: l.itemId },
-          include: { hsnCode: { include: { rates: { orderBy: [{ validFrom: 'desc' }, { minNetRate: 'asc' }] } } } },
+          include: {
+            hsnCode: {
+              include: { rates: { orderBy: [{ validFrom: 'desc' }, { minNetRate: 'asc' }] } },
+            },
+          },
         });
         if (!item) throw notFound('Item');
         if (!item.isActive) throw conflict(`Item "${item.itemCode}" is disabled`);
@@ -168,7 +209,9 @@ export class PurchaseAccountingService {
       }
       await this.reserveBilledQty(tx, lines, Number(settings?.billQtyTolerancePercent ?? 0));
       if (lines.some((x) => !x.itcEligible && x.cgstAmount + x.sgstAmount + x.igstAmount > 0)) {
-        warnings.push('Input tax credit is blocked on some lines (s.17(5)): their GST is a cost, not credit');
+        warnings.push(
+          'Input tax credit is blocked on some lines (s.17(5)): their GST is a cost, not credit',
+        );
       }
 
       const subtotal = round2(lines.reduce((s, x) => s + x.amount, 0));
@@ -381,7 +424,8 @@ export class PurchaseAccountingService {
         include: { items: true },
       });
       if (!pi) throw notFound('Purchase invoice');
-      if (pi.status !== 'SUBMITTED') throw conflict('Purchase invoice must be SUBMITTED before creating a debit note');
+      if (pi.status !== 'SUBMITTED')
+        throw conflict('Purchase invoice must be SUBMITTED before creating a debit note');
 
       const lines = [];
       for (const reqLine of dto.items) {
@@ -420,7 +464,9 @@ export class PurchaseAccountingService {
       const sgstAmount = round2(lines.reduce((s, x) => s + x.sgstAmount, 0));
       const igstAmount = round2(lines.reduce((s, x) => s + x.igstAmount, 0));
       // Reverse charge: GST was never owed to the supplier, so the note reduces only the taxable value.
-      const totalAmount = pi.isReverseCharge ? subtotal : round2(subtotal + cgstAmount + sgstAmount + igstAmount);
+      const totalAmount = pi.isReverseCharge
+        ? subtotal
+        : round2(subtotal + cgstAmount + sgstAmount + igstAmount);
 
       await assertBooksOpen(tx, co.id, dto.postingDate, 'Debit note');
       const code = await nextDocCode(tx, co.id, 'DN');
@@ -448,7 +494,11 @@ export class PurchaseAccountingService {
 
     const full = await this.prisma.debitNote.findUniqueOrThrow({
       where: { id: created.id },
-      include: { supplier: true, purchaseInvoice: true, items: { include: { item: true, uom: true } } },
+      include: {
+        supplier: true,
+        purchaseInvoice: true,
+        items: { include: { item: true, uom: true } },
+      },
     });
     if (
       full.supplier.erpName &&
@@ -496,7 +546,9 @@ export class PurchaseAccountingService {
             cgstAmount: res.cgstAmount ?? Number(full.cgstAmount),
             sgstAmount: res.sgstAmount ?? Number(full.sgstAmount),
             igstAmount: res.igstAmount ?? Number(full.igstAmount),
-            totalAmount: full.isReverseCharge ? Number(full.totalAmount) : (res.totalAmount ?? Number(full.totalAmount)),
+            totalAmount: full.isReverseCharge
+              ? Number(full.totalAmount)
+              : (res.totalAmount ?? Number(full.totalAmount)),
             syncStatus: 'SUCCESS',
             syncError: null,
           },
@@ -529,8 +581,13 @@ export class PurchaseAccountingService {
       if (!dn) throw notFound('Debit note');
       if (dn.status !== 'DRAFT') throw conflict('Only DRAFT debit notes can be submitted');
 
-      const pi = await tx.purchaseInvoice.findUniqueOrThrow({ where: { id: dn.purchaseInvoiceId } });
-      const nextOutstanding = Math.max(0, round2(Number(pi.outstandingAmount) - Number(dn.totalAmount)));
+      const pi = await tx.purchaseInvoice.findUniqueOrThrow({
+        where: { id: dn.purchaseInvoiceId },
+      });
+      const nextOutstanding = Math.max(
+        0,
+        round2(Number(pi.outstandingAmount) - Number(dn.totalAmount)),
+      );
       await tx.purchaseInvoice.update({
         where: { id: pi.id },
         data: { outstandingAmount: nextOutstanding },
@@ -565,7 +622,10 @@ export class PurchaseAccountingService {
   }
 
   async getPayment(id: string) {
-    const row = await this.prisma.supplierPayment.findUnique({ where: { id }, include: PAY_INCLUDE });
+    const row = await this.prisma.supplierPayment.findUnique({
+      where: { id },
+      include: PAY_INCLUDE,
+    });
     if (!row) throw notFound('Supplier payment');
     return serPay(row);
   }
@@ -592,10 +652,13 @@ export class PurchaseAccountingService {
       for (const a of dto.allocations) {
         const pi = await tx.purchaseInvoice.findUnique({ where: { id: a.purchaseInvoiceId } });
         if (!pi) throw notFound('Purchase invoice');
-        if (pi.supplierId !== dto.supplierId) throw invalid('Invoice belongs to a different supplier');
+        if (pi.supplierId !== dto.supplierId)
+          throw invalid('Invoice belongs to a different supplier');
         if (pi.status !== 'SUBMITTED') throw conflict(`Invoice ${pi.code} is not SUBMITTED`);
         if (a.allocatedAmount > Number(pi.outstandingAmount)) {
-          throw invalid(`Allocated amount exceeds outstanding (${pi.outstandingAmount}) on ${pi.code}`);
+          throw invalid(
+            `Allocated amount exceeds outstanding (${pi.outstandingAmount}) on ${pi.code}`,
+          );
         }
       }
 
@@ -680,7 +743,8 @@ export class PurchaseAccountingService {
       if (l.prItemId) {
         const row = await tx.purchaseReceiptItem.findUnique({ where: { id: l.prItemId } });
         if (!row) throw notFound('Purchase receipt line');
-        if (row.itemId !== l.itemId) throw invalid('Bill line item differs from the receipt line item');
+        if (row.itemId !== l.itemId)
+          throw invalid('Bill line item differs from the receipt line item');
         const after = await tx.purchaseReceiptItem.update({
           where: { id: l.prItemId },
           data: { billedQty: { increment: l.qty } },
@@ -698,7 +762,8 @@ export class PurchaseAccountingService {
       } else if (l.poItemId) {
         const row = await tx.purchaseOrderItem.findUnique({ where: { id: l.poItemId } });
         if (!row) throw notFound('Purchase order line');
-        if (row.itemId !== l.itemId) throw invalid('Bill line item differs from the order line item');
+        if (row.itemId !== l.itemId)
+          throw invalid('Bill line item differs from the order line item');
         const after = await tx.purchaseOrderItem.update({
           where: { id: l.poItemId },
           data: { billedQty: { increment: l.qty } },
@@ -717,12 +782,20 @@ export class PurchaseAccountingService {
 
   /** Gives the quantity back when a bill is removed (the accounting engine refused it). */
   private async releaseBilledQty(invoiceId: string) {
-    const items = await this.prisma.purchaseInvoiceItem.findMany({ where: { purchaseInvoiceId: invoiceId } });
+    const items = await this.prisma.purchaseInvoiceItem.findMany({
+      where: { purchaseInvoiceId: invoiceId },
+    });
     for (const l of items) {
       if (l.prItemId) {
-        await this.prisma.purchaseReceiptItem.update({ where: { id: l.prItemId }, data: { billedQty: { decrement: l.qty } } });
+        await this.prisma.purchaseReceiptItem.update({
+          where: { id: l.prItemId },
+          data: { billedQty: { decrement: l.qty } },
+        });
       } else if (l.poItemId) {
-        await this.prisma.purchaseOrderItem.update({ where: { id: l.poItemId }, data: { billedQty: { decrement: l.qty } } });
+        await this.prisma.purchaseOrderItem.update({
+          where: { id: l.poItemId },
+          data: { billedQty: { decrement: l.qty } },
+        });
       }
     }
   }
@@ -751,7 +824,9 @@ export class PurchaseAccountingService {
       if (inv.status === 'CANCELLED') throw conflict('Purchase invoice is already cancelled');
       if (inv.status === 'SUBMITTED') {
         await assertBooksOpen(tx, inv.companyId, inv.postingDate, 'Purchase invoice');
-        const notes = await tx.debitNote.count({ where: { purchaseInvoiceId: id, status: { not: 'CANCELLED' } } });
+        const notes = await tx.debitNote.count({
+          where: { purchaseInvoiceId: id, status: { not: 'CANCELLED' } },
+        });
         const problem = directInvoiceCancelProblem({
           createdAt: inv.createdAt,
           now: new Date(),
@@ -761,15 +836,23 @@ export class PurchaseAccountingService {
         });
         if (problem) throw conflict(problem);
       } else {
-        const notes = await tx.debitNote.count({ where: { purchaseInvoiceId: id, status: { not: 'CANCELLED' } } });
+        const notes = await tx.debitNote.count({
+          where: { purchaseInvoiceId: id, status: { not: 'CANCELLED' } },
+        });
         if (notes > 0) throw conflict('Cancel its debit notes first');
       }
       // Give the quantity back to the receipt/delivery (or order) lines it was billed against.
       for (const l of inv.items) {
         if (l.prItemId) {
-          await tx.purchaseReceiptItem.update({ where: { id: l.prItemId }, data: { billedQty: { decrement: l.qty } } });
+          await tx.purchaseReceiptItem.update({
+            where: { id: l.prItemId },
+            data: { billedQty: { decrement: l.qty } },
+          });
         } else if (l.poItemId) {
-          await tx.purchaseOrderItem.update({ where: { id: l.poItemId }, data: { billedQty: { decrement: l.qty } } });
+          await tx.purchaseOrderItem.update({
+            where: { id: l.poItemId },
+            data: { billedQty: { decrement: l.qty } },
+          });
         }
       }
       const res = await tx.purchaseInvoice.update({
@@ -802,14 +885,30 @@ export class PurchaseAccountingService {
       if (note.status === 'CANCELLED') throw conflict('Debit note is already cancelled');
       if (note.status === 'SUBMITTED') {
         await assertBooksOpen(tx, note.companyId, note.postingDate, 'Debit note');
-        const inv = await tx.purchaseInvoice.findUniqueOrThrow({ where: { id: note.purchaseInvoiceId } });
+        const inv = await tx.purchaseInvoice.findUniqueOrThrow({
+          where: { id: note.purchaseInvoiceId },
+        });
         const others = await tx.debitNote.aggregate({
           where: { purchaseInvoiceId: inv.id, status: 'SUBMITTED', id: { not: id } },
           _sum: { totalAmount: true },
         });
-        const cap = Math.max(0, round2(Number(inv.totalAmount) - Number(inv.tdsAmount) - Number(inv.paidAmount) - Number(others._sum.totalAmount ?? 0)));
-        const restored = Math.min(round2(Number(inv.outstandingAmount) + Number(note.totalAmount)), cap);
-        await tx.purchaseInvoice.update({ where: { id: inv.id }, data: { outstandingAmount: restored } });
+        const cap = Math.max(
+          0,
+          round2(
+            Number(inv.totalAmount) -
+              Number(inv.tdsAmount) -
+              Number(inv.paidAmount) -
+              Number(others._sum.totalAmount ?? 0),
+          ),
+        );
+        const restored = Math.min(
+          round2(Number(inv.outstandingAmount) + Number(note.totalAmount)),
+          cap,
+        );
+        await tx.purchaseInvoice.update({
+          where: { id: inv.id },
+          data: { outstandingAmount: restored },
+        });
       }
       for (const l of note.items) {
         await tx.purchaseInvoiceItem.update({
@@ -841,7 +940,10 @@ export class PurchaseAccountingService {
   /** Cancels a supplier payment: the invoices it settled become unpaid again. */
   async cancelPayment(actorId: string, id: string, reason: string, ctx: RequestContext) {
     const updated = await this.prisma.$transaction(async (tx) => {
-      const pay = await tx.supplierPayment.findUnique({ where: { id }, include: { allocations: true } });
+      const pay = await tx.supplierPayment.findUnique({
+        where: { id },
+        include: { allocations: true },
+      });
       if (!pay) throw notFound('Supplier payment');
       if (pay.status === 'CANCELLED') throw conflict('Supplier payment is already cancelled');
       if (pay.status === 'SUBMITTED') {
@@ -849,7 +951,10 @@ export class PurchaseAccountingService {
         // TDS cut from this supplier's bills is due to the government by the 7th of the next month.
         // The app does not record deposits, so once that date has passed we assume it was deposited.
         const invs = await tx.purchaseInvoice.findMany({
-          where: { id: { in: pay.allocations.map((a) => a.purchaseInvoiceId) }, tdsAmount: { gt: 0 } },
+          where: {
+            id: { in: pay.allocations.map((a) => a.purchaseInvoiceId) },
+            tdsAmount: { gt: 0 },
+          },
         });
         const now = new Date();
         const late = invs.find((i) => tdsDepositWindowPassed(i.postingDate, now));
@@ -926,7 +1031,13 @@ export class PurchaseAccountingService {
 }
 
 function resolveGstRate(
-  rates: { validFrom: Date; minNetRate: Prisma.Decimal; maxNetRate: Prisma.Decimal | null; gstRate: Prisma.Decimal; gstTreatment: string }[],
+  rates: {
+    validFrom: Date;
+    minNetRate: Prisma.Decimal;
+    maxNetRate: Prisma.Decimal | null;
+    gstRate: Prisma.Decimal;
+    gstTreatment: string;
+  }[],
   postingDate: Date,
   unitRate: number,
 ): number {
@@ -944,7 +1055,18 @@ function round2(n: number): number {
   return Math.round(n * 100) / 100;
 }
 
-function serPi<T extends { subtotal: Prisma.Decimal; cgstAmount: Prisma.Decimal; sgstAmount: Prisma.Decimal; igstAmount: Prisma.Decimal; tdsAmount: Prisma.Decimal; totalAmount: Prisma.Decimal; paidAmount: Prisma.Decimal; outstandingAmount: Prisma.Decimal }>(d: T) {
+function serPi<
+  T extends {
+    subtotal: Prisma.Decimal;
+    cgstAmount: Prisma.Decimal;
+    sgstAmount: Prisma.Decimal;
+    igstAmount: Prisma.Decimal;
+    tdsAmount: Prisma.Decimal;
+    totalAmount: Prisma.Decimal;
+    paidAmount: Prisma.Decimal;
+    outstandingAmount: Prisma.Decimal;
+  },
+>(d: T) {
   return {
     ...d,
     subtotal: Number(d.subtotal),
@@ -958,7 +1080,15 @@ function serPi<T extends { subtotal: Prisma.Decimal; cgstAmount: Prisma.Decimal;
   };
 }
 
-function serDn<T extends { subtotal: Prisma.Decimal; cgstAmount: Prisma.Decimal; sgstAmount: Prisma.Decimal; igstAmount: Prisma.Decimal; totalAmount: Prisma.Decimal }>(d: T) {
+function serDn<
+  T extends {
+    subtotal: Prisma.Decimal;
+    cgstAmount: Prisma.Decimal;
+    sgstAmount: Prisma.Decimal;
+    igstAmount: Prisma.Decimal;
+    totalAmount: Prisma.Decimal;
+  },
+>(d: T) {
   return {
     ...d,
     subtotal: Number(d.subtotal),
