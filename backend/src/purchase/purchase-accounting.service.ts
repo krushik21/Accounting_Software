@@ -4,6 +4,7 @@ import {
   msmePaymentWarning,
   payableToSupplier,
 } from '../common/tax/tax-rules.js';
+import type { FixPaymentDetailsDto } from '../common/dto/payment-details.dto.js';
 import { pageWhere, pageWindow, type DocPage, type DocPageQuery } from '../common/doc-page.js';
 import { HttpStatus, Injectable, Logger } from '@nestjs/common';
 import { AccountingEngineClient } from '../accounting-engine/accounting-engine.client.js';
@@ -860,6 +861,38 @@ export class PurchaseAccountingService {
     });
     this.worker.nudge();
     return serPay(updated);
+  }
+
+  /**
+   * Corrects how a payment was made (mode, bank account, reference) after accounting refused it, then
+   * sends it again. Only a submitted one whose sending failed; the amount and what it settles stay.
+   */
+  async fixPaymentDetails(id: string, dto: FixPaymentDetailsDto) {
+    const pay = await this.prisma.supplierPayment.findUnique({ where: { id } });
+    if (!pay) throw notFound('Supplier payment');
+    if (pay.status !== 'SUBMITTED' || !['FAILED', 'RETRY_REQUIRED'].includes(pay.syncStatus))
+      throw conflict('Only a submitted payment that accounting did not accept can be corrected here');
+    if (dto.modeOfPayment !== 'Cash') {
+      if (!dto.bankAccountId) throw invalid(`bankAccountId is required for ${dto.modeOfPayment}`);
+      const bank = await this.prisma.companyBankAccount.findUnique({ where: { id: dto.bankAccountId } });
+      if (!bank) throw notFound('Company bank account');
+      if (!bank.isActive) throw conflict(`Bank account "${bank.accountName}" is disabled`);
+      if (!dto.referenceNo?.trim() || !dto.referenceDate)
+        throw invalid(
+          `A ${dto.modeOfPayment} payment needs a reference number (cheque no., UTR or UPI reference) and its date`,
+        );
+    }
+    await this.prisma.supplierPayment.update({
+      where: { id },
+      data: {
+        modeOfPayment: dto.modeOfPayment,
+        bankAccountId: dto.modeOfPayment === 'Cash' ? null : dto.bankAccountId,
+        referenceNo: dto.referenceNo?.trim() || null,
+        referenceDate: dto.referenceDate ? new Date(dto.referenceDate) : null,
+      },
+    });
+    await this.retry(SUPPLIER_PAYMENT_ENTITY, id);
+    return this.getPayment(id);
   }
 
   async retryPaymentSync(id: string) {

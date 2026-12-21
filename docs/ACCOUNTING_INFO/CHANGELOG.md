@@ -12,3 +12,4 @@
 | 2026-12-18 | General ledger can be limited to one customer or supplier (no rule changed) |
 | 2026-12-21 | Ageing report and TDS report added to Reports. The TDS deposit date for March is now 30 April, as the notes always said (the code used the 7th); CA_QUESTIONS row 16 |
 | 2026-12-21 | Bank, cheque and UPI payments and receipts now need a reference number and date (ERPNext refuses them otherwise); added to 08. No tax rule changed |
+| 2026-12-21 | A payment or receipt that accounting refused can be corrected (mode, bank, reference) and sent again; the reason shows on the list row. No tax rule changed |

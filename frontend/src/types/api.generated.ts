@@ -1787,6 +1787,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/supplier-payments/{id}/details': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Correct the mode, bank account or reference of a payment that accounting did not accept, and send it again */
+    put: operations['SupplierPaymentsController_fixDetails'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/sales-orders': {
     parameters: {
       query?: never;
@@ -2353,6 +2370,23 @@ export interface paths {
     put?: never;
     /** Retry a failed customer payment sync */
     post: operations['CustomerPaymentsController_retrySync'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/customer-payments/{id}/details': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Correct the mode, bank account or reference of a receipt that accounting did not accept, and send it again */
+    put: operations['CustomerPaymentsController_fixDetails'];
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -3499,6 +3533,19 @@ export interface components {
       referenceDate?: string | null;
       notes?: string | null;
       allocations: components['schemas']['PaymentAllocationLineDto'][];
+    };
+    FixPaymentDetailsDto: {
+      /**
+       * @example Bank Transfer
+       * @enum {string}
+       */
+      modeOfPayment: 'Cash' | 'Bank Transfer' | 'Cheque' | 'UPI';
+      /** @description Required unless Cash */
+      bankAccountId?: string | null;
+      /** @example UTR654321 */
+      referenceNo?: string | null;
+      /** @example 2026-12-16 */
+      referenceDate?: string | null;
     };
     SalesLineDto: {
       itemId: string;
@@ -11327,6 +11374,73 @@ export interface operations {
       };
     };
   };
+  SupplierPaymentsController_fixDetails: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['FixPaymentDetailsDto'];
+      };
+    };
+    responses: {
+      /** @description The corrected payment, queued to send again */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @example true */
+            success?: boolean;
+            data?: unknown;
+            meta?: components['schemas']['MetaDoc'];
+          };
+        };
+      };
+      /** @description The request body or a parameter is not valid */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Not logged in, or the access token has expired or was revoked */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Supplier payment not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description It is not a submitted payment with a failed sync */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+    };
+  };
   SalesOrdersController_list: {
     parameters: {
       query?: never;
@@ -13756,6 +13870,73 @@ export interface operations {
         };
       };
       /** @description Nothing to retry: no failed sync for this record */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+    };
+  };
+  CustomerPaymentsController_fixDetails: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['FixPaymentDetailsDto'];
+      };
+    };
+    responses: {
+      /** @description The corrected receipt, queued to send again */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @example true */
+            success?: boolean;
+            data?: unknown;
+            meta?: components['schemas']['MetaDoc'];
+          };
+        };
+      };
+      /** @description The request body or a parameter is not valid */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Not logged in, or the access token has expired or was revoked */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Customer payment not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description It is not a submitted receipt with a failed sync */
       409: {
         headers: {
           [name: string]: unknown;

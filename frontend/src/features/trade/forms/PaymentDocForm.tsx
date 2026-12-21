@@ -18,7 +18,8 @@ import { useCreateDoc } from '../hooks';
 import { isLive, num, todayIso } from '../lib';
 import { useLookups, useSourceDocs } from '../lookups';
 
-const MODES = ['Cash', 'Bank Transfer', 'Cheque', 'UPI'];
+export const PAYMENT_MODES = ['Cash', 'Bank Transfer', 'Cheque', 'UPI'];
+const MODES = PAYMENT_MODES;
 
 /** Supplier payment / customer receipt: choose the party, then split the money across their open bills. */
 export function PaymentDocForm({

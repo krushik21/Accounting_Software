@@ -56,6 +56,9 @@ export interface TradeDoc {
   reason?: string | null;
   notes?: string | null;
   modeOfPayment?: string;
+  bankAccountId?: string | null;
+  referenceNo?: string | null;
+  referenceDate?: string | null;
   paymentTerms?: Ref | null;
   supplier?: Ref;
   customer?: Ref;
