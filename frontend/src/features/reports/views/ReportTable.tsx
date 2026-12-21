@@ -2,6 +2,7 @@
 
 import type { ColumnDef } from '@tanstack/react-table';
 import { Download } from 'lucide-react';
+import { useState } from 'react';
 import { DataTable } from '@/components/tables/DataTable';
 import { Button } from '@/components/ui/button';
 import { formatINR } from '@/lib/currency';
@@ -29,6 +30,14 @@ export function ReportTable<T>({
   file: string;
   emptyText?: string;
 }) {
+  // The accounting engine sends the whole report at once (balances need every row), so the pages
+  // are cut here: a ledger of thousands of lines must not be drawn all together. CSV keeps all rows.
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(50);
+  const lastPage = Math.max(1, Math.ceil(rows.length / pageSize));
+  const current = Math.min(page, lastPage);
+  const shown = rows.slice((current - 1) * pageSize, current * pageSize);
+
   const columns: ColumnDef<T, unknown>[] = cols.map((c) => ({
     header: c.h,
     meta: c.money || c.num ? { align: 'right' as const } : undefined,
@@ -64,10 +73,24 @@ export function ReportTable<T>({
         ) : null}
       </div>
       <DataTable
-        data={rows}
+        data={shown}
         columns={columns}
         emptyTitle={emptyText}
         emptyDescription="Try another date range."
+        pagination={
+          rows.length > 25
+            ? {
+                page: current,
+                pageSize,
+                total: rows.length,
+                onPageChange: setPage,
+                onPageSizeChange: (n) => {
+                  setPageSize(n);
+                  setPage(1);
+                },
+              }
+            : undefined
+        }
       />
     </section>
   );
