@@ -29120,6 +29120,45 @@
               "example": "2027-03-31",
               "type": "string"
             }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "description": "Page of the first table",
+            "schema": {
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "page2",
+            "required": false,
+            "in": "query",
+            "description": "Page of the second table",
+            "schema": {
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "all",
+            "required": false,
+            "in": "query",
+            "description": "true = every row, no paging (for downloads)",
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -29242,6 +29281,45 @@
               "example": "2027-03-31",
               "type": "string"
             }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "description": "Page of the first table",
+            "schema": {
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "page2",
+            "required": false,
+            "in": "query",
+            "description": "Page of the second table",
+            "schema": {
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "all",
+            "required": false,
+            "in": "query",
+            "description": "true = every row, no paging (for downloads)",
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -29357,6 +29435,45 @@
                 "CUSTOMER",
                 "SUPPLIER"
               ]
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "description": "Page of the first table",
+            "schema": {
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "page2",
+            "required": false,
+            "in": "query",
+            "description": "Page of the second table",
+            "schema": {
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "all",
+            "required": false,
+            "in": "query",
+            "description": "true = every row, no paging (for downloads)",
+            "schema": {
+              "type": "boolean"
             }
           }
         ],

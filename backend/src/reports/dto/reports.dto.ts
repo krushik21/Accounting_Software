@@ -1,5 +1,16 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { IsDateString, IsIn, IsOptional, IsString, IsUUID } from 'class-validator';
+import { Transform, Type } from 'class-transformer';
+import {
+  IsBoolean,
+  IsDateString,
+  IsIn,
+  IsInt,
+  IsOptional,
+  IsString,
+  IsUUID,
+  Max,
+  Min,
+} from 'class-validator';
 
 export class DateRangeQuery {
   @ApiPropertyOptional({ example: '2026-04-01' })
@@ -13,11 +24,39 @@ export class DateRangeQuery {
   toDate?: string;
 }
 
+export class RegisterQuery extends DateRangeQuery {
+  @ApiPropertyOptional({ default: 1, description: 'Page of the first table' })
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) page?: number;
+  @ApiPropertyOptional({ default: 1, description: 'Page of the second table' })
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) page2?: number;
+  @ApiPropertyOptional({ default: 20, maximum: 100 })
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(100) pageSize?: number;
+  @ApiPropertyOptional({ description: 'true = every row, no paging (for downloads)' })
+  @IsOptional()
+  @Transform(({ value }) => value === 'true' || value === true)
+  @IsBoolean()
+  all?: boolean;
+}
+
 export class PartyOutstandingQuery {
   @ApiPropertyOptional({ enum: ['CUSTOMER', 'SUPPLIER'] })
   @IsOptional()
   @IsIn(['CUSTOMER', 'SUPPLIER'])
   partyType?: 'CUSTOMER' | 'SUPPLIER';
+}
+
+export class OutstandingPageQuery extends PartyOutstandingQuery {
+  @ApiPropertyOptional({ default: 1, description: 'Page of the first table' })
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) page?: number;
+  @ApiPropertyOptional({ default: 1, description: 'Page of the second table' })
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) page2?: number;
+  @ApiPropertyOptional({ default: 20, maximum: 100 })
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(100) pageSize?: number;
+  @ApiPropertyOptional({ description: 'true = every row, no paging (for downloads)' })
+  @IsOptional()
+  @Transform(({ value }) => value === 'true' || value === true)
+  @IsBoolean()
+  all?: boolean;
 }
 
 export class StockSummaryQuery {

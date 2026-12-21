@@ -13771,6 +13771,13 @@ export interface operations {
       query?: {
         fromDate?: string;
         toDate?: string;
+        /** @description Page of the first table */
+        page?: number;
+        /** @description Page of the second table */
+        page2?: number;
+        pageSize?: number;
+        /** @description true = every row, no paging (for downloads) */
+        all?: boolean;
       };
       header?: never;
       path?: never;
@@ -13817,6 +13824,13 @@ export interface operations {
       query?: {
         fromDate?: string;
         toDate?: string;
+        /** @description Page of the first table */
+        page?: number;
+        /** @description Page of the second table */
+        page2?: number;
+        pageSize?: number;
+        /** @description true = every row, no paging (for downloads) */
+        all?: boolean;
       };
       header?: never;
       path?: never;
@@ -13862,6 +13876,13 @@ export interface operations {
     parameters: {
       query?: {
         partyType?: 'CUSTOMER' | 'SUPPLIER';
+        /** @description Page of the first table */
+        page?: number;
+        /** @description Page of the second table */
+        page2?: number;
+        pageSize?: number;
+        /** @description true = every row, no paging (for downloads) */
+        all?: boolean;
       };
       header?: never;
       path?: never;

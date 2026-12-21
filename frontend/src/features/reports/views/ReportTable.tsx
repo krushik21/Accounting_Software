@@ -23,12 +23,24 @@ export function ReportTable<T>({
   cols,
   file,
   emptyText = 'Nothing in this period.',
+  server,
+  loadAll,
 }: {
   title: string;
   rows: T[];
   cols: Col<T>[];
   file: string;
   emptyText?: string;
+  /** The server sent just this page: `rows` is that page and `total` counts every row. */
+  server?: {
+    page: number;
+    pageSize: number;
+    total: number;
+    onPage: (page: number) => void;
+    onPageSize: (size: number) => void;
+  };
+  /** Fetches every row, for the CSV download (used with `server`). */
+  loadAll?: () => Promise<T[]>;
 }) {
   // The accounting engine sends the whole report at once (balances need every row), so the pages
   // are cut here: a ledger of thousands of lines must not be drawn all together. CSV keeps all rows.
@@ -36,7 +48,8 @@ export function ReportTable<T>({
   const [pageSize, setPageSize] = useState(50);
   const lastPage = Math.max(1, Math.ceil(rows.length / pageSize));
   const current = Math.min(page, lastPage);
-  const shown = rows.slice((current - 1) * pageSize, current * pageSize);
+  const shown = server ? rows : rows.slice((current - 1) * pageSize, current * pageSize);
+  const total = server ? server.total : rows.length;
 
   const columns: ColumnDef<T, unknown>[] = cols.map((c) => ({
     header: c.h,
@@ -51,21 +64,22 @@ export function ReportTable<T>({
     <section className="space-y-2">
       <div className="flex items-center justify-between gap-3">
         <h3 className="text-sm font-semibold text-slate-800">
-          {title} <span className="font-normal text-slate-500">({rows.length})</span>
+          {title} <span className="font-normal text-slate-500">({total})</span>
         </h3>
-        {rows.length ? (
+        {total ? (
           <Button
             size="sm"
             variant="outline"
-            onClick={() =>
+            onClick={async () => {
+              const all = loadAll ? await loadAll() : rows;
               downloadCsv(
                 `${file}.csv`,
                 toCsv(
                   cols.map((c) => c.h),
-                  rows.map((r) => cols.map((c) => c.v(r))),
+                  all.map((r) => cols.map((c) => c.v(r))),
                 ),
-              )
-            }
+              );
+            }}
           >
             <Download className="h-4 w-4" />
             Download CSV
@@ -78,17 +92,25 @@ export function ReportTable<T>({
         emptyTitle={emptyText}
         emptyDescription="Try another date range."
         pagination={
-          rows.length > 25
-            ? {
-                page: current,
-                pageSize,
-                total: rows.length,
-                onPageChange: setPage,
-                onPageSizeChange: (n) => {
-                  setPageSize(n);
-                  setPage(1);
-                },
-              }
+          total > 25
+            ? server
+              ? {
+                  page: server.page,
+                  pageSize: server.pageSize,
+                  total,
+                  onPageChange: server.onPage,
+                  onPageSizeChange: server.onPageSize,
+                }
+              : {
+                  page: current,
+                  pageSize,
+                  total,
+                  onPageChange: setPage,
+                  onPageSizeChange: (n) => {
+                    setPageSize(n);
+                    setPage(1);
+                  },
+                }
             : undefined
         }
       />

@@ -132,7 +132,7 @@ describe('Reports screen', () => {
     expect(await screen.findByText('SINV-0001')).toBeInTheDocument();
     expect(screen.getByText('Shah Garments')).toBeInTheDocument();
     expect(urls[0]).toMatch(
-      /^\/proxy\/reports\/sales-register\?fromDate=\d{4}-04-01&toDate=\d{4}-03-31$/,
+      /^\/proxy\/reports\/sales-register\?fromDate=\d{4}-04-01&toDate=\d{4}-03-31&page=1&page2=1&pageSize=25$/,
     );
   });
 

@@ -78,7 +78,7 @@ export function DashboardOverview() {
     };
   }, []);
 
-  const range = { fromDate: fy.from, toDate: fy.to };
+  const range = { fromDate: fy.from, toDate: fy.to, all: 'true' };
   const sales = useQuery({
     queryKey: ['dash', 'sales', fy],
     queryFn: () => reportsApi.get<Register>('sales-register', range),
@@ -89,7 +89,7 @@ export function DashboardOverview() {
   });
   const owed = useQuery({
     queryKey: ['dash', 'owed'],
-    queryFn: () => reportsApi.get<Outstanding>('party-outstanding', {}),
+    queryFn: () => reportsApi.get<Outstanding>('party-outstanding', { all: 'true' }),
   });
   const gst = useQuery({
     queryKey: ['dash', 'gst', monthStart],

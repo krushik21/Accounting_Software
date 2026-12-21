@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ReportTable } from '@/features/reports/views/ReportTable';
 
 const rows = Array.from({ length: 120 }, (_, i) => ({ n: `ENTRY-${i + 1}` }));
@@ -31,5 +31,22 @@ describe('ReportTable', () => {
     );
     expect(screen.getByText('ENTRY-5')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /next/i })).not.toBeInTheDocument();
+  });
+
+  it('with server paging: shows the page it was given, counts all rows, asks for the next page', () => {
+    const onPage = vi.fn();
+    render(
+      <ReportTable
+        title="Invoices"
+        rows={rows.slice(0, 25)}
+        cols={[{ h: 'Entry', v: (r) => r.n }]}
+        file="x"
+        server={{ page: 1, pageSize: 25, total: 120, onPage, onPageSize: vi.fn() }}
+      />,
+    );
+    expect(screen.getByText('(120)')).toBeInTheDocument();
+    expect(screen.getByText('ENTRY-25')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /next/i }));
+    expect(onPage).toHaveBeenCalledWith(2);
   });
 });
