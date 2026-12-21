@@ -6,6 +6,34 @@ import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import type { Item } from '@/features/items/types/items.types';
 
+/** Stock shown under a line. `strict` (deliveries): more than is there is an error, not a hint. */
+export interface StockHint {
+  /** Stock for this line, or null while it is not known (no item yet, or no warehouse chosen). */
+  available: (l: FormLine) => number | null;
+  /** Where the stock is counted, e.g. "Main warehouse" or "all warehouses". */
+  where: string;
+  strict: boolean;
+}
+
+export function stockNote(
+  hint: StockHint,
+  l: FormLine,
+  unit: string,
+): { text: string; tone: 'ok' | 'warn' | 'error' } | null {
+  const have = hint.available(l);
+  if (have == null) return null;
+  const qty = Number(l.qty);
+  if (Number.isFinite(qty) && qty > have && l.qty.trim() !== '') {
+    return hint.strict
+      ? { text: `Only ${have} ${unit} in stock in ${hint.where}`, tone: 'error' }
+      : {
+          text: `Only ${have} ${unit} in stock now (${hint.where}). You can still take the order and deliver once the goods arrive.`,
+          tone: 'warn',
+        };
+  }
+  return { text: `In stock: ${have} ${unit} (${hint.where})`, tone: 'ok' };
+}
+
 export interface FormLine {
   key: string;
   itemId: string;
@@ -35,6 +63,7 @@ export function LinesEditor({
   side,
   showLot,
   lockedItems,
+  stock,
 }: {
   lines: FormLine[];
   onChange: (lines: FormLine[]) => void;
@@ -45,6 +74,8 @@ export function LinesEditor({
   showLot?: boolean;
   /** Lines copied from a source cannot swap the item (but can lower the quantity). */
   lockedItems?: boolean;
+  /** Shows how much stock there is under each line (sales orders and deliveries). */
+  stock?: StockHint;
 }) {
   const patch = (key: string, p: Partial<FormLine>) =>
     onChange(lines.map((l) => (l.key === key ? { ...l, ...p, error: undefined } : l)));
@@ -129,6 +160,25 @@ export function LinesEditor({
                 onChange={(e) => patch(l.key, { lotNumber: e.target.value })}
               />
             ) : null}
+            {(() => {
+              const note =
+                stock && l.itemId && l.uomId
+                  ? stockNote(stock, l, uoms.find((u) => u.id === l.uomId)?.name ?? '')
+                  : null;
+              return note && !l.error ? (
+                <p
+                  className={`mt-1 text-xs ${
+                    note.tone === 'error'
+                      ? 'text-red-600'
+                      : note.tone === 'warn'
+                        ? 'text-amber-700'
+                        : 'text-slate-500'
+                  }`}
+                >
+                  {note.text}
+                </p>
+              ) : null;
+            })()}
             {l.error ? <p className="mt-1 text-xs text-red-600">{l.error}</p> : null}
           </div>
         );
@@ -151,7 +201,12 @@ export function LinesEditor({
 /** Checks every line; returns the lines with `error` set and whether all are fine. */
 export function checkLines(
   lines: FormLine[],
-  opts: { needRate: boolean; needLot?: (itemId: string) => boolean },
+  opts: {
+    needRate: boolean;
+    needLot?: (itemId: string) => boolean;
+    /** Deliveries: a line may not ask for more than this (null = not known). */
+    maxStock?: (l: FormLine) => { have: number | null; where: string };
+  },
 ): { lines: FormLine[]; ok: boolean } {
   let ok = true;
   const out = lines.map((l) => {
@@ -161,6 +216,14 @@ export function checkLines(
     else if (!/^\d{1,11}(\.\d{1,3})?$/.test(l.qty.trim()) || Number(l.qty) <= 0)
       error = 'Quantity must be more than 0 (up to 3 decimals)';
     else if (l.max != null && Number(l.qty) > l.max) error = `Only ${l.max} is still pending`;
+    else if (
+      opts.maxStock &&
+      (() => {
+        const m = opts.maxStock(l);
+        return m.have != null && Number(l.qty) > m.have;
+      })()
+    )
+      error = `Only ${opts.maxStock(l).have} in stock in ${opts.maxStock(l).where}`;
     else if (opts.needRate && !/^\d{1,11}(\.\d{1,2})?$/.test(l.rate.trim()))
       error = 'Enter the rate (up to 2 decimals)';
     else if (opts.needLot?.(l.itemId) && !l.lotNumber.trim())

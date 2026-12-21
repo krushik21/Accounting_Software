@@ -127,7 +127,7 @@ export class DeliveryNotesController {
   @ApiSuccess(201, 'Draft delivery note created', EX_DLN)
   @ApiValidationError()
   @ApiNotFound('Company, customer, warehouse, SO, item, or unit')
-  @ApiError(409, 'Company/SO not ready or disabled master reference', 'CONFLICT_STATE')
+  @ApiError(409, 'Company/SO not ready, disabled master reference, or not enough stock', 'CONFLICT_STATE')
   @Post()
   create(@CurrentUser() u: AuthUser, @Body() dto: CreateDeliveryNoteDto) {
     return this.docs.createDelivery(u.id, dto);
@@ -141,7 +141,7 @@ export class DeliveryNotesController {
   @ApiNotFound('Delivery note')
   @ApiError(
     409,
-    'Only DRAFT delivery notes can be submitted or insufficient stock',
+    'Only DRAFT delivery notes can be submitted or not enough stock',
     'CONFLICT_STATE',
   )
   @Post(':id/submit')

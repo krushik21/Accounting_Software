@@ -1,5 +1,6 @@
 import { reverseStock } from '../common/stock-reversal.js';
 import { lockStock } from '../common/stock-lock.js';
+import { firstStockShortage, shortageMessage } from '../common/stock-check.js';
 import { receiptQtyProblem } from '../common/tax/receipt-quantity.js';
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { AppError, ErrorCode } from '../common/error-codes.js';
@@ -182,6 +183,16 @@ export class SalesDocsService {
       await this.checkAgainstOrder(tx, dto, Number(settings?.deliveryQtyTolerancePercent ?? 0));
       const lines = await this.buildLines(tx, dto.items);
       const totalAmount = lines.reduce((s, l) => s + l.amount, 0);
+      if (!settings?.negativeStockAllowed) {
+        // Catch it now, not at Submit: a delivery is the real dispatch of goods.
+        const short = await firstStockShortage(
+          tx,
+          co.id,
+          dto.warehouseId,
+          lines.map((l, i) => ({ ...l, lotNumber: dto.items[i].lotNumber ?? null })),
+        );
+        if (short) throw conflict(short);
+      }
       await assertBooksOpen(tx, co.id, dto.deliveryDate, 'Delivery note');
       const code = await nextDocCode(tx, co.id, 'DLN');
       return tx.deliveryNote.create({
@@ -232,7 +243,7 @@ export class SalesDocsService {
         const avail = Number(stock._sum.qtyDelta ?? 0);
         if (Number(line.qty) > avail && !settings?.negativeStockAllowed) {
           throw conflict(
-            `Insufficient stock for delivery (available: ${avail}, requested: ${line.qty})`,
+            await shortageMessage(tx, line.itemId, dln.warehouseId, avail, Number(line.qty)),
           );
         }
         await tx.stockLedgerEntry.create({
@@ -283,7 +294,6 @@ export class SalesDocsService {
     return serDoc(updated);
   }
 
-  /** Cancels a delivery note: goods come back into stock. Blocked once returned or invoiced. */
   /**
    * Deletes a delivery note draft. It lives only in this system and a draft holds no stock or quantity, so
    * the row is kept as DELETED (number and who/when stay) and hidden from lists.
@@ -300,6 +310,7 @@ export class SalesDocsService {
     return { id, code: row.code, status: 'DELETED' as const };
   }
 
+  /** Cancels a delivery note: goods come back into stock. Blocked once returned or invoiced. */
   async cancelDelivery(actorId: string, id: string, reason: string) {
     const updated = await this.prisma.$transaction(async (tx) => {
       const dln = await tx.deliveryNote.findUnique({ where: { id }, include: { items: true } });
@@ -454,7 +465,6 @@ export class SalesDocsService {
     return serDoc(updated);
   }
 
-  /** Cancels a sales return: the returned goods leave stock again (they must still be there). */
   /**
    * Deletes a sales return draft. It lives only in this system and a draft holds no stock or quantity, so
    * the row is kept as DELETED (number and who/when stay) and hidden from lists.
@@ -471,6 +481,7 @@ export class SalesDocsService {
     return { id, code: row.code, status: 'DELETED' as const };
   }
 
+  /** Cancels a sales return: the returned goods leave stock again (they must still be there). */
   async cancelReturn(actorId: string, id: string, reason: string) {
     const updated = await this.prisma.$transaction(async (tx) => {
       const ret = await tx.salesReturn.findUnique({ where: { id }, include: { items: true } });

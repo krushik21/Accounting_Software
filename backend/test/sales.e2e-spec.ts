@@ -314,13 +314,14 @@ describe.skipIf(!DB)('Sales (e2e, real database)', () => {
     expect(stock1.body.data[0].qty).toBe(50);
 
     // Insufficient stock rejected (409)
+    // The draft itself is refused now (the message names the item and warehouse), not only the Submit.
     const badDln = await post('/api/delivery-notes', {
       customerId,
       warehouseId,
       deliveryDate: '2026-12-16',
       items: [{ itemId, uomId, qty: 60, rate: 400 }],
-    }).expect(201);
-    await post(`/api/delivery-notes/${badDln.body.data.id}/submit`).expect(409);
+    }).expect(409);
+    expect(badDln.body.error.message).toMatch(/Not enough stock of .* in .*: 50 available, 60 needed/);
 
     // 3. Sales Return (adds stock back 50 -> 55)
     const sret = await post('/api/sales-returns', {
@@ -685,5 +686,23 @@ describe.skipIf(!DB)('Sales (e2e, real database)', () => {
     }).expect(201);
     await post(`/api/sales-orders/${live.body.data.id}/submit`).expect(200);
     await del(`/api/sales-orders/${live.body.data.id}`).expect(409);
+  });
+
+  it('refuses a draft delivery that asks for more than the warehouse holds, adding same-item lines together', async () => {
+    await put('/api/masters/settings', { negativeStockAllowed: false }).expect(200);
+    const bal = await get(`/api/stock/balance?itemId=${itemId}&warehouseId=${warehouseId}`).expect(200);
+    const have = bal.body.data[0].qty as number;
+    const half = Math.floor(have / 2) + 1; // two lines of this size together exceed the stock
+    const res = await post('/api/delivery-notes', {
+      customerId, warehouseId, deliveryDate: '2026-12-18',
+      items: [{ itemId, uomId, qty: half, rate: 100 }, { itemId, uomId, qty: half, rate: 100 }],
+    });
+    expect(res.status).toBe(409);
+    expect(res.body.error.message).toMatch(/Not enough stock of/);
+    // Exactly what is there is fine.
+    await post('/api/delivery-notes', {
+      customerId, warehouseId, deliveryDate: '2026-12-18',
+      items: [{ itemId, uomId, qty: have, rate: 100 }],
+    }).expect(201);
   });
 });

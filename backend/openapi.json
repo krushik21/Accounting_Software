@@ -23126,7 +23126,7 @@
             }
           },
           "409": {
-            "description": "Company/SO not ready or disabled master reference",
+            "description": "Company/SO not ready, disabled master reference, or not enough stock",
             "content": {
               "application/json": {
                 "schema": {
@@ -23139,7 +23139,7 @@
                     "success": false,
                     "error": {
                       "code": "CONFLICT_STATE",
-                      "message": "Company/SO not ready or disabled master reference",
+                      "message": "Company/SO not ready, disabled master reference, or not enough stock",
                       "details": [],
                       "retryable": false
                     },
@@ -23559,7 +23559,7 @@
             }
           },
           "409": {
-            "description": "Only DRAFT delivery notes can be submitted or insufficient stock",
+            "description": "Only DRAFT delivery notes can be submitted or not enough stock",
             "content": {
               "application/json": {
                 "schema": {
@@ -23572,7 +23572,7 @@
                     "success": false,
                     "error": {
                       "code": "CONFLICT_STATE",
-                      "message": "Only DRAFT delivery notes can be submitted or insufficient stock",
+                      "message": "Only DRAFT delivery notes can be submitted or not enough stock",
                       "details": [],
                       "retryable": false
                     },
