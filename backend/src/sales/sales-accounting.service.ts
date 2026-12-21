@@ -10,6 +10,11 @@ import { assertBooksOpen } from '../common/books-lock.js';
 import { nextDocCode } from '../common/doc-number.js';
 import { Prisma, type Company } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import {
+  DRAFT_NOT_CONFIRMED,
+  notInAccountingMessage,
+  notInAccountingYet,
+} from '../common/accounting-ready.js';
 import { OutboxService } from '../sync/outbox.service.js';
 import { SyncWorkerService } from '../sync/sync-worker.service.js';
 import type {
@@ -297,22 +302,35 @@ export class SalesAccountingService {
         });
         return serSi(synced);
       } catch (e) {
-        if (e instanceof AppError && !e.retryable) {
-          await this.releaseBilledQty(full.id);
-          await this.prisma.salesInvoice.delete({ where: { id: full.id } });
-          throw e;
-        }
-        const errMsg = e instanceof Error ? e.message : String(e);
-        const marked = await this.prisma.salesInvoice.update({
-          where: { id: full.id },
-          data: { syncStatus: 'RETRY_REQUIRED', syncError: errMsg },
-          include: SI_INCLUDE,
-        });
-        return serSi(marked);
+        // No draft is kept without accounting's numbers: remove it and let the user try again.
+        await this.releaseBilledQty(full.id);
+        await this.prisma.salesInvoice.delete({ where: { id: full.id } });
+        throw e;
       }
     }
 
-    return serSi(created);
+    await this.releaseBilledQty(full.id);
+    await this.prisma.salesInvoice.delete({ where: { id: full.id } });
+    throw conflict(
+      notInAccountingMessage(
+        notInAccountingYet([
+          { label: 'Customer', name: full.customer.name, erpName: full.customer.erpName },
+          ...(full.paymentTerms
+            ? [
+                {
+                  label: 'Payment terms',
+                  name: full.paymentTerms.name,
+                  erpName: full.paymentTerms.erpName,
+                },
+              ]
+            : []),
+          ...full.items.flatMap((l) => [
+            { label: 'Item', name: l.item.itemCode, erpName: l.item.erpName },
+            { label: 'Unit', name: l.uom.name, erpName: l.uom.erpName },
+          ]),
+        ]),
+      ),
+    );
   }
 
   async submitInvoice(actorId: string, id: string, ctx: RequestContext) {
@@ -321,6 +339,7 @@ export class SalesAccountingService {
       const inv = await tx.salesInvoice.findUnique({ where: { id }, include: { items: true } });
       if (!inv) throw notFound('Sales invoice');
       if (inv.status !== 'DRAFT') throw conflict('Only DRAFT sales invoices can be submitted');
+      if (inv.syncStatus !== 'SUCCESS') throw conflict(DRAFT_NOT_CONFIRMED);
 
       await tx.customer.update({ where: { id: inv.customerId }, data: { isUsed: true } });
       for (const l of inv.items) {
@@ -496,22 +515,27 @@ export class SalesAccountingService {
         });
         return serCn(synced);
       } catch (e) {
-        if (e instanceof AppError && !e.retryable) {
-          await this.releaseCreditedQty(full.id);
-          await this.prisma.creditNote.delete({ where: { id: full.id } });
-          throw e;
-        }
-        const errMsg = e instanceof Error ? e.message : String(e);
-        const marked = await this.prisma.creditNote.update({
-          where: { id: full.id },
-          data: { syncStatus: 'RETRY_REQUIRED', syncError: errMsg },
-          include: CN_INCLUDE,
-        });
-        return serCn(marked);
+        // No draft is kept without accounting's numbers: remove it and let the user try again.
+        await this.releaseCreditedQty(full.id);
+        await this.prisma.creditNote.delete({ where: { id: full.id } });
+        throw e;
       }
     }
 
-    return serCn(created);
+    await this.releaseCreditedQty(full.id);
+    await this.prisma.creditNote.delete({ where: { id: full.id } });
+    throw conflict(
+      notInAccountingMessage(
+        notInAccountingYet([
+          { label: 'Customer', name: full.customer.name, erpName: full.customer.erpName },
+          { label: 'Invoice', name: full.salesInvoice.code, erpName: full.salesInvoice.erpName },
+          ...full.items.flatMap((l) => [
+            { label: 'Item', name: l.item.itemCode, erpName: l.item.erpName },
+            { label: 'Unit', name: l.uom.name, erpName: l.uom.erpName },
+          ]),
+        ]),
+      ),
+    );
   }
 
   async submitCreditNote(actorId: string, id: string, ctx: RequestContext) {
@@ -520,6 +544,7 @@ export class SalesAccountingService {
       const cn = await tx.creditNote.findUnique({ where: { id } });
       if (!cn) throw notFound('Credit note');
       if (cn.status !== 'DRAFT') throw conflict('Only DRAFT credit notes can be submitted');
+      if (cn.syncStatus !== 'SUCCESS') throw conflict(DRAFT_NOT_CONFIRMED);
 
       const si = await tx.salesInvoice.findUniqueOrThrow({ where: { id: cn.salesInvoiceId } });
       const nextOutstanding = Math.max(

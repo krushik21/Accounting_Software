@@ -594,4 +594,38 @@ describe.skipIf(!DB)('Sales (e2e, real database)', () => {
       expect((await get(`/api/sales-orders/${o.id}`).expect(200)).body.data.status).toBe('SUBMITTED');
     }
   });
+
+  it('keeps no draft invoice without accounting numbers, and will not submit an unconfirmed draft', async () => {
+    const body = {
+      customerId,
+      postingDate: '2026-12-18',
+      items: [{ itemId, uomId, qty: 1, rate: 100 }],
+    };
+    const countBefore = await db.salesInvoice.count();
+
+    // Customer not set up in accounting yet: refused, nothing left behind, plain message.
+    const cust = await db.customer.findUniqueOrThrow({ where: { id: customerId } });
+    await db.customer.update({ where: { id: customerId }, data: { erpName: null } });
+    const refused = await post('/api/sales-invoices', body);
+    await db.customer.update({ where: { id: customerId }, data: { erpName: cust.erpName } });
+    expect(refused.status).toBe(409);
+    expect(refused.body.error.message).toMatch(/not set up in accounting yet/);
+    expect(await db.salesInvoice.count()).toBe(countBefore);
+
+    // A draft accounting has not confirmed cannot be submitted.
+    const ok = await post('/api/sales-invoices', body).expect(201);
+    expect(ok.body.data.syncStatus).toBe('SUCCESS');
+    await db.salesInvoice.update({
+      where: { id: ok.body.data.id },
+      data: { syncStatus: 'RETRY_REQUIRED' },
+    });
+    const blocked = await post(`/api/sales-invoices/${ok.body.data.id}/submit`);
+    expect(blocked.status).toBe(409);
+    expect(blocked.body.error.message).toMatch(/not confirmed/);
+    await db.salesInvoice.update({
+      where: { id: ok.body.data.id },
+      data: { syncStatus: 'SUCCESS' },
+    });
+    await post(`/api/sales-invoices/${ok.body.data.id}/submit`).expect(200);
+  });
 });

@@ -34,4 +34,15 @@ describe('Draft invoice detail', () => {
     expect(screen.getByText(/Gujarat/)).toBeInTheDocument();
     expect(screen.getByText(/Check the GST above/)).toBeInTheDocument();
   });
+
+  it('warns on a draft accounting has not confirmed', () => {
+    render(
+      <DocViewDrawer
+        kind={kind}
+        onClose={() => {}}
+        doc={{ id: '2', code: 'SINV-0003', status: 'DRAFT', syncStatus: 'RETRY_REQUIRED' }}
+      />,
+    );
+    expect(screen.getByText(/Accounting has not confirmed this draft/)).toBeInTheDocument();
+  });
 });

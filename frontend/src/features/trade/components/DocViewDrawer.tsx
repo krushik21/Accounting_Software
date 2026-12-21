@@ -6,7 +6,7 @@ import { formatINR } from '@/lib/currency';
 import { formatDate } from '@/lib/date';
 import { stateNameFromCode } from '@/lib/validators/india';
 import type { DocKind } from '../config';
-import { docAmount, docDate, num, partyOf } from '../lib';
+import { docAmount, docDate, draftNeedsAccounting, num, partyOf } from '../lib';
 import type { TradeDoc } from '../types';
 
 function Row({ label, value }: { label: string; value: React.ReactNode }) {
@@ -125,6 +125,12 @@ export function DocViewDrawer({
             ) : null}
           </div>
 
+          {draftNeedsAccounting(kind.key, doc) ? (
+            <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+              Accounting has not confirmed this draft, so the GST is not final and it cannot be
+              submitted.
+            </p>
+          ) : null}
           {doc.subtotal != null ? <GstBreakdown doc={doc} /> : null}
 
           {doc.items?.length ? (

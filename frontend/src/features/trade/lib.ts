@@ -25,6 +25,16 @@ export function docAmount(d: TradeDoc): number {
   return num(d.totalAmount ?? d.amount);
 }
 
+/** Invoices and notes get their GST from accounting; a draft it has not confirmed must not be submitted. */
+export function draftNeedsAccounting(kindKey: string, d: TradeDoc): boolean {
+  return (
+    d.status === 'DRAFT' &&
+    (kindKey === 'invoice' || kindKey === 'note') &&
+    d.syncStatus !== undefined &&
+    d.syncStatus !== 'SUCCESS'
+  );
+}
+
 /** A document that has left DRAFT and is not cancelled has been "submitted" (it counts in books or stock). */
 export const isLive = (d: TradeDoc) => d.status !== 'DRAFT' && d.status !== 'CANCELLED';
 

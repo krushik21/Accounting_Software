@@ -16,7 +16,7 @@ import { formatDate } from '@/lib/date';
 import { ApiClientError } from '@/services/api/api-error';
 import type { DocKind } from '../config';
 import { useCancelDoc, useDocs, useRetryDoc, useSubmitDoc } from '../hooks';
-import { docAmount, docDate, partyOf } from '../lib';
+import { docAmount, docDate, draftNeedsAccounting, partyOf } from '../lib';
 import type { TradeDoc } from '../types';
 import { BasicDocForm } from '../forms/BasicDocForm';
 import { PaymentDocForm } from '../forms/PaymentDocForm';
@@ -99,7 +99,16 @@ export function DocList({ kind }: { kind: DocKind }) {
         return (
           <div className="flex justify-end gap-1.5" onClick={(e) => e.stopPropagation()}>
             {d.status === 'DRAFT' ? (
-              <Button size="sm" onClick={() => setToSubmit(d)}>
+              <Button
+                size="sm"
+                disabled={draftNeedsAccounting(kind.key, d)}
+                title={
+                  draftNeedsAccounting(kind.key, d)
+                    ? 'Accounting has not confirmed the GST on this draft yet'
+                    : undefined
+                }
+                onClick={() => setToSubmit(d)}
+              >
                 Submit
               </Button>
             ) : null}

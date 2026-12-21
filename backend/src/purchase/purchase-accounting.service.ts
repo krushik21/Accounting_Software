@@ -15,6 +15,11 @@ import { nextDocCode } from '../common/doc-number.js';
 import { billQtyProblem } from '../common/tax/bill-quantity.js';
 import { Prisma, type Company } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import {
+  DRAFT_NOT_CONFIRMED,
+  notInAccountingMessage,
+  notInAccountingYet,
+} from '../common/accounting-ready.js';
 import { OutboxService } from '../sync/outbox.service.js';
 import { SyncWorkerService } from '../sync/sync-worker.service.js';
 import type {
@@ -353,22 +358,35 @@ export class PurchaseAccountingService {
         });
         return { ...serPi(synced), warnings };
       } catch (e) {
-        if (e instanceof AppError && !e.retryable) {
-          await this.releaseBilledQty(full.id);
-          await this.prisma.purchaseInvoice.delete({ where: { id: full.id } });
-          throw e;
-        }
-        const errMsg = e instanceof Error ? e.message : String(e);
-        const marked = await this.prisma.purchaseInvoice.update({
-          where: { id: full.id },
-          data: { syncStatus: 'RETRY_REQUIRED', syncError: errMsg },
-          include: PI_INCLUDE,
-        });
-        return { ...serPi(marked), warnings };
+        // No draft is kept without accounting's numbers: remove it and let the user try again.
+        await this.releaseBilledQty(full.id);
+        await this.prisma.purchaseInvoice.delete({ where: { id: full.id } });
+        throw e;
       }
     }
 
-    return { ...serPi(created), warnings };
+    await this.releaseBilledQty(full.id);
+    await this.prisma.purchaseInvoice.delete({ where: { id: full.id } });
+    throw conflict(
+      notInAccountingMessage(
+        notInAccountingYet([
+          { label: 'Supplier', name: full.supplier.name, erpName: full.supplier.erpName },
+          ...(full.paymentTerms
+            ? [
+                {
+                  label: 'Payment terms',
+                  name: full.paymentTerms.name,
+                  erpName: full.paymentTerms.erpName,
+                },
+              ]
+            : []),
+          ...full.items.flatMap((l) => [
+            { label: 'Item', name: l.item.itemCode, erpName: l.item.erpName },
+            { label: 'Unit', name: l.uom.name, erpName: l.uom.erpName },
+          ]),
+        ]),
+      ),
+    );
   }
 
   async submitInvoice(actorId: string, id: string, ctx: RequestContext) {
@@ -377,6 +395,7 @@ export class PurchaseAccountingService {
       const inv = await tx.purchaseInvoice.findUnique({ where: { id }, include: { items: true } });
       if (!inv) throw notFound('Purchase invoice');
       if (inv.status !== 'DRAFT') throw conflict('Only DRAFT purchase invoices can be submitted');
+      if (inv.syncStatus !== 'SUCCESS') throw conflict(DRAFT_NOT_CONFIRMED);
 
       await tx.supplier.update({ where: { id: inv.supplierId }, data: { isUsed: true } });
       for (const l of inv.items) {
@@ -557,22 +576,31 @@ export class PurchaseAccountingService {
         });
         return serDn(synced);
       } catch (e) {
-        if (e instanceof AppError && !e.retryable) {
-          await this.releaseDebitedQty(full.id);
-          await this.prisma.debitNote.delete({ where: { id: full.id } });
-          throw e;
-        }
-        const errMsg = e instanceof Error ? e.message : String(e);
-        const marked = await this.prisma.debitNote.update({
-          where: { id: full.id },
-          data: { syncStatus: 'RETRY_REQUIRED', syncError: errMsg },
-          include: DN_INCLUDE,
-        });
-        return serDn(marked);
+        // No draft is kept without accounting's numbers: remove it and let the user try again.
+        await this.releaseDebitedQty(full.id);
+        await this.prisma.debitNote.delete({ where: { id: full.id } });
+        throw e;
       }
     }
 
-    return serDn(created);
+    await this.releaseDebitedQty(full.id);
+    await this.prisma.debitNote.delete({ where: { id: full.id } });
+    throw conflict(
+      notInAccountingMessage(
+        notInAccountingYet([
+          { label: 'Supplier', name: full.supplier.name, erpName: full.supplier.erpName },
+          {
+            label: 'Invoice',
+            name: full.purchaseInvoice.code,
+            erpName: full.purchaseInvoice.erpName,
+          },
+          ...full.items.flatMap((l) => [
+            { label: 'Item', name: l.item.itemCode, erpName: l.item.erpName },
+            { label: 'Unit', name: l.uom.name, erpName: l.uom.erpName },
+          ]),
+        ]),
+      ),
+    );
   }
 
   async submitDebitNote(actorId: string, id: string, ctx: RequestContext) {
@@ -581,6 +609,7 @@ export class PurchaseAccountingService {
       const dn = await tx.debitNote.findUnique({ where: { id } });
       if (!dn) throw notFound('Debit note');
       if (dn.status !== 'DRAFT') throw conflict('Only DRAFT debit notes can be submitted');
+      if (dn.syncStatus !== 'SUCCESS') throw conflict(DRAFT_NOT_CONFIRMED);
 
       const pi = await tx.purchaseInvoice.findUniqueOrThrow({
         where: { id: dn.purchaseInvoiceId },
