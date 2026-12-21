@@ -41,6 +41,13 @@ export interface TradeDoc {
   syncError?: string | null;
   cancelReason?: string | null;
   totalAmount?: number;
+  subtotal?: number;
+  cgstAmount?: number;
+  sgstAmount?: number;
+  igstAmount?: number;
+  placeOfSupply?: string | null;
+  isExport?: boolean;
+  isReverseCharge?: boolean;
   amount?: number | string;
   paidAmount?: number;
   outstandingAmount?: number;

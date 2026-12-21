@@ -10,6 +10,11 @@ import { assertBooksOpen } from '../common/books-lock.js';
 import { nextDocCode } from '../common/doc-number.js';
 import { Prisma, type Company } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import {
+  DRAFT_NOT_CONFIRMED,
+  notInAccountingMessage,
+  notInAccountingYet,
+} from '../common/accounting-ready.js';
 import { OutboxService } from '../sync/outbox.service.js';
 import { SyncWorkerService } from '../sync/sync-worker.service.js';
 import type {
@@ -70,6 +75,7 @@ export class SalesAccountingService {
 
   async listInvoices() {
     const rows = await this.prisma.salesInvoice.findMany({
+      where: { status: { not: 'DELETED' } },
       include: SI_INCLUDE,
       orderBy: { createdAt: 'desc' },
     });
@@ -297,22 +303,61 @@ export class SalesAccountingService {
         });
         return serSi(synced);
       } catch (e) {
-        if (e instanceof AppError && !e.retryable) {
-          await this.releaseBilledQty(full.id);
-          await this.prisma.salesInvoice.delete({ where: { id: full.id } });
-          throw e;
-        }
-        const errMsg = e instanceof Error ? e.message : String(e);
-        const marked = await this.prisma.salesInvoice.update({
-          where: { id: full.id },
-          data: { syncStatus: 'RETRY_REQUIRED', syncError: errMsg },
-          include: SI_INCLUDE,
-        });
-        return serSi(marked);
+        // No draft is kept without accounting's numbers: remove it and let the user try again.
+        await this.releaseBilledQty(full.id);
+        await this.prisma.salesInvoice.delete({ where: { id: full.id } });
+        throw e;
       }
     }
 
-    return serSi(created);
+    await this.releaseBilledQty(full.id);
+    await this.prisma.salesInvoice.delete({ where: { id: full.id } });
+    throw conflict(
+      notInAccountingMessage(
+        notInAccountingYet([
+          { label: 'Customer', name: full.customer.name, erpName: full.customer.erpName },
+          ...(full.paymentTerms
+            ? [
+                {
+                  label: 'Payment terms',
+                  name: full.paymentTerms.name,
+                  erpName: full.paymentTerms.erpName,
+                },
+              ]
+            : []),
+          ...full.items.flatMap((l) => [
+            { label: 'Item', name: l.item.itemCode, erpName: l.item.erpName },
+            { label: 'Unit', name: l.uom.name, erpName: l.uom.erpName },
+          ]),
+        ]),
+      ),
+    );
+  }
+
+  /**
+   * Deletes a sales invoice draft: accounting's draft is removed first (if it has one), then ours is kept
+   * with the status DELETED (number and history stay, hidden from lists) and its quantity is given back.
+   */
+  async deleteInvoice(actorId: string, id: string, ctx: RequestContext) {
+    const co = await this.readyCompany();
+    const doc = await this.prisma.salesInvoice.findUnique({ where: { id } });
+    if (!doc) throw notFound('Sales invoice');
+    if (doc.status !== 'DRAFT')
+      throw conflict('Only a draft can be deleted. Cancel a submitted invoice instead.');
+    if (doc.erpName) {
+      await this.engine.request(
+        'POST',
+        `/sales-invoices/${id}/discard`,
+        { correlationId: ctx.correlationId ?? id, tenantId: co.id, actingUserId: actorId },
+        { erpName: doc.erpName },
+      );
+    }
+    await this.releaseBilledQty(id);
+    await this.prisma.salesInvoice.update({
+      where: { id },
+      data: { status: 'DELETED', deletedAt: new Date(), deletedById: actorId },
+    });
+    return { id, code: doc.code, status: 'DELETED' as const };
   }
 
   async submitInvoice(actorId: string, id: string, ctx: RequestContext) {
@@ -321,6 +366,7 @@ export class SalesAccountingService {
       const inv = await tx.salesInvoice.findUnique({ where: { id }, include: { items: true } });
       if (!inv) throw notFound('Sales invoice');
       if (inv.status !== 'DRAFT') throw conflict('Only DRAFT sales invoices can be submitted');
+      if (inv.syncStatus !== 'SUCCESS') throw conflict(DRAFT_NOT_CONFIRMED);
 
       await tx.customer.update({ where: { id: inv.customerId }, data: { isUsed: true } });
       for (const l of inv.items) {
@@ -349,6 +395,7 @@ export class SalesAccountingService {
 
   async listCreditNotes() {
     const rows = await this.prisma.creditNote.findMany({
+      where: { status: { not: 'DELETED' } },
       include: CN_INCLUDE,
       orderBy: { createdAt: 'desc' },
     });
@@ -496,22 +543,53 @@ export class SalesAccountingService {
         });
         return serCn(synced);
       } catch (e) {
-        if (e instanceof AppError && !e.retryable) {
-          await this.releaseCreditedQty(full.id);
-          await this.prisma.creditNote.delete({ where: { id: full.id } });
-          throw e;
-        }
-        const errMsg = e instanceof Error ? e.message : String(e);
-        const marked = await this.prisma.creditNote.update({
-          where: { id: full.id },
-          data: { syncStatus: 'RETRY_REQUIRED', syncError: errMsg },
-          include: CN_INCLUDE,
-        });
-        return serCn(marked);
+        // No draft is kept without accounting's numbers: remove it and let the user try again.
+        await this.releaseCreditedQty(full.id);
+        await this.prisma.creditNote.delete({ where: { id: full.id } });
+        throw e;
       }
     }
 
-    return serCn(created);
+    await this.releaseCreditedQty(full.id);
+    await this.prisma.creditNote.delete({ where: { id: full.id } });
+    throw conflict(
+      notInAccountingMessage(
+        notInAccountingYet([
+          { label: 'Customer', name: full.customer.name, erpName: full.customer.erpName },
+          { label: 'Invoice', name: full.salesInvoice.code, erpName: full.salesInvoice.erpName },
+          ...full.items.flatMap((l) => [
+            { label: 'Item', name: l.item.itemCode, erpName: l.item.erpName },
+            { label: 'Unit', name: l.uom.name, erpName: l.uom.erpName },
+          ]),
+        ]),
+      ),
+    );
+  }
+
+  /**
+   * Deletes a credit note draft: accounting's draft is removed first (if it has one), then ours is kept
+   * with the status DELETED (number and history stay, hidden from lists) and its quantity is given back.
+   */
+  async deleteCreditNote(actorId: string, id: string, ctx: RequestContext) {
+    const co = await this.readyCompany();
+    const doc = await this.prisma.creditNote.findUnique({ where: { id } });
+    if (!doc) throw notFound('Credit note');
+    if (doc.status !== 'DRAFT')
+      throw conflict('Only a draft can be deleted. Cancel a submitted credit note instead.');
+    if (doc.erpName) {
+      await this.engine.request(
+        'POST',
+        `/credit-notes/${id}/discard`,
+        { correlationId: ctx.correlationId ?? id, tenantId: co.id, actingUserId: actorId },
+        { erpName: doc.erpName },
+      );
+    }
+    await this.releaseCreditedQty(id);
+    await this.prisma.creditNote.update({
+      where: { id },
+      data: { status: 'DELETED', deletedAt: new Date(), deletedById: actorId },
+    });
+    return { id, code: doc.code, status: 'DELETED' as const };
   }
 
   async submitCreditNote(actorId: string, id: string, ctx: RequestContext) {
@@ -520,6 +598,7 @@ export class SalesAccountingService {
       const cn = await tx.creditNote.findUnique({ where: { id } });
       if (!cn) throw notFound('Credit note');
       if (cn.status !== 'DRAFT') throw conflict('Only DRAFT credit notes can be submitted');
+      if (cn.syncStatus !== 'SUCCESS') throw conflict(DRAFT_NOT_CONFIRMED);
 
       const si = await tx.salesInvoice.findUniqueOrThrow({ where: { id: cn.salesInvoiceId } });
       const nextOutstanding = Math.max(
@@ -705,7 +784,7 @@ export class SalesAccountingService {
       if (inv.status === 'SUBMITTED') {
         await assertBooksOpen(tx, inv.companyId, inv.postingDate, 'Sales invoice');
         const notes = await tx.creditNote.count({
-          where: { salesInvoiceId: id, status: { not: 'CANCELLED' } },
+          where: { salesInvoiceId: id, status: { notIn: ['CANCELLED', 'DELETED'] } },
         });
         const problem = directInvoiceCancelProblem({
           createdAt: inv.createdAt,
@@ -717,7 +796,7 @@ export class SalesAccountingService {
         if (problem) throw conflict(problem);
       } else {
         const notes = await tx.creditNote.count({
-          where: { salesInvoiceId: id, status: { not: 'CANCELLED' } },
+          where: { salesInvoiceId: id, status: { notIn: ['CANCELLED', 'DELETED'] } },
         });
         if (notes > 0) throw conflict('Cancel its credit notes first');
       }

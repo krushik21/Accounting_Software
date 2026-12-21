@@ -25,6 +25,23 @@ export function docAmount(d: TradeDoc): number {
   return num(d.totalAmount ?? d.amount);
 }
 
+/** Invoices and notes get their GST from accounting; a draft it has not confirmed must not be submitted. */
+export function draftNeedsAccounting(kindKey: string, d: TradeDoc): boolean {
+  return (
+    d.status === 'DRAFT' &&
+    (kindKey === 'invoice' || kindKey === 'note') &&
+    d.syncStatus !== undefined &&
+    d.syncStatus !== 'SUCCESS'
+  );
+}
+
+/** Drafts can be deleted (orders, receipts, deliveries, returns, invoices, notes); posted ones are cancelled. */
+export const canDeleteDraft = (kindKey: string, d: TradeDoc) =>
+  d.status === 'DRAFT' && ['order', 'movement', 'return', 'invoice', 'note'].includes(kindKey);
+
+/** Invoices and notes are also drafts in accounting; the other documents live only in this app. */
+export const draftIsInAccounting = (kindKey: string) => kindKey === 'invoice' || kindKey === 'note';
+
 /** A document that has left DRAFT and is not cancelled has been "submitted" (it counts in books or stock). */
 export const isLive = (d: TradeDoc) => d.status !== 'DRAFT' && d.status !== 'CANCELLED';
 

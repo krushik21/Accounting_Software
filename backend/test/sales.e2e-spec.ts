@@ -59,6 +59,7 @@ describe.skipIf(!DB)('Sales (e2e, real database)', () => {
       body: Record<string, unknown>,
     ) => {
       calls.push({ method, path, ctx, body });
+      if (path.endsWith('/discard')) return { deleted: true };
       if (path === '/companies') return { companyRef: body.companyName, status: 'READY' };
       if (path.startsWith('/masters/lists/')) return { erpName: body.name };
       if (path.startsWith('/masters/bank-accounts/')) {
@@ -593,5 +594,96 @@ describe.skipIf(!DB)('Sales (e2e, real database)', () => {
     for (const o of [a, b]) {
       expect((await get(`/api/sales-orders/${o.id}`).expect(200)).body.data.status).toBe('SUBMITTED');
     }
+  });
+
+  it('keeps no draft invoice without accounting numbers, and will not submit an unconfirmed draft', async () => {
+    const body = {
+      customerId,
+      postingDate: '2026-12-18',
+      items: [{ itemId, uomId, qty: 1, rate: 100 }],
+    };
+    const countBefore = await db.salesInvoice.count();
+
+    // Customer not set up in accounting yet: refused, nothing left behind, plain message.
+    const cust = await db.customer.findUniqueOrThrow({ where: { id: customerId } });
+    await db.customer.update({ where: { id: customerId }, data: { erpName: null } });
+    const refused = await post('/api/sales-invoices', body);
+    await db.customer.update({ where: { id: customerId }, data: { erpName: cust.erpName } });
+    expect(refused.status).toBe(409);
+    expect(refused.body.error.message).toMatch(/not set up in accounting yet/);
+    expect(await db.salesInvoice.count()).toBe(countBefore);
+
+    // A draft accounting has not confirmed cannot be submitted.
+    const ok = await post('/api/sales-invoices', body).expect(201);
+    expect(ok.body.data.syncStatus).toBe('SUCCESS');
+    await db.salesInvoice.update({
+      where: { id: ok.body.data.id },
+      data: { syncStatus: 'RETRY_REQUIRED' },
+    });
+    const blocked = await post(`/api/sales-invoices/${ok.body.data.id}/submit`);
+    expect(blocked.status).toBe(409);
+    expect(blocked.body.error.message).toMatch(/not confirmed/);
+    await db.salesInvoice.update({
+      where: { id: ok.body.data.id },
+      data: { syncStatus: 'SUCCESS' },
+    });
+    await post(`/api/sales-invoices/${ok.body.data.id}/submit`).expect(200);
+  });
+
+  it('deletes a draft invoice: accounting draft removed, row kept as DELETED, hidden, quantity given back', async () => {
+    const body = {
+      customerId,
+      postingDate: '2026-12-18',
+      items: [{ itemId, uomId, qty: 1, rate: 100 }],
+    };
+    const draft = await post('/api/sales-invoices', body).expect(201);
+    const id = draft.body.data.id as string;
+    const del = () => http().delete(`/api/sales-invoices/${id}`).set('Authorization', auth);
+
+    const before = calls.length;
+    const res = await del().expect(200);
+    expect(res.body.data.status).toBe('DELETED');
+    expect(calls.slice(before).some((c) => c.method === 'POST' && c.path === `/sales-invoices/${id}/discard`)).toBe(true);
+    const row = await db.salesInvoice.findUniqueOrThrow({ where: { id } });
+    expect(row.status).toBe('DELETED');
+    expect(row.deletedAt).not.toBeNull();
+    expect(row.deletedById).not.toBeNull();
+    const list = await get('/api/sales-invoices').expect(200);
+    expect(list.body.data.some((r: { id: string }) => r.id === id)).toBe(false);
+    await del().expect(409);
+
+    // A submitted invoice cannot be deleted.
+    const live = await post('/api/sales-invoices', body).expect(201);
+    await post(`/api/sales-invoices/${live.body.data.id}/submit`).expect(200);
+    const refused = await http().delete(`/api/sales-invoices/${live.body.data.id}`).set('Authorization', auth);
+    expect(refused.status).toBe(409);
+    expect(refused.body.error.message).toMatch(/Only a draft/);
+  });
+
+  it('deletes draft orders and deliveries (our system only): kept as DELETED, hidden, numbers not reused', async () => {
+    const del = (url: string) => http().delete(url).set('Authorization', auth);
+    const so = await post('/api/sales-orders', {
+      customerId, orderDate: '2026-12-18', items: [{ itemId, uomId, qty: 2, rate: 100 }],
+    }).expect(201);
+    const dln = await post('/api/delivery-notes', {
+      customerId, warehouseId, deliveryDate: '2026-12-18', items: [{ itemId, uomId, qty: 1, rate: 100 }],
+    }).expect(201);
+
+    expect((await del(`/api/delivery-notes/${dln.body.data.id}`).expect(200)).body.data.status).toBe('DELETED');
+    expect((await del(`/api/sales-orders/${so.body.data.id}`).expect(200)).body.data.status).toBe('DELETED');
+    for (const [url, id] of [['/api/delivery-notes', dln.body.data.id], ['/api/sales-orders', so.body.data.id]]) {
+      const list = await get(url).expect(200);
+      expect(list.body.data.some((r: { id: string }) => r.id === id)).toBe(false);
+      await del(`${url}/${id}`).expect(409);
+    }
+    const row = await db.salesOrder.findUniqueOrThrow({ where: { id: so.body.data.id } });
+    expect(row.deletedAt).not.toBeNull();
+
+    // A submitted order is cancelled, not deleted.
+    const live = await post('/api/sales-orders', {
+      customerId, orderDate: '2026-12-18', items: [{ itemId, uomId, qty: 1, rate: 100 }],
+    }).expect(201);
+    await post(`/api/sales-orders/${live.body.data.id}/submit`).expect(200);
+    await del(`/api/sales-orders/${live.body.data.id}`).expect(409);
   });
 });

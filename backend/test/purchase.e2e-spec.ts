@@ -59,6 +59,7 @@ describe.skipIf(!DB)('Purchase (e2e, real database)', () => {
       body: Record<string, unknown>,
     ) => {
       calls.push({ method, path, ctx, body });
+      if (path.endsWith('/discard')) return { deleted: true };
       if (path === '/companies') return { companyRef: body.companyName, status: 'READY' };
       if (path.startsWith('/masters/lists/')) return { erpName: body.name };
       if (path.startsWith('/masters/bank-accounts/')) {
@@ -750,5 +751,41 @@ describe.skipIf(!DB)('Purchase (e2e, real database)', () => {
       items: [{ itemId, uomId, qty: 1, rate: 100, poItemId: a.itemLine }],
     });
     expect([400, 404, 409]).toContain(other.status);
+  });
+
+  it('deleting a draft purchase invoice keeps its bill number free for the real one', async () => {
+    const body = {
+      supplierId,
+      billNo: 'DEL/2026/001',
+      billDate: '2026-12-18',
+      postingDate: '2026-12-18',
+      items: [{ itemId, uomId, qty: 1, rate: 100 }],
+    };
+    const draft = await post('/api/purchase-invoices', body).expect(201);
+    const id = draft.body.data.id as string;
+    const res = await http().delete(`/api/purchase-invoices/${id}`).set('Authorization', auth).expect(200);
+    expect(res.body.data.status).toBe('DELETED');
+    expect(calls.some((c) => c.path === `/purchase-invoices/${id}/discard`)).toBe(true);
+    const list = await http().get('/api/purchase-invoices').set('Authorization', auth).expect(200);
+    expect(list.body.data.some((r: { id: string }) => r.id === id)).toBe(false);
+    // The same supplier bill number can be entered again.
+    await post('/api/purchase-invoices', body).expect(201);
+  });
+
+  it('deletes draft purchase orders and receipts (our system only)', async () => {
+    const del = (url: string) => http().delete(url).set('Authorization', auth);
+    const po = await post('/api/purchase-orders', {
+      supplierId, orderDate: '2026-12-18', items: [{ itemId, uomId, qty: 2, rate: 100 }],
+    }).expect(201);
+    expect((await del(`/api/purchase-orders/${po.body.data.id}`).expect(200)).body.data.status).toBe('DELETED');
+    const list = await http().get('/api/purchase-orders').set('Authorization', auth).expect(200);
+    expect(list.body.data.some((r: { id: string }) => r.id === po.body.data.id)).toBe(false);
+    await del(`/api/purchase-orders/${po.body.data.id}`).expect(409);
+
+    const live = await post('/api/purchase-orders', {
+      supplierId, orderDate: '2026-12-18', items: [{ itemId, uomId, qty: 1, rate: 100 }],
+    }).expect(201);
+    await post(`/api/purchase-orders/${live.body.data.id}/submit`).expect(200);
+    await del(`/api/purchase-orders/${live.body.data.id}`).expect(409);
   });
 });

@@ -43,6 +43,12 @@ export class SalesService {
     private readonly erp: ErpNextClient,
   ) {}
 
+  /** Removes a Sales Invoice or Credit Note draft from ERPNext (both are Sales Invoice documents there). */
+  async discardDraft(erpName: string): Promise<{ deleted: true }> {
+    await this.erp.deleteDraft('Sales Invoice', erpName);
+    return { deleted: true };
+  }
+
   async syncSalesInvoice(tenantId: string, dto: SalesInvoiceDto): Promise<SyncedSalesInvoice> {
     const co = await this.companyDoc(tenantId);
     if (dto.erpName) {
