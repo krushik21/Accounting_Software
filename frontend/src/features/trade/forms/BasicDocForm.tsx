@@ -1,5 +1,6 @@
 'use client';
 
+import { statusLabel } from '@/components/common/StatusBadge';
 import { useMemo, useState } from 'react';
 import { ErrorBanner } from '@/components/forms/ErrorBanner';
 import { FormActions } from '@/components/forms/FormActions';
@@ -430,9 +431,7 @@ export function BasicDocForm({
                         />
                         <span className="font-mono text-xs">{o.code}</span>
                         <span className="text-slate-500">{formatDate(docDate(o, orderKind))}</span>
-                        <span className="text-slate-500">
-                          · {o.status.replace(/_/g, ' ').toLowerCase()}
-                        </span>
+                        <span className="text-slate-500">· {statusLabel(o.status)}</span>
                       </label>
                     ))}
                   </div>

@@ -5,7 +5,7 @@ import { Plus } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { FilterBar } from '@/components/common/FilterBar';
 import { SearchInput } from '@/components/common/SearchInput';
-import { StatusBadge } from '@/components/common/StatusBadge';
+import { StatusBadge, statusLabel } from '@/components/common/StatusBadge';
 import { ErrorBanner } from '@/components/forms/ErrorBanner';
 import { ConfirmDialog } from '@/components/feedback/ConfirmDialog';
 import { DataTable } from '@/components/tables/DataTable';
@@ -172,7 +172,7 @@ export function DocList({ kind }: { kind: DocKind }) {
             <option value="">All statuses</option>
             {statuses.map((s) => (
               <option key={s} value={s}>
-                {s.replace(/_/g, ' ').toLowerCase()}
+                {statusLabel(s)}
               </option>
             ))}
           </Select>
