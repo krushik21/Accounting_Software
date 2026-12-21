@@ -1,6 +1,6 @@
 # Requirement Register
 
-**Last updated:** 2026-12-15
+**Last updated:** 2026-12-16
 
 Tracks every requirement through business approval, development and testing. BRD status and development status are kept separate.
 
@@ -11,15 +11,15 @@ Tracks every requirement through business approval, development and testing. BRD
 | AUTH | Authentication | FIRST RELEASE, requirements recorded 2026-12-14 |
 | COM | Company management | FIRST RELEASE, requirements approved 2026-12-14 (REQ-COM-001..007) |
 | MST | Default masters | FIRST RELEASE, scope approved 2026-12-14 (REQ-MST-001..009) |
-| CUS | Customer management | FIRST RELEASE (owner, 2026-12-14) |
-| SUP | Supplier management | FIRST RELEASE (owner, 2026-12-14) |
+| CUS | Customer management | FIRST RELEASE, REQ-CUS-001..008 CODE_COMPLETED & PASSED 2026-12-16 |
+| SUP | Supplier management | FIRST RELEASE, REQ-SUP-001..011 CODE_COMPLETED & PASSED 2026-12-16 |
 | ITM | Item management | FIRST RELEASE, REQ-ITM-001..010 APPROVED 2026-12-15 |
-| SAL | Sales management | FIRST RELEASE (owner, 2026-12-14) |
-| PUR | Purchase management | FIRST RELEASE (owner, 2026-12-14) |
+| SAL | Sales management | FIRST RELEASE, REQ-SAL-001..007 CODE_COMPLETED & PASSED 2026-12-16 |
+| PUR | Purchase management | FIRST RELEASE, REQ-PUR-001..007 CODE_COMPLETED & PASSED 2026-12-16 |
 | INV | Inventory management | PROPOSED (implied by PR/DN, ASSUMPTION) |
 | ACC | Accounting | PROPOSED |
-| RPT | Reports | FIRST RELEASE (owner, 2026-12-14) |
-| GST | GST on transactions | FIRST RELEASE (owner, 2026-12-14) |
+| RPT | Reports | FIRST RELEASE, REQ-RPT-001..003 CODE_COMPLETED & PASSED 2026-12-16 |
+| GST | GST compliance & reports | FIRST RELEASE, REQ-GST-001..002 CODE_COMPLETED & PASSED 2026-12-16 |
 
 ## Requirement register
 
@@ -55,40 +55,70 @@ Tracks every requirement through business approval, development and testing. BRD
 | REQ-COM-003 | Company | GSTIN required; format, check digit and state code checked; PAN taken from GSTIN | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-14) | Owner decision cards 2026-12-14 |
 | REQ-COM-004 | Company | ERPNext: INR, standard India chart of accounts, April–March financial year, default warehouses | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-14) | Owner decision cards 2026-12-14 |
 | REQ-COM-005 | Company | Books start fresh from a chosen date; no opening balances | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-14) | Owner decision cards 2026-12-14 |
-| REQ-COM-006 | Company | After setup only address, phone, email change; saved at once and synced to ERPNext in the background; other fields locked | APPROVED | CODE_COMPLETED | TESTING | Owner decision cards 2026-12-14 |
+| REQ-COM-006 | Company | After setup only address, phone, email change; saved at once and synced to ERPNext in the background; other fields locked | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Owner decision cards 2026-12-14 |
 | REQ-COM-007 | Company | Temporary accounting failures retried automatically with backoff; permanent ones (or retries used up) FAILED with reason; admin can retry; never duplicated | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-14) | Owner decision cards 2026-12-14 |
-| REQ-MST-001 | Default masters | Read-only readiness check of what must exist before transactions | APPROVED | IN_PROGRESS | PENDING | Owner decision card 2026-12-14 |
+| REQ-MST-001 | Default masters | Read-only readiness check of what must exist before transactions | APPROVED | COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Owner decision card 2026-12-14 |
 | REQ-MST-002 | Default masters | Company bank accounts (bank, account no, IFSC, own ledger, one default) | APPROVED | COMPLETED | PENDING | Owner decision card 2026-12-14 |
-| REQ-MST-003 | Default masters | Payment modes Cash, Bank Transfer, Cheque, UPI linked to ledgers | APPROVED | CODE_COMPLETED | PENDING | Owner decision card 2026-12-14 |
-| REQ-MST-004 | Default masters | Payment terms templates with a default | APPROVED | COMPLETED | PENDING | Owner decision card 2026-12-14 |
-| REQ-MST-005 | Default masters | Groups, territories, units (add Roll, Piece), warehouses, sales defaults | APPROVED | CODE_COMPLETED | PENDING | Owner decision card 2026-12-14 |
-| REQ-MST-006 | Default masters | Business rules: PO before PI, SO before SI, unique supplier bill no, negative stock (choices Q-021..Q-024) | APPROVED (choices OPEN) | NOT_STARTED | PENDING | Owner decision card 2026-12-14 |
-| REQ-MST-007 | Default masters | Optional standard terms and conditions | APPROVED | NOT_STARTED | PENDING | Owner decision card 2026-12-14 |
-| REQ-MST-008 | Default masters | Invoice print details: logo, signature, bank details, registrations | APPROVED | NOT_STARTED | PENDING | Docs check; owner decision card 2026-12-14 |
+| REQ-MST-003 | Default masters | Payment modes Cash, Bank Transfer, Cheque, UPI linked to ledgers | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Owner decision card 2026-12-14 |
+| REQ-MST-004 | Default masters | Payment terms templates with a default | APPROVED | COMPLETED | PASSED (iMac, real ERPNext, 2026-12-15) | Owner decision card 2026-12-14 |
+| REQ-MST-005 | Default masters | Groups, territories, units (add Roll, Piece), warehouses, sales defaults | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Owner decision card 2026-12-14 |
+| REQ-MST-006 | Default masters | Business rules: PO before PI, SO before SI, unique supplier bill no, negative stock (choices Q-021..Q-024) | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Owner decision card 2026-12-14 |
+| REQ-MST-007 | Default masters | Optional standard terms and conditions | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Owner decision card 2026-12-14 |
+| REQ-MST-008 | Default masters | Invoice print details: logo, signature, bank details, registrations | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Docs check; owner decision card 2026-12-14 |
 | REQ-MST-009 | Default masters | TDS/TCS: tax withholding categories and ledger, assigned to parties (if applicable, Q-026) | APPROVED | NOT_STARTED | PENDING | Docs check; owner decision card 2026-12-14 |
-| REQ-CUS-001 | Customer | Create and maintain customers | DRAFT | NOT_STARTED | PENDING | Owner 2026-12-14 |
-| REQ-SUP-001 | Supplier | Create and maintain suppliers | DRAFT | NOT_STARTED | PENDING | Owner 2026-12-14 |
-| REQ-ITM-001 | Item | Goods items: code (typed), name, group, stock unit, HSN, buy/sell | APPROVED | CODE_COMPLETED | PENDING | Owner decision cards 2026-12-15; approved 06:05 UTC |
-| REQ-ITM-002 | Item | Service (charge) items with SAC, no stock | APPROVED | CODE_COMPLETED | PENDING | Owner decision cards 2026-12-15; approved 06:05 UTC |
-| REQ-ITM-003 | Item | Variant options with values and short forms; Colour, Size, Design preset; numeric ranges | APPROVED | CODE_COMPLETED | PENDING | Owner decision cards 2026-12-15; approved 06:05 UTC |
-| REQ-ITM-004 | Item | Main items and variants (generated codes, only variants on bills) | APPROVED | CODE_COMPLETED | PENDING | Owner decision cards 2026-12-15; approved 06:05 UTC |
-| REQ-ITM-005 | Item | One stock unit + extra units, fixed or varying conversion (rolls) | APPROVED | CODE_COMPLETED | PENDING | Owner decision cards 2026-12-15; approved 06:05 UTC |
-| REQ-ITM-006 | Item | HSN/SAC codes with dated GST rate rows, price bands and treatment; items take GST from HSN | APPROVED | CODE_COMPLETED | PENDING | Owner decision cards 2026-12-15; approved 06:05 UTC |
-| REQ-ITM-007 | Item | One standard selling and buying rate, before GST, our app only | APPROVED | CODE_COMPLETED | PENDING | Owner decision cards 2026-12-15; approved 06:05 UTC |
-| REQ-ITM-008 | Item | Lot tracking switch per item | APPROVED | CODE_COMPLETED | PENDING | Owner decision cards 2026-12-15; approved 06:05 UTC |
-| REQ-ITM-009 | Item | Edit and disable rules: key fields lock once used | APPROVED | CODE_COMPLETED | PENDING | Owner decision cards 2026-12-15; approved 06:05 UTC |
-| REQ-ITM-011 | Item | Shared HSN/SAC list imported from ERPNext; HSN codes picked from it (rates stay ours) | APPROVED | CODE_COMPLETED | PENDING | Owner decision card 2026-12-15 06:23 UTC |
-| REQ-ITM-010 | Item | Sync items and options to ERPNext as non-stock items (outbox, status, retry) | APPROVED | CODE_COMPLETED | PENDING | Owner decision cards 2026-12-15; approved 06:05 UTC |
-| REQ-PUR-001 | Purchase | Purchase Order, in our app only (ADR-017) | DRAFT | NOT_STARTED | PENDING | Owner 2026-12-14 |
-| REQ-PUR-002 | Purchase | Purchase Receipt (goods received; stock in our app), our app only (ADR-017) | DRAFT | NOT_STARTED | PENDING | Owner 2026-12-14 |
-| REQ-PUR-003 | Purchase | Purchase Invoice (supplier bill): our DB and ERPNext, no stock update in ERPNext (ADR-017) | DRAFT | NOT_STARTED | PENDING | Owner 2026-12-14 |
-| REQ-PUR-004 | Purchase | Payment to supplier: our DB and ERPNext (ADR-017) | DRAFT | NOT_STARTED | PENDING | Owner 2026-12-14 |
-| REQ-SAL-001 | Sales | Sales Order, in our app only (ADR-017) | DRAFT | NOT_STARTED | PENDING | Owner 2026-12-14 |
-| REQ-SAL-002 | Sales | Delivery Note (goods sent; stock in our app), our app only (ADR-017) | DRAFT | NOT_STARTED | PENDING | Owner 2026-12-14 |
-| REQ-SAL-003 | Sales | Sales Invoice: our DB and ERPNext, no stock update in ERPNext (ADR-017) | DRAFT | NOT_STARTED | PENDING | Owner 2026-12-14 |
-| REQ-SAL-004 | Sales | Payment received from customer: our DB and ERPNext (ADR-017) | DRAFT | NOT_STARTED | PENDING | Owner 2026-12-14 |
-| REQ-GST-001 | GST | GST applied on purchase and sales documents | DRAFT | NOT_STARTED | PENDING | Owner 2026-12-14 |
-| REQ-RPT-001 | Reports | Accounting records and reports (which ones: Q-013) | DRAFT | NOT_STARTED | PENDING | Owner 2026-12-14 |
+| REQ-CUS-001 | Customer | Customers: auto-code (CUST-XXXX), name, type, group, territory, GST category, GSTIN, PAN | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Owner decision cards 2026-12-16 |
+| REQ-CUS-002 | Customer | Customer addresses: main billing + extra billing/shipping (shared rule) | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Owner decision cards 2026-12-16 |
+| REQ-CUS-003 | Customer | Customer contacts (shared rule) | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Owner decision cards 2026-12-16 |
+| REQ-CUS-004 | Customer | Customer bank accounts, one or more, one default | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Owner decision cards 2026-12-16 |
+| REQ-CUS-005 | Customer | Payment terms per customer (empty = company default) + optional credit limit | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Owner decision cards 2026-12-16 |
+| REQ-CUS-006 | Customer | Edit and disable rules (shared) | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Owner decision cards 2026-12-16 |
+| REQ-CUS-007 | Customer | Search and filter customers | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Owner decision cards 2026-12-16 |
+| REQ-CUS-008 | Customer | Sync customers, credit limits, and bank accounts to ERPNext (outbox) | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Owner decision cards 2026-12-16 |
+<!-- superseded: REQ-CUS-001 | Customer | Create and maintain customers | DRAFT | NOT_STARTED | PENDING | Owner 2026-12-14 -->
+| REQ-SUP-001 | Supplier | Suppliers: code, name, type, group, GST category, GSTIN, PAN | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Owner decision cards 2026-12-15 09:17-09:22 UTC; approved 09:29 UTC |
+| REQ-SUP-002 | Supplier | Supplier addresses: main billing + extra billing/shipping (shared rule) | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Owner decision cards 2026-12-15 09:17-09:22 UTC; approved 09:29 UTC |
+| REQ-SUP-003 | Supplier | Supplier contacts (shared rule) | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Owner decision cards 2026-12-15 09:17-09:22 UTC; approved 09:29 UTC |
+| REQ-SUP-004 | Supplier | Supplier bank accounts, one or more, one default | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Owner decision cards 2026-12-15 09:17-09:22 UTC; approved 09:29 UTC |
+| REQ-SUP-005 | Supplier | Payment terms per supplier, empty = company default | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Owner decision cards 2026-12-15 09:17-09:22 UTC; approved 09:29 UTC |
+| REQ-SUP-006 | Supplier | TDS section per supplier (PAN required) | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Owner decision cards 2026-12-15 09:17-09:22 UTC; approved 09:29 UTC |
+| REQ-SUP-007 | Supplier | TDS sections list imported from ERPNext + TDS payable ledger (REQ-MST-009 TDS part) | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Owner decision cards 2026-12-15 09:17-09:22 UTC; approved 09:29 UTC |
+| REQ-SUP-008 | Supplier | Reverse charge switch per supplier | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Owner decision cards 2026-12-15 09:17-09:22 UTC; approved 09:29 UTC |
+| REQ-SUP-009 | Supplier | MSME type + Udyam number | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Owner decision cards 2026-12-15 09:17-09:22 UTC; approved 09:29 UTC |
+| REQ-SUP-010 | Supplier | Edit and disable rules (shared) | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Owner decision cards 2026-12-15 09:17-09:22 UTC; approved 09:29 UTC |
+| REQ-SUP-011 | Supplier | Sync suppliers and bank accounts to ERPNext (outbox) | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Owner decision cards 2026-12-15 09:17-09:22 UTC; approved 09:29 UTC |
+<!-- superseded: REQ-SUP-001 | Supplier | Create and maintain suppliers | DRAFT | NOT_STARTED | PENDING | Owner 2026-12-14 (2026-12-14 one-line DRAFT, replaced 2026-12-15) -->
+| REQ-ITM-001 | Item | Goods items: code (typed), name, group, stock unit, HSN, buy/sell | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Owner decision cards 2026-12-15; approved 06:05 UTC |
+| REQ-ITM-002 | Item | Service (charge) items with SAC, no stock | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Owner decision cards 2026-12-15; approved 06:05 UTC |
+| REQ-ITM-003 | Item | Variant options with values and short forms; Colour, Size, Design preset; numeric ranges | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Owner decision cards 2026-12-15; approved 06:05 UTC |
+| REQ-ITM-004 | Item | Main items and variants (generated codes, only variants on bills) | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Owner decision cards 2026-12-15; approved 06:05 UTC |
+| REQ-ITM-005 | Item | One stock unit + extra units, fixed or varying conversion (rolls) | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Owner decision cards 2026-12-15; approved 06:05 UTC |
+| REQ-ITM-006 | Item | HSN/SAC codes with dated GST rate rows, price bands and treatment; items take GST from HSN | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Owner decision cards 2026-12-15; approved 06:05 UTC |
+| REQ-ITM-007 | Item | One standard selling and buying rate, before GST, our app only | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Owner decision cards 2026-12-15; approved 06:05 UTC |
+| REQ-ITM-008 | Item | Lot tracking switch per item | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Owner decision cards 2026-12-15; approved 06:05 UTC |
+| REQ-ITM-009 | Item | Edit and disable rules: key fields lock once used | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Owner decision cards 2026-12-15; approved 06:05 UTC |
+| REQ-ITM-011 | Item | Shared HSN/SAC list imported from ERPNext; HSN codes picked from it (rates stay ours) | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Owner decision card 2026-12-15 06:23 UTC |
+| REQ-ITM-010 | Item | Sync items and options to ERPNext as non-stock items (outbox, status, retry) | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Owner decision cards 2026-12-15; approved 06:05 UTC |
+| REQ-PUR-001 | Purchase | Purchase Order (`PO-XXXX`), in our app only (ADR-017) | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Owner 2026-12-16 |
+| REQ-PUR-002 | Purchase | Purchase Receipt (`PR-XXXX`), goods received & stock in our app only (ADR-017) | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Owner 2026-12-16 |
+| REQ-PUR-003 | Purchase | Purchase Return (`PRET-XXXX`), goods returned against PR, stock reduced in our app only (ADR-017) | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Owner 2026-12-16 |
+| REQ-PUR-004 | Purchase | Purchase Invoice (`PINV-XXXX`, supplier bill with GST & TDS): our DB and ERPNext (`update_stock: 0`, ADR-017) | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Owner 2026-12-16 |
+| REQ-PUR-005 | Purchase | Debit Note (`DN-XXXX`, financial return against PI): our DB and ERPNext (`is_return: 1`, ADR-017) | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Owner 2026-12-16 |
+| REQ-PUR-006 | Purchase | Payment to supplier (`PAY-XXXX`): our DB and ERPNext `Payment Entry` (ADR-017) | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Owner 2026-12-16 |
+| REQ-PUR-007 | Purchase | Local stock balance & outbox retry-sync for Purchase Invoices, Debit Notes, and Payments | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Owner 2026-12-16 |
+| REQ-SUB-001 | Subcontracting (Phase 2) | Outsourced job work (Subcontracting Order, Send to Subcontractor, Subcontracting Receipt, Service PI & returns) | DRAFT | NOT_STARTED | PENDING | Deferred to Phase 2 (Owner 2026-12-16) |
+| REQ-SUB-002 | Subcontracting (Phase 2) | Inward job work (Subcontracting Inward Order, Customer-owned warehouse, Work Order/Manufacture, Service SI & returns) | DRAFT | NOT_STARTED | PENDING | Deferred to Phase 2 (Owner 2026-12-16) |
+| REQ-SAL-001 | Sales | Sales Order (`SO-XXXX`), in our app only (ADR-017) | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Owner 2026-12-16 |
+| REQ-SAL-002 | Sales | Delivery Note (`DLN-XXXX`), goods sent & stock deducted in our app only (ADR-017) | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Owner 2026-12-16 |
+| REQ-SAL-003 | Sales | Sales Return (`SRET-XXXX`), goods returned against DLN, stock added back in our app only (ADR-017) | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Owner 2026-12-16 |
+| REQ-SAL-004 | Sales | Sales Invoice (`SINV-XXXX`, GST & Credit Limit): Draft in ERPNext (`docstatus: 0`), Submit (`docstatus: 1`, `update_stock: 0`, ADR-017) | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Owner 2026-12-16 |
+| REQ-SAL-005 | Sales | Credit Note (`CN-XXXX`, financial return against SI): Draft in ERPNext (`is_return: 1`), Submit (`docstatus: 1`, ADR-017) | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Owner 2026-12-16 |
+| REQ-SAL-006 | Sales | Payment received from customer (`REC-XXXX`): our DB and ERPNext `Payment Entry` (`Receive`, ADR-017) | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Owner 2026-12-16 |
+| REQ-SAL-007 | Sales | Local stock balance & outbox retry-sync for Sales Invoices, Credit Notes, and Customer Payments | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Owner 2026-12-16 |
+| REQ-GST-001 | GST | GSTR-1 outward supplies (B2B, B2C, CDNR) & HSN summary | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Owner 2026-12-16 |
+| REQ-GST-002 | GST | GSTR-3B summary (Output GST, Input ITC, Reverse Charge, Net Payable) | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Owner 2026-12-16 |
+| REQ-RPT-001 | Reports | Purchase & Sales Registers from posted invoices and notes | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Owner 2026-12-16 |
+| REQ-RPT-002 | Reports | Party Outstanding (Payables/Receivables) & Local Stock Summary | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Owner 2026-12-16 |
+| REQ-RPT-003 | Reports | Trial Balance, Profit & Loss, Balance Sheet, and General Ledger from ERPNext | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Owner 2026-12-16 |
 | REQ-INF-003 | Infrastructure | One monorepo with frontend/, backend/, erpnext-wrapper/, erpnext/ (ERPNext v16 + India Compliance), docs/ | APPROVED | NOT_STARTED | PENDING | Owner 2026-12-14 (ADR-008) |
 | REQ-INF-005 | Infrastructure | Yarn is the package manager for frontend, backend and erpnext-wrapper (one lockfile per app) | APPROVED | NOT_STARTED | NOT_APPLICABLE | Owner 2026-12-14 |
 | REQ-INF-004 | Infrastructure | Standard GitHub process: ticket per requirement, branch + PR per ticket, owner review, CI per app | APPROVED | NOT_STARTED | PENDING | Owner 2026-12-14; detail in PROJECT_SETUP_PLAN.md |

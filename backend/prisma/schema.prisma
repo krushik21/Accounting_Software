@@ -125,8 +125,23 @@ model Company {
   listEntries  MasterListEntry[]
   settings     CompanySettings?
 
-  items          Item[]
-  itemAttributes ItemAttribute[]
+  items            Item[]
+  itemAttributes   ItemAttribute[]
+  suppliers        Supplier[]
+  customers        Customer[]
+  purchaseOrders   PurchaseOrder[]
+  purchaseReceipts PurchaseReceipt[]
+  purchaseReturns  PurchaseReturn[]
+  purchaseInvoices PurchaseInvoice[]
+  debitNotes       DebitNote[]
+  supplierPayments SupplierPayment[]
+  stockEntries     StockLedgerEntry[]
+  salesOrders      SalesOrder[]
+  deliveryNotes    DeliveryNote[]
+  salesReturns     SalesReturn[]
+  salesInvoices    SalesInvoice[]
+  creditNotes      CreditNote[]
+  customerPayments CustomerPayment[]
 
   @@map("companies")
 }
@@ -158,6 +173,8 @@ model CompanyBankAccount {
   chequeFor         CompanySettings[] @relation("ChequeAccount")
   upiFor            CompanySettings[] @relation("UpiAccount")
   printedOnInvoices CompanySettings[] @relation("PrintBankAccount")
+  supplierPayments  SupplierPayment[]
+  customerPayments  CustomerPayment[]
 
   @@unique([companyId, accountNumber])
   @@unique([companyId, accountName])
@@ -179,7 +196,13 @@ model PaymentTermsTemplate {
   createdAt   DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt   DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  company Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  company        Company           @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  suppliers      Supplier[]
+  customers      Customer[]
+  purchaseOrders PurchaseOrder[]
+  purchaseInvs   PurchaseInvoice[]
+  salesOrders    SalesOrder[]
+  salesInvoices  SalesInvoice[]
 
   @@unique([companyId, name])
   @@map("payment_terms_templates")
@@ -224,6 +247,25 @@ model MasterListEntry {
   itemsInGroup           Item[]            @relation("ItemGroup")
   itemsWithStockUom      Item[]            @relation("ItemStockUom")
   itemUnits              ItemUnit[]
+  suppliersInGroup       Supplier[]        @relation("SupplierGroup")
+  suppliersWithTds       Supplier[]        @relation("SupplierTdsCategory")
+  customersInGroup       Customer[]        @relation("CustomerGroup")
+  customersInTerritory   Customer[]        @relation("CustomerTerritory")
+  poItemUoms             PurchaseOrderItem[]   @relation("PoItemUom")
+  prWarehouses           PurchaseReceipt[]     @relation("PrWarehouse")
+  prItemUoms             PurchaseReceiptItem[]   @relation("PrItemUom")
+  pretItemUoms           PurchaseReturnItem[]    @relation("PretItemUom")
+  piItemUoms             PurchaseInvoiceItem[]   @relation("PiItemUom")
+  piTdsCategories        PurchaseInvoice[]       @relation("PiTdsCategory")
+  dnItemUoms             DebitNoteItem[]         @relation("DnItemUom")
+  stockWarehouses        StockLedgerEntry[]      @relation("StockWarehouse")
+  stockUoms              StockLedgerEntry[]      @relation("StockUom")
+  soItemUoms             SalesOrderItem[]        @relation("SoItemUom")
+  dnWarehouses           DeliveryNote[]          @relation("DnWarehouse")
+  dlnItemUoms            DeliveryNoteItem[]      @relation("DlnItemUom")
+  sretItemUoms           SalesReturnItem[]       @relation("SretItemUom")
+  siItemUoms             SalesInvoiceItem[]      @relation("SiItemUom")
+  cnItemUoms             CreditNoteItem[]        @relation("CnItemUom")
 
   @@unique([companyId, listType, name])
   @@unique([id, listType])
@@ -246,6 +288,10 @@ model CompanySettings {
   supplierBillNoUnique         Boolean?        @map("supplier_bill_no_unique") /// Q-023
   negativeStockAllowed         Boolean         @default(false) @map("negative_stock_allowed") /// Q-024
   gstRoundOffPerComponent      Boolean         @default(false) @map("gst_round_off_per_component")
+  billQtyTolerancePercent      Decimal         @default(0) @map("bill_qty_tolerance_percent") @db.Decimal(5, 2) /// how far a bill line may exceed received / ordered qty
+  receiptQtyTolerancePercent   Decimal         @default(0) @map("receipt_qty_tolerance_percent") @db.Decimal(5, 2) /// how far a receipt may exceed the ordered qty
+  deliveryQtyTolerancePercent  Decimal         @default(0) @map("delivery_qty_tolerance_percent") @db.Decimal(5, 2) /// how far a delivery may exceed the ordered qty
+  booksLockedUntil             DateTime?       @map("books_locked_until") @db.Date /// nothing dated on or before this day may be added or cancelled
   termsAndConditions           String?         @map("terms_and_conditions") /// MST-007
   msmeUdyamNo                  String?         @map("msme_udyam_no") /// MST-008
   lutNo                        String?         @map("lut_no") /// MST-008
@@ -299,6 +345,7 @@ model Item {
   stockUomType        MasterListType @default(UOM) @map("stock_uom_type") /// always UOM (DB check)
   hsnCodeId           String         @map("hsn_code_id") @db.Uuid
   canBuy              Boolean        @default(true) @map("can_buy")
+  itcBlocked          Boolean        @default(false) @map("itc_blocked") /// GST credit not allowed on purchases of this item (CGST Act s.17(5))
   canSell             Boolean        @default(true) @map("can_sell")
   hasVariants         Boolean        @default(false) @map("has_variants")
   variantOfId         String?        @map("variant_of_id") @db.Uuid
@@ -321,8 +368,19 @@ model Item {
   variantOf Item?           @relation("Variants", fields: [variantOfId], references: [id], onDelete: Restrict)
   variants  Item[]          @relation("Variants")
 
-  units      ItemUnit[]
-  attributes ItemAttributeLink[]
+  units         ItemUnit[]
+  attributes    ItemAttributeLink[]
+  poItems       PurchaseOrderItem[]
+  prItems       PurchaseReceiptItem[]
+  pretItems     PurchaseReturnItem[]
+  piItems       PurchaseInvoiceItem[]
+  dnItems       DebitNoteItem[]
+  stockEntries  StockLedgerEntry[]
+  soItems       SalesOrderItem[]
+  dlnItems      DeliveryNoteItem[]
+  sretItems     SalesReturnItem[]
+  siItems       SalesInvoiceItem[]
+  cnItems       CreditNoteItem[]
 
   @@unique([companyId, itemCode])
   @@index([companyId, isActive])
@@ -448,4 +506,1018 @@ model HsnCatalogEntry {
 
   @@index([description])
   @@map("hsn_catalog")
+}
+
+// ---- SUPPLIERS (docs/BRD/MODULES/SUPPLIER_MANAGEMENT.md, REQ-SUP-001..011; DATABASE_DESIGN 2.8) ----
+
+enum SupplierType {
+  COMPANY
+  INDIVIDUAL
+  PARTNERSHIP
+  PROPRIETORSHIP
+}
+
+enum GstCategory {
+  REGISTERED_REGULAR
+  REGISTERED_COMPOSITION
+  UNREGISTERED
+  SEZ
+  OVERSEAS
+  UIN_HOLDERS
+  DEEMED_EXPORT
+  TAX_DEDUCTOR
+}
+
+enum MsmeType {
+  NONE
+  MICRO
+  SMALL
+  MEDIUM
+}
+
+enum AddressType {
+  BILLING
+  SHIPPING
+}
+
+model Supplier {
+  id              String         @id @default(uuid()) @db.Uuid
+  companyId       String         @map("company_id") @db.Uuid
+  code            String /// auto SUPP-0001.. per company; never changes
+  name            String /// unique per company, case-insensitive
+  supplierType    SupplierType   @map("supplier_type")
+  supplierGroupId String         @map("supplier_group_id") @db.Uuid
+  supplierGroupType MasterListType @default(SUPPLIER_GROUP) @map("supplier_group_type")
+  gstCategory     GstCategory    @map("gst_category")
+  gstin           String?
+  pan             String?
+  paymentTermsId  String?        @map("payment_terms_id") @db.Uuid
+  tdsCategoryId   String?        @map("tds_category_id") @db.Uuid
+  tdsCategoryType MasterListType? @map("tds_category_type")
+  reverseCharge   Boolean        @default(false) @map("reverse_charge")
+  msmeType        MsmeType       @default(NONE) @map("msme_type")
+  udyamNo         String?        @map("udyam_no")
+  notes           String?
+  isUsed          Boolean        @default(false) @map("is_used")
+  isActive        Boolean        @default(true) @map("is_active")
+  erpName         String?        @map("erp_name")
+  syncStatus      SyncStatus     @default(PENDING) @map("sync_status")
+  syncError       String?        @map("sync_error")
+  createdById     String?        @map("created_by_id") @db.Uuid
+  createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  company       Company               @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  supplierGroup MasterListEntry       @relation("SupplierGroup", fields: [supplierGroupId, supplierGroupType], references: [id, listType], onDelete: Restrict)
+  paymentTerms  PaymentTermsTemplate? @relation(fields: [paymentTermsId], references: [id], onDelete: Restrict)
+  tdsCategory   MasterListEntry?      @relation("SupplierTdsCategory", fields: [tdsCategoryId, tdsCategoryType], references: [id, listType], onDelete: Restrict)
+  addresses        SupplierAddress[]
+  contacts         SupplierContact[]
+  bankAccounts     SupplierBankAccount[]
+  purchaseOrders   PurchaseOrder[]
+  purchaseReceipts PurchaseReceipt[]
+  purchaseReturns  PurchaseReturn[]
+  purchaseInvoices PurchaseInvoice[]
+  debitNotes       DebitNote[]
+  supplierPayments SupplierPayment[]
+
+  @@unique([companyId, code])
+  @@index([companyId, isActive])
+  @@map("suppliers")
+}
+
+model SupplierAddress {
+  id          String      @id @default(uuid()) @db.Uuid
+  supplierId  String      @map("supplier_id") @db.Uuid
+  addressType AddressType @map("address_type")
+  title       String
+  line1       String
+  line2       String?
+  city        String
+  stateCode   String      @map("state_code")
+  pincode     String
+  country     String      @default("India")
+  gstin       String?
+  isPrimary   Boolean     @default(false) @map("is_primary")
+  isActive    Boolean     @default(true) @map("is_active")
+  erpName     String?     @map("erp_name")
+  createdAt   DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  supplier Supplier @relation(fields: [supplierId], references: [id], onDelete: Cascade)
+
+  @@index([supplierId])
+  @@map("supplier_addresses")
+}
+
+model SupplierContact {
+  id         String   @id @default(uuid()) @db.Uuid
+  supplierId String   @map("supplier_id") @db.Uuid
+  firstName  String   @map("first_name")
+  lastName   String?  @map("last_name")
+  email      String?
+  mobile     String?
+  phone      String?
+  isPrimary  Boolean  @default(false) @map("is_primary")
+  isActive   Boolean  @default(true) @map("is_active")
+  erpName    String?  @map("erp_name")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  supplier Supplier @relation(fields: [supplierId], references: [id], onDelete: Cascade)
+
+  @@index([supplierId])
+  @@map("supplier_contacts")
+}
+
+model SupplierBankAccount {
+  id                String     @id @default(uuid()) @db.Uuid
+  supplierId        String     @map("supplier_id") @db.Uuid
+  bankName          String     @map("bank_name")
+  accountHolderName String     @map("account_holder_name")
+  accountNumber     String     @map("account_number")
+  ifsc              String
+  branch            String?
+  isDefault         Boolean    @default(false) @map("is_default")
+  isActive          Boolean    @default(true) @map("is_active")
+  erpBankAccount    String?    @map("erp_bank_account")
+  syncStatus        SyncStatus @default(PENDING) @map("sync_status")
+  syncError         String?    @map("sync_error")
+  createdById       String?    @map("created_by_id") @db.Uuid
+  createdAt         DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  supplier Supplier @relation(fields: [supplierId], references: [id], onDelete: Cascade)
+
+  @@unique([supplierId, accountNumber])
+  @@index([supplierId])
+  @@map("supplier_bank_accounts")
+}
+
+// ---- CUSTOMERS (docs/BRD/MODULES/CUSTOMER_MANAGEMENT.md, REQ-CUS-001..008; DATABASE_DESIGN 2.7) ----
+
+model Customer {
+  id                String         @id @default(uuid()) @db.Uuid
+  companyId         String         @map("company_id") @db.Uuid
+  code              String
+  name              String
+  customerType      SupplierType   @map("customer_type")
+  customerGroupId   String         @map("customer_group_id") @db.Uuid
+  customerGroupType MasterListType @default(CUSTOMER_GROUP) @map("customer_group_type")
+  territoryId       String         @map("territory_id") @db.Uuid
+  territoryType     MasterListType @default(TERRITORY) @map("territory_type")
+  gstCategory       GstCategory    @map("gst_category")
+  gstin             String?
+  pan               String?
+  paymentTermsId    String?        @map("payment_terms_id") @db.Uuid
+  creditLimit       Decimal?       @map("credit_limit") @db.Decimal(14, 2)
+  notes             String?
+  isUsed            Boolean        @default(false) @map("is_used")
+  isActive          Boolean        @default(true) @map("is_active")
+  erpName           String?        @map("erp_name")
+  syncStatus        SyncStatus     @default(PENDING) @map("sync_status")
+  syncError         String?        @map("sync_error")
+  createdById       String?        @map("created_by_id") @db.Uuid
+  createdAt         DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  company       Company               @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  customerGroup MasterListEntry       @relation("CustomerGroup", fields: [customerGroupId, customerGroupType], references: [id, listType], onDelete: Restrict)
+  territory     MasterListEntry       @relation("CustomerTerritory", fields: [territoryId, territoryType], references: [id, listType], onDelete: Restrict)
+  paymentTerms  PaymentTermsTemplate? @relation(fields: [paymentTermsId], references: [id], onDelete: Restrict)
+  addresses        CustomerAddress[]
+  contacts         CustomerContact[]
+  bankAccounts     CustomerBankAccount[]
+  salesOrders      SalesOrder[]
+  deliveryNotes    DeliveryNote[]
+  salesReturns     SalesReturn[]
+  salesInvoices    SalesInvoice[]
+  creditNotes      CreditNote[]
+  customerPayments CustomerPayment[]
+
+  @@unique([companyId, code])
+  @@unique([companyId, name])
+  @@index([companyId, isActive])
+  @@map("customers")
+}
+
+model CustomerAddress {
+  id          String      @id @default(uuid()) @db.Uuid
+  customerId  String      @map("customer_id") @db.Uuid
+  addressType AddressType @map("address_type")
+  title       String
+  line1       String
+  line2       String?
+  city        String
+  stateCode   String      @map("state_code")
+  pincode     String
+  country     String      @default("India")
+  gstin       String?
+  isPrimary   Boolean     @default(false) @map("is_primary")
+  isActive    Boolean     @default(true) @map("is_active")
+  erpName     String?     @map("erp_name")
+  createdAt   DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([customerId])
+  @@map("customer_addresses")
+}
+
+model CustomerContact {
+  id         String   @id @default(uuid()) @db.Uuid
+  customerId String   @map("customer_id") @db.Uuid
+  firstName  String   @map("first_name")
+  lastName   String?  @map("last_name")
+  email      String?
+  mobile     String?
+  phone      String?
+  isPrimary  Boolean  @default(false) @map("is_primary")
+  isActive   Boolean  @default(true) @map("is_active")
+  erpName    String?  @map("erp_name")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([customerId])
+  @@map("customer_contacts")
+}
+
+model CustomerBankAccount {
+  id                String     @id @default(uuid()) @db.Uuid
+  customerId        String     @map("customer_id") @db.Uuid
+  bankName          String     @map("bank_name")
+  accountHolderName String     @map("account_holder_name")
+  accountNumber     String     @map("account_number")
+  ifsc              String
+  branch            String?
+  isDefault         Boolean    @default(false) @map("is_default")
+  isActive          Boolean    @default(true) @map("is_active")
+  erpBankAccount    String?    @map("erp_bank_account")
+  syncStatus        SyncStatus @default(PENDING) @map("sync_status")
+  syncError         String?    @map("sync_error")
+  createdById       String?    @map("created_by_id") @db.Uuid
+  createdAt         DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@unique([customerId, accountNumber])
+  @@index([customerId])
+  @@map("customer_bank_accounts")
+}
+
+// ---- PURCHASE & STOCK (docs/BRD/MODULES/PURCHASE_MANAGEMENT.md, REQ-PUR-001..007; DATABASE_DESIGN 2.9) ----
+
+enum PurchaseOrderStatus {
+  DRAFT
+  SUBMITTED
+  PARTIALLY_RECEIVED
+  RECEIVED
+  CANCELLED
+}
+
+enum DocStatus {
+  DRAFT
+  SUBMITTED
+  CANCELLED
+}
+
+enum StockVoucherType {
+  PURCHASE_RECEIPT
+  PURCHASE_RETURN
+  DELIVERY_NOTE
+  SALES_RETURN
+}
+
+model PurchaseOrder {
+  id             String              @id @default(uuid()) @db.Uuid
+  companyId      String              @map("company_id") @db.Uuid
+  code           String
+  supplierId     String              @map("supplier_id") @db.Uuid
+  orderDate      DateTime            @map("order_date") @db.Date
+  expectedDate   DateTime?           @map("expected_date") @db.Date
+  paymentTermsId String?             @map("payment_terms_id") @db.Uuid
+  status         PurchaseOrderStatus @default(DRAFT)
+  totalAmount    Decimal             @map("total_amount") @db.Decimal(14, 2)
+  notes          String?
+  createdById    String?             @map("created_by_id") @db.Uuid
+  cancelledAt   DateTime?  @map("cancelled_at") @db.Timestamptz(3)
+  cancelReason  String?    @map("cancel_reason")
+  cancelledById String?    @map("cancelled_by_id") @db.Uuid
+  createdAt      DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  company      Company               @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  supplier     Supplier              @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+  paymentTerms PaymentTermsTemplate? @relation(fields: [paymentTermsId], references: [id], onDelete: Restrict)
+  items        PurchaseOrderItem[]
+  receipts     PurchaseReceipt[]
+  invoices     PurchaseInvoice[]
+
+  @@unique([companyId, code])
+  @@index([companyId, status])
+  @@map("purchase_orders")
+}
+
+model PurchaseOrderItem {
+  id              String         @id @default(uuid()) @db.Uuid
+  purchaseOrderId String         @map("purchase_order_id") @db.Uuid
+  itemId          String         @map("item_id") @db.Uuid
+  uomId           String         @map("uom_id") @db.Uuid
+  uomType         MasterListType @default(UOM) @map("uom_type")
+  qty             Decimal        @db.Decimal(14, 3)
+  receivedQty     Decimal        @default(0) @map("received_qty") @db.Decimal(14, 3)
+  billedQty       Decimal        @default(0) @map("billed_qty") @db.Decimal(14, 3) /// on purchase invoices (counts drafts)
+  rate            Decimal        @db.Decimal(14, 2)
+  amount          Decimal        @db.Decimal(14, 2)
+
+  purchaseOrder PurchaseOrder         @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
+  item          Item                  @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  uom           MasterListEntry       @relation("PoItemUom", fields: [uomId, uomType], references: [id, listType], onDelete: Restrict)
+  receiptItems  PurchaseReceiptItem[]
+  invoiceItems  PurchaseInvoiceItem[]
+
+  @@index([purchaseOrderId])
+  @@map("purchase_order_items")
+}
+
+model PurchaseReceipt {
+  id                String         @id @default(uuid()) @db.Uuid
+  companyId         String         @map("company_id") @db.Uuid
+  code              String
+  supplierId        String         @map("supplier_id") @db.Uuid
+  purchaseOrderId   String?        @map("purchase_order_id") @db.Uuid
+  warehouseId       String         @map("warehouse_id") @db.Uuid
+  warehouseType     MasterListType @default(WAREHOUSE) @map("warehouse_type")
+  receiptDate       DateTime       @map("receipt_date") @db.Date
+  supplierChallanNo String?        @map("supplier_challan_no")
+  status            DocStatus      @default(DRAFT)
+  totalAmount       Decimal        @map("total_amount") @db.Decimal(14, 2)
+  notes             String?
+  createdById       String?        @map("created_by_id") @db.Uuid
+  cancelledAt   DateTime?  @map("cancelled_at") @db.Timestamptz(3)
+  cancelReason  String?    @map("cancel_reason")
+  cancelledById String?    @map("cancelled_by_id") @db.Uuid
+  createdAt         DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  company       Company               @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  supplier      Supplier              @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+  purchaseOrder PurchaseOrder?        @relation(fields: [purchaseOrderId], references: [id], onDelete: Restrict)
+  warehouse     MasterListEntry       @relation("PrWarehouse", fields: [warehouseId, warehouseType], references: [id, listType], onDelete: Restrict)
+  items         PurchaseReceiptItem[]
+  returns       PurchaseReturn[]
+  invoices      PurchaseInvoice[]
+
+  @@unique([companyId, code])
+  @@index([companyId, status])
+  @@map("purchase_receipts")
+}
+
+model PurchaseReceiptItem {
+  id                String         @id @default(uuid()) @db.Uuid
+  purchaseReceiptId String         @map("purchase_receipt_id") @db.Uuid
+  poItemId          String?        @map("po_item_id") @db.Uuid
+  itemId            String         @map("item_id") @db.Uuid
+  uomId             String         @map("uom_id") @db.Uuid
+  uomType           MasterListType @default(UOM) @map("uom_type")
+  qty               Decimal        @db.Decimal(14, 3)
+  returnedQty       Decimal        @default(0) @map("returned_qty") @db.Decimal(14, 3)
+  billedQty         Decimal        @default(0) @map("billed_qty") @db.Decimal(14, 3) /// on purchase invoices (counts drafts)
+  rate              Decimal        @db.Decimal(14, 2)
+  amount            Decimal        @db.Decimal(14, 2)
+  lotNumber         String?        @map("lot_number")
+
+  purchaseReceipt PurchaseReceipt       @relation(fields: [purchaseReceiptId], references: [id], onDelete: Cascade)
+  poItem          PurchaseOrderItem?    @relation(fields: [poItemId], references: [id], onDelete: Restrict)
+  item            Item                  @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  uom             MasterListEntry       @relation("PrItemUom", fields: [uomId, uomType], references: [id, listType], onDelete: Restrict)
+  returnItems     PurchaseReturnItem[]
+  invoiceItems    PurchaseInvoiceItem[]
+
+  @@index([purchaseReceiptId])
+  @@map("purchase_receipt_items")
+}
+
+model PurchaseReturn {
+  id                String    @id @default(uuid()) @db.Uuid
+  companyId         String    @map("company_id") @db.Uuid
+  code              String
+  purchaseReceiptId String    @map("purchase_receipt_id") @db.Uuid
+  supplierId        String    @map("supplier_id") @db.Uuid
+  returnDate        DateTime  @map("return_date") @db.Date
+  reason            String?
+  status            DocStatus @default(DRAFT)
+  totalAmount       Decimal   @map("total_amount") @db.Decimal(14, 2)
+  createdById       String?   @map("created_by_id") @db.Uuid
+  cancelledAt   DateTime?  @map("cancelled_at") @db.Timestamptz(3)
+  cancelReason  String?    @map("cancel_reason")
+  cancelledById String?    @map("cancelled_by_id") @db.Uuid
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  company         Company              @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  purchaseReceipt PurchaseReceipt      @relation(fields: [purchaseReceiptId], references: [id], onDelete: Restrict)
+  supplier        Supplier             @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+  items           PurchaseReturnItem[]
+
+  @@unique([companyId, code])
+  @@index([companyId, status])
+  @@map("purchase_returns")
+}
+
+model PurchaseReturnItem {
+  id               String         @id @default(uuid()) @db.Uuid
+  purchaseReturnId String         @map("purchase_return_id") @db.Uuid
+  prItemId         String         @map("pr_item_id") @db.Uuid
+  itemId           String         @map("item_id") @db.Uuid
+  uomId            String         @map("uom_id") @db.Uuid
+  uomType          MasterListType @default(UOM) @map("uom_type")
+  qty              Decimal        @db.Decimal(14, 3)
+  rate             Decimal        @db.Decimal(14, 2)
+  amount           Decimal        @db.Decimal(14, 2)
+  lotNumber        String?        @map("lot_number")
+
+  purchaseReturn PurchaseReturn      @relation(fields: [purchaseReturnId], references: [id], onDelete: Cascade)
+  prItem         PurchaseReceiptItem @relation(fields: [prItemId], references: [id], onDelete: Restrict)
+  item           Item                @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  uom            MasterListEntry     @relation("PretItemUom", fields: [uomId, uomType], references: [id, listType], onDelete: Restrict)
+
+  @@index([purchaseReturnId])
+  @@map("purchase_return_items")
+}
+
+model StockLedgerEntry {
+  id            String           @id @default(uuid()) @db.Uuid
+  companyId     String           @map("company_id") @db.Uuid
+  itemId        String           @map("item_id") @db.Uuid
+  warehouseId   String           @map("warehouse_id") @db.Uuid
+  warehouseType MasterListType   @default(WAREHOUSE) @map("warehouse_type")
+  uomId         String           @map("uom_id") @db.Uuid
+  uomType       MasterListType   @default(UOM) @map("uom_type")
+  lotNumber     String           @default("") @map("lot_number")
+  voucherType   StockVoucherType @map("voucher_type")
+  voucherId     String           @map("voucher_id") @db.Uuid
+  qtyDelta      Decimal          @map("qty_delta") @db.Decimal(14, 3)
+  rate          Decimal          @db.Decimal(14, 2)
+  postingDate   DateTime         @map("posting_date") @db.Date
+  createdAt     DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  isReversal  Boolean  @default(false) @map("is_reversal") /// written when a document is cancelled; cancels out the original line
+
+  company   Company         @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  item      Item            @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  warehouse MasterListEntry @relation("StockWarehouse", fields: [warehouseId, warehouseType], references: [id, listType], onDelete: Restrict)
+  uom       MasterListEntry @relation("StockUom", fields: [uomId, uomType], references: [id, listType], onDelete: Restrict)
+
+  @@index([companyId, itemId, warehouseId])
+  @@index([voucherType, voucherId])
+  @@map("stock_ledger_entries")
+}
+
+model PurchaseInvoice {
+  id                String          @id @default(uuid()) @db.Uuid
+  companyId         String          @map("company_id") @db.Uuid
+  code              String
+  supplierId        String          @map("supplier_id") @db.Uuid
+  purchaseOrderId   String?         @map("purchase_order_id") @db.Uuid
+  purchaseReceiptId String?         @map("purchase_receipt_id") @db.Uuid
+  billNo            String          @map("bill_no")
+  billDate          DateTime        @map("bill_date") @db.Date
+  postingDate       DateTime        @map("posting_date") @db.Date
+  paymentTermsId    String?         @map("payment_terms_id") @db.Uuid
+  applyTds          Boolean         @default(false) @map("apply_tds")
+  tdsCategoryId     String?         @map("tds_category_id") @db.Uuid
+  tdsCategoryType   MasterListType? @map("tds_category_type")
+  isReverseCharge   Boolean         @default(false) @map("is_reverse_charge") /// GST paid by the company (s.9(3)); not owed to the supplier
+  placeOfSupply     String?         @map("place_of_supply") /// GST state code (goods delivered to the company)
+  subtotal          Decimal         @db.Decimal(14, 2)
+  cgstAmount        Decimal         @default(0) @map("cgst_amount") @db.Decimal(14, 2)
+  sgstAmount        Decimal         @default(0) @map("sgst_amount") @db.Decimal(14, 2)
+  igstAmount        Decimal         @default(0) @map("igst_amount") @db.Decimal(14, 2)
+  tdsAmount         Decimal         @default(0) @map("tds_amount") @db.Decimal(14, 2)
+  totalAmount       Decimal         @map("total_amount") @db.Decimal(14, 2)
+  paidAmount        Decimal         @default(0) @map("paid_amount") @db.Decimal(14, 2)
+  outstandingAmount Decimal         @map("outstanding_amount") @db.Decimal(14, 2)
+  status            DocStatus       @default(DRAFT)
+  notes             String?
+  erpName           String?         @map("erp_name")
+  syncStatus        SyncStatus      @default(PENDING) @map("sync_status")
+  syncError         String?         @map("sync_error")
+  createdById       String?         @map("created_by_id") @db.Uuid
+  cancelledAt   DateTime?  @map("cancelled_at") @db.Timestamptz(3)
+  cancelReason  String?    @map("cancel_reason")
+  cancelledById String?    @map("cancelled_by_id") @db.Uuid
+  createdAt         DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  company         Company                     @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  supplier        Supplier                    @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+  purchaseOrder   PurchaseOrder?              @relation(fields: [purchaseOrderId], references: [id], onDelete: Restrict)
+  purchaseReceipt PurchaseReceipt?            @relation(fields: [purchaseReceiptId], references: [id], onDelete: Restrict)
+  paymentTerms    PaymentTermsTemplate?       @relation(fields: [paymentTermsId], references: [id], onDelete: Restrict)
+  tdsCategory     MasterListEntry?            @relation("PiTdsCategory", fields: [tdsCategoryId, tdsCategoryType], references: [id, listType], onDelete: Restrict)
+  items           PurchaseInvoiceItem[]
+  debitNotes      DebitNote[]
+  allocations     SupplierPaymentAllocation[]
+
+  @@unique([companyId, code])
+  @@index([companyId, status])
+  @@index([supplierId, billNo])
+  @@map("purchase_invoices")
+}
+
+model PurchaseInvoiceItem {
+  id                String         @id @default(uuid()) @db.Uuid
+  purchaseInvoiceId String         @map("purchase_invoice_id") @db.Uuid
+  poItemId          String?        @map("po_item_id") @db.Uuid
+  prItemId          String?        @map("pr_item_id") @db.Uuid
+  itemId            String         @map("item_id") @db.Uuid
+  uomId             String         @map("uom_id") @db.Uuid
+  uomType           MasterListType @default(UOM) @map("uom_type")
+  qty               Decimal        @db.Decimal(14, 3)
+  rate              Decimal        @db.Decimal(14, 2)
+  amount            Decimal        @db.Decimal(14, 2)
+  gstRate           Decimal        @default(0) @map("gst_rate") @db.Decimal(5, 2)
+  cgstAmount        Decimal        @default(0) @map("cgst_amount") @db.Decimal(14, 2)
+  sgstAmount        Decimal        @default(0) @map("sgst_amount") @db.Decimal(14, 2)
+  igstAmount        Decimal        @default(0) @map("igst_amount") @db.Decimal(14, 2)
+  itcEligible       Boolean        @default(true) @map("itc_eligible") /// false = GST on this line is a cost, not claimable credit
+  debitedQty        Decimal        @default(0) @map("debited_qty") @db.Decimal(14, 3) /// on debit notes (counts drafts)
+
+  purchaseInvoice PurchaseInvoice      @relation(fields: [purchaseInvoiceId], references: [id], onDelete: Cascade)
+  poItem          PurchaseOrderItem?   @relation(fields: [poItemId], references: [id], onDelete: Restrict)
+  prItem          PurchaseReceiptItem? @relation(fields: [prItemId], references: [id], onDelete: Restrict)
+  item            Item                 @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  uom             MasterListEntry      @relation("PiItemUom", fields: [uomId, uomType], references: [id, listType], onDelete: Restrict)
+  debitNoteItems  DebitNoteItem[]
+
+  @@index([purchaseInvoiceId])
+  @@map("purchase_invoice_items")
+}
+
+model DebitNote {
+  id                String     @id @default(uuid()) @db.Uuid
+  companyId         String     @map("company_id") @db.Uuid
+  code              String
+  purchaseInvoiceId String     @map("purchase_invoice_id") @db.Uuid
+  supplierId        String     @map("supplier_id") @db.Uuid
+  postingDate       DateTime   @map("posting_date") @db.Date
+  reason            String?
+  isReverseCharge   Boolean    @default(false) @map("is_reverse_charge") /// copied from the purchase invoice
+  placeOfSupply     String?    @map("place_of_supply") /// copied from the purchase invoice
+  subtotal          Decimal    @db.Decimal(14, 2)
+  cgstAmount        Decimal    @default(0) @map("cgst_amount") @db.Decimal(14, 2)
+  sgstAmount        Decimal    @default(0) @map("sgst_amount") @db.Decimal(14, 2)
+  igstAmount        Decimal    @default(0) @map("igst_amount") @db.Decimal(14, 2)
+  totalAmount       Decimal    @map("total_amount") @db.Decimal(14, 2)
+  status            DocStatus  @default(DRAFT)
+  erpName           String?    @map("erp_name")
+  syncStatus        SyncStatus @default(PENDING) @map("sync_status")
+  syncError         String?    @map("sync_error")
+  createdById       String?    @map("created_by_id") @db.Uuid
+  cancelledAt   DateTime?  @map("cancelled_at") @db.Timestamptz(3)
+  cancelReason  String?    @map("cancel_reason")
+  cancelledById String?    @map("cancelled_by_id") @db.Uuid
+  createdAt         DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  company         Company         @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  purchaseInvoice PurchaseInvoice @relation(fields: [purchaseInvoiceId], references: [id], onDelete: Restrict)
+  supplier        Supplier        @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+  items           DebitNoteItem[]
+
+  @@unique([companyId, code])
+  @@index([companyId, status])
+  @@map("debit_notes")
+}
+
+model DebitNoteItem {
+  id          String         @id @default(uuid()) @db.Uuid
+  debitNoteId String         @map("debit_note_id") @db.Uuid
+  piItemId    String         @map("pi_item_id") @db.Uuid
+  itemId      String         @map("item_id") @db.Uuid
+  uomId       String         @map("uom_id") @db.Uuid
+  uomType     MasterListType @default(UOM) @map("uom_type")
+  qty         Decimal        @db.Decimal(14, 3)
+  rate        Decimal        @db.Decimal(14, 2)
+  amount      Decimal        @db.Decimal(14, 2)
+  gstRate     Decimal        @default(0) @map("gst_rate") @db.Decimal(5, 2)
+  cgstAmount  Decimal        @default(0) @map("cgst_amount") @db.Decimal(14, 2)
+  sgstAmount  Decimal        @default(0) @map("sgst_amount") @db.Decimal(14, 2)
+  igstAmount  Decimal        @default(0) @map("igst_amount") @db.Decimal(14, 2)
+
+  debitNote DebitNote           @relation(fields: [debitNoteId], references: [id], onDelete: Cascade)
+  piItem    PurchaseInvoiceItem @relation(fields: [piItemId], references: [id], onDelete: Restrict)
+  item      Item                @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  uom       MasterListEntry     @relation("DnItemUom", fields: [uomId, uomType], references: [id, listType], onDelete: Restrict)
+
+  @@index([debitNoteId])
+  @@map("debit_note_items")
+}
+
+model SupplierPayment {
+  id            String     @id @default(uuid()) @db.Uuid
+  companyId     String     @map("company_id") @db.Uuid
+  code          String
+  supplierId    String     @map("supplier_id") @db.Uuid
+  postingDate   DateTime   @map("posting_date") @db.Date
+  modeOfPayment String     @map("mode_of_payment")
+  bankAccountId String?    @map("bank_account_id") @db.Uuid
+  amount        Decimal    @db.Decimal(14, 2)
+  referenceNo   String?    @map("reference_no")
+  referenceDate DateTime?  @map("reference_date") @db.Date
+  status        DocStatus  @default(DRAFT)
+  notes         String?
+  erpName       String?    @map("erp_name")
+  syncStatus    SyncStatus @default(PENDING) @map("sync_status")
+  syncError     String?    @map("sync_error")
+  createdById   String?    @map("created_by_id") @db.Uuid
+  cancelledAt   DateTime?  @map("cancelled_at") @db.Timestamptz(3)
+  cancelReason  String?    @map("cancel_reason")
+  cancelledById String?    @map("cancelled_by_id") @db.Uuid
+  createdAt     DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  company     Company                     @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  supplier    Supplier                    @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+  bankAccount CompanyBankAccount?         @relation(fields: [bankAccountId], references: [id], onDelete: Restrict)
+  allocations SupplierPaymentAllocation[]
+
+  @@unique([companyId, code])
+  @@index([companyId, status])
+  @@map("supplier_payments")
+}
+
+model SupplierPaymentAllocation {
+  id                String  @id @default(uuid()) @db.Uuid
+  supplierPaymentId String  @map("supplier_payment_id") @db.Uuid
+  purchaseInvoiceId String  @map("purchase_invoice_id") @db.Uuid
+  allocatedAmount   Decimal @map("allocated_amount") @db.Decimal(14, 2)
+
+  supplierPayment SupplierPayment @relation(fields: [supplierPaymentId], references: [id], onDelete: Cascade)
+  purchaseInvoice PurchaseInvoice @relation(fields: [purchaseInvoiceId], references: [id], onDelete: Restrict)
+
+  @@unique([supplierPaymentId, purchaseInvoiceId])
+  @@map("supplier_payment_allocations")
+}
+
+// ---- SALES (docs/BRD/MODULES/SALES_MANAGEMENT.md, REQ-SAL-001..007; DATABASE_DESIGN 2.10) ----
+
+enum SalesOrderStatus {
+  DRAFT
+  SUBMITTED
+  PARTIALLY_DELIVERED
+  DELIVERED
+  CANCELLED
+}
+
+model SalesOrder {
+  id             String           @id @default(uuid()) @db.Uuid
+  companyId      String           @map("company_id") @db.Uuid
+  code           String
+  customerId     String           @map("customer_id") @db.Uuid
+  orderDate      DateTime         @map("order_date") @db.Date
+  expectedDate   DateTime?        @map("expected_date") @db.Date
+  paymentTermsId String?          @map("payment_terms_id") @db.Uuid
+  status         SalesOrderStatus @default(DRAFT)
+  totalAmount    Decimal          @map("total_amount") @db.Decimal(14, 2)
+  notes          String?
+  createdById    String?          @map("created_by_id") @db.Uuid
+  cancelledAt   DateTime?  @map("cancelled_at") @db.Timestamptz(3)
+  cancelReason  String?    @map("cancel_reason")
+  cancelledById String?    @map("cancelled_by_id") @db.Uuid
+  createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  company       Company               @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  customer      Customer              @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  paymentTerms  PaymentTermsTemplate? @relation(fields: [paymentTermsId], references: [id], onDelete: Restrict)
+  items         SalesOrderItem[]
+  deliveryNotes DeliveryNote[]
+  invoices      SalesInvoice[]
+
+  @@unique([companyId, code])
+  @@index([companyId, status])
+  @@map("sales_orders")
+}
+
+model SalesOrderItem {
+  id           String         @id @default(uuid()) @db.Uuid
+  salesOrderId String         @map("sales_order_id") @db.Uuid
+  itemId       String         @map("item_id") @db.Uuid
+  uomId        String         @map("uom_id") @db.Uuid
+  uomType      MasterListType @default(UOM) @map("uom_type")
+  qty          Decimal        @db.Decimal(14, 3)
+  deliveredQty Decimal        @default(0) @map("delivered_qty") @db.Decimal(14, 3)
+  billedQty      Decimal        @default(0) @map("billed_qty") @db.Decimal(14, 3) /// on sales invoices (counts drafts)
+  rate         Decimal        @db.Decimal(14, 2)
+  amount       Decimal        @db.Decimal(14, 2)
+
+  salesOrder    SalesOrder         @relation(fields: [salesOrderId], references: [id], onDelete: Cascade)
+  item          Item               @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  uom           MasterListEntry    @relation("SoItemUom", fields: [uomId, uomType], references: [id, listType], onDelete: Restrict)
+  deliveryItems DeliveryNoteItem[]
+  invoiceItems  SalesInvoiceItem[]
+
+  @@index([salesOrderId])
+  @@map("sales_order_items")
+}
+
+model DeliveryNote {
+  id            String         @id @default(uuid()) @db.Uuid
+  companyId     String         @map("company_id") @db.Uuid
+  code          String
+  customerId    String         @map("customer_id") @db.Uuid
+  salesOrderId  String?        @map("sales_order_id") @db.Uuid
+  warehouseId   String         @map("warehouse_id") @db.Uuid
+  warehouseType MasterListType @default(WAREHOUSE) @map("warehouse_type")
+  deliveryDate  DateTime       @map("delivery_date") @db.Date
+  status        DocStatus      @default(DRAFT)
+  totalAmount   Decimal        @map("total_amount") @db.Decimal(14, 2)
+  notes         String?
+  createdById   String?        @map("created_by_id") @db.Uuid
+  cancelledAt   DateTime?  @map("cancelled_at") @db.Timestamptz(3)
+  cancelReason  String?    @map("cancel_reason")
+  cancelledById String?    @map("cancelled_by_id") @db.Uuid
+  createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  company    Company            @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  customer   Customer           @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  salesOrder SalesOrder?        @relation(fields: [salesOrderId], references: [id], onDelete: Restrict)
+  warehouse  MasterListEntry    @relation("DnWarehouse", fields: [warehouseId, warehouseType], references: [id, listType], onDelete: Restrict)
+  items      DeliveryNoteItem[]
+  returns    SalesReturn[]
+  invoices   SalesInvoice[]
+
+  @@unique([companyId, code])
+  @@index([companyId, status])
+  @@map("delivery_notes")
+}
+
+model DeliveryNoteItem {
+  id             String         @id @default(uuid()) @db.Uuid
+  deliveryNoteId String         @map("delivery_note_id") @db.Uuid
+  soItemId       String?        @map("so_item_id") @db.Uuid
+  itemId         String         @map("item_id") @db.Uuid
+  uomId          String         @map("uom_id") @db.Uuid
+  uomType        MasterListType @default(UOM) @map("uom_type")
+  qty            Decimal        @db.Decimal(14, 3)
+  returnedQty    Decimal        @default(0) @map("returned_qty") @db.Decimal(14, 3)
+  billedQty      Decimal        @default(0) @map("billed_qty") @db.Decimal(14, 3) /// on sales invoices (counts drafts)
+  rate           Decimal        @db.Decimal(14, 2)
+  amount         Decimal        @db.Decimal(14, 2)
+  lotNumber      String?        @map("lot_number")
+
+  deliveryNote DeliveryNote       @relation(fields: [deliveryNoteId], references: [id], onDelete: Cascade)
+  soItem       SalesOrderItem?    @relation(fields: [soItemId], references: [id], onDelete: Restrict)
+  item         Item               @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  uom          MasterListEntry    @relation("DlnItemUom", fields: [uomId, uomType], references: [id, listType], onDelete: Restrict)
+  returnItems  SalesReturnItem[]
+  invoiceItems SalesInvoiceItem[]
+
+  @@index([deliveryNoteId])
+  @@map("delivery_note_items")
+}
+
+model SalesReturn {
+  id             String    @id @default(uuid()) @db.Uuid
+  companyId      String    @map("company_id") @db.Uuid
+  code           String
+  deliveryNoteId String    @map("delivery_note_id") @db.Uuid
+  customerId     String    @map("customer_id") @db.Uuid
+  returnDate     DateTime  @map("return_date") @db.Date
+  reason         String?
+  status         DocStatus @default(DRAFT)
+  totalAmount    Decimal   @map("total_amount") @db.Decimal(14, 2)
+  createdById    String?   @map("created_by_id") @db.Uuid
+  cancelledAt   DateTime?  @map("cancelled_at") @db.Timestamptz(3)
+  cancelReason  String?    @map("cancel_reason")
+  cancelledById String?    @map("cancelled_by_id") @db.Uuid
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  company      Company           @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  deliveryNote DeliveryNote      @relation(fields: [deliveryNoteId], references: [id], onDelete: Restrict)
+  customer     Customer          @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  items        SalesReturnItem[]
+
+  @@unique([companyId, code])
+  @@index([companyId, status])
+  @@map("sales_returns")
+}
+
+model SalesReturnItem {
+  id            String         @id @default(uuid()) @db.Uuid
+  salesReturnId String         @map("sales_return_id") @db.Uuid
+  dlnItemId     String         @map("dln_item_id") @db.Uuid
+  itemId        String         @map("item_id") @db.Uuid
+  uomId         String         @map("uom_id") @db.Uuid
+  uomType       MasterListType @default(UOM) @map("uom_type")
+  qty           Decimal        @db.Decimal(14, 3)
+  rate          Decimal        @db.Decimal(14, 2)
+  amount        Decimal        @db.Decimal(14, 2)
+  lotNumber     String?        @map("lot_number")
+
+  salesReturn SalesReturn      @relation(fields: [salesReturnId], references: [id], onDelete: Cascade)
+  dlnItem     DeliveryNoteItem @relation(fields: [dlnItemId], references: [id], onDelete: Restrict)
+  item        Item             @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  uom         MasterListEntry  @relation("SretItemUom", fields: [uomId, uomType], references: [id, listType], onDelete: Restrict)
+
+  @@index([salesReturnId])
+  @@map("sales_return_items")
+}
+
+model SalesInvoice {
+  id                String     @id @default(uuid()) @db.Uuid
+  companyId         String     @map("company_id") @db.Uuid
+  code              String
+  customerId        String     @map("customer_id") @db.Uuid
+  salesOrderId      String?    @map("sales_order_id") @db.Uuid
+  deliveryNoteId    String?    @map("delivery_note_id") @db.Uuid
+  postingDate       DateTime   @map("posting_date") @db.Date
+  paymentTermsId    String?    @map("payment_terms_id") @db.Uuid
+  placeOfSupply     String?    @map("place_of_supply") /// GST state code of delivery; "96" = export
+  isExport          Boolean    @default(false) @map("is_export") /// zero-rated export under LUT
+  subtotal          Decimal    @db.Decimal(14, 2)
+  cgstAmount        Decimal    @default(0) @map("cgst_amount") @db.Decimal(14, 2)
+  sgstAmount        Decimal    @default(0) @map("sgst_amount") @db.Decimal(14, 2)
+  igstAmount        Decimal    @default(0) @map("igst_amount") @db.Decimal(14, 2)
+  totalAmount       Decimal    @map("total_amount") @db.Decimal(14, 2)
+  paidAmount        Decimal    @default(0) @map("paid_amount") @db.Decimal(14, 2)
+  outstandingAmount Decimal    @map("outstanding_amount") @db.Decimal(14, 2)
+  status            DocStatus  @default(DRAFT)
+  notes             String?
+  erpName           String?    @map("erp_name")
+  syncStatus        SyncStatus @default(PENDING) @map("sync_status")
+  syncError         String?    @map("sync_error")
+  createdById       String?    @map("created_by_id") @db.Uuid
+  cancelledAt   DateTime?  @map("cancelled_at") @db.Timestamptz(3)
+  cancelReason  String?    @map("cancel_reason")
+  cancelledById String?    @map("cancelled_by_id") @db.Uuid
+  createdAt         DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  company      Company                     @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  customer     Customer                    @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  salesOrder   SalesOrder?                 @relation(fields: [salesOrderId], references: [id], onDelete: Restrict)
+  deliveryNote DeliveryNote?               @relation(fields: [deliveryNoteId], references: [id], onDelete: Restrict)
+  paymentTerms PaymentTermsTemplate?       @relation(fields: [paymentTermsId], references: [id], onDelete: Restrict)
+  items        SalesInvoiceItem[]
+  creditNotes  CreditNote[]
+  allocations  CustomerPaymentAllocation[]
+
+  @@unique([companyId, code])
+  @@index([companyId, status])
+  @@map("sales_invoices")
+}
+
+model SalesInvoiceItem {
+  id             String         @id @default(uuid()) @db.Uuid
+  salesInvoiceId String         @map("sales_invoice_id") @db.Uuid
+  soItemId       String?        @map("so_item_id") @db.Uuid
+  dlnItemId      String?        @map("dln_item_id") @db.Uuid
+  itemId         String         @map("item_id") @db.Uuid
+  uomId          String         @map("uom_id") @db.Uuid
+  uomType        MasterListType @default(UOM) @map("uom_type")
+  qty            Decimal        @db.Decimal(14, 3)
+  creditedQty    Decimal        @default(0) @map("credited_qty") @db.Decimal(14, 3) /// on credit notes (counts drafts)
+  rate           Decimal        @db.Decimal(14, 2)
+  amount         Decimal        @db.Decimal(14, 2)
+  gstRate        Decimal        @default(0) @map("gst_rate") @db.Decimal(5, 2)
+  cgstAmount     Decimal        @default(0) @map("cgst_amount") @db.Decimal(14, 2)
+  sgstAmount     Decimal        @default(0) @map("sgst_amount") @db.Decimal(14, 2)
+  igstAmount     Decimal        @default(0) @map("igst_amount") @db.Decimal(14, 2)
+
+  salesInvoice    SalesInvoice      @relation(fields: [salesInvoiceId], references: [id], onDelete: Cascade)
+  soItem          SalesOrderItem?   @relation(fields: [soItemId], references: [id], onDelete: Restrict)
+  dlnItem         DeliveryNoteItem? @relation(fields: [dlnItemId], references: [id], onDelete: Restrict)
+  item            Item              @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  uom             MasterListEntry   @relation("SiItemUom", fields: [uomId, uomType], references: [id, listType], onDelete: Restrict)
+  creditNoteItems CreditNoteItem[]
+
+  @@index([salesInvoiceId])
+  @@map("sales_invoice_items")
+}
+
+model CreditNote {
+  id             String     @id @default(uuid()) @db.Uuid
+  companyId      String     @map("company_id") @db.Uuid
+  code           String
+  salesInvoiceId String     @map("sales_invoice_id") @db.Uuid
+  customerId     String     @map("customer_id") @db.Uuid
+  postingDate    DateTime   @map("posting_date") @db.Date
+  reason         String?
+  placeOfSupply  String?    @map("place_of_supply") /// copied from the sales invoice
+  isExport       Boolean    @default(false) @map("is_export") /// copied from the sales invoice
+  subtotal       Decimal    @db.Decimal(14, 2)
+  cgstAmount     Decimal    @default(0) @map("cgst_amount") @db.Decimal(14, 2)
+  sgstAmount     Decimal    @default(0) @map("sgst_amount") @db.Decimal(14, 2)
+  igstAmount     Decimal    @default(0) @map("igst_amount") @db.Decimal(14, 2)
+  totalAmount    Decimal    @map("total_amount") @db.Decimal(14, 2)
+  status         DocStatus  @default(DRAFT)
+  erpName        String?    @map("erp_name")
+  syncStatus     SyncStatus @default(PENDING) @map("sync_status")
+  syncError      String?    @map("sync_error")
+  createdById    String?    @map("created_by_id") @db.Uuid
+  cancelledAt   DateTime?  @map("cancelled_at") @db.Timestamptz(3)
+  cancelReason  String?    @map("cancel_reason")
+  cancelledById String?    @map("cancelled_by_id") @db.Uuid
+  createdAt      DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  company      Company          @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  salesInvoice SalesInvoice     @relation(fields: [salesInvoiceId], references: [id], onDelete: Restrict)
+  customer     Customer         @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  items        CreditNoteItem[]
+
+  @@unique([companyId, code])
+  @@index([companyId, status])
+  @@map("credit_notes")
+}
+
+model CreditNoteItem {
+  id           String         @id @default(uuid()) @db.Uuid
+  creditNoteId String         @map("credit_note_id") @db.Uuid
+  siItemId     String         @map("si_item_id") @db.Uuid
+  itemId       String         @map("item_id") @db.Uuid
+  uomId        String         @map("uom_id") @db.Uuid
+  uomType      MasterListType @default(UOM) @map("uom_type")
+  qty          Decimal        @db.Decimal(14, 3)
+  rate         Decimal        @db.Decimal(14, 2)
+  amount       Decimal        @db.Decimal(14, 2)
+  gstRate      Decimal        @default(0) @map("gst_rate") @db.Decimal(5, 2)
+  cgstAmount   Decimal        @default(0) @map("cgst_amount") @db.Decimal(14, 2)
+  sgstAmount   Decimal        @default(0) @map("sgst_amount") @db.Decimal(14, 2)
+  igstAmount   Decimal        @default(0) @map("igst_amount") @db.Decimal(14, 2)
+
+  creditNote CreditNote       @relation(fields: [creditNoteId], references: [id], onDelete: Cascade)
+  siItem     SalesInvoiceItem @relation(fields: [siItemId], references: [id], onDelete: Restrict)
+  item       Item             @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  uom        MasterListEntry  @relation("CnItemUom", fields: [uomId, uomType], references: [id, listType], onDelete: Restrict)
+
+  @@index([creditNoteId])
+  @@map("credit_note_items")
+}
+
+model CustomerPayment {
+  id            String     @id @default(uuid()) @db.Uuid
+  companyId     String     @map("company_id") @db.Uuid
+  code          String
+  customerId    String     @map("customer_id") @db.Uuid
+  postingDate   DateTime   @map("posting_date") @db.Date
+  modeOfPayment String     @map("mode_of_payment")
+  bankAccountId String?    @map("bank_account_id") @db.Uuid
+  amount        Decimal    @db.Decimal(14, 2) /// cash actually received (excludes TDS deducted by the customer)
+  tdsAmount     Decimal    @default(0) @map("tds_amount") @db.Decimal(14, 2) /// TDS the customer deducted (receivable from the tax department)
+  referenceNo   String?    @map("reference_no")
+  referenceDate DateTime?  @map("reference_date") @db.Date
+  status        DocStatus  @default(DRAFT)
+  notes         String?
+  erpName       String?    @map("erp_name")
+  syncStatus    SyncStatus @default(PENDING) @map("sync_status")
+  syncError     String?    @map("sync_error")
+  createdById   String?    @map("created_by_id") @db.Uuid
+  cancelledAt   DateTime?  @map("cancelled_at") @db.Timestamptz(3)
+  cancelReason  String?    @map("cancel_reason")
+  cancelledById String?    @map("cancelled_by_id") @db.Uuid
+  createdAt     DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  company     Company                     @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  customer    Customer                    @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  bankAccount CompanyBankAccount?         @relation(fields: [bankAccountId], references: [id], onDelete: Restrict)
+  allocations CustomerPaymentAllocation[]
+
+  @@unique([companyId, code])
+  @@index([companyId, status])
+  @@map("customer_payments")
+}
+
+model CustomerPaymentAllocation {
+  id                String  @id @default(uuid()) @db.Uuid
+  customerPaymentId String  @map("customer_payment_id") @db.Uuid
+  salesInvoiceId    String  @map("sales_invoice_id") @db.Uuid
+  allocatedAmount   Decimal @map("allocated_amount") @db.Decimal(14, 2) /// cash applied to the invoice
+  tdsAmount         Decimal @default(0) @map("tds_amount") @db.Decimal(14, 2) /// TDS the customer deducted on this invoice; also settles it
+
+  customerPayment CustomerPayment @relation(fields: [customerPaymentId], references: [id], onDelete: Cascade)
+  salesInvoice    SalesInvoice    @relation(fields: [salesInvoiceId], references: [id], onDelete: Restrict)
+
+  @@unique([customerPaymentId, salesInvoiceId])
+  @@map("customer_payment_allocations")
+}
+
+/// Next number per company and document type (PO, PR, PINV ...). Incremented atomically in the same
+/// transaction that creates the document, so numbers are never duplicated or reused.
+model DocumentCounter {
+  companyId  String @map("company_id") @db.Uuid
+  prefix     String
+  lastNumber Int    @map("last_number")
+
+  @@id([companyId, prefix])
+  @@map("document_counters")
 }

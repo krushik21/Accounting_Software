@@ -7,10 +7,16 @@ import { HttpExceptionFilter } from './common/http-exception.filter.js';
 import { ResponseEnvelopeInterceptor } from './common/response-envelope.interceptor.js';
 import { validateEnv } from './config/env.schema.js';
 import { CompaniesModule } from './companies/companies.module.js';
+import { CustomersModule } from './customers/customers.module.js';
 import { ItemsModule } from './items/items.module.js';
 import { MastersModule } from './masters/masters.module.js';
 import { HealthModule } from './health/health.module.js';
+import { PartiesModule } from './parties/parties.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
+import { PurchaseModule } from './purchase/purchase.module.js';
+import { ReportsModule } from './reports/reports.module.js';
+import { SalesModule } from './sales/sales.module.js';
+import { SuppliersModule } from './suppliers/suppliers.module.js';
 
 @Module({
   imports: [
@@ -20,6 +26,12 @@ import { PrismaModule } from './prisma/prisma.module.js';
     CompaniesModule,
     MastersModule,
     ItemsModule,
+    PartiesModule,
+    SuppliersModule,
+    CustomersModule,
+    PurchaseModule,
+    SalesModule,
+    ReportsModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: ServiceAuthGuard },

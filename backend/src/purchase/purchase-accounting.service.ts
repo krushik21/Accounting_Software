@@ -1,0 +1,1116 @@
+import {
+  decidePurchaseGst,
+  decideTds,
+  msmePaymentWarning,
+  payableToSupplier,
+} from '../common/tax/tax-rules.js';
+import { HttpStatus, Injectable, Logger } from '@nestjs/common';
+import { AccountingEngineClient } from '../accounting-engine/accounting-engine.client.js';
+import type { RequestContext } from '../auth/auth.service.js';
+import { AppError, ErrorCode } from '../common/error-codes.js';
+import { noteQtyProblem } from '../common/tax/note-quantity.js';
+import { directInvoiceCancelProblem, tdsDepositWindowPassed } from '../common/cancel-rules.js';
+import { assertBooksOpen } from '../common/books-lock.js';
+import { nextDocCode } from '../common/doc-number.js';
+import { billQtyProblem } from '../common/tax/bill-quantity.js';
+import { Prisma, type Company } from '../generated/prisma/client.js';
+import { PrismaService } from '../prisma/prisma.service.js';
+import { OutboxService } from '../sync/outbox.service.js';
+import { SyncWorkerService } from '../sync/sync-worker.service.js';
+import type {
+  CreateDebitNoteDto,
+  CreatePurchaseInvoiceDto,
+  CreateSupplierPaymentDto,
+} from './dto/purchase.dto.js';
+import {
+  DEBIT_NOTE_ENTITY,
+  PURCHASE_INVOICE_ENTITY,
+  PURCHASE_UPSERT,
+  SUPPLIER_PAYMENT_ENTITY,
+} from './purchase-sync.handler.js';
+
+type Tx = Prisma.TransactionClient;
+
+const PI_INCLUDE = {
+  supplier: { select: { id: true, code: true, name: true } },
+  paymentTerms: { select: { id: true, name: true } },
+  tdsCategory: { select: { id: true, name: true } },
+  items: {
+    include: {
+      item: { select: { id: true, itemCode: true, itemName: true } },
+      uom: { select: { id: true, name: true } },
+    },
+  },
+};
+
+const DN_INCLUDE = {
+  supplier: { select: { id: true, code: true, name: true } },
+  purchaseInvoice: { select: { id: true, code: true, billNo: true } },
+  items: {
+    include: {
+      item: { select: { id: true, itemCode: true, itemName: true } },
+      uom: { select: { id: true, name: true } },
+    },
+  },
+};
+
+const PAY_INCLUDE = {
+  supplier: { select: { id: true, code: true, name: true } },
+  bankAccount: { select: { id: true, accountName: true, bankName: true } },
+  allocations: { include: { purchaseInvoice: { select: { id: true, code: true, billNo: true } } } },
+};
+
+@Injectable()
+export class PurchaseAccountingService {
+  private readonly logger = new Logger(PurchaseAccountingService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly outbox: OutboxService,
+    private readonly worker: SyncWorkerService,
+    private readonly engine: AccountingEngineClient,
+  ) {}
+
+  // ---- Purchase Invoices ----
+
+  async listInvoices() {
+    const rows = await this.prisma.purchaseInvoice.findMany({
+      include: PI_INCLUDE,
+      orderBy: { createdAt: 'desc' },
+    });
+    return rows.map(serPi);
+  }
+
+  async getInvoice(id: string) {
+    const row = await this.prisma.purchaseInvoice.findUnique({
+      where: { id },
+      include: PI_INCLUDE,
+    });
+    if (!row) throw notFound('Purchase invoice');
+    return serPi(row);
+  }
+
+  async createInvoice(actorId: string, dto: CreatePurchaseInvoiceDto, ctx: RequestContext) {
+    const co = await this.readyCompany();
+    /** Non-blocking tax notes returned with the invoice (TDS without PAN, MSME credit period, …). */
+    const warnings: string[] = [];
+    const created = await this.prisma.$transaction(async (tx) => {
+      const sup = await tx.supplier.findUnique({
+        where: { id: dto.supplierId },
+        include: {
+          addresses: { where: { addressType: 'BILLING', isPrimary: true, isActive: true } },
+        },
+      });
+      if (!sup) throw notFound('Supplier');
+      if (!sup.isActive) throw conflict(`Supplier "${sup.name}" is disabled`);
+
+      const settings = await tx.companySettings.findUnique({ where: { companyId: co.id } });
+      if (
+        settings?.poRequiredForPurchaseInvoice &&
+        !dto.purchaseOrderId &&
+        !dto.items.every((l) => l.poItemId)
+      ) {
+        throw invalid('purchaseOrderId is required by company settings');
+      }
+      if (dto.purchaseOrderId) {
+        const po = await tx.purchaseOrder.findUnique({ where: { id: dto.purchaseOrderId } });
+        if (!po) throw notFound('Purchase order');
+        if (po.supplierId !== dto.supplierId)
+          throw invalid('Purchase order belongs to a different supplier');
+        if (po.status === 'DRAFT' || po.status === 'CANCELLED') {
+          throw conflict('Linked purchase order must be submitted');
+        }
+      }
+      if (dto.purchaseReceiptId) {
+        const pr = await tx.purchaseReceipt.findUnique({ where: { id: dto.purchaseReceiptId } });
+        if (!pr) throw notFound('Purchase receipt');
+        if (pr.supplierId !== dto.supplierId)
+          throw invalid('Purchase receipt belongs to a different supplier');
+        if (pr.status !== 'SUBMITTED') {
+          throw conflict('Linked purchase receipt must be submitted');
+        }
+      }
+      // lines may come from several orders (one bill over many orders): each must be this supplier's, submitted
+      for (const l of dto.items) {
+        if (!l.poItemId) continue;
+        const poLine = await tx.purchaseOrderItem.findUnique({ where: { id: l.poItemId } });
+        if (!poLine) throw notFound('Purchase order line');
+        const lineOrder = await tx.purchaseOrder.findUnique({
+          where: { id: poLine.purchaseOrderId },
+        });
+        if (!lineOrder || lineOrder.supplierId !== dto.supplierId) {
+          throw invalid('Purchase order belongs to a different supplier');
+        }
+        if (lineOrder.status === 'DRAFT' || lineOrder.status === 'CANCELLED') {
+          throw conflict(`Purchase order ${lineOrder.code} must be submitted`);
+        }
+      }
+      if (settings?.supplierBillNoUnique) {
+        const dup = await tx.purchaseInvoice.findFirst({
+          where: { supplierId: dto.supplierId, billNo: dto.billNo, status: { not: 'CANCELLED' } },
+        });
+        if (dup)
+          throw conflict(`Supplier bill number "${dto.billNo}" already exists for "${sup.name}"`);
+      }
+
+      if (sup.gstCategory === 'OVERSEAS') {
+        throw invalid('Purchases from overseas suppliers (imports) are not supported yet');
+      }
+      const supState = sup.addresses[0]?.stateCode ?? co.stateCode;
+      const reverseCharge = dto.isReverseCharge ?? sup.reverseCharge;
+      const gst = decidePurchaseGst({
+        supplierCategory: sup.gstCategory,
+        supplierStateCode: supState,
+        companyStateCode: co.stateCode,
+        reverseCharge,
+      });
+      if (gst.note) warnings.push(gst.note);
+      const intraState = gst.mode === 'CGST_SGST';
+      const postingDate = new Date(dto.postingDate);
+
+      const lines = [];
+      for (const l of dto.items) {
+        const item = await tx.item.findUnique({
+          where: { id: l.itemId },
+          include: {
+            hsnCode: {
+              include: { rates: { orderBy: [{ validFrom: 'desc' }, { minNetRate: 'asc' }] } },
+            },
+          },
+        });
+        if (!item) throw notFound('Item');
+        if (!item.isActive) throw conflict(`Item "${item.itemCode}" is disabled`);
+        const uom = await tx.masterListEntry.findUnique({ where: { id: l.uomId } });
+        if (!uom || uom.listType !== 'UOM') throw notFound('Unit');
+
+        const amount = round2(l.qty * l.rate);
+        // No GST on a bill of supply (composition / unregistered supplier without reverse charge).
+        const gstRate =
+          gst.mode === 'NONE' ? 0 : resolveGstRate(item.hsnCode.rates, postingDate, l.rate);
+        const taxAmt = round2((amount * gstRate) / 100);
+        const cgstAmount = intraState ? round2(taxAmt / 2) : 0;
+        const sgstAmount = intraState ? round2(taxAmt - cgstAmount) : 0;
+        const igstAmount = intraState ? 0 : taxAmt;
+        lines.push({
+          poItemId: l.poItemId ?? null,
+          prItemId: l.prItemId ?? null,
+          itemId: l.itemId,
+          uomId: l.uomId,
+          qty: l.qty,
+          rate: l.rate,
+          amount,
+          gstRate,
+          cgstAmount,
+          sgstAmount,
+          igstAmount,
+          // s.17(5): credit is blocked when the item master says so, unless the user overrides on the bill.
+          itcEligible: l.itcEligible ?? !item.itcBlocked,
+        });
+      }
+      await this.reserveBilledQty(tx, lines, Number(settings?.billQtyTolerancePercent ?? 0));
+      if (lines.some((x) => !x.itcEligible && x.cgstAmount + x.sgstAmount + x.igstAmount > 0)) {
+        warnings.push(
+          'Input tax credit is blocked on some lines (s.17(5)): their GST is a cost, not credit',
+        );
+      }
+
+      const subtotal = round2(lines.reduce((s, x) => s + x.amount, 0));
+      const cgstAmount = round2(lines.reduce((s, x) => s + x.cgstAmount, 0));
+      const sgstAmount = round2(lines.reduce((s, x) => s + x.sgstAmount, 0));
+      const igstAmount = round2(lines.reduce((s, x) => s + x.igstAmount, 0));
+      // Under reverse charge GST is the company's own liability: it is not added to what we owe the supplier.
+      const totalAmount = payableToSupplier(subtotal, cgstAmount + sgstAmount + igstAmount, gst);
+
+      const tds = decideTds({
+        requested: dto.applyTds,
+        supplierTdsCategoryId: sup.tdsCategoryId,
+        supplierPan: sup.pan,
+      });
+      warnings.push(...tds.warnings);
+      const applyTds = tds.apply;
+      const tdsCategoryId = applyTds ? (dto.tdsCategoryId ?? sup.tdsCategoryId ?? null) : null;
+      if (applyTds && !tdsCategoryId) {
+        throw invalid('tdsCategoryId is required when applyTds is true');
+      }
+
+      const terms = dto.paymentTermsId ?? sup.paymentTermsId;
+      if (terms) {
+        const pt = await tx.paymentTermsTemplate.findUnique({ where: { id: terms } });
+        const msme = pt ? msmePaymentWarning(sup.msmeType, pt.creditDays) : null;
+        if (msme) warnings.push(msme);
+      }
+
+      await assertBooksOpen(tx, co.id, dto.postingDate, 'Purchase invoice');
+      const code = await nextDocCode(tx, co.id, 'PINV');
+      return tx.purchaseInvoice.create({
+        data: {
+          companyId: co.id,
+          code,
+          supplierId: dto.supplierId,
+          purchaseOrderId: dto.purchaseOrderId ?? null,
+          purchaseReceiptId: dto.purchaseReceiptId ?? null,
+          billNo: dto.billNo,
+          billDate: new Date(dto.billDate),
+          postingDate,
+          paymentTermsId: dto.paymentTermsId ?? sup.paymentTermsId ?? null,
+          applyTds,
+          tdsCategoryId,
+          tdsCategoryType: tdsCategoryId ? 'TDS_CATEGORY' : null,
+          isReverseCharge: gst.reverseCharge,
+          placeOfSupply: gst.placeOfSupply,
+          subtotal,
+          cgstAmount,
+          sgstAmount,
+          igstAmount,
+          totalAmount,
+          outstandingAmount: totalAmount,
+          notes: dto.notes ?? null,
+          createdById: actorId,
+          items: { create: lines },
+        },
+        include: PI_INCLUDE,
+      });
+    });
+
+    const full = await this.prisma.purchaseInvoice.findUniqueOrThrow({
+      where: { id: created.id },
+      include: {
+        supplier: true,
+        paymentTerms: true,
+        tdsCategory: true,
+        items: { include: { item: true, uom: true } },
+      },
+    });
+    if (
+      full.supplier.erpName &&
+      (!full.paymentTerms || full.paymentTerms.erpName) &&
+      (!full.applyTds || !full.tdsCategory || full.tdsCategory.erpName) &&
+      full.items.every((l) => l.item.erpName && l.uom.erpName)
+    ) {
+      try {
+        const res = await this.engine.request<{
+          erpName: string;
+          subtotal: number;
+          cgstAmount: number;
+          sgstAmount: number;
+          igstAmount: number;
+          tdsAmount: number;
+          totalAmount: number;
+        }>(
+          'PUT',
+          `/purchase-invoices/${full.id}`,
+          {
+            correlationId: ctx.correlationId ?? full.id,
+            tenantId: co.id,
+            actingUserId: actorId,
+          },
+          {
+            erpName: full.erpName,
+            code: full.code,
+            supplierErpName: full.supplier.erpName,
+            billNo: full.billNo,
+            billDate: full.billDate.toISOString().slice(0, 10),
+            postingDate: full.postingDate.toISOString().slice(0, 10),
+            paymentTerms: full.paymentTerms?.erpName ?? null,
+            applyTds: full.applyTds,
+            tdsCategory: full.tdsCategory?.erpName ?? null,
+            isReverseCharge: full.isReverseCharge,
+            placeOfSupply: full.placeOfSupply,
+            cgstAmount: Number(full.cgstAmount),
+            sgstAmount: Number(full.sgstAmount),
+            igstAmount: Number(full.igstAmount),
+            status: 'DRAFT',
+            items: full.items.map((l) => ({
+              itemCode: l.item.erpName!,
+              uom: l.uom.erpName!,
+              qty: Number(l.qty),
+              rate: Number(l.rate),
+              itcEligible: l.itcEligible,
+            })),
+          },
+        );
+        // Reverse charge: the GST is not owed to the supplier, so keep our own payable total.
+        const total = full.isReverseCharge
+          ? Number(full.totalAmount)
+          : (res.totalAmount ?? Number(full.totalAmount));
+        const tds = res.tdsAmount ?? 0;
+        const synced = await this.prisma.purchaseInvoice.update({
+          where: { id: full.id },
+          data: {
+            erpName: res.erpName,
+            subtotal: res.subtotal ?? Number(full.subtotal),
+            cgstAmount: res.cgstAmount ?? Number(full.cgstAmount),
+            sgstAmount: res.sgstAmount ?? Number(full.sgstAmount),
+            igstAmount: res.igstAmount ?? Number(full.igstAmount),
+            tdsAmount: tds,
+            totalAmount: total,
+            outstandingAmount: Math.max(0, round2(total - tds)),
+            syncStatus: 'SUCCESS',
+            syncError: null,
+          },
+          include: PI_INCLUDE,
+        });
+        return { ...serPi(synced), warnings };
+      } catch (e) {
+        if (e instanceof AppError && !e.retryable) {
+          await this.releaseBilledQty(full.id);
+          await this.prisma.purchaseInvoice.delete({ where: { id: full.id } });
+          throw e;
+        }
+        const errMsg = e instanceof Error ? e.message : String(e);
+        const marked = await this.prisma.purchaseInvoice.update({
+          where: { id: full.id },
+          data: { syncStatus: 'RETRY_REQUIRED', syncError: errMsg },
+          include: PI_INCLUDE,
+        });
+        return { ...serPi(marked), warnings };
+      }
+    }
+
+    return { ...serPi(created), warnings };
+  }
+
+  async submitInvoice(actorId: string, id: string, ctx: RequestContext) {
+    const co = await this.readyCompany();
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const inv = await tx.purchaseInvoice.findUnique({ where: { id }, include: { items: true } });
+      if (!inv) throw notFound('Purchase invoice');
+      if (inv.status !== 'DRAFT') throw conflict('Only DRAFT purchase invoices can be submitted');
+
+      await tx.supplier.update({ where: { id: inv.supplierId }, data: { isUsed: true } });
+      for (const l of inv.items) {
+        await tx.item.update({ where: { id: l.itemId }, data: { isUsed: true } });
+      }
+      const res = await tx.purchaseInvoice.update({
+        where: { id },
+        data: { status: 'SUBMITTED', syncStatus: 'PENDING', syncError: null },
+        include: PI_INCLUDE,
+      });
+      await this.enqueue(tx, co.id, PURCHASE_INVOICE_ENTITY, id, actorId, ctx);
+      return res;
+    });
+    this.worker.nudge();
+    this.logger.log(`PI_SUBMITTED id=${updated.id} code=${updated.code}`);
+    return serPi(updated);
+  }
+
+  async retryInvoiceSync(id: string) {
+    await this.getInvoice(id);
+    await this.retry(PURCHASE_INVOICE_ENTITY, id);
+    return this.getInvoice(id);
+  }
+
+  // ---- Debit Notes ----
+
+  async listDebitNotes() {
+    const rows = await this.prisma.debitNote.findMany({
+      include: DN_INCLUDE,
+      orderBy: { createdAt: 'desc' },
+    });
+    return rows.map(serDn);
+  }
+
+  async getDebitNote(id: string) {
+    const row = await this.prisma.debitNote.findUnique({ where: { id }, include: DN_INCLUDE });
+    if (!row) throw notFound('Debit note');
+    return serDn(row);
+  }
+
+  async createDebitNote(actorId: string, dto: CreateDebitNoteDto, ctx: RequestContext) {
+    const co = await this.readyCompany();
+    const created = await this.prisma.$transaction(async (tx) => {
+      const pi = await tx.purchaseInvoice.findUnique({
+        where: { id: dto.purchaseInvoiceId },
+        include: { items: true },
+      });
+      if (!pi) throw notFound('Purchase invoice');
+      if (pi.status !== 'SUBMITTED')
+        throw conflict('Purchase invoice must be SUBMITTED before creating a debit note');
+
+      const lines = [];
+      for (const reqLine of dto.items) {
+        const piItem = pi.items.find((x) => x.id === reqLine.piItemId);
+        if (!piItem) throw notFound('Purchase invoice line');
+        // Atomic increment first, then check: earlier notes (and drafts) count, concurrent saves cannot both pass.
+        const after = await tx.purchaseInvoiceItem.update({
+          where: { id: piItem.id },
+          data: { debitedQty: { increment: reqLine.qty } },
+        });
+        const problem = noteQtyProblem({
+          requested: reqLine.qty,
+          invoiced: Number(piItem.qty),
+          alreadyNoted: Number(after.debitedQty) - reqLine.qty,
+          noun: 'Debit note',
+        });
+        if (problem) throw invalid(problem);
+        const rate = Number(piItem.rate);
+        const amount = round2(reqLine.qty * rate);
+        const ratio = Number(piItem.qty) > 0 ? reqLine.qty / Number(piItem.qty) : 0;
+        lines.push({
+          piItemId: piItem.id,
+          itemId: piItem.itemId,
+          uomId: piItem.uomId,
+          qty: reqLine.qty,
+          rate,
+          amount,
+          gstRate: Number(piItem.gstRate),
+          cgstAmount: round2(Number(piItem.cgstAmount) * ratio),
+          sgstAmount: round2(Number(piItem.sgstAmount) * ratio),
+          igstAmount: round2(Number(piItem.igstAmount) * ratio),
+        });
+      }
+      const subtotal = round2(lines.reduce((s, x) => s + x.amount, 0));
+      const cgstAmount = round2(lines.reduce((s, x) => s + x.cgstAmount, 0));
+      const sgstAmount = round2(lines.reduce((s, x) => s + x.sgstAmount, 0));
+      const igstAmount = round2(lines.reduce((s, x) => s + x.igstAmount, 0));
+      // Reverse charge: GST was never owed to the supplier, so the note reduces only the taxable value.
+      const totalAmount = pi.isReverseCharge
+        ? subtotal
+        : round2(subtotal + cgstAmount + sgstAmount + igstAmount);
+
+      await assertBooksOpen(tx, co.id, dto.postingDate, 'Debit note');
+      const code = await nextDocCode(tx, co.id, 'DN');
+      return tx.debitNote.create({
+        data: {
+          companyId: co.id,
+          code,
+          purchaseInvoiceId: pi.id,
+          supplierId: pi.supplierId,
+          postingDate: new Date(dto.postingDate),
+          reason: dto.reason ?? null,
+          isReverseCharge: pi.isReverseCharge,
+          placeOfSupply: pi.placeOfSupply,
+          subtotal,
+          cgstAmount,
+          sgstAmount,
+          igstAmount,
+          totalAmount,
+          createdById: actorId,
+          items: { create: lines },
+        },
+        include: DN_INCLUDE,
+      });
+    });
+
+    const full = await this.prisma.debitNote.findUniqueOrThrow({
+      where: { id: created.id },
+      include: {
+        supplier: true,
+        purchaseInvoice: true,
+        items: { include: { item: true, uom: true } },
+      },
+    });
+    if (
+      full.supplier.erpName &&
+      full.purchaseInvoice.erpName &&
+      full.items.every((l) => l.item.erpName && l.uom.erpName)
+    ) {
+      try {
+        const res = await this.engine.request<{
+          erpName: string;
+          subtotal: number;
+          cgstAmount: number;
+          sgstAmount: number;
+          igstAmount: number;
+          totalAmount: number;
+        }>(
+          'PUT',
+          `/debit-notes/${full.id}`,
+          { correlationId: ctx.correlationId ?? full.id, tenantId: co.id, actingUserId: actorId },
+          {
+            erpName: full.erpName,
+            code: full.code,
+            returnAgainstErpName: full.purchaseInvoice.erpName,
+            supplierErpName: full.supplier.erpName,
+            postingDate: full.postingDate.toISOString().slice(0, 10),
+            reason: full.reason,
+            isReverseCharge: full.isReverseCharge,
+            placeOfSupply: full.placeOfSupply,
+            cgstAmount: Number(full.cgstAmount),
+            sgstAmount: Number(full.sgstAmount),
+            igstAmount: Number(full.igstAmount),
+            status: 'DRAFT',
+            items: full.items.map((l) => ({
+              itemCode: l.item.erpName!,
+              uom: l.uom.erpName!,
+              qty: Number(l.qty),
+              rate: Number(l.rate),
+            })),
+          },
+        );
+        const synced = await this.prisma.debitNote.update({
+          where: { id: full.id },
+          data: {
+            erpName: res.erpName,
+            subtotal: res.subtotal ?? Number(full.subtotal),
+            cgstAmount: res.cgstAmount ?? Number(full.cgstAmount),
+            sgstAmount: res.sgstAmount ?? Number(full.sgstAmount),
+            igstAmount: res.igstAmount ?? Number(full.igstAmount),
+            totalAmount: full.isReverseCharge
+              ? Number(full.totalAmount)
+              : (res.totalAmount ?? Number(full.totalAmount)),
+            syncStatus: 'SUCCESS',
+            syncError: null,
+          },
+          include: DN_INCLUDE,
+        });
+        return serDn(synced);
+      } catch (e) {
+        if (e instanceof AppError && !e.retryable) {
+          await this.releaseDebitedQty(full.id);
+          await this.prisma.debitNote.delete({ where: { id: full.id } });
+          throw e;
+        }
+        const errMsg = e instanceof Error ? e.message : String(e);
+        const marked = await this.prisma.debitNote.update({
+          where: { id: full.id },
+          data: { syncStatus: 'RETRY_REQUIRED', syncError: errMsg },
+          include: DN_INCLUDE,
+        });
+        return serDn(marked);
+      }
+    }
+
+    return serDn(created);
+  }
+
+  async submitDebitNote(actorId: string, id: string, ctx: RequestContext) {
+    const co = await this.readyCompany();
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const dn = await tx.debitNote.findUnique({ where: { id } });
+      if (!dn) throw notFound('Debit note');
+      if (dn.status !== 'DRAFT') throw conflict('Only DRAFT debit notes can be submitted');
+
+      const pi = await tx.purchaseInvoice.findUniqueOrThrow({
+        where: { id: dn.purchaseInvoiceId },
+      });
+      const nextOutstanding = Math.max(
+        0,
+        round2(Number(pi.outstandingAmount) - Number(dn.totalAmount)),
+      );
+      await tx.purchaseInvoice.update({
+        where: { id: pi.id },
+        data: { outstandingAmount: nextOutstanding },
+      });
+
+      const res = await tx.debitNote.update({
+        where: { id },
+        data: { status: 'SUBMITTED', syncStatus: 'PENDING', syncError: null },
+        include: DN_INCLUDE,
+      });
+      await this.enqueue(tx, co.id, DEBIT_NOTE_ENTITY, id, actorId, ctx);
+      return res;
+    });
+    this.worker.nudge();
+    return serDn(updated);
+  }
+
+  async retryDebitNoteSync(id: string) {
+    await this.getDebitNote(id);
+    await this.retry(DEBIT_NOTE_ENTITY, id);
+    return this.getDebitNote(id);
+  }
+
+  // ---- Supplier Payments ----
+
+  async listPayments() {
+    const rows = await this.prisma.supplierPayment.findMany({
+      include: PAY_INCLUDE,
+      orderBy: { createdAt: 'desc' },
+    });
+    return rows.map(serPay);
+  }
+
+  async getPayment(id: string) {
+    const row = await this.prisma.supplierPayment.findUnique({
+      where: { id },
+      include: PAY_INCLUDE,
+    });
+    if (!row) throw notFound('Supplier payment');
+    return serPay(row);
+  }
+
+  async createPayment(actorId: string, dto: CreateSupplierPaymentDto) {
+    const co = await this.readyCompany();
+    const created = await this.prisma.$transaction(async (tx) => {
+      const sup = await tx.supplier.findUnique({ where: { id: dto.supplierId } });
+      if (!sup) throw notFound('Supplier');
+      if (!sup.isActive) throw conflict(`Supplier "${sup.name}" is disabled`);
+
+      if (dto.modeOfPayment !== 'Cash') {
+        if (!dto.bankAccountId) throw invalid(`bankAccountId is required for ${dto.modeOfPayment}`);
+        const bank = await tx.companyBankAccount.findUnique({ where: { id: dto.bankAccountId } });
+        if (!bank) throw notFound('Company bank account');
+        if (!bank.isActive) throw conflict(`Bank account "${bank.accountName}" is disabled`);
+      }
+
+      const sumAlloc = round2(dto.allocations.reduce((s, a) => s + a.allocatedAmount, 0));
+      if (sumAlloc !== round2(dto.amount)) {
+        throw invalid(`Sum of allocations (${sumAlloc}) must equal payment amount (${dto.amount})`);
+      }
+
+      for (const a of dto.allocations) {
+        const pi = await tx.purchaseInvoice.findUnique({ where: { id: a.purchaseInvoiceId } });
+        if (!pi) throw notFound('Purchase invoice');
+        if (pi.supplierId !== dto.supplierId)
+          throw invalid('Invoice belongs to a different supplier');
+        if (pi.status !== 'SUBMITTED') throw conflict(`Invoice ${pi.code} is not SUBMITTED`);
+        if (a.allocatedAmount > Number(pi.outstandingAmount)) {
+          throw invalid(
+            `Allocated amount exceeds outstanding (${pi.outstandingAmount}) on ${pi.code}`,
+          );
+        }
+      }
+
+      await assertBooksOpen(tx, co.id, dto.postingDate, 'Supplier payment');
+      const code = await nextDocCode(tx, co.id, 'PAY');
+      return tx.supplierPayment.create({
+        data: {
+          companyId: co.id,
+          code,
+          supplierId: dto.supplierId,
+          postingDate: new Date(dto.postingDate),
+          modeOfPayment: dto.modeOfPayment,
+          bankAccountId: dto.bankAccountId ?? null,
+          amount: dto.amount,
+          referenceNo: dto.referenceNo ?? null,
+          referenceDate: dto.referenceDate ? new Date(dto.referenceDate) : null,
+          notes: dto.notes ?? null,
+          createdById: actorId,
+          allocations: { create: dto.allocations },
+        },
+        include: PAY_INCLUDE,
+      });
+    });
+    return serPay(created);
+  }
+
+  async submitPayment(actorId: string, id: string, ctx: RequestContext) {
+    const co = await this.readyCompany();
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const pay = await tx.supplierPayment.findUnique({
+        where: { id },
+        include: { allocations: true },
+      });
+      if (!pay) throw notFound('Supplier payment');
+      if (pay.status !== 'DRAFT') throw conflict('Only DRAFT payments can be submitted');
+
+      for (const a of pay.allocations) {
+        // Atomic decrement first, then check: two payments submitted at once cannot both pass.
+        const pi = await tx.purchaseInvoice.update({
+          where: { id: a.purchaseInvoiceId },
+          data: {
+            paidAmount: { increment: a.allocatedAmount },
+            outstandingAmount: { decrement: a.allocatedAmount },
+          },
+        });
+        if (Number(pi.outstandingAmount) < 0) {
+          throw conflict(`Allocated amount exceeds remaining outstanding on ${pi.code}`);
+        }
+      }
+
+      const res = await tx.supplierPayment.update({
+        where: { id },
+        data: { status: 'SUBMITTED', syncStatus: 'PENDING', syncError: null },
+        include: PAY_INCLUDE,
+      });
+      await this.enqueue(tx, co.id, SUPPLIER_PAYMENT_ENTITY, id, actorId, ctx);
+      return res;
+    });
+    this.worker.nudge();
+    return serPay(updated);
+  }
+
+  async retryPaymentSync(id: string) {
+    await this.getPayment(id);
+    await this.retry(SUPPLIER_PAYMENT_ENTITY, id);
+    return this.getPayment(id);
+  }
+
+  // ---- Helpers ----
+
+  /**
+   * Counts each bill line against its receipt line (or its PO line when there is no receipt) and
+   * rejects a bill that would exceed what was received / ordered (plus the company tolerance).
+   * The increment is atomic, so two bills saved at once cannot both slip under the limit.
+   */
+  private async reserveBilledQty(
+    tx: Prisma.TransactionClient,
+    lines: { prItemId: string | null; poItemId: string | null; itemId: string; qty: number }[],
+    tolerancePercent: number,
+  ) {
+    for (const l of lines) {
+      if (l.prItemId) {
+        const row = await tx.purchaseReceiptItem.findUnique({ where: { id: l.prItemId } });
+        if (!row) throw notFound('Purchase receipt line');
+        if (row.itemId !== l.itemId)
+          throw invalid('Bill line item differs from the receipt line item');
+        const after = await tx.purchaseReceiptItem.update({
+          where: { id: l.prItemId },
+          data: { billedQty: { increment: l.qty } },
+        });
+        const problem = billQtyProblem({
+          requested: l.qty,
+          // Billed against what was received: the supplier bills what it shipped, and goods sent back
+          // are settled by a debit note, so returned qty is not taken off here.
+          available: Number(row.qty),
+          alreadyBilled: Number(after.billedQty) - l.qty,
+          tolerancePercent,
+          basis: 'received',
+        });
+        if (problem) throw invalid(problem);
+      } else if (l.poItemId) {
+        const row = await tx.purchaseOrderItem.findUnique({ where: { id: l.poItemId } });
+        if (!row) throw notFound('Purchase order line');
+        if (row.itemId !== l.itemId)
+          throw invalid('Bill line item differs from the order line item');
+        const after = await tx.purchaseOrderItem.update({
+          where: { id: l.poItemId },
+          data: { billedQty: { increment: l.qty } },
+        });
+        const problem = billQtyProblem({
+          requested: l.qty,
+          available: Number(row.qty),
+          alreadyBilled: Number(after.billedQty) - l.qty,
+          tolerancePercent,
+          basis: 'ordered',
+        });
+        if (problem) throw invalid(problem);
+      }
+    }
+  }
+
+  /** Gives the quantity back when a bill is removed (the accounting engine refused it). */
+  private async releaseBilledQty(invoiceId: string) {
+    const items = await this.prisma.purchaseInvoiceItem.findMany({
+      where: { purchaseInvoiceId: invoiceId },
+    });
+    for (const l of items) {
+      if (l.prItemId) {
+        await this.prisma.purchaseReceiptItem.update({
+          where: { id: l.prItemId },
+          data: { billedQty: { decrement: l.qty } },
+        });
+      } else if (l.poItemId) {
+        await this.prisma.purchaseOrderItem.update({
+          where: { id: l.poItemId },
+          data: { billedQty: { decrement: l.qty } },
+        });
+      }
+    }
+  }
+
+  /** Gives the quantity back when a debit note is removed (the accounting engine refused it). */
+  private async releaseDebitedQty(debitNoteId: string) {
+    const items = await this.prisma.debitNoteItem.findMany({ where: { debitNoteId } });
+    for (const l of items) {
+      await this.prisma.purchaseInvoiceItem.update({
+        where: { id: l.piItemId },
+        data: { debitedQty: { decrement: l.qty } },
+      });
+    }
+  }
+
+  // ---- Cancel (ADR-010: cancel and correction rule) ----
+
+  /**
+   * Cancels an invoice directly. Allowed only on the day it was made, with no payment, no note and
+   * the books open; otherwise correct it with a debit note (and a new invoice if needed).
+   */
+  async cancelInvoice(actorId: string, id: string, reason: string, ctx: RequestContext) {
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const inv = await tx.purchaseInvoice.findUnique({ where: { id }, include: { items: true } });
+      if (!inv) throw notFound('Purchase invoice');
+      if (inv.status === 'CANCELLED') throw conflict('Purchase invoice is already cancelled');
+      if (inv.status === 'SUBMITTED') {
+        await assertBooksOpen(tx, inv.companyId, inv.postingDate, 'Purchase invoice');
+        const notes = await tx.debitNote.count({
+          where: { purchaseInvoiceId: id, status: { not: 'CANCELLED' } },
+        });
+        const problem = directInvoiceCancelProblem({
+          createdAt: inv.createdAt,
+          now: new Date(),
+          hasPayment: Number(inv.paidAmount) > 0,
+          hasNotes: notes > 0,
+          noteName: 'debit note',
+        });
+        if (problem) throw conflict(problem);
+      } else {
+        const notes = await tx.debitNote.count({
+          where: { purchaseInvoiceId: id, status: { not: 'CANCELLED' } },
+        });
+        if (notes > 0) throw conflict('Cancel its debit notes first');
+      }
+      // Give the quantity back to the receipt/delivery (or order) lines it was billed against.
+      for (const l of inv.items) {
+        if (l.prItemId) {
+          await tx.purchaseReceiptItem.update({
+            where: { id: l.prItemId },
+            data: { billedQty: { decrement: l.qty } },
+          });
+        } else if (l.poItemId) {
+          await tx.purchaseOrderItem.update({
+            where: { id: l.poItemId },
+            data: { billedQty: { decrement: l.qty } },
+          });
+        }
+      }
+      const res = await tx.purchaseInvoice.update({
+        where: { id },
+        data: {
+          status: 'CANCELLED',
+          outstandingAmount: 0,
+          cancelledAt: new Date(),
+          cancelledById: actorId,
+          cancelReason: reason,
+          ...(inv.status === 'SUBMITTED' ? { syncStatus: 'PENDING', syncError: null } : {}),
+        },
+        include: PI_INCLUDE,
+      });
+      if (inv.status === 'SUBMITTED') {
+        const co = await tx.company.findUniqueOrThrow({ where: { id: inv.companyId } });
+        await this.enqueue(tx, co.id, PURCHASE_INVOICE_ENTITY, id, actorId, ctx);
+      }
+      return res;
+    });
+    this.worker.nudge();
+    return serPi(updated);
+  }
+
+  /** Cancels a debit note: the invoice balance and the note quantity come back. Blocked in a locked period. */
+  async cancelNote(actorId: string, id: string, reason: string, ctx: RequestContext) {
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const note = await tx.debitNote.findUnique({ where: { id }, include: { items: true } });
+      if (!note) throw notFound('Debit note');
+      if (note.status === 'CANCELLED') throw conflict('Debit note is already cancelled');
+      if (note.status === 'SUBMITTED') {
+        await assertBooksOpen(tx, note.companyId, note.postingDate, 'Debit note');
+        const inv = await tx.purchaseInvoice.findUniqueOrThrow({
+          where: { id: note.purchaseInvoiceId },
+        });
+        const others = await tx.debitNote.aggregate({
+          where: { purchaseInvoiceId: inv.id, status: 'SUBMITTED', id: { not: id } },
+          _sum: { totalAmount: true },
+        });
+        const cap = Math.max(
+          0,
+          round2(
+            Number(inv.totalAmount) -
+              Number(inv.tdsAmount) -
+              Number(inv.paidAmount) -
+              Number(others._sum.totalAmount ?? 0),
+          ),
+        );
+        const restored = Math.min(
+          round2(Number(inv.outstandingAmount) + Number(note.totalAmount)),
+          cap,
+        );
+        await tx.purchaseInvoice.update({
+          where: { id: inv.id },
+          data: { outstandingAmount: restored },
+        });
+      }
+      for (const l of note.items) {
+        await tx.purchaseInvoiceItem.update({
+          where: { id: l.piItemId },
+          data: { debitedQty: { decrement: l.qty } },
+        });
+      }
+      const res = await tx.debitNote.update({
+        where: { id },
+        data: {
+          status: 'CANCELLED',
+          cancelledAt: new Date(),
+          cancelledById: actorId,
+          cancelReason: reason,
+          ...(note.status === 'SUBMITTED' ? { syncStatus: 'PENDING', syncError: null } : {}),
+        },
+        include: DN_INCLUDE,
+      });
+      if (note.status === 'SUBMITTED') {
+        const co = await tx.company.findUniqueOrThrow({ where: { id: note.companyId } });
+        await this.enqueue(tx, co.id, DEBIT_NOTE_ENTITY, id, actorId, ctx);
+      }
+      return res;
+    });
+    this.worker.nudge();
+    return serDn(updated);
+  }
+
+  /** Cancels a supplier payment: the invoices it settled become unpaid again. */
+  async cancelPayment(actorId: string, id: string, reason: string, ctx: RequestContext) {
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const pay = await tx.supplierPayment.findUnique({
+        where: { id },
+        include: { allocations: true },
+      });
+      if (!pay) throw notFound('Supplier payment');
+      if (pay.status === 'CANCELLED') throw conflict('Supplier payment is already cancelled');
+      if (pay.status === 'SUBMITTED') {
+        await assertBooksOpen(tx, pay.companyId, pay.postingDate, 'Supplier payment');
+        // TDS cut from this supplier's bills is due to the government by the 7th of the next month.
+        // The app does not record deposits, so once that date has passed we assume it was deposited.
+        const invs = await tx.purchaseInvoice.findMany({
+          where: {
+            id: { in: pay.allocations.map((a) => a.purchaseInvoiceId) },
+            tdsAmount: { gt: 0 },
+          },
+        });
+        const now = new Date();
+        const late = invs.find((i) => tdsDepositWindowPassed(i.postingDate, now));
+        if (late) {
+          throw conflict(
+            `Cannot cancel: TDS on ${late.code} was due to the government by the 7th of the following month and may already be deposited. Ask your CA before reversing it`,
+          );
+        }
+        for (const a of pay.allocations) {
+          const settled = Number(a.allocatedAmount);
+          await tx.purchaseInvoice.update({
+            where: { id: a.purchaseInvoiceId },
+            data: { paidAmount: { decrement: settled }, outstandingAmount: { increment: settled } },
+          });
+        }
+      }
+      const res = await tx.supplierPayment.update({
+        where: { id },
+        data: {
+          status: 'CANCELLED',
+          cancelledAt: new Date(),
+          cancelledById: actorId,
+          cancelReason: reason,
+          ...(pay.status === 'SUBMITTED' ? { syncStatus: 'PENDING', syncError: null } : {}),
+        },
+        include: PAY_INCLUDE,
+      });
+      if (pay.status === 'SUBMITTED') {
+        const co = await tx.company.findUniqueOrThrow({ where: { id: pay.companyId } });
+        await this.enqueue(tx, co.id, SUPPLIER_PAYMENT_ENTITY, id, actorId, ctx);
+      }
+      return res;
+    });
+    this.worker.nudge();
+    return serPay(updated);
+  }
+
+  private async readyCompany(): Promise<Company> {
+    const company = await this.prisma.company.findFirst();
+    if (!company) throw notFound('Company (none set up yet)');
+    if (!company.accountingReadyAt) {
+      throw conflict('The company is not ready in accounting yet: wait for its sync to succeed');
+    }
+    return company;
+  }
+
+  private enqueue(
+    tx: Tx,
+    companyId: string,
+    entityType: string,
+    entityId: string,
+    actorId: string,
+    ctx: RequestContext,
+  ) {
+    return this.outbox.enqueue(tx, {
+      tenantId: companyId,
+      entityType,
+      entityId,
+      operation: PURCHASE_UPSERT,
+      payload: {},
+      createdById: actorId,
+      correlationId: ctx.correlationId,
+    });
+  }
+
+  private async retry(entityType: string, entityId: string) {
+    const jobs = await this.prisma.syncJob.findMany({
+      where: { entityType, entityId, status: { in: ['FAILED', 'RETRY_REQUIRED'] } },
+      select: { id: true },
+    });
+    if (!jobs.length) throw conflict('Nothing to retry: no failed sync for this record');
+    for (const j of jobs) await this.worker.retry(j.id);
+  }
+}
+
+function resolveGstRate(
+  rates: {
+    validFrom: Date;
+    minNetRate: Prisma.Decimal;
+    maxNetRate: Prisma.Decimal | null;
+    gstRate: Prisma.Decimal;
+    gstTreatment: string;
+  }[],
+  postingDate: Date,
+  unitRate: number,
+): number {
+  const active = rates.filter((r) => r.validFrom <= postingDate);
+  const match = active.find(
+    (r) =>
+      unitRate >= Number(r.minNetRate) &&
+      (r.maxNetRate === null || unitRate <= Number(r.maxNetRate)),
+  );
+  if (!match || match.gstTreatment !== 'TAXABLE') return 0;
+  return Number(match.gstRate);
+}
+
+function round2(n: number): number {
+  return Math.round(n * 100) / 100;
+}
+
+function serPi<
+  T extends {
+    subtotal: Prisma.Decimal;
+    cgstAmount: Prisma.Decimal;
+    sgstAmount: Prisma.Decimal;
+    igstAmount: Prisma.Decimal;
+    tdsAmount: Prisma.Decimal;
+    totalAmount: Prisma.Decimal;
+    paidAmount: Prisma.Decimal;
+    outstandingAmount: Prisma.Decimal;
+  },
+>(d: T) {
+  return {
+    ...d,
+    subtotal: Number(d.subtotal),
+    cgstAmount: Number(d.cgstAmount),
+    sgstAmount: Number(d.sgstAmount),
+    igstAmount: Number(d.igstAmount),
+    tdsAmount: Number(d.tdsAmount),
+    totalAmount: Number(d.totalAmount),
+    paidAmount: Number(d.paidAmount),
+    outstandingAmount: Number(d.outstandingAmount),
+  };
+}
+
+function serDn<
+  T extends {
+    subtotal: Prisma.Decimal;
+    cgstAmount: Prisma.Decimal;
+    sgstAmount: Prisma.Decimal;
+    igstAmount: Prisma.Decimal;
+    totalAmount: Prisma.Decimal;
+  },
+>(d: T) {
+  return {
+    ...d,
+    subtotal: Number(d.subtotal),
+    cgstAmount: Number(d.cgstAmount),
+    sgstAmount: Number(d.sgstAmount),
+    igstAmount: Number(d.igstAmount),
+    totalAmount: Number(d.totalAmount),
+  };
+}
+
+function serPay<T extends { amount: Prisma.Decimal }>(d: T) {
+  return { ...d, amount: Number(d.amount) };
+}
+
+function notFound(what: string): AppError {
+  return new AppError(ErrorCode.NOT_FOUND, `${what} not found`, HttpStatus.NOT_FOUND);
+}
+
+function conflict(message: string): AppError {
+  return new AppError(ErrorCode.CONFLICT_STATE, message, HttpStatus.CONFLICT);
+}
+
+function invalid(message: string): AppError {
+  return new AppError(ErrorCode.VALIDATION_FAILED, message, HttpStatus.BAD_REQUEST);
+}

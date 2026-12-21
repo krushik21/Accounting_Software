@@ -42,6 +42,17 @@ export const GST_STATES: Record<string, string> = {
   '97': 'Other Territory',
 };
 
+/**
+ * India Compliance "place_of_supply" value: "24-Gujarat"; "96-Other Countries" for exports.
+ * Returns null for a missing or unknown code (the field is then left to ERPNext's own default).
+ */
+export function placeOfSupplyLabel(code: string | null | undefined): string | null {
+  if (!code) return null;
+  if (code === '96') return '96-Other Countries';
+  const name = GST_STATES[code];
+  return name ? `${code}-${name}` : null;
+}
+
 /** Indian financial year (1 April – 31 March) that contains the given date (YYYY-MM-DD). */
 export function financialYearFor(date: string): { name: string; start: string; end: string } {
   const [y, m] = date.split('-').map(Number);

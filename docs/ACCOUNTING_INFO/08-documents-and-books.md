@@ -1,0 +1,53 @@
+# Documents and how they hit the books
+
+## The buying flow
+| Step | Document | Does it affect accounts? | In this app |
+|---|---|---|---|
+| 1 | **Purchase Order (PO)**: you ask the supplier for goods | No | App only |
+| 2 | **Purchase Receipt (GRN)**: goods arrive | Stock only | App only; stock goes up |
+| 3 | **Purchase Invoice (bill)**: the supplier's bill | **Yes**: expense / stock value, GST input, amount owed | App **and** ERPNext |
+| 4 | **Debit Note**: you return goods or get a price cut after billing | **Yes** | App and ERPNext |
+| 5 | **Supplier Payment** | **Yes**: bank down, amount owed down | App and ERPNext |
+| - | Purchase Return | Stock only | App only; stock goes down |
+
+## The selling flow
+Sales Order (app only) → Delivery Note (stock down, app only) → **Sales Invoice** (ERPNext too) → **Customer Receipt** (ERPNext too). **Credit Note** is the seller's document for a return or price cut. Sales Return is the goods side, in the app only.
+
+## Credit note vs debit note
+Same event, two views. If you sell and the customer returns goods, **you** issue a **credit note** (reduces the customer's debt). On the buying side the same kind of event is recorded by **you** as a **debit note** (reduces what you owe the supplier). The GST law says the supplier issues the credit note; our debit note is your matching record.
+
+## Why only invoices and payments go to ERPNext
+ERPNext is used **only as the accounting engine** (ledger, GST amounts, tax returns) in this project. Orders, receipts, delivery and stock are managed in our app, because the stock rules are the business's own (decision ADR-017). Invoices created in ERPNext have `update_stock = 0`, so ERPNext never moves stock.
+
+## Double entry in one paragraph
+Every transaction is recorded twice, with equal debits and credits. Buying fabric on credit for ₹1,000 plus ₹50 GST: **Debit** Purchases ₹1,000, **Debit** GST Input ₹50, **Credit** Supplier (payable) ₹1,050. Paying the supplier: **Debit** Supplier ₹1,050, **Credit** Bank ₹1,050. You never write these entries yourself; ERPNext posts them from the invoice. You only need to know the sums must balance and that **a submitted document is never edited, only reversed** (open decision ADR-010 on how users correct mistakes).
+
+## Cancelling and correcting (rule agreed 2026-12-18)
+A **draft** can be cancelled freely. A **submitted** document is never edited; it is cancelled (when safe) or reversed with a note. Every cancel needs a **reason**, records who and when, and the document stays visible as "Cancelled" (its number is never reused).
+
+| Document | Cancel allowed when | What the cancel does |
+|---|---|---|
+| PO / Sales Order | nothing received or delivered yet, no draft receipts or deliveries | closes the order |
+| Purchase Receipt | not returned, not billed, and the goods are still in stock | takes the goods out of stock, re-opens the PO quantity |
+| Delivery Note | not returned, not invoiced | puts the goods back in stock, re-opens the sales order quantity |
+| Purchase / Sales Return | the goods can move back (they must still be in stock for a sales return) | reverses the stock movement |
+
+Stock is never deleted: a cancel writes opposite lines in the stock ledger, so the history shows both.
+
+**Books lock.** After you file a GST return, set "books locked until" to the last day of that period (Masters settings, `booksLockedUntil`). Nothing dated on or before that day can then be added or cancelled. This protects the figures you already reported to the government. Clear or move it when you need to.
+
+### Invoices, notes and payments (these also go to ERPNext)
+- **Invoice:** you can cancel it directly **only on the day you made it**, and only if no payment and no debit/credit note exists against it and the books are open. After that day the right fix is a **debit note** (purchase) or **credit note** (sales) for the wrong part, plus a new correct invoice if needed. Why: the invoice may already be in a GST return, and editing history would make your returns disagree with your books.
+- **Debit / credit note:** can be cancelled; the invoice balance and the note quantity come back.
+- **Payment / receipt:** can be cancelled; the invoice becomes unpaid again. A **supplier payment** is blocked when the bill had TDS and the 7th of the following month has passed, because that TDS was probably already deposited with the government and reversing the payment would leave your TDS return wrong. The app does not record TDS deposits, so this date is an assumption. Ask your CA.
+- A cancelled document is cancelled in ERPNext too (queued and retried like any sync).
+
+**Confirm with your CA:** that direct same-day cancel of an invoice is acceptable (e-invoice rules may differ if you are required to issue e-invoices: an IRN can only be cancelled within 24 hours on the portal), and the TDS rule above. These come from secondary sources.
+
+## Money rules in code
+- Use whole paise for arithmetic (`frontend/src/lib/money.ts`). Never add rupee floats.
+- Round GST **per line to 2 decimals**; totals are the sum of the rounded lines.
+
+## Confirm with your CA
+- How you want mistakes corrected: cancel and re-enter, or reverse with a credit / debit note.
+- How closing stock is valued and posted (FIFO or weighted average; monthly or yearly).

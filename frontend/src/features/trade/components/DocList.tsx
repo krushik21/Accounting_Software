@@ -1,0 +1,211 @@
+'use client';
+
+import type { ColumnDef } from '@tanstack/react-table';
+import { Plus } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { FilterBar } from '@/components/common/FilterBar';
+import { SearchInput } from '@/components/common/SearchInput';
+import { StatusBadge } from '@/components/common/StatusBadge';
+import { ErrorBanner } from '@/components/forms/ErrorBanner';
+import { ConfirmDialog } from '@/components/feedback/ConfirmDialog';
+import { DataTable } from '@/components/tables/DataTable';
+import { Button } from '@/components/ui/button';
+import { Select } from '@/components/ui/select';
+import { formatINR } from '@/lib/currency';
+import { formatDate } from '@/lib/date';
+import { ApiClientError } from '@/services/api/api-error';
+import type { DocKind } from '../config';
+import { useCancelDoc, useDocs, useRetryDoc, useSubmitDoc } from '../hooks';
+import { docAmount, docDate, partyOf } from '../lib';
+import type { TradeDoc } from '../types';
+import { BasicDocForm } from '../forms/BasicDocForm';
+import { PaymentDocForm } from '../forms/PaymentDocForm';
+import { SourceDocForm } from '../forms/SourceDocForm';
+import { CancelDialog } from './CancelDialog';
+import { DocViewDrawer } from './DocViewDrawer';
+
+/** An order that already has goods received / delivered cannot be cancelled: the server refuses, so do not offer it. */
+function canCancel(kind: DocKind, d: TradeDoc): boolean {
+  if (d.status === 'CANCELLED') return false;
+  if (kind.key === 'order') return d.status === 'DRAFT' || d.status === 'SUBMITTED';
+  return true;
+}
+
+export function DocList({ kind }: { kind: DocKind }) {
+  const { data, isLoading, error, refetch } = useDocs(kind);
+  const submitM = useSubmitDoc(kind);
+  const cancelM = useCancelDoc(kind);
+  const retryM = useRetryDoc(kind);
+
+  const [search, setSearch] = useState('');
+  const [status, setStatus] = useState('');
+  const [creating, setCreating] = useState(false);
+  const [viewing, setViewing] = useState<TradeDoc | null>(null);
+  const [toSubmit, setToSubmit] = useState<TradeDoc | null>(null);
+  const [toCancel, setToCancel] = useState<TradeDoc | null>(null);
+
+  const rows = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return (data ?? []).filter(
+      (d) =>
+        (!status || d.status === status) &&
+        (!q ||
+          d.code.toLowerCase().includes(q) ||
+          partyOf(d).toLowerCase().includes(q) ||
+          (d.billNo ?? '').toLowerCase().includes(q)),
+    );
+  }, [data, search, status]);
+  const statuses = useMemo(() => [...new Set((data ?? []).map((d) => d.status))], [data]);
+
+  const columns: ColumnDef<TradeDoc, unknown>[] = [
+    {
+      header: 'No.',
+      accessorKey: 'code',
+      cell: ({ row }) => (
+        <span className="font-mono text-xs">
+          {row.original.code}
+          {row.original.billNo ? (
+            <span className="block text-slate-500">bill {row.original.billNo}</span>
+          ) : null}
+        </span>
+      ),
+    },
+    {
+      header: kind.side === 'purchase' ? 'Supplier' : 'Customer',
+      cell: ({ row }) => partyOf(row.original),
+    },
+    { header: 'Date', cell: ({ row }) => formatDate(docDate(row.original, kind)) },
+    {
+      header: 'Amount',
+      meta: { align: 'right' },
+      cell: ({ row }) => formatINR(docAmount(row.original)),
+    },
+    {
+      header: 'Status',
+      cell: ({ row }) => (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <StatusBadge status={row.original.status} />
+          {kind.syncs && row.original.syncStatus && row.original.status !== 'DRAFT' ? (
+            <StatusBadge status={row.original.syncStatus} />
+          ) : null}
+        </div>
+      ),
+    },
+    {
+      header: '',
+      id: 'actions',
+      cell: ({ row }) => {
+        const d = row.original;
+        return (
+          <div className="flex justify-end gap-1.5" onClick={(e) => e.stopPropagation()}>
+            {d.status === 'DRAFT' ? (
+              <Button size="sm" onClick={() => setToSubmit(d)}>
+                Submit
+              </Button>
+            ) : null}
+            {kind.syncs && (d.syncStatus === 'FAILED' || d.syncStatus === 'RETRY_REQUIRED') ? (
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={retryM.isPending}
+                onClick={() => retryM.mutate(d.id)}
+              >
+                Retry sync
+              </Button>
+            ) : null}
+            {canCancel(kind, d) ? (
+              <Button size="sm" variant="outline" onClick={() => setToCancel(d)}>
+                Cancel
+              </Button>
+            ) : null}
+          </div>
+        );
+      },
+    },
+  ];
+
+  const apiErr = error instanceof ApiClientError ? error : null;
+  const Form =
+    kind.key === 'return' || kind.key === 'note'
+      ? SourceDocForm
+      : kind.key === 'payment'
+        ? PaymentDocForm
+        : BasicDocForm;
+
+  return (
+    <div className="space-y-4">
+      <p className="text-sm text-slate-600">{kind.help}</p>
+      <FilterBar
+        actions={
+          <Button size="sm" onClick={() => setCreating(true)}>
+            <Plus className="h-4 w-4" />
+            New {kind.label.toLowerCase()}
+          </Button>
+        }
+      >
+        <SearchInput value={search} onChange={setSearch} placeholder="Search number or name" />
+        <div className="w-44">
+          <Select aria-label="Status" value={status} onChange={(e) => setStatus(e.target.value)}>
+            <option value="">All statuses</option>
+            {statuses.map((s) => (
+              <option key={s} value={s}>
+                {s.replace(/_/g, ' ').toLowerCase()}
+              </option>
+            ))}
+          </Select>
+        </div>
+      </FilterBar>
+
+      <DataTable
+        data={rows}
+        columns={columns}
+        isLoading={isLoading}
+        error={
+          apiErr
+            ? { message: apiErr.message, correlationId: apiErr.correlationId }
+            : error
+              ? { message: 'Unable to load.' }
+              : null
+        }
+        onRetry={() => void refetch()}
+        emptyTitle={`No ${kind.tab.toLowerCase()} yet`}
+        emptyDescription={`Create the first ${kind.label.toLowerCase()} with the button above.`}
+        onRowClick={setViewing}
+      />
+
+      {/* a failed submit / cancel / retry must be seen: show the server's reason as a toast */}
+      <ErrorBanner error={submitM.error ?? cancelM.error ?? retryM.error} />
+
+      {creating ? <Form kind={kind} open onClose={() => setCreating(false)} /> : null}
+      <DocViewDrawer kind={kind} doc={viewing} onClose={() => setViewing(null)} />
+
+      <ConfirmDialog
+        open={Boolean(toSubmit)}
+        onClose={() => setToSubmit(null)}
+        title={`Submit ${toSubmit?.code ?? ''}?`}
+        description={
+          kind.key === 'order'
+            ? 'The order becomes final. You can still cancel it with a reason.'
+            : 'Once submitted it affects stock or accounts. To change it later you must cancel it with a reason (same day for bills and invoices) or issue a note.'
+        }
+        confirmLabel="Submit"
+        isLoading={submitM.isPending}
+        onConfirm={() =>
+          toSubmit && submitM.mutate(toSubmit.id, { onSettled: () => setToSubmit(null) })
+        }
+      />
+      {toCancel ? (
+        <CancelDialog
+          open
+          title={`Cancel ${toCancel.code}?`}
+          description="Stock and quantities it used are given back. The document stays visible as cancelled."
+          isLoading={cancelM.isPending}
+          onClose={() => setToCancel(null)}
+          onConfirm={(reason) =>
+            cancelM.mutate({ id: toCancel.id, reason }, { onSettled: () => setToCancel(null) })
+          }
+        />
+      ) : null}
+    </div>
+  );
+}

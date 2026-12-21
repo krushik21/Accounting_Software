@@ -197,6 +197,78 @@ Scope: `items`, `item_units`, `item_attributes`, `item_attribute_values`, `item_
 
 Sync entity types added to `sync_jobs`: ITEM_ATTRIBUTE, ITEM. An HSN rate row queues one ITEM job per item using that code.
 
+### 2.7 CUSTOMER tables (APPROVED 2026-12-16; REQ-CUS-001..008)
+
+Scope: all COMPANY tables (`company_id`, sync columns where sent to ERPNext, `created_by_id`, timestamps, `is_active` instead of delete). `customer_addresses` and `customer_contacts` use the exact same shared party shape as `supplier_addresses` and `supplier_contacts`.
+
+- **`customers`** (`id`, `company_id`, `code` `CUST-0001`, `name`, `customer_type` (`PartyType` / `SupplierType` enum), `customer_group_id` -> `master_list_entries(CUSTOMER_GROUP)`, `territory_id` -> `master_list_entries(TERRITORY)`, `gst_category`, `gstin`, `pan`, `payment_terms_id`, `credit_limit` `Decimal(14,2) null`, `notes`, `is_used`, `is_active`, `erp_name`, `sync_status`, `sync_error`)
+- **`customer_addresses`** (shared address shape: `address_type`, `title`, `line1`, `line2`, `city`, `state_code`, `pincode`, `country`, `gstin`, `is_primary`, `is_active`, `erp_name`)
+- **`customer_contacts`** (shared contact shape: `first_name`, `last_name`, `email`, `mobile`, `phone`, `is_primary`, `is_active`, `erp_name`)
+- **`customer_bank_accounts`** (`bank_name`, `account_holder_name`, `account_number`, `ifsc`, `branch`, `is_default`, `is_active`, `erp_bank_account`, `sync_status`, `sync_error`)
+
+Sync entity types added to `sync_jobs`: `CUSTOMER`, `CUSTOMER_BANK_ACCOUNT`.
+
+### 2.8 SUPPLIER tables (APPROVED by owner 2026-12-15 09:29 UTC; REQ-SUP-001..011)
+
+Scope: all COMPANY tables (company_id, sync columns where sent to ERPNext, created_by_id, timestamps, `is_active` instead of delete). Address and contact columns are the SHARED party shape agreed with the Customers module (same columns in `customer_addresses` / `customer_contacts`).
+
+**`suppliers`** (REQ-SUP-001, 005, 006, 008, 009, 010)
+| Column | Type | Notes |
+|---|---|---|
+| id | uuid PK | |
+| code | text | unique per company; auto SUPP-0001 (SHARED, DRAFT) |
+| name | text | unique per company, case-insensitive (unique index on lower(name)) |
+| supplier_type | enum COMPANY / INDIVIDUAL / PARTNERSHIP / PROPRIETORSHIP | |
+| supplier_group_id (+ type) | uuid FK → master_list_entries | composite FK checks SUPPLIER_GROUP |
+| gst_category | enum (8 India Compliance values) | |
+| gstin | text null | CHECK required for registered categories, null for UNREGISTERED / OVERSEAS |
+| pan | text null | CHECK format; = GSTIN chars 3–12 when GSTIN set |
+| payment_terms_id | uuid FK → payment_terms_templates, null | null = company default |
+| tds_category_id (+ type) | uuid FK → master_list_entries, null | composite FK checks TDS_CATEGORY; CHECK pan not null when set |
+| reverse_charge | boolean | our app only |
+| msme_type | enum NONE / MICRO / SMALL / MEDIUM | our app only |
+| udyam_no | text null | CHECK format, required when msme_type ≠ NONE |
+| notes | text null | |
+| is_used | boolean | set by purchase modules; drives the lock rules |
+| erp_name, sync_status, sync_error | | ADR-007 |
+
+**`supplier_addresses`** (REQ-SUP-002): id, supplier_id FK, address_type BILLING / SHIPPING, title, line1, line2, city, state_code (2-digit GST code), pincode (6 digits CHECK), country, gstin null, is_primary, is_active, erp_name. Partial unique index: one active primary BILLING per supplier. Synced inside the supplier's job.
+
+**`supplier_contacts`** (REQ-SUP-003): id, supplier_id FK, first_name, last_name, email, mobile, phone, is_primary, is_active, erp_name. Partial unique index: one active primary per supplier. Synced inside the supplier's job.
+
+**`supplier_bank_accounts`** (REQ-SUP-004): id, supplier_id FK, bank_name, account_holder_name, account_number (6–18 digits CHECK), ifsc (CHECK like company_bank_accounts), branch, is_default, is_active, erp_bank_account, sync columns. Unique (supplier_id, account_number); partial unique index: one active default per supplier.
+
+### 2.9 PURCHASE & STOCK tables (APPROVED 2026-12-16; REQ-PUR-001..007)
+
+Scope: all COMPANY tables. Orders, receipts, returns, and stock ledger stay in PostgreSQL only (`ADR-017`); Purchase Invoices, Debit Notes, and Supplier Payments sync to ERPNext via `sync_jobs`.
+
+- **`purchase_orders`** & **`purchase_order_items`**: `code` (`PO-0001`), `supplier_id`, `order_date`, `expected_date`, `payment_terms_id`, `status` (`DRAFT` / `SUBMITTED` / `PARTIALLY_RECEIVED` / `RECEIVED` / `CANCELLED`), `total_amount`.
+- **`purchase_receipts`** & **`purchase_receipt_items`**: `code` (`PR-0001`), `supplier_id`, `purchase_order_id?`, `warehouse_id`, `receipt_date`, `supplier_challan_no`, `status` (`DRAFT` / `SUBMITTED` / `CANCELLED`), `lot_number?`, `total_amount`.
+- **`purchase_returns`** & **`purchase_return_items`**: `code` (`PRET-0001`), `purchase_receipt_id`, `supplier_id`, `return_date`, `reason`, `status` (`DRAFT` / `SUBMITTED` / `CANCELLED`), `total_amount`.
+- **`stock_ledger_entries`**: `company_id`, `item_id`, `warehouse_id`, `uom_id`, `lot_number`, `voucher_type` (`PURCHASE_RECEIPT` / `PURCHASE_RETURN` / ...), `voucher_id`, `qty_delta` (`+` on receipt, `-` on return), `rate`, `posting_date`.
+- **`purchase_invoices`** & **`purchase_invoice_items`**: `code` (`PINV-0001`), `supplier_id`, `purchase_order_id?`, `purchase_receipt_id?`, `bill_no`, `bill_date`, `posting_date`, `payment_terms_id?`, `apply_tds`, `tds_category_id?`, `subtotal`, `cgst_amount`, `sgst_amount`, `igst_amount`, `tds_amount`, `total_amount`, `paid_amount`, `outstanding_amount`, `status` (`DRAFT` / `SUBMITTED` / `CANCELLED`), `erp_name`, `sync_status`, `sync_error`.
+- **`debit_notes`** & **`debit_note_items`**: `code` (`DN-0001`), `purchase_invoice_id`, `supplier_id`, `posting_date`, `reason`, `subtotal`, `cgst_amount`, `sgst_amount`, `igst_amount`, `total_amount`, `status` (`DRAFT` / `SUBMITTED` / `CANCELLED`), `erp_name`, `sync_status`, `sync_error`.
+- **`supplier_payments`** & **`supplier_payment_allocations`**: `code` (`PAY-0001`), `supplier_id`, `posting_date`, `mode_of_payment`, `bank_account_id?`, `amount`, `reference_no`, `reference_date`, `status` (`DRAFT` / `SUBMITTED` / `CANCELLED`), `erp_name`, `sync_status`, `sync_error`.
+
+Sync entity types added to `sync_jobs`: `PURCHASE_INVOICE`, `DEBIT_NOTE`, `SUPPLIER_PAYMENT`.
+
+### 2.10 SALES tables (APPROVED 2026-12-16; REQ-SAL-001..007)
+
+Scope: all COMPANY tables. Orders, delivery notes, sales returns, and stock ledger stay in PostgreSQL only (`ADR-017`); Sales Invoices, Credit Notes, and Customer Payments sync to ERPNext via `sync_jobs`.
+
+- **`sales_orders`** & **`sales_order_items`**: `code` (`SO-0001`), `customer_id`, `order_date`, `expected_date`, `payment_terms_id`, `status` (`DRAFT` / `SUBMITTED` / `PARTIALLY_DELIVERED` / `DELIVERED` / `CANCELLED`), `total_amount`.
+- **`delivery_notes`** & **`delivery_note_items`**: `code` (`DLN-0001`), `customer_id`, `sales_order_id?`, `warehouse_id`, `delivery_date`, `status` (`DRAFT` / `SUBMITTED` / `CANCELLED`), `lot_number?`, `total_amount`.
+- **`sales_returns`** & **`sales_return_items`**: `code` (`SRET-0001`), `delivery_note_id`, `customer_id`, `return_date`, `reason`, `status` (`DRAFT` / `SUBMITTED` / `CANCELLED`), `total_amount`.
+- **`sales_invoices`** & **`sales_invoice_items`**: `code` (`SINV-0001`), `customer_id`, `sales_order_id?`, `delivery_note_id?`, `posting_date`, `payment_terms_id?`, `subtotal`, `cgst_amount`, `sgst_amount`, `igst_amount`, `total_amount`, `paid_amount`, `outstanding_amount`, `status` (`DRAFT` / `SUBMITTED` / `CANCELLED`), `erp_name`, `sync_status`, `sync_error`.
+- **`credit_notes`** & **`credit_note_items`**: `code` (`CN-0001`), `sales_invoice_id`, `customer_id`, `posting_date`, `reason`, `subtotal`, `cgst_amount`, `sgst_amount`, `igst_amount`, `total_amount`, `status` (`DRAFT` / `SUBMITTED` / `CANCELLED`), `erp_name`, `sync_status`, `sync_error`.
+- **`customer_payments`** & **`customer_payment_allocations`**: `code` (`REC-0001`), `customer_id`, `posting_date`, `mode_of_payment`, `bank_account_id?`, `amount`, `reference_no`, `reference_date`, `status` (`DRAFT` / `SUBMITTED` / `CANCELLED`), `erp_name`, `sync_status`, `sync_error`.
+
+Sync entity types added to `sync_jobs`: `SALES_INVOICE`, `CREDIT_NOTE`, `CUSTOMER_PAYMENT`.
+
+**TDS sections** (REQ-SUP-007): rows in the existing `master_list_entries` with list_type TDS_CATEGORY, origin ERPNEXT_DEFAULT, erp_name = ERPNext Tax Withholding Category name. The TDS payable ledger is the existing `company_settings.tds_payable_ledger`.
+
+Sync entity types added to `sync_jobs`: SUPPLIER (with addresses + contacts), SUPPLIER_BANK_ACCOUNT, TDS_CATEGORY (adds the company ledger row in ERPNext).
+
 ## 3. Wrapper data store (ADR-011: APPROVED 2026-12-14, Option B chosen)
 
 What the Wrapper must remember:

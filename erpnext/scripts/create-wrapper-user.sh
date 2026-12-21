@@ -9,7 +9,7 @@ source "$(dirname "$0")/_common.sh"
 WRAPPER_USER="${WRAPPER_USER:-erpnext-wrapper@accounting.local}"
 # System Manager: settings and site-level masters. The managers below are needed by ERPNext's
 # one-time setup (run by the Wrapper on the first company) and by the masters/flows that follow.
-ROLES=("System Manager" "Accounts Manager" "Stock Manager" "Sales Manager" "Purchase Manager" "Item Manager")
+ROLES=("System Manager" "Accounts Manager" "Stock Manager" "Sales Manager" "Sales Master Manager" "Purchase Manager" "Purchase Master Manager" "Item Manager")
 
 bench_site() {
   compose exec -T backend bench --site "$SITE_NAME" "$@"

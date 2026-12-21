@@ -1,0 +1,678 @@
+import { reverseStock } from '../common/stock-reversal.js';
+import { lockStock } from '../common/stock-lock.js';
+import { HttpStatus, Injectable } from '@nestjs/common';
+import { AppError, ErrorCode } from '../common/error-codes.js';
+import { assertBooksOpen } from '../common/books-lock.js';
+import { nextDocCode } from '../common/doc-number.js';
+import { Prisma, type Company } from '../generated/prisma/client.js';
+import type { PurchaseOrderStatus } from '../generated/prisma/enums.js';
+import { receiptQtyProblem } from '../common/tax/receipt-quantity.js';
+import { PrismaService } from '../prisma/prisma.service.js';
+import type {
+  CreatePurchaseOrderDto,
+  CreatePurchaseReceiptDto,
+  CreatePurchaseReturnDto,
+  PurchaseOrderListQuery,
+  PurchaseReceiptListQuery,
+  StockBalanceQuery,
+  StockLedgerQuery,
+} from './dto/purchase.dto.js';
+
+type Tx = Prisma.TransactionClient;
+
+const PO_INCLUDE = {
+  supplier: { select: { id: true, code: true, name: true } },
+  paymentTerms: { select: { id: true, name: true } },
+  items: {
+    include: {
+      item: { select: { id: true, itemCode: true, itemName: true } },
+      uom: { select: { id: true, name: true } },
+    },
+  },
+};
+
+const PR_INCLUDE = {
+  supplier: { select: { id: true, code: true, name: true } },
+  warehouse: { select: { id: true, name: true } },
+  items: {
+    include: {
+      item: { select: { id: true, itemCode: true, itemName: true, trackLots: true } },
+      uom: { select: { id: true, name: true } },
+    },
+  },
+};
+
+const PRET_INCLUDE = {
+  supplier: { select: { id: true, code: true, name: true } },
+  purchaseReceipt: { select: { id: true, code: true } },
+  items: {
+    include: {
+      item: { select: { id: true, itemCode: true, itemName: true } },
+      uom: { select: { id: true, name: true } },
+    },
+  },
+};
+
+@Injectable()
+export class PurchaseDocsService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  // ---- Purchase Orders ----
+
+  async listOrders(q: PurchaseOrderListQuery = {}) {
+    const rows = await this.prisma.purchaseOrder.findMany({
+      where: {
+        ...(q.supplierId ? { supplierId: q.supplierId } : {}),
+        ...(q.status ? { status: q.status as PurchaseOrderStatus } : {}),
+        ...(q.open
+          ? { status: { in: ['SUBMITTED', 'PARTIALLY_RECEIVED'] as PurchaseOrderStatus[] } }
+          : {}),
+      },
+      include: PO_INCLUDE,
+      orderBy: { createdAt: 'desc' },
+    });
+    return rows.map(serDoc);
+  }
+
+  async getOrder(id: string) {
+    const row = await this.prisma.purchaseOrder.findUnique({ where: { id }, include: PO_INCLUDE });
+    if (!row) throw notFound('Purchase order');
+    return serDoc(row);
+  }
+
+  async createOrder(actorId: string, dto: CreatePurchaseOrderDto) {
+    const co = await this.readyCompany();
+    const created = await this.prisma.$transaction(async (tx) => {
+      await this.requireActiveSupplier(tx, dto.supplierId);
+      const lines = await this.buildLines(tx, dto.items);
+      const totalAmount = lines.reduce((s, l) => s + l.amount, 0);
+      await assertBooksOpen(tx, co.id, dto.orderDate, 'Purchase order');
+      const code = await nextDocCode(tx, co.id, 'PO');
+      return tx.purchaseOrder.create({
+        data: {
+          companyId: co.id,
+          code,
+          supplierId: dto.supplierId,
+          orderDate: new Date(dto.orderDate),
+          expectedDate: dto.expectedDate ? new Date(dto.expectedDate) : null,
+          paymentTermsId: dto.paymentTermsId ?? null,
+          totalAmount,
+          notes: dto.notes ?? null,
+          createdById: actorId,
+          items: { create: lines },
+        },
+        include: PO_INCLUDE,
+      });
+    });
+    return serDoc(created);
+  }
+
+  async submitOrder(id: string) {
+    const row = await this.prisma.purchaseOrder.findUnique({ where: { id } });
+    if (!row) throw notFound('Purchase order');
+    if (row.status !== 'DRAFT') throw conflict('Only DRAFT purchase orders can be submitted');
+    const updated = await this.prisma.purchaseOrder.update({
+      where: { id },
+      data: { status: 'SUBMITTED' },
+      include: PO_INCLUDE,
+    });
+    return serDoc(updated);
+  }
+
+  async cancelOrder(actorId: string, id: string, reason: string) {
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const row = await tx.purchaseOrder.findUnique({ where: { id } });
+      if (!row) throw notFound('Purchase order');
+      if (row.status === 'CANCELLED') throw conflict('Purchase order is already cancelled');
+      if (row.status === 'RECEIVED' || row.status === 'PARTIALLY_RECEIVED') {
+        throw conflict('Cannot cancel a purchase order that already has receipts');
+      }
+      await assertBooksOpen(tx, row.companyId, row.orderDate, 'Purchase order');
+      const open = await tx.purchaseReceipt.count({
+        where: { ...(await this.receiptsOfOrder(tx, id)), status: { not: 'CANCELLED' } },
+      });
+      if (open > 0) throw conflict('Cancel its draft purchase receipts first');
+      return tx.purchaseOrder.update({
+        where: { id },
+        data: { status: 'CANCELLED', ...cancelStamp(actorId, reason) },
+        include: PO_INCLUDE,
+      });
+    });
+    return serDoc(updated);
+  }
+
+  // ---- Purchase Receipts ----
+
+  async listReceipts(q: PurchaseReceiptListQuery = {}) {
+    const rows = await this.prisma.purchaseReceipt.findMany({
+      where: {
+        ...(q.supplierId ? { supplierId: q.supplierId } : {}),
+        ...(q.purchaseOrderId ? await this.receiptsOfOrder(this.prisma, q.purchaseOrderId) : {}),
+        ...(q.submitted ? { status: 'SUBMITTED' as const } : {}),
+      },
+      include: PR_INCLUDE,
+      orderBy: { createdAt: 'desc' },
+    });
+    return rows.map(serDoc);
+  }
+
+  async getReceipt(id: string) {
+    const row = await this.prisma.purchaseReceipt.findUnique({
+      where: { id },
+      include: PR_INCLUDE,
+    });
+    if (!row) throw notFound('Purchase receipt');
+    return serDoc(row);
+  }
+
+  async createReceipt(actorId: string, dto: CreatePurchaseReceiptDto) {
+    const co = await this.readyCompany();
+    const created = await this.prisma.$transaction(async (tx) => {
+      await this.requireActiveSupplier(tx, dto.supplierId);
+      await this.requireActiveWarehouse(tx, dto.warehouseId);
+      if (dto.purchaseOrderId) {
+        const po = await tx.purchaseOrder.findUnique({ where: { id: dto.purchaseOrderId } });
+        if (!po) throw notFound('Purchase order');
+        if (po.status !== 'SUBMITTED' && po.status !== 'PARTIALLY_RECEIVED') {
+          throw conflict('Purchase order must be SUBMITTED before receiving');
+        }
+        if (po.supplierId !== dto.supplierId)
+          throw invalid('Purchase order belongs to a different supplier');
+      }
+      const settings = await tx.companySettings.findUnique({ where: { companyId: co.id } });
+      await this.checkAgainstOrder(tx, dto, Number(settings?.receiptQtyTolerancePercent ?? 0));
+      const lines = await this.buildLines(tx, dto.items);
+      const totalAmount = lines.reduce((s, l) => s + l.amount, 0);
+      await assertBooksOpen(tx, co.id, dto.receiptDate, 'Purchase receipt');
+      const code = await nextDocCode(tx, co.id, 'PR');
+      return tx.purchaseReceipt.create({
+        data: {
+          companyId: co.id,
+          code,
+          supplierId: dto.supplierId,
+          purchaseOrderId: dto.purchaseOrderId ?? null,
+          warehouseId: dto.warehouseId,
+          receiptDate: new Date(dto.receiptDate),
+          supplierChallanNo: dto.supplierChallanNo ?? null,
+          totalAmount,
+          notes: dto.notes ?? null,
+          createdById: actorId,
+          items: {
+            create: lines.map((l, i) => ({
+              ...l,
+              poItemId: dto.items[i].poItemId ?? null,
+              lotNumber: dto.items[i].lotNumber ?? null,
+            })),
+          },
+        },
+        include: PR_INCLUDE,
+      });
+    });
+    return serDoc(created);
+  }
+
+  async submitReceipt(id: string) {
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const pr = await tx.purchaseReceipt.findUnique({ where: { id }, include: { items: true } });
+      if (!pr) throw notFound('Purchase receipt');
+      if (pr.status !== 'DRAFT') throw conflict('Only DRAFT purchase receipts can be submitted');
+      const settings = await tx.companySettings.findUnique({ where: { companyId: pr.companyId } });
+      const tolerance = Number(settings?.receiptQtyTolerancePercent ?? 0);
+
+      for (const line of pr.items) {
+        await tx.stockLedgerEntry.create({
+          data: {
+            companyId: pr.companyId,
+            itemId: line.itemId,
+            warehouseId: pr.warehouseId,
+            uomId: line.uomId,
+            lotNumber: line.lotNumber ?? '',
+            voucherType: 'PURCHASE_RECEIPT',
+            voucherId: pr.id,
+            qtyDelta: line.qty,
+            rate: line.rate,
+            postingDate: pr.receiptDate,
+          },
+        });
+        if (line.poItemId) {
+          // Atomic increment first, then check: two receipts submitted at once cannot both pass.
+          const poLine = await tx.purchaseOrderItem.update({
+            where: { id: line.poItemId },
+            data: { receivedQty: { increment: line.qty } },
+          });
+          const problem = receiptQtyProblem({
+            requested: Number(line.qty),
+            ordered: Number(poLine.qty),
+            alreadyTaken: Number(poLine.receivedQty) - Number(line.qty),
+            tolerancePercent: tolerance,
+          });
+          if (problem) throw invalid(problem);
+        }
+      }
+      // a receipt may cover lines of several orders: refresh every order it touched
+      for (const orderId of await this.ordersTouched(tx, pr)) {
+        const poItems = await tx.purchaseOrderItem.findMany({
+          where: { purchaseOrderId: orderId },
+        });
+        const allReceived = poItems.every((x) => Number(x.receivedQty) >= Number(x.qty));
+        await tx.purchaseOrder.update({
+          where: { id: orderId },
+          data: { status: allReceived ? 'RECEIVED' : 'PARTIALLY_RECEIVED' },
+        });
+      }
+      return tx.purchaseReceipt.update({
+        where: { id },
+        data: { status: 'SUBMITTED' },
+        include: PR_INCLUDE,
+      });
+    });
+    return serDoc(updated);
+  }
+
+  /**
+   * Cancels a receipt. A submitted receipt takes its goods back out of stock, so it cannot be
+   * cancelled once the goods were returned, billed, or already sold.
+   */
+  async cancelReceipt(actorId: string, id: string, reason: string) {
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const pr = await tx.purchaseReceipt.findUnique({ where: { id }, include: { items: true } });
+      if (!pr) throw notFound('Purchase receipt');
+      if (pr.status === 'CANCELLED') throw conflict('Purchase receipt is already cancelled');
+      if (pr.status === 'SUBMITTED') {
+        await assertBooksOpen(tx, pr.companyId, pr.receiptDate, 'Purchase receipt');
+        const returns = await tx.purchaseReturn.count({
+          where: { purchaseReceiptId: id, status: { not: 'CANCELLED' } },
+        });
+        if (returns > 0) throw conflict('Cancel its purchase returns first');
+        if (pr.items.some((l) => Number(l.billedQty) > 0)) {
+          throw conflict('Cannot cancel: a purchase invoice is raised against this receipt');
+        }
+        const settings = await tx.companySettings.findUnique({
+          where: { companyId: pr.companyId },
+        });
+        await reverseStock(tx, 'PURCHASE_RECEIPT', id, Boolean(settings?.negativeStockAllowed));
+        for (const line of pr.items) {
+          if (line.poItemId) {
+            await tx.purchaseOrderItem.update({
+              where: { id: line.poItemId },
+              data: { receivedQty: { decrement: line.qty } },
+            });
+          }
+        }
+        for (const orderId of await this.ordersTouched(tx, pr)) {
+          const poItems = await tx.purchaseOrderItem.findMany({
+            where: { purchaseOrderId: orderId },
+          });
+          const any = poItems.some((x) => Number(x.receivedQty) > 0);
+          const all = poItems.every((x) => Number(x.receivedQty) >= Number(x.qty));
+          await tx.purchaseOrder.update({
+            where: { id: orderId },
+            data: { status: all ? 'RECEIVED' : any ? 'PARTIALLY_RECEIVED' : 'SUBMITTED' },
+          });
+        }
+      }
+      return tx.purchaseReceipt.update({
+        where: { id },
+        data: { status: 'CANCELLED', ...cancelStamp(actorId, reason) },
+        include: PR_INCLUDE,
+      });
+    });
+    return serDoc(updated);
+  }
+
+  // ---- Purchase Returns ----
+
+  async listReturns() {
+    const rows = await this.prisma.purchaseReturn.findMany({
+      include: PRET_INCLUDE,
+      orderBy: { createdAt: 'desc' },
+    });
+    return rows.map(serDoc);
+  }
+
+  async getReturn(id: string) {
+    const row = await this.prisma.purchaseReturn.findUnique({
+      where: { id },
+      include: PRET_INCLUDE,
+    });
+    if (!row) throw notFound('Purchase return');
+    return serDoc(row);
+  }
+
+  async createReturn(actorId: string, dto: CreatePurchaseReturnDto) {
+    const co = await this.readyCompany();
+    const created = await this.prisma.$transaction(async (tx) => {
+      const pr = await tx.purchaseReceipt.findUnique({
+        where: { id: dto.purchaseReceiptId },
+        include: { items: true },
+      });
+      if (!pr) throw notFound('Purchase receipt');
+      if (pr.status !== 'SUBMITTED')
+        throw conflict('Purchase receipt must be SUBMITTED before returning');
+
+      const lines = dto.items.map((reqLine) => {
+        const prItem = pr.items.find((x) => x.id === reqLine.prItemId);
+        if (!prItem) throw notFound('Purchase receipt line');
+        const avail = Number(prItem.qty) - Number(prItem.returnedQty);
+        if (reqLine.qty > avail) {
+          throw invalid(`Return qty (${reqLine.qty}) exceeds available received qty (${avail})`);
+        }
+        const rate = Number(prItem.rate);
+        return {
+          prItemId: prItem.id,
+          itemId: prItem.itemId,
+          uomId: prItem.uomId,
+          qty: reqLine.qty,
+          rate,
+          amount: round2(reqLine.qty * rate),
+          lotNumber: prItem.lotNumber,
+        };
+      });
+      const totalAmount = lines.reduce((s, l) => s + l.amount, 0);
+      await assertBooksOpen(tx, co.id, dto.returnDate, 'Purchase return');
+      const code = await nextDocCode(tx, co.id, 'PRET');
+      return tx.purchaseReturn.create({
+        data: {
+          companyId: co.id,
+          code,
+          purchaseReceiptId: pr.id,
+          supplierId: pr.supplierId,
+          returnDate: new Date(dto.returnDate),
+          reason: dto.reason ?? null,
+          totalAmount,
+          createdById: actorId,
+          items: { create: lines },
+        },
+        include: PRET_INCLUDE,
+      });
+    });
+    return serDoc(created);
+  }
+
+  async submitReturn(id: string) {
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const ret = await tx.purchaseReturn.findUnique({
+        where: { id },
+        include: { items: true, purchaseReceipt: true },
+      });
+      if (!ret) throw notFound('Purchase return');
+      if (ret.status !== 'DRAFT') throw conflict('Only DRAFT purchase returns can be submitted');
+      const settings = await tx.companySettings.findUnique({ where: { companyId: ret.companyId } });
+
+      for (const line of ret.items) {
+        const warehouseId = ret.purchaseReceipt.warehouseId;
+        await lockStock(tx, ret.companyId, line.itemId, warehouseId);
+        // Atomic increment first, then check: two returns submitted at once cannot both pass.
+        const prItem = await tx.purchaseReceiptItem.update({
+          where: { id: line.prItemId },
+          data: { returnedQty: { increment: line.qty } },
+        });
+        if (Number(prItem.returnedQty) > Number(prItem.qty)) {
+          throw conflict('Return qty exceeds remaining qty on receipt line');
+        }
+        // Goods already sold or sent back cannot be returned to the supplier (unless the company allows negative stock).
+        const stock = await tx.stockLedgerEntry.aggregate({
+          where: {
+            companyId: ret.companyId,
+            itemId: line.itemId,
+            warehouseId,
+            uomId: line.uomId,
+            ...(line.lotNumber ? { lotNumber: line.lotNumber } : {}),
+          },
+          _sum: { qtyDelta: true },
+        });
+        const avail = Number(stock._sum.qtyDelta ?? 0);
+        if (Number(line.qty) > avail && !settings?.negativeStockAllowed) {
+          throw conflict(
+            `Insufficient stock to return (available: ${avail}, requested: ${line.qty})`,
+          );
+        }
+        await tx.stockLedgerEntry.create({
+          data: {
+            companyId: ret.companyId,
+            itemId: line.itemId,
+            warehouseId: ret.purchaseReceipt.warehouseId,
+            uomId: line.uomId,
+            lotNumber: line.lotNumber ?? '',
+            voucherType: 'PURCHASE_RETURN',
+            voucherId: ret.id,
+            qtyDelta: -Number(line.qty),
+            rate: line.rate,
+            postingDate: ret.returnDate,
+          },
+        });
+      }
+      return tx.purchaseReturn.update({
+        where: { id },
+        data: { status: 'SUBMITTED' },
+        include: PRET_INCLUDE,
+      });
+    });
+    return serDoc(updated);
+  }
+
+  /** Cancels a purchase return: the goods come back into stock and the receipt line can be returned again. */
+  async cancelReturn(actorId: string, id: string, reason: string) {
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const ret = await tx.purchaseReturn.findUnique({ where: { id }, include: { items: true } });
+      if (!ret) throw notFound('Purchase return');
+      if (ret.status === 'CANCELLED') throw conflict('Purchase return is already cancelled');
+      if (ret.status === 'SUBMITTED') {
+        await assertBooksOpen(tx, ret.companyId, ret.returnDate, 'Purchase return');
+        const settings = await tx.companySettings.findUnique({
+          where: { companyId: ret.companyId },
+        });
+        await reverseStock(tx, 'PURCHASE_RETURN', id, Boolean(settings?.negativeStockAllowed));
+        for (const line of ret.items) {
+          await tx.purchaseReceiptItem.update({
+            where: { id: line.prItemId },
+            data: { returnedQty: { decrement: line.qty } },
+          });
+        }
+      }
+      return tx.purchaseReturn.update({
+        where: { id },
+        data: { status: 'CANCELLED', ...cancelStamp(actorId, reason) },
+        include: PRET_INCLUDE,
+      });
+    });
+    return serDoc(updated);
+  }
+
+  // ---- Local Stock Balance ----
+
+  async stockBalance(q: StockBalanceQuery) {
+    const rows = await this.prisma.stockLedgerEntry.groupBy({
+      by: ['itemId', 'warehouseId', 'uomId', 'lotNumber'],
+      where: {
+        ...(q.itemId ? { itemId: q.itemId } : {}),
+        ...(q.warehouseId ? { warehouseId: q.warehouseId } : {}),
+      },
+      _sum: { qtyDelta: true },
+    });
+    return rows.map((r) => ({
+      itemId: r.itemId,
+      warehouseId: r.warehouseId,
+      uomId: r.uomId,
+      lotNumber: r.lotNumber || null,
+      qty: Number(r._sum.qtyDelta ?? 0),
+    }));
+  }
+
+  /** Every stock movement, newest first: why a balance is what it is (cancelled documents show as reversals). */
+  async stockLedger(q: StockLedgerQuery) {
+    const rows = await this.prisma.stockLedgerEntry.findMany({
+      where: {
+        ...(q.itemId ? { itemId: q.itemId } : {}),
+        ...(q.warehouseId ? { warehouseId: q.warehouseId } : {}),
+      },
+      include: {
+        item: { select: { id: true, itemCode: true, itemName: true } },
+        warehouse: { select: { id: true, name: true } },
+        uom: { select: { id: true, name: true } },
+      },
+      orderBy: [{ postingDate: 'desc' }, { createdAt: 'desc' }],
+      take: q.limit ?? 100,
+    });
+    return rows.map((r) => ({
+      id: r.id,
+      postingDate: r.postingDate,
+      voucherType: r.voucherType,
+      voucherId: r.voucherId,
+      item: r.item,
+      warehouse: r.warehouse,
+      uom: r.uom,
+      lotNumber: r.lotNumber || null,
+      qtyDelta: Number(r.qtyDelta),
+      rate: Number(r.rate),
+      isReversal: r.isReversal,
+    }));
+  }
+
+  // ---- Helpers ----
+
+  private async readyCompany(): Promise<Company> {
+    const company = await this.prisma.company.findFirst();
+    if (!company) throw notFound('Company (none set up yet)');
+    if (!company.accountingReadyAt) {
+      throw conflict('The company is not ready in accounting yet: wait for its sync to succeed');
+    }
+    return company;
+  }
+
+  private async requireActiveSupplier(tx: Tx, id: string) {
+    const s = await tx.supplier.findUnique({ where: { id } });
+    if (!s) throw notFound('Supplier');
+    if (!s.isActive) throw conflict(`Supplier "${s.name}" is disabled`);
+    return s;
+  }
+
+  private async requireActiveWarehouse(tx: Tx, id: string) {
+    const w = await tx.masterListEntry.findUnique({ where: { id } });
+    if (!w || w.listType !== 'WAREHOUSE') throw notFound('Warehouse');
+    if (!w.isActive) throw conflict(`Warehouse "${w.name}" is disabled`);
+    return w;
+  }
+
+  /** Filter: receipts linked to an order, by the header or through any of their lines. */
+  private async receiptsOfOrder(db: Tx | PrismaService, orderId: string) {
+    const lines = await db.purchaseOrderItem.findMany({
+      where: { purchaseOrderId: orderId },
+      select: { id: true },
+    });
+    return {
+      OR: [
+        { purchaseOrderId: orderId },
+        { items: { some: { poItemId: { in: lines.map((x) => x.id) } } } },
+      ],
+    };
+  }
+
+  /** Every order a receipt touches: its header order plus the orders of its lines. */
+  private async ordersTouched(
+    tx: Tx,
+    pr: { purchaseOrderId: string | null; items: { poItemId: string | null }[] },
+  ) {
+    const ids = new Set<string>();
+    if (pr.purchaseOrderId) ids.add(pr.purchaseOrderId);
+    const lineIds = pr.items.map((x) => x.poItemId).filter((x): x is string => Boolean(x));
+    if (lineIds.length) {
+      const rows = await tx.purchaseOrderItem.findMany({
+        where: { id: { in: lineIds } },
+        select: { purchaseOrderId: true },
+      });
+      for (const r of rows) ids.add(r.purchaseOrderId);
+    }
+    return [...ids];
+  }
+
+  /** Receipt lines must belong to the chosen PO and fit its pending qty (other draft receipts count). */
+  private async checkAgainstOrder(tx: Tx, dto: CreatePurchaseReceiptDto, tolerancePercent: number) {
+    const taken = new Map<string, number>();
+    for (const l of dto.items) {
+      if (!l.poItemId) {
+        if (dto.purchaseOrderId)
+          throw invalid('Every line of a receipt against a purchase order must pick an order line');
+        continue;
+      }
+      const poLine = await tx.purchaseOrderItem.findUnique({ where: { id: l.poItemId } });
+      if (!poLine) throw notFound('Purchase order line');
+      // Without a header order, lines may come from several orders of the same supplier.
+      if (dto.purchaseOrderId && poLine.purchaseOrderId !== dto.purchaseOrderId) {
+        throw invalid('Line does not belong to the chosen purchase order');
+      }
+      const lineOrder = await tx.purchaseOrder.findUnique({
+        where: { id: poLine.purchaseOrderId },
+      });
+      if (!lineOrder) throw notFound('Purchase order');
+      if (lineOrder.supplierId !== dto.supplierId)
+        throw invalid('Purchase order belongs to a different supplier');
+      if (lineOrder.status !== 'SUBMITTED' && lineOrder.status !== 'PARTIALLY_RECEIVED') {
+        throw conflict(`Purchase order ${lineOrder.code} must be SUBMITTED before receiving`);
+      }
+      if (poLine.itemId !== l.itemId)
+        throw invalid('Receipt line item differs from the order line item');
+      if (poLine.uomId !== l.uomId)
+        throw invalid('Receipt line unit differs from the order line unit');
+      const drafts = await tx.purchaseReceiptItem.aggregate({
+        _sum: { qty: true },
+        where: { poItemId: l.poItemId, purchaseReceipt: { status: 'DRAFT' } },
+      });
+      const sameRequest = taken.get(l.poItemId) ?? 0;
+      const problem = receiptQtyProblem({
+        requested: l.qty,
+        ordered: Number(poLine.qty),
+        alreadyTaken: Number(poLine.receivedQty) + Number(drafts._sum.qty ?? 0) + sameRequest,
+        tolerancePercent,
+      });
+      if (problem) throw invalid(problem);
+      taken.set(l.poItemId, sameRequest + l.qty);
+    }
+  }
+
+  private async buildLines(
+    tx: Tx,
+    lines: { itemId: string; uomId: string; qty: number; rate: number }[],
+  ) {
+    const out = [];
+    for (const l of lines) {
+      const item = await tx.item.findUnique({ where: { id: l.itemId } });
+      if (!item) throw notFound('Item');
+      if (!item.isActive) throw conflict(`Item "${item.itemCode}" is disabled`);
+      const uom = await tx.masterListEntry.findUnique({ where: { id: l.uomId } });
+      if (!uom || uom.listType !== 'UOM') throw notFound('Unit');
+      out.push({
+        itemId: l.itemId,
+        uomId: l.uomId,
+        qty: l.qty,
+        rate: l.rate,
+        amount: round2(l.qty * l.rate),
+      });
+    }
+    return out;
+  }
+}
+
+function cancelStamp(actorId: string, reason: string) {
+  return { cancelledAt: new Date(), cancelledById: actorId, cancelReason: reason };
+}
+
+function round2(n: number): number {
+  return Math.round(n * 100) / 100;
+}
+
+function serDoc<T extends { totalAmount: Prisma.Decimal }>(d: T) {
+  return { ...d, totalAmount: Number(d.totalAmount) };
+}
+
+function notFound(what: string): AppError {
+  return new AppError(ErrorCode.NOT_FOUND, `${what} not found`, HttpStatus.NOT_FOUND);
+}
+
+function conflict(message: string): AppError {
+  return new AppError(ErrorCode.CONFLICT_STATE, message, HttpStatus.CONFLICT);
+}
+
+function invalid(message: string): AppError {
+  return new AppError(ErrorCode.VALIDATION_FAILED, message, HttpStatus.BAD_REQUEST);
+}

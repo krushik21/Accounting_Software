@@ -127,7 +127,8 @@ All need an admin login and a company that is ready in accounting (409 CONFLICT_
 | Method | Path | Body | Result | Errors |
 |---|---|---|---|---|
 | GET | `/api/masters/settings` | | `{ bankTransferAccountId, chequeAccountId, upiAccountId, defaultCustomerGroupId, defaultTerritoryId, syncStatus (NOT_SET until first saved), syncError, updatedAt }` | 404 no company |
-| PUT | `/api/masters/settings` | any of `{ bankTransferAccountId, chequeAccountId, upiAccountId, defaultCustomerGroupId, defaultTerritoryId }`; omitted fields keep their value; a payment mode never chosen uses the default bank account; Cash always uses the company cash ledger | settings, PENDING | 400 (unknown, disabled or wrong-type entry), 409 (bank account or entry not in accounting yet; company not ready) |
+| PUT | `/api/masters/settings` | any of `{ bankTransferAccountId, chequeAccountId, upiAccountId, defaultCustomerGroupId, defaultTerritoryId, poRequiredForPurchaseInvoice, soRequiredForSalesInvoice, supplierBillNoUnique, gstRoundOffPerComponent, termsAndConditions, msmeUdyamNo, lutNo, printBankAccountId }`; omitted fields keep their value | settings, PENDING | 400 (unknown, disabled or wrong-type entry, invalid Udyam/text), 409 (bank account or entry not in accounting yet; company not ready) |
+| POST | `/api/masters/settings/print-images/{kind}` | `multipart/form-data` (`file`: PNG/JPG ≤ 2 MB), `kind` = `logo` or `signature` | settings with `logoFile`/`signatureFile`, PENDING | 400, 409, 502, 504 |
 | POST | `/api/masters/settings/retry-sync` | | settings | 404, 409 |
 | POST | `/api/masters/lists/import-defaults` | | `{ imported: { CUSTOMER_GROUP: n, ... } }`: accounting's existing leaf groups, territories and enabled units, stored as ERPNEXT_DEFAULT and already synced; safe to repeat | 409 company not ready |
 | GET | `/api/masters/lists/{type}` | | entries; type = CUSTOMER_GROUP, SUPPLIER_GROUP, ITEM_GROUP, TERRITORY, UOM, WAREHOUSE | 400 bad type |
@@ -155,4 +156,162 @@ Service token and `X-Tenant-Id` required. `{ref}` = the backend record id. Each 
 | PUT | `/api/v1/masters/bank-accounts/{ref}` | `{ bankName, accountName, accountNumber, ifsc, branch?, isDefault, isActive, erpLedger?, erpBankAccount? }` (names from the last sync; if they differ from the new names the ledger is renamed with ERPNext's update_account_number and the Bank Account with rename_doc) | `{ erpLedger, erpBankAccount }` | Bank; Account `<accountName> - <ABBR>` under "Bank Accounts - ABBR" (type Bank, INR; disabled when inactive); Bank Account `<accountName> - <bankName>` (is_company_account, bank_account_no, branch_code = IFSC, is_default, disabled; other defaults cleared); Company.default_bank_account when default |
 | PUT | `/api/v1/masters/payment-terms/{ref}` | `{ name, creditDays, isDefault, isActive }` | `{ erpName }` | Payment Term (100%, "Day(s) after invoice date", credit_days); Payment Terms Template with that one row; Company.payment_terms set when default, cleared when no longer default || GET | `/api/v1/masters/lists/defaults` | | `{ CUSTOMER_GROUP: [{name}], SUPPLIER_GROUP, ITEM_GROUP, TERRITORY, UOM: [{name, wholeNumberOnly}] }` | leaf (is_group 0) Customer/Supplier/Item Groups and Territories; enabled UOMs |
 | PUT | `/api/v1/masters/lists/{type}/{ref}` | `{ listType, name, parentName?, wholeNumberOnly, isActive }` | `{ erpName }` | Customer/Supplier/Item Group or Territory (is_group 0, under parent or root; created once, ERPNext has no disabled flag for these), UOM (must_be_whole_number, enabled). Other types 400 |
-| PUT | `/api/v1/masters/settings` | `{ paymentModes?: { bankTransfer?, cheque?, upi? } (ledger names), salesDefaults?: { customerGroup?, territory? } }` | `{ applied: true }` | Mode of Payment Cash → company default_cash_account; Bank Transfer, Cheque, UPI → given ledger (row for this company; Bank Transfer and UPI created as type Bank if missing); Selling Settings customer_group / territory |
+| PUT | `/api/v1/masters/settings` | `{ paymentModes?, salesDefaults?, businessRules?, termsAndConditions?, printDetails? }` | `{ applied: true }` | Mode of Payment, Selling Settings, Buying Settings, Accounts Settings, GST Settings, Terms and Conditions, Company (`enable_perpetual_inventory`, `company_logo`, `show_physical_signature`, `registration_details_for_printing`, `bank_details_for_printing`) |
+| POST | `/api/v1/masters/print-files` | `{ fileName, mimeType, contentBase64 }` | `{ fileUrl }` | Frappe `/api/method/upload_file` attached to `Company` |
+
+## 6. Backend API: suppliers & TDS sections (built 2026-12-16)
+Bearer JWT required on every route.
+
+| Method | Path | Body / Query | Result | Errors |
+|---|---|---|---|---|
+| POST | `/api/tds-sections/import` | | `{ total, imported }`: imports ERPNext Tax Withholding Categories; safe to repeat | 404, 409, 502 |
+| GET | `/api/tds-sections` | | `{ tdsPayableLedger, sections }` with current ERPNext rate rows | 404, 409 |
+| PUT | `/api/tds-sections/ledger` | `{ tdsPayableLedger }` | `{ tdsPayableLedger }` | 400, 404, 409 |
+| GET | `/api/suppliers` | `?search=&supplierGroupId=&gstCategory=&tdsCategoryId=&msmeType=&active=&syncStatus=&page=&pageSize=` | `{ suppliers, total, page, pageSize }` | 400 |
+| GET | `/api/suppliers/:id` | | supplier with addresses, contacts, bankAccounts | 400, 404 |
+| POST | `/api/suppliers` | `{ name, supplierType, supplierGroupId, gstCategory, gstin?, pan?, paymentTermsId?, tdsCategoryId?, reverseCharge?, msmeType?, udyamNo?, notes?, addresses[], contacts? }` | supplier (`code: SUPP-XXXX`, PENDING) | 400, 404, 409 |
+| PATCH | `/api/suppliers/:id` | partial supplier fields (`supplierType`/`gstCategory`/`gstin`/`pan` locked once `isUsed`) | supplier (PENDING) | 400, 404, 409 |
+| POST | `/api/suppliers/:id/disable` | | supplier (`isActive: false`, PENDING) | 400, 404 |
+| POST | `/api/suppliers/:id/enable` | | supplier (`isActive: true`, PENDING) | 400, 404 |
+| POST | `/api/suppliers/:id/retry-sync` | | supplier (PENDING) | 400, 404, 409 |
+| POST | `/api/suppliers/:id/addresses` | `AddressInput` | supplier (PENDING) | 400, 404, 409 |
+| PATCH | `/api/suppliers/:id/addresses/:addressId` | `UpdateSupplierAddressDto` | supplier (PENDING) | 400, 404, 409 |
+| POST | `/api/suppliers/:id/contacts` | `ContactInput` | supplier (PENDING) | 400, 404, 409 |
+| PATCH | `/api/suppliers/:id/contacts/:contactId` | `UpdateSupplierContactDto` | supplier (PENDING) | 400, 404, 409 |
+| GET | `/api/suppliers/:id/bank-accounts` | | bank accounts | 400, 404 |
+| POST | `/api/suppliers/:id/bank-accounts` | `{ bankName, accountHolderName, accountNumber, ifsc, branch?, isDefault? }` | bank account (PENDING) | 400, 404, 409 |
+| PATCH | `/api/suppliers/:id/bank-accounts/:bankAccountId` | partial bank account fields | bank account (PENDING) | 400, 404, 409 |
+| POST | `/api/suppliers/:id/bank-accounts/:bankAccountId/retry-sync` | | bank account (PENDING) | 400, 404, 409 |
+
+## 7. Wrapper API: suppliers & TDS sections (built 2026-12-16)
+Service token and `X-Tenant-Id` required.
+
+| Method | Path | Body | Result |
+|---|---|---|---|
+| GET | `/api/v1/tds-sections` | | `{ sections }` from ERPNext `Tax Withholding Category` |
+| PUT | `/api/v1/tds-sections/{name}/account` | `{ account }` | `{ name, account }` (adds/updates company row in `Tax Withholding Category.accounts`) |
+| PUT | `/api/v1/suppliers/{ref}` | full supplier + addresses + contacts | `{ erpName, addresses: [{ ref, erpName }], contacts: [{ ref, erpName }] }` |
+| PUT | `/api/v1/suppliers/{ref}/bank-accounts/{bankRef}` | `{ supplierErpName, erpBankAccount?, bankName, accountHolderName, accountNumber, ifsc, branch?, isDefault, isActive }` | `{ erpBankAccount }` |
+
+## 8. Backend API: customers (built 2026-12-16)
+Bearer JWT required on every route.
+
+| Method | Path | Body / Query | Result | Errors |
+|---|---|---|---|---|
+| GET | `/api/customers` | `?search=&customerGroupId=&territoryId=&gstCategory=&active=&syncStatus=&page=&pageSize=` | `{ customers, total, page, pageSize }` | 400 |
+| GET | `/api/customers/:id` | | customer with addresses, contacts, bankAccounts | 400, 404 |
+| POST | `/api/customers` | `{ name, customerType, customerGroupId?, territoryId?, gstCategory, gstin?, pan?, paymentTermsId?, creditLimit?, notes?, addresses[], contacts? }` | customer (`code: CUST-XXXX`, PENDING) | 400, 404, 409 |
+| PATCH | `/api/customers/:id` | partial customer fields (`customerType`/`gstCategory`/`gstin`/`pan` locked once `isUsed`) | customer (PENDING) | 400, 404, 409 |
+| POST | `/api/customers/:id/disable` | | customer (`isActive: false`, PENDING) | 400, 404 |
+| POST | `/api/customers/:id/enable` | | customer (`isActive: true`, PENDING) | 400, 404 |
+| POST | `/api/customers/:id/retry-sync` | | customer (PENDING) | 400, 404, 409 |
+| POST | `/api/customers/:id/addresses` | `AddressInput` | customer (PENDING) | 400, 404, 409 |
+| PATCH | `/api/customers/:id/addresses/:addressId` | `UpdateCustomerAddressDto` | customer (PENDING) | 400, 404, 409 |
+| POST | `/api/customers/:id/contacts` | `ContactInput` | customer (PENDING) | 400, 404, 409 |
+| PATCH | `/api/customers/:id/contacts/:contactId` | `UpdateCustomerContactDto` | customer (PENDING) | 400, 404, 409 |
+| GET | `/api/customers/:id/bank-accounts` | | bank accounts | 400, 404 |
+| POST | `/api/customers/:id/bank-accounts` | `{ bankName, accountHolderName, accountNumber, ifsc, branch?, isDefault? }` | bank account (PENDING) | 400, 404, 409 |
+| PATCH | `/api/customers/:id/bank-accounts/:bankAccountId` | partial bank account fields | bank account (PENDING) | 400, 404, 409 |
+| POST | `/api/customers/:id/bank-accounts/:bankAccountId/retry-sync` | | bank account (PENDING) | 400, 404, 409 |
+
+## 9. Wrapper API: customers (built 2026-12-16)
+Service token and `X-Tenant-Id` required.
+
+| Method | Path | Body | Result |
+|---|---|---|---|
+| PUT | `/api/v1/customers/{ref}` | full customer + creditLimit + addresses + contacts | `{ erpName, addresses: [{ ref, erpName }], contacts: [{ ref, erpName }] }` |
+| PUT | `/api/v1/customers/{ref}/bank-accounts/{bankRef}` | `{ customerErpName, erpBankAccount?, bankName, accountHolderName, accountNumber, ifsc, branch?, isDefault, isActive }` | `{ erpBankAccount }` |
+
+## 10. Backend API: purchase & stock (built 2026-12-16)
+Bearer JWT required on every route.
+
+| Method | Path | Body / Query | Result | Errors |
+|---|---|---|---|---|
+| GET / POST | `/api/purchase-orders` | `{ supplierId, orderDate, expectedDate?, paymentTermsId?, notes?, items[] }` | PO (`PO-XXXX`, app-only) | 400, 404, 409 |
+| GET | `/api/purchase-orders/:id` | | PO | 400, 404 |
+| POST | `/api/purchase-orders/:id/submit` / `cancel` | | PO (`SUBMITTED` / `CANCELLED`) | 400, 404, 409 |
+| GET / POST | `/api/purchase-receipts` | `{ supplierId, purchaseOrderId?, warehouseId, receiptDate, supplierChallanNo?, items[] }` | PR (`PR-XXXX`, app-only) | 400, 404, 409 |
+| GET | `/api/purchase-receipts/:id` | | PR | 400, 404 |
+| POST | `/api/purchase-receipts/:id/submit` | | PR (`SUBMITTED`, adds local stock) | 400, 404, 409 |
+| GET / POST | `/api/purchase-returns` | `{ purchaseReceiptId, returnDate, reason?, items[] }` | Purchase Return (`PRET-XXXX`, app-only) | 400, 404, 409 |
+| GET | `/api/purchase-returns/:id` | | Purchase Return | 400, 404 |
+| POST | `/api/purchase-returns/:id/submit` | | Purchase Return (`SUBMITTED`, reduces local stock) | 400, 404, 409 |
+| GET | `/api/stock/balance` | `?itemId=&warehouseId=` | `[{ itemId, warehouseId, uomId, lotNumber, qty }]` | 400 |
+| GET / POST | `/api/purchase-invoices` | `{ supplierId, purchaseOrderId?, purchaseReceiptId?, billNo, billDate, postingDate, paymentTermsId?, applyTds?, tdsCategoryId?, items[] }` | PI (`PINV-XXXX`, computes GST) | 400, 404, 409 |
+| GET | `/api/purchase-invoices/:id` | | PI | 400, 404 |
+| POST | `/api/purchase-invoices/:id/submit` / `retry-sync` | | PI (`SUBMITTED`, PENDING -> ERPNext) | 400, 404, 409 |
+| GET / POST | `/api/debit-notes` | `{ purchaseInvoiceId, postingDate, reason?, items[] }` | Debit Note (`DN-XXXX`) | 400, 404, 409 |
+| GET | `/api/debit-notes/:id` | | Debit Note | 400, 404 |
+| POST | `/api/debit-notes/:id/submit` / `retry-sync` | | Debit Note (`SUBMITTED`, PENDING -> ERPNext) | 400, 404, 409 |
+| GET / POST | `/api/supplier-payments` | `{ supplierId, postingDate, modeOfPayment, bankAccountId?, amount, referenceNo?, referenceDate?, allocations[] }` | Payment (`PAY-XXXX`) | 400, 404, 409 |
+| GET | `/api/supplier-payments/:id` | | Payment | 400, 404 |
+| POST | `/api/supplier-payments/:id/submit` / `retry-sync` | | Payment (`SUBMITTED`, PENDING -> ERPNext) | 400, 404, 409 |
+
+## 11. Wrapper API: purchase (built 2026-12-16)
+Service token and `X-Tenant-Id` required.
+
+| Method | Path | Body | Result |
+|---|---|---|---|
+| PUT | `/api/v1/purchase-invoices/{ref}` | invoice + GST + TDS (`update_stock: 0`) | `{ erpName }` |
+| PUT | `/api/v1/debit-notes/{ref}` | debit note (`is_return: 1`, `return_against`, `update_outstanding_for_self: 0`, `update_stock: 0`) | `{ erpName }` |
+| PUT | `/api/v1/supplier-payments/{ref}` | payment (`Payment Entry`, `Pay`, `Supplier`) | `{ erpName }` |
+
+## 12. Backend API: sales (built 2026-12-16)
+Bearer JWT required on every route.
+
+| Method | Path | Body / Query | Result | Errors |
+|---|---|---|---|---|
+| GET / POST | `/api/sales-orders` | `{ customerId, orderDate, expectedDate?, paymentTermsId?, notes?, items[] }` | SO (`SO-XXXX`, app-only) | 400, 404, 409 |
+| GET | `/api/sales-orders/:id` | | SO | 400, 404 |
+| POST | `/api/sales-orders/:id/submit` / `cancel` | | SO (`SUBMITTED` / `CANCELLED`) | 400, 404, 409 |
+| GET / POST | `/api/delivery-notes` | `{ customerId, salesOrderId?, warehouseId, deliveryDate, items[] }` | DLN (`DLN-XXXX`, app-only) | 400, 404, 409 |
+| GET | `/api/delivery-notes/:id` | | DLN | 400, 404 |
+| POST | `/api/delivery-notes/:id/submit` | | DLN (`SUBMITTED`, deducts local stock) | 400, 404, 409 |
+| GET / POST | `/api/sales-returns` | `{ deliveryNoteId, returnDate, reason?, items[] }` | Sales Return (`SRET-XXXX`, app-only) | 400, 404, 409 |
+| GET | `/api/sales-returns/:id` | | Sales Return | 400, 404 |
+| POST | `/api/sales-returns/:id/submit` | | Sales Return (`SUBMITTED`, adds local stock back) | 400, 404, 409 |
+| GET / POST | `/api/sales-invoices` | `{ customerId, salesOrderId?, deliveryNoteId?, postingDate, paymentTermsId?, items[] }` | SI (`SINV-XXXX`, Draft in ERPNext + Credit Limit check) | 400, 404, 409 |
+| GET | `/api/sales-invoices/:id` | | SI | 400, 404 |
+| POST | `/api/sales-invoices/:id/submit` / `retry-sync` | | SI (`SUBMITTED`, submits ERPNext Draft) | 400, 404, 409 |
+| GET / POST | `/api/credit-notes` | `{ salesInvoiceId, postingDate, reason?, items[] }` | Credit Note (`CN-XXXX`, Draft in ERPNext) | 400, 404, 409 |
+| GET | `/api/credit-notes/:id` | | Credit Note | 400, 404 |
+| POST | `/api/credit-notes/:id/submit` / `retry-sync` | | Credit Note (`SUBMITTED`, submits ERPNext Draft) | 400, 404, 409 |
+| GET / POST | `/api/customer-payments` | `{ customerId, postingDate, modeOfPayment, bankAccountId?, amount, referenceNo?, referenceDate?, allocations[] }` | Payment (`REC-XXXX`) | 400, 404, 409 |
+| GET | `/api/customer-payments/:id` | | Payment | 400, 404 |
+| POST | `/api/customer-payments/:id/submit` / `retry-sync` | | Payment (`SUBMITTED`, PENDING -> ERPNext) | 400, 404, 409 |
+
+## 13. Wrapper API: sales (built 2026-12-16)
+Service token and `X-Tenant-Id` required.
+
+| Method | Path | Body | Result |
+|---|---|---|---|
+| PUT | `/api/v1/sales-invoices/{ref}` | invoice + GST (`update_stock: 0`, supports `DRAFT` -> `SUBMITTED`) | `{ erpName, subtotal, cgstAmount, sgstAmount, igstAmount, totalAmount }` |
+| PUT | `/api/v1/credit-notes/{ref}` | credit note (`is_return: 1`, `return_against`, `update_outstanding_for_self: 0`, `update_stock: 0`, supports `DRAFT` -> `SUBMITTED`) | `{ erpName, subtotal, cgstAmount, sgstAmount, igstAmount, totalAmount }` |
+| PUT | `/api/v1/customer-payments/{ref}` | payment (`Payment Entry`, `Receive`, `Customer`) | `{ erpName }` |
+
+## 14. Backend API: accounting & GST reports (built 2026-12-16)
+Bearer JWT required on every route.
+
+| Method | Path | Query | Result | Errors |
+|---|---|---|---|---|
+| GET | `/api/reports/purchase-register` | `?fromDate=&toDate=` | `{ summary, invoices, debitNotes }` | 400 |
+| GET | `/api/reports/sales-register` | `?fromDate=&toDate=` | `{ summary, invoices, creditNotes }` | 400 |
+| GET | `/api/reports/party-outstanding` | `?partyType=CUSTOMER|SUPPLIER` | `{ totalReceivable, totalPayable, receivables, payables }` | 400 |
+| GET | `/api/reports/stock-summary` | `?itemId=&warehouseId=` | `[{ item, warehouse, uom, lotNumber, qty }]` | 400 |
+| GET | `/api/reports/trial-balance` | `?fromDate=&toDate=` | `{ columns, result }` (from ERPNext) | 400, 404, 409, 502 |
+| GET | `/api/reports/profit-and-loss` | `?fromDate=&toDate=` | `{ columns, result }` (from ERPNext) | 400, 404, 409, 502 |
+| GET | `/api/reports/balance-sheet` | `?fromDate=&toDate=` | `{ columns, result }` (from ERPNext) | 400, 404, 409, 502 |
+| GET | `/api/reports/general-ledger` | `?fromDate=&toDate=&partyType=&party=` | `{ columns, result }` (from ERPNext) | 400, 404, 409, 502 |
+| GET | `/api/reports/gst/gstr-1` | `?fromDate=&toDate=` | `{ b2b, b2c, cdnr, hsnSummary }` | 400 |
+| GET | `/api/reports/gst/gstr-3b` | `?fromDate=&toDate=` | `{ outwardSupplies, eligibleItc, inwardReverseCharge, netTaxPayable }` | 400 |
+| GET | `/api/reports/gst/hsn-summary` | `?fromDate=&toDate=` | `{ outward, inward }` | 400 |
+
+## 15. Wrapper API: accounting reports (built 2026-12-16)
+Service token and `X-Tenant-Id` required.
+
+| Method | Path | Query | Result |
+|---|---|---|---|
+| GET | `/api/v1/reports/accounting/trial-balance` | `?fromDate=&toDate=` | `{ columns, result }` |
+| GET | `/api/v1/reports/accounting/profit-and-loss` | `?fromDate=&toDate=` | `{ columns, result }` |
+| GET | `/api/v1/reports/accounting/balance-sheet` | `?fromDate=&toDate=` | `{ columns, result }` |
+| GET | `/api/v1/reports/accounting/general-ledger` | `?fromDate=&toDate=&partyType=&party=` | `{ columns, result }` |

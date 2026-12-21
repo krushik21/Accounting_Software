@@ -1,0 +1,47 @@
+import type { DocKind } from './config';
+import type { DocLine, TradeDoc } from './types';
+
+export const num = (v: number | string | null | undefined): number => Number(v ?? 0) || 0;
+
+/** Quantities have up to 3 decimals; trim float noise from subtractions. */
+export const qtyRound = (n: number): number => Math.round(n * 1000) / 1000;
+
+export function todayIso(): string {
+  const d = new Date();
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+export function partyOf(d: TradeDoc): string {
+  const p = d.supplier ?? d.customer;
+  return p ? `${p.name ?? ''}${p.code ? ` (${p.code})` : ''}` : '—';
+}
+
+export function docDate(d: TradeDoc, kind: DocKind): string | undefined {
+  return d[kind.dateField] as string | undefined;
+}
+
+export function docAmount(d: TradeDoc): number {
+  return num(d.totalAmount ?? d.amount);
+}
+
+/** A document that has left DRAFT and is not cancelled has been "submitted" (it counts in books or stock). */
+export const isLive = (d: TradeDoc) => d.status !== 'DRAFT' && d.status !== 'CANCELLED';
+
+/** How much of a line is still open to be copied into the next document. */
+export function pendingQty(line: DocLine, field: keyof DocLine): number {
+  return qtyRound(num(line.qty) - num(line[field] as number | string | undefined));
+}
+
+export function isPositiveQty(text: string): boolean {
+  return /^\d{1,11}(\.\d{1,3})?$/.test(text.trim()) && Number(text) > 0;
+}
+
+export function isRate(text: string): boolean {
+  return /^\d{1,11}(\.\d{1,2})?$/.test(text.trim());
+}
+
+/** True when some line still has quantity that no bill / invoice (even a draft) has taken. */
+export function hasUnbilled(d: TradeDoc): boolean {
+  return (d.items ?? []).some((l) => pendingQty(l, 'billedQty') > 0);
+}

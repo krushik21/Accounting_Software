@@ -138,6 +138,16 @@ export class FakeErpNext {
         return String(doc.attribute_name);
       case 'GST HSN Code':
         return String(doc.hsn_code);
+      case 'Terms and Conditions':
+        return String(doc.title);
+      case 'Supplier':
+        return String(doc.supplier_name);
+      case 'Customer':
+        return String(doc.customer_name);
+      case 'Purchase Invoice':
+      case 'Sales Invoice':
+      case 'Payment Entry':
+        return `${doctype}-${++this.seq}`;
       default:
         return String(doc.company_name ?? doc.year ?? `${doctype}-${++this.seq}`);
     }
@@ -175,5 +185,11 @@ export class FakeErpNext {
     Object.assign(cur, patch);
     this.writes.push(`update:${doctype}:${name}`);
     return cur as unknown as T;
+  }
+
+  async deleteDoc(doctype: string, name: string): Promise<void> {
+    this.maybeFail(`delete:${doctype}`);
+    if (!this.table(doctype).delete(name)) throw new WrapperError(ErrorCode.NOT_FOUND, 'not found', 404);
+    this.writes.push(`delete:${doctype}:${name}`);
   }
 }

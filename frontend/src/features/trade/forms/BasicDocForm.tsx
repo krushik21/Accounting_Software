@@ -1,0 +1,562 @@
+'use client';
+
+import { useMemo, useState } from 'react';
+import { ErrorBanner } from '@/components/forms/ErrorBanner';
+import { FormActions } from '@/components/forms/FormActions';
+import { FormField } from '@/components/forms/FormField';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Drawer, DrawerForm } from '@/components/ui/drawer';
+import { Input } from '@/components/ui/input';
+import { Select } from '@/components/ui/select';
+import { Textarea } from '@/components/ui/textarea';
+import { formatDate } from '@/lib/date';
+import { toast } from '@/lib/toast';
+import { ApiClientError } from '@/services/api/api-error';
+import { KINDS, type DocKind } from '../config';
+import { useCreateDoc } from '../hooks';
+import { docDate, hasUnbilled, isLive, num, pendingQty, todayIso } from '../lib';
+import { useLookups, useSourceDocs } from '../lookups';
+import type { DocLine, TradeDoc } from '../types';
+import { blankLine, checkLines, LinesEditor, newKey, type FormLine } from './LinesEditor';
+
+/** Order, goods receipt / delivery, and bill / invoice: a party, dates, optional source, and item lines. */
+export function BasicDocForm({
+  kind,
+  open,
+  onClose,
+}: {
+  kind: DocKind;
+  open: boolean;
+  onClose: () => void;
+}) {
+  const side = kind.side;
+  const purchase = side === 'purchase';
+  const isOrder = kind.key === 'order';
+  const isMove = kind.key === 'movement';
+  const isInvoice = kind.key === 'invoice';
+
+  const moveKind = KINDS[side].find((k) => k.key === 'movement')!;
+  const orderKind = KINDS[side].find((k) => k.key === 'order')!;
+  const lk = useLookups(side, purchase && isInvoice);
+  const orders = useSourceDocs(side, 'order', !isOrder);
+  const moves = useSourceDocs(side, 'movement', isInvoice);
+  const create = useCreateDoc(kind);
+
+  const [dirty, setDirty] = useState(false);
+  const [err, setErr] = useState<Record<string, string>>({});
+  const [serverError, setServerError] = useState<ApiClientError | null>(null);
+  const [f, setF] = useState({
+    partyId: '',
+    date: todayIso(),
+    expectedDate: '',
+    billNo: '',
+    billDate: todayIso(),
+    termsId: '',
+    warehouseId: '',
+    challan: '',
+    notes: '',
+    orderIds: [] as string[],
+    moveIds: [] as string[],
+    applyTds: false,
+    tdsCategoryId: '',
+    reverseCharge: false,
+  });
+  const [lines, setLines] = useState<FormLine[]>([blankLine()]);
+  const [copied, setCopied] = useState(false);
+  const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => {
+    setDirty(true);
+    setF((p) => ({ ...p, [k]: v }));
+    setErr((e) => ({ ...e, [k]: '' }));
+  };
+
+  const partyLabel = purchase ? 'Supplier' : 'Customer';
+  const openOrders = useMemo(
+    () =>
+      (orders.data ?? []).filter(
+        (o) =>
+          isLive(o) &&
+          // a receipt / delivery only makes sense while goods are still pending; a bill can follow a fully received order
+          (isInvoice || o.status === 'SUBMITTED' || o.status.startsWith('PARTIALLY_')) &&
+          // a bill can follow a received order, but not one that is already billed in full
+          (!isInvoice || hasUnbilled(o)) &&
+          (!f.partyId || (o.supplier ?? o.customer)?.id === f.partyId),
+      ),
+    [orders.data, f.partyId, isInvoice],
+  );
+  const liveMoves = useMemo(
+    () =>
+      (moves.data ?? []).filter(
+        (m) =>
+          isLive(m) &&
+          hasUnbilled(m) &&
+          (!f.partyId || (m.supplier ?? m.customer)?.id === f.partyId),
+      ),
+    [moves.data, f.partyId],
+  );
+
+  /** The still-pending lines of one source document, each tied to the line it came from. */
+  function linesFrom(doc: TradeDoc, srcKey: 'order' | 'move'): FormLine[] {
+    const billed: keyof DocLine = 'billedQty';
+    const done: keyof DocLine = purchase ? 'receivedQty' : 'deliveredQty';
+    return (doc.items ?? [])
+      .map((l): FormLine => {
+        // an order line is "pending" for a receipt by what was received; for a bill, by what was billed
+        const pend =
+          srcKey === 'order' ? pendingQty(l, isInvoice ? billed : done) : pendingQty(l, billed);
+        const links: Record<string, string> = {};
+        if (srcKey === 'order') links[purchase ? 'poItemId' : 'soItemId'] = l.id;
+        else {
+          links[purchase ? 'prItemId' : 'dlnItemId'] = l.id;
+          const orderLink = (l as unknown as Record<string, string | null>)[
+            purchase ? 'poItemId' : 'soItemId'
+          ];
+          if (orderLink) links[purchase ? 'poItemId' : 'soItemId'] = orderLink;
+        }
+        return {
+          key: newKey(),
+          itemId: l.itemId,
+          uomId: l.uomId,
+          qty: pend > 0 ? String(pend) : '',
+          rate: l.rate != null ? String(l.rate) : '',
+          lotNumber: l.lotNumber ?? '',
+          links,
+          max: pend,
+        };
+      })
+      .filter((l) => (l.max ?? 0) > 0);
+  }
+
+  /** Lines come from the chosen receipts / deliveries (one bill may cover several), else from the chosen orders. */
+  function applySources(orderIds: string[], moveIds: string[]) {
+    const picked = moveIds
+      .map((id) => liveMoves.find((x) => x.id === id))
+      .filter((m): m is TradeDoc => Boolean(m));
+    const chosenOrders = orderIds
+      .map((id) => openOrders.find((x) => x.id === id))
+      .filter((o): o is TradeDoc => Boolean(o));
+    const next = picked.length
+      ? picked.flatMap((m) => linesFrom(m, 'move'))
+      : chosenOrders.flatMap((o) => linesFrom(o, 'order'));
+    setLines(next.length ? next : [blankLine()]);
+    setCopied(next.length > 0);
+    if (!next.length && (picked.length || chosenOrders.length))
+      toast.info('Nothing is pending on that document');
+    setDirty(true);
+  }
+
+  const toggleOrder = (id: string) => {
+    const orderIds = f.orderIds.includes(id)
+      ? f.orderIds.filter((x) => x !== id)
+      : [...f.orderIds, id];
+    set('orderIds', orderIds);
+    applySources(orderIds, f.moveIds);
+    const o = openOrders.find((x) => x.id === id);
+    if (o?.paymentTerms?.id && !f.termsId) set('termsId', o.paymentTerms.id);
+  };
+  const toggleMove = (id: string) => {
+    const moveIds = f.moveIds.includes(id) ? f.moveIds.filter((x) => x !== id) : [...f.moveIds, id];
+    set('moveIds', moveIds);
+    applySources(f.orderIds, moveIds);
+  };
+  const clearSource = () => {
+    setCopied(false);
+    setLines([blankLine()]);
+  };
+
+  const submit: React.FormEventHandler = (e) => {
+    e.preventDefault();
+    setServerError(null);
+    const errors: Record<string, string> = {};
+    if (!f.partyId) errors.partyId = `Select a ${partyLabel.toLowerCase()}`;
+    if (!f.date) errors.date = 'Enter the date';
+    if (isMove && !f.warehouseId) errors.warehouseId = 'Select the warehouse';
+    if (purchase && isInvoice) {
+      if (!f.billNo.trim()) errors.billNo = "Enter the supplier's bill number";
+      if (!f.billDate) errors.billDate = 'Enter the bill date';
+      if (f.applyTds && !f.tdsCategoryId) errors.tdsCategoryId = 'Select the TDS section';
+    }
+    if (isInvoice && lk.settings) {
+      if (
+        purchase &&
+        lk.settings.poRequiredForPurchaseInvoice &&
+        !f.orderIds.length &&
+        !f.moveIds.length
+      )
+        errors.orderId = 'Company setting: a purchase order is required for a bill';
+      if (
+        !purchase &&
+        lk.settings.soRequiredForSalesInvoice &&
+        !f.orderIds.length &&
+        !f.moveIds.length
+      )
+        errors.orderId = 'Company setting: a sales order is required for an invoice';
+    }
+    const chk = checkLines(lines, {
+      needRate: true,
+      needLot: (id) => Boolean(isMove && lk.items.find((i) => i.id === id)?.trackLots),
+    });
+    setLines(chk.lines);
+    setErr(errors);
+    if (Object.keys(errors).length || !chk.ok) {
+      toast.error('The form is not saved yet: please fix the highlighted fields');
+      return;
+    }
+
+    const party = purchase ? { supplierId: f.partyId } : { customerId: f.partyId };
+    const items = chk.lines.map((l) => ({
+      itemId: l.itemId,
+      uomId: l.uomId,
+      qty: Number(l.qty),
+      rate: Number(l.rate),
+      ...(isMove || isInvoice ? l.links : {}),
+      ...(isMove && l.lotNumber.trim() ? { lotNumber: l.lotNumber.trim() } : {}),
+    }));
+    const orderKey = purchase ? 'purchaseOrderId' : 'salesOrderId';
+    const moveKey = purchase ? 'purchaseReceiptId' : 'deliveryNoteId';
+    const body: Record<string, unknown> = { ...party, items, notes: f.notes.trim() || undefined };
+    if (isOrder) {
+      Object.assign(body, {
+        orderDate: f.date,
+        expectedDate: f.expectedDate || undefined,
+        paymentTermsId: f.termsId || undefined,
+      });
+    } else if (isMove) {
+      Object.assign(body, {
+        [purchase ? 'receiptDate' : 'deliveryDate']: f.date,
+        warehouseId: f.warehouseId,
+        // the header link names one order; with several, every line still points at its own order line
+        [orderKey]: f.orderIds.length === 1 ? f.orderIds[0] : undefined,
+        ...(purchase ? { supplierChallanNo: f.challan.trim() || undefined } : {}),
+      });
+    } else {
+      Object.assign(body, {
+        postingDate: f.date,
+        paymentTermsId: f.termsId || undefined,
+        [orderKey]: f.orderIds.length === 1 && !f.moveIds.length ? f.orderIds[0] : undefined,
+        // the header link names one document; with several, every line still points at its own receipt line
+        [moveKey]: f.moveIds.length === 1 ? f.moveIds[0] : undefined,
+        ...(purchase
+          ? {
+              billNo: f.billNo.trim(),
+              billDate: f.billDate,
+              applyTds: f.applyTds,
+              tdsCategoryId: f.applyTds ? f.tdsCategoryId : undefined,
+              isReverseCharge: f.reverseCharge,
+            }
+          : {}),
+      });
+    }
+    create.mutate(body, {
+      onSuccess: () => onClose(),
+      onError: (er) => setServerError(er instanceof ApiClientError ? er : null),
+    });
+  };
+
+  const total = lines.reduce((s, l) => s + num(l.qty) * num(l.rate), 0);
+  const dateLabel = isOrder
+    ? 'Order date'
+    : isMove
+      ? purchase
+        ? 'Receipt date'
+        : 'Delivery date'
+      : isInvoice && purchase
+        ? 'Posting date'
+        : 'Invoice date';
+
+  return (
+    <Drawer
+      open={open}
+      onClose={onClose}
+      isDirty={dirty}
+      size="xl"
+      title={`New ${kind.label.toLowerCase()}`}
+      description={kind.help}
+    >
+      <DrawerForm
+        onSubmit={submit}
+        body={
+          <>
+            <ErrorBanner error={serverError} />
+            <div className="grid gap-4 sm:grid-cols-2">
+              <FormField label={partyLabel} htmlFor="partyId" required error={err.partyId}>
+                <Select
+                  id="partyId"
+                  value={f.partyId}
+                  onChange={(e) => {
+                    set('partyId', e.target.value);
+                    set('orderIds', []);
+                    set('moveIds', []);
+                    clearSource();
+                  }}
+                >
+                  <option value="">Select {partyLabel.toLowerCase()}</option>
+                  {lk.parties.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name} ({p.code})
+                    </option>
+                  ))}
+                </Select>
+              </FormField>
+              <FormField label={dateLabel} htmlFor="date" required error={err.date}>
+                <Input
+                  id="date"
+                  type="date"
+                  value={f.date}
+                  onChange={(e) => set('date', e.target.value)}
+                />
+              </FormField>
+
+              {isOrder ? (
+                <FormField label="Expected date" htmlFor="expectedDate">
+                  <Input
+                    id="expectedDate"
+                    type="date"
+                    value={f.expectedDate}
+                    onChange={(e) => set('expectedDate', e.target.value)}
+                  />
+                </FormField>
+              ) : null}
+
+              {isMove ? (
+                <FormField label="Warehouse" htmlFor="warehouseId" required error={err.warehouseId}>
+                  <Select
+                    id="warehouseId"
+                    value={f.warehouseId}
+                    onChange={(e) => set('warehouseId', e.target.value)}
+                  >
+                    <option value="">Select warehouse</option>
+                    {lk.warehouses.map((w) => (
+                      <option key={w.id} value={w.id}>
+                        {w.name}
+                      </option>
+                    ))}
+                  </Select>
+                </FormField>
+              ) : null}
+
+              {isMove && purchase ? (
+                <FormField label="Supplier challan no." htmlFor="challan">
+                  <Input
+                    id="challan"
+                    value={f.challan}
+                    onChange={(e) => set('challan', e.target.value)}
+                  />
+                </FormField>
+              ) : null}
+
+              {!isOrder ? (
+                <FormField
+                  className="sm:col-span-2"
+                  label={purchase ? 'From purchase orders' : 'From sales orders'}
+                  error={err.orderId}
+                  description={
+                    isMove
+                      ? 'Optional. Tick one or more: copies the lines still pending on each order.'
+                      : 'Optional unless your company settings require it. Tick one or more orders.'
+                  }
+                >
+                  <div className="max-h-44 space-y-1 overflow-y-auto rounded-lg border border-slate-200 p-2">
+                    {openOrders.length === 0 ? (
+                      <p className="px-1 py-1 text-sm text-slate-500">
+                        {f.partyId ? 'No open orders for this party.' : 'Select the party first.'}
+                      </p>
+                    ) : null}
+                    {openOrders.map((o) => (
+                      <label
+                        key={o.id}
+                        className="flex cursor-pointer items-center gap-2 rounded px-1 py-1 text-sm text-slate-700 hover:bg-slate-50"
+                      >
+                        <Checkbox
+                          checked={f.orderIds.includes(o.id)}
+                          onChange={() => toggleOrder(o.id)}
+                        />
+                        <span className="font-mono text-xs">{o.code}</span>
+                        <span className="text-slate-500">{formatDate(docDate(o, orderKind))}</span>
+                        <span className="text-slate-500">
+                          · {o.status.replace(/_/g, ' ').toLowerCase()}
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                </FormField>
+              ) : null}
+
+              {isInvoice ? (
+                <FormField
+                  className="sm:col-span-2"
+                  label={purchase ? 'From purchase receipts' : 'From delivery notes'}
+                  description="Optional. Tick one or more: the bill covers only goods received / delivered and not yet billed."
+                >
+                  <div className="max-h-44 space-y-1 overflow-y-auto rounded-lg border border-slate-200 p-2">
+                    {liveMoves.length === 0 ? (
+                      <p className="px-1 py-1 text-sm text-slate-500">
+                        {f.partyId
+                          ? 'Nothing left to bill for this party.'
+                          : 'Select the party first.'}
+                      </p>
+                    ) : null}
+                    {liveMoves.map((m) => (
+                      <label
+                        key={m.id}
+                        className="flex cursor-pointer items-center gap-2 rounded px-1 py-1 text-sm text-slate-700 hover:bg-slate-50"
+                      >
+                        <Checkbox
+                          checked={f.moveIds.includes(m.id)}
+                          onChange={() => toggleMove(m.id)}
+                        />
+                        <span className="font-mono text-xs">{m.code}</span>
+                        <span className="text-slate-500">{formatDate(docDate(m, moveKind))}</span>
+                        <span className="text-slate-500">
+                          · {m.items?.filter((l) => pendingQty(l, 'billedQty') > 0).length ?? 0}{' '}
+                          line(s) to bill
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                </FormField>
+              ) : null}
+
+              {isInvoice && purchase ? (
+                <>
+                  <FormField label="Supplier bill no." htmlFor="billNo" required error={err.billNo}>
+                    <Input
+                      id="billNo"
+                      value={f.billNo}
+                      onChange={(e) => set('billNo', e.target.value)}
+                    />
+                  </FormField>
+                  <FormField
+                    label="Supplier bill date"
+                    htmlFor="billDate"
+                    required
+                    error={err.billDate}
+                  >
+                    <Input
+                      id="billDate"
+                      type="date"
+                      value={f.billDate}
+                      onChange={(e) => set('billDate', e.target.value)}
+                    />
+                  </FormField>
+                </>
+              ) : null}
+
+              {!isMove ? (
+                <FormField label="Payment terms" htmlFor="termsId">
+                  <Select
+                    id="termsId"
+                    value={f.termsId}
+                    onChange={(e) => set('termsId', e.target.value)}
+                  >
+                    <option value="">Party default</option>
+                    {lk.terms.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.name}
+                      </option>
+                    ))}
+                  </Select>
+                </FormField>
+              ) : null}
+            </div>
+
+            {isInvoice && purchase ? (
+              <div className="space-y-3 rounded-lg border border-slate-200 bg-slate-50/70 p-4">
+                <label className="flex items-center gap-2 text-sm text-slate-700">
+                  <Checkbox
+                    checked={f.reverseCharge}
+                    onChange={(e) => set('reverseCharge', e.target.checked)}
+                  />
+                  <span>
+                    Reverse charge: you pay the GST on this bill yourself (supplier did not charge
+                    it)
+                  </span>
+                </label>
+                <label className="flex items-center gap-2 text-sm text-slate-700">
+                  <Checkbox
+                    checked={f.applyTds}
+                    onChange={(e) => set('applyTds', e.target.checked)}
+                  />
+                  <span>
+                    Deduct TDS: keep back part of the payment and pay it to the government for the
+                    supplier
+                  </span>
+                </label>
+                {f.applyTds ? (
+                  <FormField
+                    label="TDS section"
+                    htmlFor="tdsCategoryId"
+                    required
+                    error={err.tdsCategoryId}
+                  >
+                    <Select
+                      id="tdsCategoryId"
+                      value={f.tdsCategoryId}
+                      onChange={(e) => set('tdsCategoryId', e.target.value)}
+                    >
+                      <option value="">Select section</option>
+                      {lk.tdsSections.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.name}
+                        </option>
+                      ))}
+                    </Select>
+                  </FormField>
+                ) : null}
+              </div>
+            ) : null}
+
+            <section className="space-y-2">
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-semibold text-slate-800">Items</h3>
+                {copied ? (
+                  <span className="text-xs text-slate-500">
+                    Copied from the source: you can lower a quantity, not raise it above what is
+                    pending.
+                  </span>
+                ) : null}
+              </div>
+              <LinesEditor
+                lines={lines}
+                onChange={(l) => {
+                  setDirty(true);
+                  setLines(l);
+                }}
+                items={lk.items}
+                uoms={lk.uoms}
+                side={side}
+                showLot={isMove}
+                lockedItems={copied}
+              />
+              <p className="text-right text-sm text-slate-600">
+                Items total before GST:{' '}
+                <strong>
+                  ₹
+                  {total.toLocaleString('en-IN', {
+                    minimumFractionDigits: 2,
+                    maximumFractionDigits: 2,
+                  })}
+                </strong>
+              </p>
+            </section>
+
+            <FormField label="Notes" htmlFor="notes">
+              <Textarea
+                id="notes"
+                value={f.notes}
+                maxLength={500}
+                onChange={(e) => set('notes', e.target.value)}
+              />
+            </FormField>
+          </>
+        }
+        footer={
+          <FormActions
+            onCancel={onClose}
+            submitLabel="Save as draft"
+            isSubmitting={create.isPending}
+          />
+        }
+      />
+    </Drawer>
+  );
+}

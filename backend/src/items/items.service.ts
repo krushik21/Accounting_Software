@@ -51,6 +51,7 @@ export function itemView(i: ItemRow) {
     hsnCode: { id: i.hsnCode.id, code: i.hsnCode.code, description: i.hsnCode.description },
     gstToday: ratesOn(i.hsnCode.rates.map(fromDb), todayIso()),
     canBuy: i.canBuy,
+    itcBlocked: i.itcBlocked,
     canSell: i.canSell,
     hasVariants: i.hasVariants,
     variantOf: i.variantOf
@@ -90,6 +91,7 @@ export const INHERITED_FIELDS = [
   'stockUomId',
   'hsnCodeId',
   'canBuy',
+  'itcBlocked',
   'canSell',
   'trackLots',
 ] as const;
@@ -118,7 +120,11 @@ export class ItemsService {
             ],
           }
         : {}),
-      ...(q.itemGroupId ? { itemGroupId: q.itemGroupId } : {}),
+      ...(q.itemGroupIds?.length
+        ? { itemGroupId: { in: q.itemGroupIds } }
+        : q.itemGroupId
+          ? { itemGroupId: q.itemGroupId }
+          : {}),
       ...(q.itemType ? { itemType: q.itemType as 'GOODS' | 'SERVICE' } : {}),
       ...(q.kind === 'MAIN' ? { hasVariants: true } : {}),
       ...(q.kind === 'VARIANT' ? { variantOfId: { not: null } } : {}),
@@ -154,10 +160,11 @@ export class ItemsService {
       checkServiceRules(dto.itemType, isMain, !!dto.trackLots);
       if (isMain) await this.requireAttributes(tx, dto.attributeIds!);
       const units = await this.checkUnits(tx, dto.units ?? [], stockUomId);
+      const itemCode = dto.itemCode || (await this.nextItemCode(tx, company.id));
       const item = await tx.item.create({
         data: {
           companyId: company.id,
-          itemCode: dto.itemCode,
+          itemCode,
           itemName: dto.itemName,
           description: dto.description || null,
           itemType: dto.itemType,
@@ -165,6 +172,7 @@ export class ItemsService {
           stockUomId,
           hsnCodeId: dto.hsnCodeId,
           canBuy: dto.canBuy ?? true,
+          itcBlocked: dto.itcBlocked ?? false,
           canSell: dto.canSell ?? true,
           hasVariants: isMain,
           trackLots: !!dto.trackLots,
@@ -266,6 +274,7 @@ export class ItemsService {
         stockUomId,
         ...(dto.hsnCodeId !== undefined ? { hsnCodeId: dto.hsnCodeId } : {}),
         ...(dto.canBuy !== undefined ? { canBuy: dto.canBuy } : {}),
+        ...(dto.itcBlocked !== undefined ? { itcBlocked: dto.itcBlocked } : {}),
         ...(dto.canSell !== undefined ? { canSell: dto.canSell } : {}),
         ...(dto.trackLots !== undefined ? { trackLots: dto.trackLots } : {}),
         ...(dto.standardSellingRate !== undefined
@@ -290,6 +299,7 @@ export class ItemsService {
           stockUomId: updated.stockUomId,
           hsnCodeId: updated.hsnCodeId,
           canBuy: updated.canBuy,
+          itcBlocked: updated.itcBlocked,
           canSell: updated.canSell,
           trackLots: updated.trackLots,
         } satisfies Record<(typeof INHERITED_FIELDS)[number], unknown>;
@@ -413,6 +423,7 @@ export class ItemsService {
             stockUomId: main.stockUomId,
             hsnCodeId: main.hsnCodeId,
             canBuy: main.canBuy,
+            itcBlocked: main.itcBlocked,
             canSell: main.canSell,
             trackLots: main.trackLots,
             variantOfId: main.id,
@@ -494,6 +505,19 @@ export class ItemsService {
   }
 
   // ---------------- helpers ----------------
+
+  private async nextItemCode(db: Db, companyId: string): Promise<string> {
+    let seq = (await db.item.count({ where: { companyId } })) + 1;
+    while (true) {
+      const candidate = `ITEM-${String(seq).padStart(4, '0')}`;
+      const exists = await db.item.findFirst({
+        where: { companyId, itemCode: candidate },
+        select: { id: true },
+      });
+      if (!exists) return candidate;
+      seq += 1;
+    }
+  }
 
   private async load(db: Db, id: string): Promise<ItemRow> {
     const i = await db.item.findUnique({ where: { id }, include });
@@ -609,6 +633,7 @@ function changedFields(cur: ItemRow, dto: UpdateItemDto): string[] {
     'stockUomId',
     'hsnCodeId',
     'canBuy',
+    'itcBlocked',
     'canSell',
     'trackLots',
   ] as const;

@@ -1,0 +1,230 @@
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Type } from 'class-transformer';
+import {
+  IsArray,
+  IsBoolean,
+  IsIn,
+  IsNumber,
+  IsOptional,
+  IsString,
+  Min,
+  ValidateNested,
+} from 'class-validator';
+
+export class SalesInvoiceLineDto {
+  @ApiProperty()
+  @IsString()
+  itemCode!: string;
+
+  @ApiProperty()
+  @IsString()
+  uom!: string;
+
+  @ApiProperty()
+  @IsNumber()
+  @Min(0.001)
+  qty!: number;
+
+  @ApiProperty()
+  @IsNumber()
+  @Min(0)
+  rate!: number;
+}
+
+export class SalesInvoiceDto {
+  @ApiPropertyOptional({ nullable: true })
+  @IsOptional()
+  @IsString()
+  erpName?: string | null;
+
+  @ApiProperty()
+  @IsString()
+  code!: string;
+
+  @ApiProperty()
+  @IsString()
+  customerErpName!: string;
+
+  @ApiProperty({ example: '2026-12-16' })
+  @IsString()
+  postingDate!: string;
+
+  @ApiPropertyOptional({ nullable: true })
+  @IsOptional()
+  @IsString()
+  paymentTerms?: string | null;
+
+  @ApiPropertyOptional({ description: 'GST state code of the place of supply; 96 = export' })
+  @IsOptional()
+  @IsString()
+  placeOfSupply?: string | null;
+
+  @ApiPropertyOptional({ description: 'Zero-rated export under LUT' })
+  @IsOptional()
+  @IsBoolean()
+  isExport?: boolean;
+
+  @ApiProperty()
+  @IsNumber()
+  @Min(0)
+  cgstAmount!: number;
+
+  @ApiProperty()
+  @IsNumber()
+  @Min(0)
+  sgstAmount!: number;
+
+  @ApiProperty()
+  @IsNumber()
+  @Min(0)
+  igstAmount!: number;
+
+  @ApiProperty({ enum: ['DRAFT', 'SUBMITTED', 'CANCELLED'] })
+  @IsIn(['DRAFT', 'SUBMITTED', 'CANCELLED'])
+  status!: 'DRAFT' | 'SUBMITTED' | 'CANCELLED';
+
+  @ApiProperty({ type: [SalesInvoiceLineDto] })
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => SalesInvoiceLineDto)
+  items!: SalesInvoiceLineDto[];
+}
+
+export class CreditNoteDto {
+  @ApiPropertyOptional({ nullable: true })
+  @IsOptional()
+  @IsString()
+  erpName?: string | null;
+
+  @ApiProperty()
+  @IsString()
+  code!: string;
+
+  @ApiProperty()
+  @IsString()
+  returnAgainstErpName!: string;
+
+  @ApiProperty()
+  @IsString()
+  customerErpName!: string;
+
+  @ApiProperty({ example: '2026-12-16' })
+  @IsString()
+  postingDate!: string;
+
+  @ApiPropertyOptional({ nullable: true })
+  @IsOptional()
+  @IsString()
+  reason?: string | null;
+
+  @ApiPropertyOptional({ nullable: true, description: 'Place of supply copied from the invoice' })
+  @IsOptional()
+  @IsString()
+  placeOfSupply?: string | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsBoolean()
+  isExport?: boolean;
+
+  @ApiProperty()
+  @IsNumber()
+  @Min(0)
+  cgstAmount!: number;
+
+  @ApiProperty()
+  @IsNumber()
+  @Min(0)
+  sgstAmount!: number;
+
+  @ApiProperty()
+  @IsNumber()
+  @Min(0)
+  igstAmount!: number;
+
+  @ApiProperty({ enum: ['DRAFT', 'SUBMITTED', 'CANCELLED'] })
+  @IsIn(['DRAFT', 'SUBMITTED', 'CANCELLED'])
+  status!: 'DRAFT' | 'SUBMITTED' | 'CANCELLED';
+
+  @ApiProperty({ type: [SalesInvoiceLineDto] })
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => SalesInvoiceLineDto)
+  items!: SalesInvoiceLineDto[];
+}
+
+export class CustomerPaymentAllocationDto {
+  @ApiProperty()
+  @IsString()
+  invoiceErpName!: string;
+
+  @ApiProperty()
+  @IsNumber()
+  @Min(0.01)
+  allocatedAmount!: number;
+
+  @ApiPropertyOptional({ description: 'TDS the customer deducted on this invoice' })
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  tdsAmount?: number;
+}
+
+export class CustomerPaymentDto {
+  @ApiPropertyOptional({ nullable: true })
+  @IsOptional()
+  @IsString()
+  erpName?: string | null;
+
+  @ApiProperty()
+  @IsString()
+  code!: string;
+
+  @ApiProperty()
+  @IsString()
+  customerErpName!: string;
+
+  @ApiProperty({ example: '2026-12-16' })
+  @IsString()
+  postingDate!: string;
+
+  @ApiProperty({ example: 'Bank Transfer' })
+  @IsString()
+  modeOfPayment!: string;
+
+  @ApiPropertyOptional({ nullable: true })
+  @IsOptional()
+  @IsString()
+  bankLedger?: string | null;
+
+  @ApiProperty()
+  @IsNumber()
+  @Min(0.01)
+  amount!: number;
+
+  @ApiPropertyOptional({ nullable: true })
+  @IsOptional()
+  @IsString()
+  referenceNo?: string | null;
+
+  @ApiPropertyOptional({ nullable: true })
+  @IsOptional()
+  @IsString()
+  referenceDate?: string | null;
+
+  @ApiPropertyOptional({ description: 'Total TDS the customer deducted (not cash received)' })
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  tdsAmount?: number;
+
+  @ApiProperty({ enum: ['SUBMITTED', 'CANCELLED'] })
+  @IsIn(['SUBMITTED', 'CANCELLED'])
+  status!: 'SUBMITTED' | 'CANCELLED';
+
+  @ApiProperty({ type: [CustomerPaymentAllocationDto] })
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => CustomerPaymentAllocationDto)
+  allocations!: CustomerPaymentAllocationDto[];
+}

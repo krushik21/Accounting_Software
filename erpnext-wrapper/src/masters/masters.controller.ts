@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Put, Req } from '@nestjs/common';
+import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Put, Req } from '@nestjs/common';
 import { ApiBearerAuth, ApiHeader, ApiOperation, ApiTags } from '@nestjs/swagger';
 import {
   ApiEngineErrors,
@@ -8,7 +8,13 @@ import {
 } from '../common/api-responses.js';
 import type { AuthedRequest } from '../auth/service-auth.guard.js';
 import { tenantOf } from '../companies/companies.controller.js';
-import { BankAccountDto, ListEntryDto, PaymentTermsDto, SettingsDto } from './dto/masters.dto.js';
+import {
+  BankAccountDto,
+  ListEntryDto,
+  PaymentTermsDto,
+  SettingsDto,
+  UploadPrintFileDto,
+} from './dto/masters.dto.js';
 import { MastersService } from './masters.service.js';
 
 @ApiTags('masters')
@@ -103,12 +109,22 @@ export class MastersController {
 
   @ApiOperation({
     summary:
-      'Payment mode ledgers (Cash, Bank Transfer, Cheque, UPI) and sales defaults – REQ-MST-003, 005',
+      'Payment mode ledgers, sales defaults, business rules, T&C, and print details – REQ-MST-003, 005..008',
   })
-  @ApiSuccess(200, 'Payment modes and sales defaults applied', { applied: true })
+  @ApiSuccess(200, 'Settings applied', { applied: true })
   @ApiEngineErrors()
   @Put('settings')
   settings(@Req() req: AuthedRequest, @Body() dto: SettingsDto) {
     return this.masters.applySettings(tenantOf(req), dto);
+  }
+
+  @ApiOperation({
+    summary: 'Upload a logo or signature image to ERPNext File store – REQ-MST-008',
+  })
+  @ApiSuccess(201, 'File uploaded to ERPNext', { fileUrl: '/files/company-logo.png' })
+  @ApiEngineErrors()
+  @Post('print-files')
+  uploadPrintFile(@Req() req: AuthedRequest, @Body() dto: UploadPrintFileDto) {
+    return this.masters.uploadPrintFile(tenantOf(req), dto);
   }
 }

@@ -52,6 +52,7 @@ After the site exists, run `./scripts/create-wrapper-user.sh`. It creates `WRAPP
 | Accounts Manager | ERPNext's one-time setup (Accounts Settings, chart of accounts, GST templates); later invoices and payments |
 | Stock Manager | Setup (Stock Settings, warehouses); later stock documents |
 | Sales Manager, Purchase Manager | Setup (Selling/Buying settings, price lists); later sales and purchase flows |
+| Sales Master Manager, Purchase Master Manager | Customer Group, Territory, Supplier Group, Customer, and Supplier masters |
 | Item Manager | Setup (item groups, UOMs); later items |
 
 Do **not** run ERPNext's setup wizard by hand: the Wrapper runs it once, with the company's details, when the first company is created. Then generate keys: *User → Settings → API Access → Generate Keys*. The key and secret go only into `erpnext-wrapper/.env`, never into the Main Backend or frontend.

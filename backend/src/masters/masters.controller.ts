@@ -10,9 +10,11 @@ import {
   Post,
   Put,
   Req,
+  UseInterceptors,
   BadRequestException,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { ApiBearerAuth, ApiBody, ApiConsumes, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Request } from 'express';
 import { CurrentUser, type AuthUser } from '../auth/auth-user.js';
 import { requestContext } from '../auth/request-context.js';
@@ -27,7 +29,7 @@ import {
   UpdateBankAccountDto,
   UpdatePaymentTermsDto,
 } from './dto/masters.dto.js';
-import { ListsSettingsService } from './lists-settings.service.js';
+import { ListsSettingsService, type UploadedImageFile } from './lists-settings.service.js';
 import { MastersService } from './masters.service.js';
 import { ReadinessService } from './readiness.service.js';
 import { ApiError, ApiNotFound, ApiSuccess, ApiValidationError } from '../common/api-responses.js';
@@ -40,6 +42,9 @@ import {
 } from '../common/api-examples.js';
 
 const uuid = new ParseUUIDPipe({ version: '4' });
+const printImageKind = new ParseEnumPipe({ logo: 'logo', signature: 'signature' }, {
+  exceptionFactory: () => new BadRequestException('kind must be logo or signature'),
+});
 const listType = new ParseEnumPipe(Object.fromEntries(LIST_TYPES.map((t) => [t, t])), {
   exceptionFactory: () =>
     new BadRequestException(`list type must be one of ${LIST_TYPES.join(', ')}`),
@@ -240,11 +245,11 @@ export class MastersController {
     return this.masters.retryPaymentTerms(id);
   }
 
-  // ---- payment modes + sales defaults (REQ-MST-003, 005)
-  @ApiOperation({ summary: 'Payment mode bank accounts and sales defaults' })
+  // ---- payment modes, sales defaults, business rules, T&C, print details (REQ-MST-003, 005..008)
+  @ApiOperation({ summary: 'Payment mode bank accounts, sales defaults, business rules, T&C, and print details' })
   @ApiSuccess(
     200,
-    'Payment mode bank accounts and sales defaults (syncStatus NOT_SET until first saved)',
+    'Company settings (syncStatus NOT_SET until first saved)',
     EX_SETTINGS,
   )
   @ApiNotFound('Company (none set up yet)')
@@ -255,7 +260,7 @@ export class MastersController {
 
   @ApiOperation({
     summary:
-      'Choose the bank account behind Bank Transfer, Cheque and UPI (default bank account if never chosen; Cash uses the cash ledger) and the default customer group and territory. Omitted fields keep their value.',
+      'Update payment modes, sales defaults, business rules (REQ-MST-006), T&C (REQ-MST-007), and invoice print details (REQ-MST-008). Omitted fields keep their value.',
   })
   @ApiSuccess(200, 'Saved; sent to accounting in the background', {
     ...EX_SETTINGS,
@@ -263,7 +268,7 @@ export class MastersController {
   })
   @ApiError(
     400,
-    'Unknown, disabled or wrong-type bank account or list entry (field in details)',
+    'Unknown, disabled or wrong-type bank account or list entry, or invalid Udyam/text field (field in details)',
     'VALIDATION_FAILED',
     'Invalid defaultTerritoryId',
   )
@@ -275,6 +280,36 @@ export class MastersController {
   @Put('settings')
   updateSettings(@CurrentUser() u: AuthUser, @Body() dto: UpdateSettingsDto, @Req() req: Request) {
     return this.lists.updateSettings(u.id, dto, requestContext(req));
+  }
+
+  @ApiOperation({
+    summary: 'Upload company logo or authorised signature image (PNG/JPG, max 2 MB) for GST invoices (REQ-MST-008)',
+  })
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({
+    schema: {
+      type: 'object',
+      required: ['file'],
+      properties: { file: { type: 'string', format: 'binary' } },
+    },
+  })
+  @ApiSuccess(200, 'Image uploaded to accounting and settings queued for sync', {
+    ...EX_SETTINGS,
+    syncStatus: 'PENDING',
+  })
+  @ApiError(400, 'Invalid kind, missing file, unsupported image type, or size > 2 MB', 'VALIDATION_FAILED')
+  @ApiError(409, 'Company is not ready in accounting yet', 'CONFLICT_STATE')
+  @ApiError(502, 'The accounting service could not be reached or answered with an error', 'ACCOUNTING_ENGINE_ERROR')
+  @ApiError(504, 'The accounting service did not answer in time', 'TIMEOUT')
+  @Post('settings/print-images/:kind')
+  @HttpCode(200)
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 2 * 1024 * 1024 } }))
+  uploadPrintImage(
+    @CurrentUser() u: AuthUser,
+    @Param('kind', printImageKind) kind: 'logo' | 'signature',
+    @Req() req: Request & { file?: UploadedImageFile },
+  ) {
+    return this.lists.uploadPrintImage(u.id, kind, req.file, requestContext(req));
   }
 
   @ApiOperation({ summary: 'Retry a failed sync of the settings now' })

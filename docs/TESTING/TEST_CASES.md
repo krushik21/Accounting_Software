@@ -60,6 +60,7 @@ Automated: `backend/test/companies.e2e-spec.ts` (real PostgreSQL, Wrapper replac
 | 2026-12-14 | main 25f147b, iMac | FAIL | First-time setup ran but ERPNext refused Accounts Settings (403): the Wrapper user had only System Manager. Rolled back by ERPNext, nothing saved. Reported correctly as ENGINE_PERMISSION_DENIED. |
 | 2026-12-14 | main 25f147b, iMac, Wrapper user + Accounts/Stock/Sales/Purchase/Item Manager (owner approved) | **PASS** | Retry → SUCCESS. setup_complete 18.6 s, then Company update, Fiscal Year 2026-2027, Address. ERPNext: company SKT (INR, India, Registered Regular, GSTIN + PAN), 114 accounts incl. 16 GST, 2 cost centers, 5 warehouses, billing address GST state 24, 4+4 GST sales/purchase templates and 7 item tax templates, all apps setup complete, audit trail on. Wrapper tenant ACTIVE. |
 | 2026-12-14 12:36 UTC | main, iMac, fresh company on an already set-up site | PASS with gap | SUCCESS on first attempt (setup step skipped). Gap: Global Defaults default_company left empty on this path. Fixed in fix/COM-global-default-company. |
+| 2026-12-16 | develop (614e372), iMac, real ERPNext 16 + India Compliance | **PASS** | REQ-COM-006: `PATCH /api/companies/current` rejected locked field (`name`) with `400 VALIDATION_FAILED`; contact update (`addressLine2`, `phone`, `email`) synced `SUCCESS`. Verified in ERPNext: `Company` (`phone_no`, `email`) and `Address` (`address_line2`, `phone`, `email_id`) updated. |
 
 ## TC-MST: Default masters, first part (REQ-MST-001, 002, 004)
 
@@ -92,3 +93,67 @@ Automated: `backend/test/masters.e2e-spec.ts`, `erpnext-wrapper/src/masters/mast
 | Date | Commit / env | Result | Notes |
 |---|---|---|---|
 | 2026-12-15 | feature/MST-part2, sandbox PostgreSQL 16 | PASS | backend unit 22, e2e 50; Wrapper unit 53 (5 new incl. rename), e2e 8. Real ERPNext run on the iMac after merge. |
+| 2026-12-16 | fix/MST-wrapper-master-roles, iMac, real ERPNext 16 + India Compliance | **PASS** | `import-defaults` imported `CUSTOMER_GROUP: 4`, `SUPPLIER_GROUP: 7`, `ITEM_GROUP: 5`, `TERRITORY: 2`, `UOM: 239` (0 on repeat). Created `Roll`/`Piece` (`wholeNumberOnly: true`), `Wholesale`, `Fabric Mills`, `Fabrics`, `Gujarat`, and local-only `Ring Road Godown`. Initial `Wholesale` sync hit 403 (`Sales Master Manager` / `Purchase Master Manager` missing on Wrapper user); added both roles in `erpnext/scripts/create-wrapper-user.sh` and ran `retry-sync` → `SUCCESS`. `PUT /api/masters/settings` synced `Cash`/`Bank Transfer`/`Cheque`/`UPI` + `Wholesale`/`Gujarat`; disabling sales-default territory refused (`409`). Verified in ERPNext: `Mode of Payment Account`, `Selling Settings`, groups/territory/UOMs present; `Ring Road Godown - SKT` absent (`ADR-017`). Readiness turned green for `payment_modes` and `sales_defaults`. |
+
+## TC-MST part 3: Business rules, terms & conditions, and invoice print details (REQ-MST-006..008)
+
+Automated: `erpnext-wrapper/src/masters/masters.service.spec.ts` (fake ERPNext).
+
+### Results
+| Date | Commit / env | Result | Notes |
+|---|---|---|---|
+| 2026-12-16 | feature/MST-part3-settings-print, iMac, real ERPNext 16 + India Compliance | **PASS** | `PUT /api/masters/settings` synced `poRequiredForPurchaseInvoice: false`, `soRequiredForSalesInvoice: false`, `supplierBillNoUnique: true`, `gstRoundOffPerComponent: false`, `termsAndConditions`, `msmeUdyamNo`, `lutNo`, and `printBankAccountId` (`SUCCESS`). Uploaded PNGs via `POST /api/masters/settings/print-images/logo` and `.../signature` (`SUCCESS`). Verified in ERPNext: `Buying Settings.po_required = No`, `Selling Settings.so_required = No`, `Accounts Settings.check_supplier_invoice_uniqueness = 1`, `GST Settings.require_supplier_invoice_no = 1`, `GST Settings.round_off_gst_values = 0`, `Terms and Conditions` (`Standard Terms - SKT`), `Company.enable_perpetual_inventory = 0`, `company_logo`, `show_physical_signature = 1`, and `Company Print Options` (`registration_details_for_printing`, `bank_details_for_printing`). `GET /api/masters/readiness` returned `ready: true` across all 9 checks. |
+
+## TC-ITM: Items, variants, attributes, HSN/SAC & GST rates (REQ-ITM-001..011)
+
+Automated: `backend/test/items.e2e-spec.ts` (real PostgreSQL, Wrapper replaced by a recorder), `backend/src/items/item-rules.spec.ts`, `erpnext-wrapper/src/items/items.service.spec.ts`.
+
+### Results
+| Date | Commit / env | Result | Notes |
+|---|---|---|---|
+| 2026-12-16 | fix/MST-wrapper-master-roles, iMac, real ERPNext 16 + India Compliance | **PASS** | `POST /hsn-catalog/import` safe repeat (`18,687` total, `0` added/updated) + search (`520812`, `620520`, `996511`). Created `Colour` (`RED`/`BLU`), `Size` (`M`/`L`), `Design` (empty → `SUCCESS` with `erpName: null`), numeric `Width` (`44–60` step `2`). Created `FAB-POPLIN-58` (goods, variable `Roll` unit, `trackLots: true`, `520812` @ 5%), `SRV-FREIGHT` (service, `996511` @ 5%), and `SHIRT-CTN` (main item, `620520` price bands `0..2500` @ 5% and `2500.01+` @ 18%). `SHIRT-CTN` initially failed with ERPNext 417 (`Maximum Net Rate cannot be smaller than Minimum Net Rate` because `maxNetRate: null` sent `0`); fixed Wrapper `items.service.ts` to send `999999999` when `minNetRate > 0` and `maxNetRate` is null, then `retry-sync` → `SUCCESS`. Created 4 variants (`SHIRT-CTN-RED-M/L`, `SHIRT-CTN-BLU-M/L`, repeat skipped all 4), added future HSN rate row (`2027-04-01` 18% on `520812` → `FAB-POPLIN-58` re-synced; overlapping band refused `400`), and tested disable/re-enable on `SHIRT-CTN-BLU-L`. Verified in ERPNext: all items `is_stock_item: 0`, `Item Tax` rows and `Item Attribute` docs match. |
+
+## TC-SUP: Suppliers, TDS sections, addresses, contacts & bank accounts (REQ-SUP-001..011)
+
+Automated: `backend/test/suppliers.e2e-spec.ts` (real PostgreSQL, Wrapper replaced by a recorder), `backend/src/common/party/party-rules.spec.ts`, `erpnext-wrapper/src/suppliers/suppliers.service.spec.ts`, `erpnext-wrapper/src/parties/party-links.service.spec.ts`.
+
+### Results
+| Date | Commit / env | Result | Notes |
+|---|---|---|---|
+| 2026-12-16 | feature/SUP-suppliers, iMac, PostgreSQL 16 + real ERPNext 16 + India Compliance | **PASS** | Automated: 4/4 E2E tests in `suppliers.e2e-spec.ts`, 32/32 backend unit tests, 70/70 wrapper unit tests, 4/4 `api-docs.e2e-spec.ts`. Live ERPNext: `POST /api/tds-sections/import` imported `127` TDS sections (`0` on repeat), set `TDS Payable - SKT`, created registered supplier `SUPP-0001` (`24AAACR5055K1ZD`, PAN `AAACR5055K`, `Benefit or Perquisite - Company`, MSME Small, primary billing + shipping addresses, primary contact) and unregistered reverse-charge supplier `SUPP-0002` (`ABCPK1234F`), added HDFC & ICICI bank accounts with default switch, and tested disable/enable. Verified `Supplier`, `Address`, `Contact`, `Bank Account`, and `Tax Withholding Category` directly in ERPNext. |
+
+## TC-CUS: Customers, credit limits, addresses, contacts & bank accounts (REQ-CUS-001..008)
+
+Automated: `backend/test/customers.e2e-spec.ts` (real PostgreSQL, Wrapper replaced by a recorder), `erpnext-wrapper/src/customers/customers.service.spec.ts`.
+
+### Results
+| Date | Commit / env | Result | Notes |
+|---|---|---|---|
+| 2026-12-16 | feature/CUS-customers, iMac, PostgreSQL 16 + real ERPNext 16 + India Compliance | **PASS** | Automated: 3/3 E2E tests in `customers.e2e-spec.ts`, 32/32 backend unit tests, 72/72 wrapper unit tests, 4/4 `api-docs.e2e-spec.ts` on both apps. Live ERPNext: created registered customer `CUST-0001` (`24AAACR5055K1ZD`, PAN `AAACR5055K`, credit limit `500000`, primary billing + shipping addresses, primary contact) and unregistered customer `CUST-0002` (`ABCPK1234F`, contact), added HDFC & ICICI bank accounts with default switch, and tested disable/enable. Verified `Customer`, `Address`, `Contact`, and `Bank Account` directly in ERPNext. |
+
+## TC-PUR: Purchase Orders, Receipts, Returns, Stock, Invoices, Debit Notes & Payments (REQ-PUR-001..007)
+
+Automated: `backend/test/purchase.e2e-spec.ts` (real PostgreSQL, Wrapper replaced by a recorder), `erpnext-wrapper/src/purchase/purchase.service.spec.ts`.
+
+### Results
+| Date | Commit / env | Result | Notes |
+|---|---|---|---|
+| 2026-12-16 | feature/PUR-purchase, iMac, PostgreSQL 16 + real ERPNext 16 + India Compliance | **PASS** | Automated: `purchase.e2e-spec.ts` (1/1 full flow), `erpnext-wrapper` unit tests (74/74), `api-docs.e2e-spec.ts` (4/4 both apps). Live ERPNext: submitted PO (`PO-0007`), PR (`PR-0007`, stock +100), Purchase Return (`PRET-0007`, stock -10 → 90), Purchase Invoice (`PINV-0007` → `PINV-26-00004`, ₹26,250 incl. GST, `update_stock: 0`), Debit Note (`DN-0004` → `PINV-26-00005`, -₹2,625, `is_return: 1`), and Supplier Payment (`PAY-0001` → `ACC-PAY-2026-00001`, ₹23,625). Verified `Purchase Invoice` (`outstanding_amount: 0.0`) and `Payment Entry` directly in ERPNext. |
+
+## TC-SAL: Sales Orders, Delivery Notes, Sales Returns, Invoices, Credit Notes & Payments (REQ-SAL-001..007)
+
+Automated: `backend/test/sales.e2e-spec.ts` (real PostgreSQL, Wrapper replaced by a recorder), `erpnext-wrapper/src/sales/sales.service.spec.ts`.
+
+### Results
+| Date | Commit / env | Result | Notes |
+|---|---|---|---|
+| 2026-12-16 | feature/SAL-sales, iMac, PostgreSQL 16 + real ERPNext 16 + India Compliance | **PASS** | Automated: `sales.e2e-spec.ts` (1/1 full flow incl. credit limit & insufficient stock checks), `erpnext-wrapper` unit tests (76/76), `api-docs.e2e-spec.ts` (4/4 both apps). Live ERPNext: submitted SO (`SO-0001`), Delivery Note (`DLN-0001`, stock -20), Sales Return (`SRET-0001`, stock +2), Sales Invoice (`SINV-0001` → Draft `SINV-26-00001` → Submitted, ₹8,400 incl. GST, `update_stock: 0`), Credit Note (`CN-0001` → Draft `SINV-26-00002` → Submitted, -₹840, `is_return: 1`), and Customer Payment (`REC-0001` → `ACC-PAY-2026-00003`, ₹7,560). Verified `Sales Invoice` (`outstanding_amount: 0.0`) and `Payment Entry` (`Receive`) directly in ERPNext. |
+
+## TC-RPT & TC-GST: Accounting Reports & GST Summary (REQ-RPT-001..003, REQ-GST-001..002)
+
+Automated: `backend/test/reports.e2e-spec.ts` (real PostgreSQL), `erpnext-wrapper/src/reports/reports.service.spec.ts`.
+
+### Results
+| Date | Commit / env | Result | Notes |
+|---|---|---|---|
+| 2026-12-16 | feature/RPT-reports, iMac, PostgreSQL 16 + real ERPNext 16 + India Compliance | **PASS** | Automated: `reports.e2e-spec.ts` (1/1), `erpnext-wrapper` unit tests (77/77), `api-docs.e2e-spec.ts` (4/4 both apps). Live ERPNext: Purchase Register (8 PI, 5 DN), Sales Register (1 SI, 1 CN), Party Outstanding (`₹1,49,625` payable), Stock Summary (`702` Meter), GSTR-1 (`b2b: 1, cdnr: 1, hsn: 1`), GSTR-3B (Outward `₹7,200`, ITC `₹9,375`, Net `-₹9,015`), HSN Summary, Trial Balance (`10` rows), P&L (`12` rows), Balance Sheet (`20` rows), and General Ledger (`45` rows). |

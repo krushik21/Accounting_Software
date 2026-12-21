@@ -1,0 +1,754 @@
+/**
+ * Purchase end-to-end against a real PostgreSQL (REQ-PUR-001..007; ADR-017).
+ * The Wrapper is replaced by a recorder; the worker is driven with drain(). Needs TEST_DATABASE_URL.
+ */
+import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
+import { HttpStatus, INestApplication, ValidationPipe } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import { PrismaPg } from '@prisma/adapter-pg';
+import request from 'supertest';
+import {
+  AccountingEngineClient,
+  type CallContext,
+} from '../src/accounting-engine/accounting-engine.client.js';
+import { AppError, ErrorCode } from '../src/common/error-codes.js';
+import { createFirstAdmin } from '../src/cli/create-first-admin.js';
+import { PrismaClient } from '../src/generated/prisma/client.js';
+import { SyncWorkerService } from '../src/sync/sync-worker.service.js';
+
+const DB = process.env.TEST_DATABASE_URL;
+const ADMIN = { email: 'owner@example.com', fullName: 'Owner', password: 'owner-pass-1' };
+const COMPANY = {
+  name: 'Shree Krishna Textiles',
+  abbreviation: 'SKT',
+  legalName: 'Shree Krishna Textiles Private Limited',
+  gstin: '24AAPFU0939F1Z1',
+  stateCode: '24',
+  addressLine1: 'Plot 12, Ring Road',
+  city: 'Surat',
+  pincode: '395003',
+  booksStartDate: '2026-12-01',
+};
+
+interface Call {
+  method: string;
+  path: string;
+  ctx: CallContext;
+  body: Record<string, unknown>;
+}
+
+describe.skipIf(!DB)('Purchase (e2e, real database)', () => {
+  let app: INestApplication;
+  let db: PrismaClient;
+  let worker: SyncWorkerService;
+  let auth: string;
+  const calls: Call[] = [];
+  let supplierId: string;
+  let itemId: string;
+  let uomId: string;
+  let warehouseId: string;
+  let bankAccountId: string;
+  let tdsId: string;
+
+  const engine = {
+    ready: async () => ({ status: 'ready', checks: {} }),
+    request: async (
+      method: string,
+      path: string,
+      ctx: CallContext,
+      body: Record<string, unknown>,
+    ) => {
+      calls.push({ method, path, ctx, body });
+      if (path === '/companies') return { companyRef: body.companyName, status: 'READY' };
+      if (path.startsWith('/masters/lists/')) return { erpName: body.name };
+      if (path.startsWith('/masters/bank-accounts/')) {
+        return { erpLedger: `${body.accountName} - SKT`, erpBankAccount: `${body.accountName} - ${body.bankName}` };
+      }
+      if (path === '/masters/settings') return { applied: true };
+      if (path === '/tds-sections') {
+        return {
+          sections: [
+            {
+              name: '194C - Individual/HUF',
+              categoryName: '194C - Individual/HUF',
+              rates: [{ rate: 1, singleThreshold: 30000, cumulativeThreshold: 100000, fromDate: '2025-04-01', toDate: '2026-03-31' }],
+            },
+          ],
+        };
+      }
+      if (path.startsWith('/tds-sections/') && path.endsWith('/account')) return { name: '194C', account: body.account };
+      if (path.startsWith('/hsn-codes?')) {
+        return { codes: [{ code: '520812', description: 'Plain weave, of cotton' }], next: null };
+      }
+      if (path.startsWith('/items/')) return { erpName: body.itemCode };
+      if (path.startsWith('/suppliers/')) {
+        const addresses = (body.addresses as { ref: string }[]) ?? [];
+        const contacts = (body.contacts as { ref: string }[]) ?? [];
+        return {
+          erpName: body.name,
+          addresses: addresses.map((a, i) => ({ ref: a.ref, erpName: `Addr-${i}` })),
+          contacts: contacts.map((c, i) => ({ ref: c.ref, erpName: `Contact-${i}` })),
+        };
+      }
+      if (path.startsWith('/purchase-invoices/')) {
+        return {
+          erpName: `ACC-PINV-${body.code}`,
+          subtotal: 25000,
+          cgstAmount: Number(body.cgstAmount ?? 0),
+          sgstAmount: Number(body.sgstAmount ?? 0),
+          igstAmount: Number(body.igstAmount ?? 0),
+          tdsAmount: 0,
+          totalAmount: 25000 + Number(body.cgstAmount ?? 0) + Number(body.sgstAmount ?? 0) + Number(body.igstAmount ?? 0),
+        };
+      }
+      if (path.startsWith('/debit-notes/')) return { erpName: `ACC-DN-${body.code}` };
+      if (path.startsWith('/supplier-payments/')) return { erpName: `ACC-PAY-${body.code}` };
+      throw new AppError(ErrorCode.NOT_FOUND, `Unhandled mock ${path}`, HttpStatus.NOT_FOUND);
+    },
+  };
+
+  const http = () => request(app.getHttpServer());
+  const post = (url: string, body: object = {}) =>
+    http().post(url).set('Authorization', auth).send(body);
+  const put = (url: string, body: object) =>
+    http().put(url).set('Authorization', auth).send(body);
+  const get = (url: string) => http().get(url).set('Authorization', auth);
+
+  async function cleanAll() {
+    await db.documentCounter.deleteMany();
+    await db.syncJob.deleteMany();
+    await db.supplierPaymentAllocation.deleteMany();
+    await db.supplierPayment.deleteMany();
+    await db.debitNoteItem.deleteMany();
+    await db.debitNote.deleteMany();
+    await db.purchaseInvoiceItem.deleteMany();
+    await db.purchaseInvoice.deleteMany();
+    await db.stockLedgerEntry.deleteMany();
+    await db.purchaseReturnItem.deleteMany();
+    await db.purchaseReturn.deleteMany();
+    await db.purchaseReceiptItem.deleteMany();
+    await db.purchaseReceipt.deleteMany();
+    await db.purchaseOrderItem.deleteMany();
+    await db.purchaseOrder.deleteMany();
+    await db.supplierBankAccount.deleteMany();
+    await db.supplierContact.deleteMany();
+    await db.supplierAddress.deleteMany();
+    await db.supplier.deleteMany();
+    await db.itemAttributeLink.deleteMany();
+    await db.itemUnit.deleteMany();
+    await db.item.deleteMany();
+    await db.hsnTaxRate.deleteMany();
+    await db.hsnCode.deleteMany();
+    await db.hsnCatalogEntry.deleteMany();
+    await db.companySettings.deleteMany();
+    await db.companyBankAccount.deleteMany();
+    await db.paymentTermsTemplate.deleteMany();
+    await db.masterListEntry.deleteMany();
+    await db.company.deleteMany();
+    await db.refreshSession.deleteMany();
+    await db.user.deleteMany();
+  }
+
+  beforeAll(async () => {
+    Object.assign(process.env, {
+      DATABASE_URL: DB,
+      ACCOUNTING_ENGINE_URL: 'http://wrapper.test/api/v1',
+      AUTH_JWT_SECRET: 'e2e-secret-e2e-secret-e2e-secret-1234',
+      SYNC_WORKER_ENABLED: 'false',
+    });
+    db = new PrismaClient({ adapter: new PrismaPg({ connectionString: DB! }) });
+    const { AppModule } = await import('../src/app.module.js');
+    const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
+      .overrideProvider(AccountingEngineClient)
+      .useValue(engine)
+      .compile();
+    app = moduleRef.createNestApplication();
+    app.setGlobalPrefix('api');
+    app.useGlobalPipes(
+      new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }),
+    );
+    await app.init();
+    worker = app.get(SyncWorkerService);
+  });
+
+  afterAll(async () => {
+    await cleanAll();
+    await app?.close();
+    await db?.$disconnect();
+  });
+
+  beforeEach(async () => {
+    calls.length = 0;
+    await cleanAll();
+    await createFirstAdmin(db, ADMIN);
+    const res = await http()
+      .post('/api/auth/login')
+      .send({ email: ADMIN.email, password: ADMIN.password });
+    auth = `Bearer ${res.body.data.accessToken}`;
+
+    await post('/api/companies', COMPANY).expect(201);
+    await worker.drain();
+
+    const bank = await post('/api/masters/bank-accounts', {
+      bankName: 'HDFC Bank',
+      accountName: 'HDFC Main',
+      accountNumber: '50200011223344',
+      ifsc: 'HDFC0001234',
+      isDefault: true,
+    }).expect(201);
+    bankAccountId = bank.body.data.id;
+
+    const sg = await post('/api/masters/lists/SUPPLIER_GROUP', { name: 'Fabric Mills' }).expect(201);
+    const ig = await post('/api/masters/lists/ITEM_GROUP', { name: 'Fabric' }).expect(201);
+    const uom = await post('/api/masters/lists/UOM', { name: 'Metre', wholeNumberOnly: false }).expect(201);
+    uomId = uom.body.data.id;
+    const wh = await post('/api/masters/lists/WAREHOUSE', { name: 'Main Godown' }).expect(201);
+    warehouseId = wh.body.data.id;
+    await worker.drain();
+
+    await put('/api/masters/settings', {
+      supplierBillNoUnique: true,
+      bankTransferAccountId: bankAccountId,
+    }).expect(200);
+    await worker.drain();
+
+    await post('/api/tds-sections/import').expect(200);
+    await put('/api/tds-sections/ledger', { tdsPayableLedger: 'TDS Payable - SKT' }).expect(200);
+    const tdsList = await get('/api/tds-sections').expect(200);
+    tdsId = tdsList.body.data.sections[0].id;
+
+    await post('/api/hsn-catalog/import').expect(200);
+    const hsn = await post('/api/hsn-codes', {
+      code: '520812',
+      description: 'Plain weave, of cotton',
+      rates: [{ validFrom: '2025-09-22', gstRate: 5, gstTreatment: 'TAXABLE' }],
+    }).expect(201);
+
+    const item = await post('/api/items', {
+      itemCode: 'FAB-001',
+      itemName: 'Cotton Poplin',
+      itemType: 'GOODS',
+      itemGroupId: ig.body.data.id,
+      stockUomId: uomId,
+      hsnCodeId: hsn.body.data.id,
+      canBuy: true,
+      canSell: true,
+    }).expect(201);
+    itemId = item.body.data.id;
+
+    const sup = await post('/api/suppliers', {
+      name: 'Ramesh Textiles',
+      supplierType: 'COMPANY',
+      supplierGroupId: sg.body.data.id,
+      gstCategory: 'REGISTERED_REGULAR',
+      gstin: '24AAACR5055K1ZD',
+      tdsCategoryId: tdsId,
+      addresses: [
+        { addressType: 'BILLING', line1: '42 Ring Road', city: 'Surat', stateCode: '24', pincode: '395002', isPrimary: true },
+      ],
+    }).expect(201);
+    supplierId = sup.body.data.id;
+    await worker.drain();
+  });
+
+  it('runs complete Purchase Flow: PO -> PR -> Purchase Return -> Stock -> PI -> Debit Note -> Payment (REQ-PUR-001..007)', async () => {
+    // 1. Purchase Order
+    const po = await post('/api/purchase-orders', {
+      supplierId,
+      orderDate: '2026-12-16',
+      items: [{ itemId, uomId, qty: 100, rate: 250 }],
+    }).expect(201);
+    expect(po.body.data.code).toBe('PO-0001');
+    const poId = po.body.data.id;
+    const poItemId = po.body.data.items[0].id;
+    await post(`/api/purchase-orders/${poId}/submit`).expect(200);
+
+    // 2. Purchase Receipt (adds local stock)
+    const pr = await post('/api/purchase-receipts', {
+      supplierId,
+      purchaseOrderId: poId,
+      warehouseId,
+      receiptDate: '2026-12-16',
+      supplierChallanNo: 'CH-101',
+      items: [{ itemId, poItemId, uomId, qty: 100, rate: 250, lotNumber: 'LOT-001' }],
+    }).expect(201);
+    expect(pr.body.data.code).toBe('PR-0001');
+    const prId = pr.body.data.id;
+    const prItemId = pr.body.data.items[0].id;
+    await post(`/api/purchase-receipts/${prId}/submit`).expect(200);
+
+    const poAfter = await get(`/api/purchase-orders/${poId}`).expect(200);
+    expect(poAfter.body.data.status).toBe('RECEIVED');
+
+    const stock1 = await get(`/api/stock/balance?itemId=${itemId}&warehouseId=${warehouseId}`).expect(200);
+    expect(stock1.body.data[0].qty).toBe(100);
+
+    // 3. Purchase Return (reduces local stock)
+    const pret = await post('/api/purchase-returns', {
+      purchaseReceiptId: prId,
+      returnDate: '2026-12-16',
+      reason: 'Shade variation',
+      items: [{ prItemId, qty: 10 }],
+    }).expect(201);
+    expect(pret.body.data.code).toBe('PRET-0001');
+    await post(`/api/purchase-returns/${pret.body.data.id}/submit`).expect(200);
+
+    const stock2 = await get(`/api/stock/balance?itemId=${itemId}&warehouseId=${warehouseId}`).expect(200);
+    expect(stock2.body.data[0].qty).toBe(90);
+
+    // The ledger explains the balance: +100 receipt (lot) then -10 return, newest first
+    const ledger = await get(`/api/stock/ledger?itemId=${itemId}&warehouseId=${warehouseId}`).expect(200);
+    expect(ledger.body.data.map((e: { voucherType: string; qtyDelta: number }) => [e.voucherType, e.qtyDelta])).toEqual([
+      ['PURCHASE_RETURN', -10],
+      ['PURCHASE_RECEIPT', 100],
+    ]);
+    expect(ledger.body.data[1].item.itemCode).toBeTruthy();
+    await get('/api/stock/ledger?limit=1000').expect(400);
+
+    // Over-return rejected
+    await post('/api/purchase-returns', {
+      purchaseReceiptId: prId,
+      returnDate: '2026-12-16',
+      items: [{ prItemId, qty: 95 }],
+    }).expect(400);
+
+    // 4. Purchase Invoice (GST + TDS + unique billNo + isUsed + ERPNext sync)
+    const pi = await post('/api/purchase-invoices', {
+      supplierId,
+      purchaseOrderId: poId,
+      purchaseReceiptId: prId,
+      billNo: 'RT/2026/001',
+      billDate: '2026-12-16',
+      postingDate: '2026-12-16',
+      applyTds: true,
+      items: [{ itemId, poItemId, prItemId, uomId, qty: 100, rate: 250 }],
+    }).expect(201);
+    expect(pi.body.data.code).toBe('PINV-0001');
+    expect(pi.body.data.status).toBe('DRAFT');
+    expect(pi.body.data.erpName).toBe('ACC-PINV-PINV-0001');
+    expect(pi.body.data.syncStatus).toBe('SUCCESS');
+    expect(pi.body.data.subtotal).toBe(25000);
+    expect(pi.body.data.cgstAmount).toBe(625);
+    expect(pi.body.data.sgstAmount).toBe(625);
+    expect(pi.body.data.totalAmount).toBe(26250);
+    const piId = pi.body.data.id;
+    const piItemId = pi.body.data.items[0].id;
+
+    // Duplicate supplier billNo rejected
+    await post('/api/purchase-invoices', {
+      supplierId,
+      billNo: 'RT/2026/001',
+      billDate: '2026-12-16',
+      postingDate: '2026-12-16',
+      items: [{ itemId, uomId, qty: 10, rate: 250 }],
+    }).expect(409);
+
+    await post(`/api/purchase-invoices/${piId}/submit`).expect(200);
+    await worker.drain();
+
+    const piAfter = await get(`/api/purchase-invoices/${piId}`).expect(200);
+    expect(piAfter.body.data.syncStatus).toBe('SUCCESS');
+    expect(piAfter.body.data.erpName).toBe('ACC-PINV-PINV-0001');
+
+    // Supplier & Item marked isUsed
+    const supAfter = await get(`/api/suppliers/${supplierId}`).expect(200);
+    expect(supAfter.body.data.isUsed).toBe(true);
+    const itemAfter = await get(`/api/items/${itemId}`).expect(200);
+    expect(itemAfter.body.data.isUsed).toBe(true);
+
+    // 5. Debit Note (reduces PI outstanding & syncs)
+    const dn = await post('/api/debit-notes', {
+      purchaseInvoiceId: piId,
+      postingDate: '2026-12-16',
+      reason: 'Damaged cloth',
+      items: [{ piItemId, qty: 10 }],
+    }).expect(201);
+    expect(dn.body.data.code).toBe('DN-0001');
+    expect(dn.body.data.totalAmount).toBe(2625);
+    // Notes together may not return more than was invoiced: 100 invoiced, 10 already on this note.
+    await post('/api/debit-notes', {
+      purchaseInvoiceId: piId, postingDate: '2026-12-16', reason: 'Too much',
+      items: [{ piItemId, qty: 91 }],
+    }).expect(400);
+    await post(`/api/debit-notes/${dn.body.data.id}/submit`).expect(200);
+    await worker.drain();
+
+    const dnAfter = await get(`/api/debit-notes/${dn.body.data.id}`).expect(200);
+    expect(dnAfter.body.data.syncStatus).toBe('SUCCESS');
+
+    const piAfterDn = await get(`/api/purchase-invoices/${piId}`).expect(200);
+    expect(piAfterDn.body.data.outstandingAmount).toBe(23625);
+
+    // 6. Supplier Payment (settles remaining 23625 & syncs)
+    const pay = await post('/api/supplier-payments', {
+      supplierId,
+      postingDate: '2026-12-16',
+      modeOfPayment: 'Bank Transfer',
+      bankAccountId,
+      amount: 23625,
+      referenceNo: 'UTR123456',
+      referenceDate: '2026-12-16',
+      allocations: [{ purchaseInvoiceId: piId, allocatedAmount: 23625 }],
+    }).expect(201);
+    expect(pay.body.data.code).toBe('PAY-0001');
+    await post(`/api/supplier-payments/${pay.body.data.id}/submit`).expect(200);
+    await worker.drain();
+
+    const payAfter = await get(`/api/supplier-payments/${pay.body.data.id}`).expect(200);
+    expect(payAfter.body.data.syncStatus).toBe('SUCCESS');
+
+    const piSettled = await get(`/api/purchase-invoices/${piId}`).expect(200);
+    expect(piSettled.body.data.paidAmount).toBe(23625);
+    expect(piSettled.body.data.outstandingAmount).toBe(0);
+  });
+
+  it('receives against a purchase order in parts and refuses what does not fit', async () => {
+    const po = await post('/api/purchase-orders', {
+      supplierId,
+      orderDate: '2026-12-16',
+      items: [{ itemId, uomId, qty: 100, rate: 250 }],
+    }).expect(201);
+    const poId = po.body.data.id as string;
+    const poItemId = po.body.data.items[0].id as string;
+
+    // Only submitted orders can be received; drafts do not show as open.
+    await post('/api/purchase-receipts', {
+      supplierId, purchaseOrderId: poId, warehouseId, receiptDate: '2026-12-17',
+      items: [{ itemId, uomId, qty: 10, rate: 250, poItemId }],
+    }).expect(409);
+    await post(`/api/purchase-orders/${poId}/submit`).expect(200);
+    const open = await get(`/api/purchase-orders?supplierId=${supplierId}&open=true`).expect(200);
+    expect(open.body.data).toHaveLength(1);
+
+    const receipt = (qty: number, extra: object = {}) =>
+      post('/api/purchase-receipts', {
+        supplierId, purchaseOrderId: poId, warehouseId, receiptDate: '2026-12-17',
+        items: [{ itemId, uomId, qty, rate: 250, poItemId }], ...extra,
+      });
+
+    // More than ordered is refused; a line not picked from the order is refused.
+    await receipt(101).expect(400);
+    await post('/api/purchase-receipts', {
+      supplierId, purchaseOrderId: poId, warehouseId, receiptDate: '2026-12-17',
+      items: [{ itemId, uomId, qty: 5, rate: 250 }],
+    }).expect(400);
+
+    // A receipt for another supplier's order is refused.
+    const sg = await post('/api/masters/lists/SUPPLIER_GROUP', { name: 'Traders' }).expect(201);
+    const other = await post('/api/suppliers', {
+      name: 'Other Traders', supplierType: 'COMPANY', supplierGroupId: sg.body.data.id,
+      gstCategory: 'UNREGISTERED',
+      addresses: [{ addressType: 'BILLING', line1: '1 Main Road', city: 'Surat', stateCode: '24', pincode: '395002', isPrimary: true }],
+    }).expect(201);
+    await post('/api/purchase-receipts', {
+      supplierId: other.body.data.id, purchaseOrderId: poId, warehouseId, receiptDate: '2026-12-17',
+      items: [{ itemId, uomId, qty: 5, rate: 250, poItemId }],
+    }).expect(400);
+
+    // Partial receipt: 60 now. Draft quantities count, so a second draft of 50 does not fit.
+    const first = await receipt(60).expect(201);
+    await receipt(50).expect(400);
+    await post(`/api/purchase-receipts/${first.body.data.id}/submit`).expect(200);
+    const afterFirst = await get(`/api/purchase-orders/${poId}`).expect(200);
+    expect(afterFirst.body.data.status).toBe('PARTIALLY_RECEIVED');
+
+    // The rest arrives later; the order closes as RECEIVED and leaves the open list.
+    const second = await receipt(40).expect(201);
+    await post(`/api/purchase-receipts/${second.body.data.id}/submit`).expect(200);
+    const afterSecond = await get(`/api/purchase-orders/${poId}`).expect(200);
+    expect(afterSecond.body.data.status).toBe('RECEIVED');
+    const stillOpen = await get('/api/purchase-orders?open=true').expect(200);
+    expect(stillOpen.body.data).toHaveLength(0);
+    await receipt(1).expect(409);
+
+    const byOrder = await get(`/api/purchase-receipts?purchaseOrderId=${poId}&submitted=true`).expect(200);
+    expect(byOrder.body.data).toHaveLength(2);
+  });
+
+  it('allows a small over-delivery only within the receipt tolerance setting', async () => {
+    await put('/api/masters/settings', { receiptQtyTolerancePercent: 2 }).expect(200);
+    const po = await post('/api/purchase-orders', {
+      supplierId, orderDate: '2026-12-16',
+      items: [{ itemId, uomId, qty: 100, rate: 250 }],
+    }).expect(201);
+    const poId = po.body.data.id as string;
+    const poItemId = po.body.data.items[0].id as string;
+    await post(`/api/purchase-orders/${poId}/submit`).expect(200);
+    const receipt = (qty: number) =>
+      post('/api/purchase-receipts', {
+        supplierId, purchaseOrderId: poId, warehouseId, receiptDate: '2026-12-17',
+        items: [{ itemId, uomId, qty, rate: 250, poItemId }],
+      });
+    await receipt(103).expect(400);
+    const ok = await receipt(102).expect(201);
+    await post(`/api/purchase-receipts/${ok.body.data.id}/submit`).expect(200);
+  });
+
+  it('lets only one of two returns, or two payments, submitted at once go through', async () => {
+    const rec = await post('/api/purchase-receipts', {
+      supplierId, warehouseId, receiptDate: '2026-12-17',
+      items: [{ itemId, uomId, qty: 100, rate: 250 }],
+    }).expect(201);
+    await post(`/api/purchase-receipts/${rec.body.data.id}/submit`).expect(200);
+    const prItemId = rec.body.data.items[0].id as string;
+
+    const ret = () =>
+      post('/api/purchase-returns', {
+        purchaseReceiptId: rec.body.data.id, returnDate: '2026-12-17', reason: 'Damaged',
+        items: [{ prItemId, qty: 60 }],
+      }).expect(201);
+    const [r1, r2] = [await ret(), await ret()];
+    const rets = await Promise.all([
+      post(`/api/purchase-returns/${r1.body.data.id}/submit`),
+      post(`/api/purchase-returns/${r2.body.data.id}/submit`),
+    ]);
+    expect(rets.map((r) => r.status).sort()).toEqual([200, 409]);
+
+    const pi = await post('/api/purchase-invoices', {
+      supplierId, billNo: 'RACE/1', billDate: '2026-12-17', postingDate: '2026-12-17', applyTds: false,
+      items: [{ itemId, uomId, qty: 40, rate: 250 }],
+    }).expect(201);
+    await post(`/api/purchase-invoices/${pi.body.data.id}/submit`).expect(200);
+    const total = pi.body.data.outstandingAmount as number;
+    const pay = () =>
+      post('/api/supplier-payments', {
+        supplierId, postingDate: '2026-12-17', modeOfPayment: 'Bank Transfer', bankAccountId,
+        amount: total, referenceNo: 'UTR1', referenceDate: '2026-12-17',
+        allocations: [{ purchaseInvoiceId: pi.body.data.id, allocatedAmount: total }],
+      }).expect(201);
+    const [p1, p2] = [await pay(), await pay()];
+    const pays = await Promise.all([
+      post(`/api/supplier-payments/${p1.body.data.id}/submit`),
+      post(`/api/supplier-payments/${p2.body.data.id}/submit`),
+    ]);
+    expect(pays.map((r) => r.status).sort()).toEqual([200, 409]);
+    const after = await get(`/api/purchase-invoices/${pi.body.data.id}`).expect(200);
+    expect(after.body.data.outstandingAmount).toBe(0);
+  });
+
+  it('gives every document its own number, even when saved at the same moment or after a delete', async () => {
+    const order = () =>
+      post('/api/purchase-orders', {
+        supplierId, orderDate: '2026-12-16', items: [{ itemId, uomId, qty: 1, rate: 100 }],
+      });
+    const results = await Promise.all([order(), order(), order(), order(), order(), order()]);
+    for (const r of results) expect(r.status).toBe(201);
+    const codes = results.map((r) => r.body.data.code as string).sort();
+    expect(new Set(codes).size).toBe(6);
+    expect(codes[0]).toBe('PO-0001');
+    expect(codes[5]).toBe('PO-0006');
+
+    // Deleting an earlier document must not make the next one reuse a number.
+    const first = results.find((r) => r.body.data.code === 'PO-0001')!;
+    await db.purchaseOrderItem.deleteMany({ where: { purchaseOrderId: first.body.data.id } });
+    await db.purchaseOrder.delete({ where: { id: first.body.data.id } });
+    const next = await order().expect(201);
+    expect(next.body.data.code).toBe('PO-0007');
+  });
+
+  it('cancels receipts and returns safely, keeps the order and stock right, and honours the books lock', async () => {
+    const po = await post('/api/purchase-orders', {
+      supplierId, orderDate: '2026-12-16', items: [{ itemId, uomId, qty: 100, rate: 250 }],
+    }).expect(201);
+    const poId = po.body.data.id as string;
+    const poItemId = po.body.data.items[0].id as string;
+    await post(`/api/purchase-orders/${poId}/submit`).expect(200);
+    const stock = async () =>
+      (await get(`/api/stock/balance?itemId=${itemId}&warehouseId=${warehouseId}`).expect(200)).body.data[0]?.qty ?? 0;
+    const receive = async (qty: number) => {
+      const r = await post('/api/purchase-receipts', {
+        supplierId, purchaseOrderId: poId, warehouseId, receiptDate: '2026-12-17',
+        items: [{ itemId, uomId, qty, rate: 250, poItemId }],
+      }).expect(201);
+      await post(`/api/purchase-receipts/${r.body.data.id}/submit`).expect(200);
+      return r.body.data as { id: string; items: { id: string }[] };
+    };
+
+    // A reason is required; a PO with a receipt cannot be cancelled.
+    const r1 = await receive(60);
+    await post(`/api/purchase-receipts/${r1.id}/cancel`, {}).expect(400);
+    await post(`/api/purchase-orders/${poId}/cancel`, { reason: 'Changed my mind' }).expect(409);
+    expect(await stock()).toBe(60);
+
+    // A return blocks cancelling its receipt until the return is cancelled.
+    const ret = await post('/api/purchase-returns', {
+      purchaseReceiptId: r1.id, returnDate: '2026-12-17', reason: 'Damaged',
+      items: [{ prItemId: r1.items[0].id, qty: 10 }],
+    }).expect(201);
+    await post(`/api/purchase-returns/${ret.body.data.id}/submit`).expect(200);
+    expect(await stock()).toBe(50);
+    await post(`/api/purchase-receipts/${r1.id}/cancel`, { reason: 'Wrong entry' }).expect(409);
+    await post(`/api/purchase-returns/${ret.body.data.id}/cancel`, { reason: 'Return not needed' }).expect(200);
+    expect(await stock()).toBe(60);
+
+    // Cancelling the receipt takes the goods out again and re-opens the order.
+    const cancelled = await post(`/api/purchase-receipts/${r1.id}/cancel`, { reason: 'Wrong entry' }).expect(200);
+    expect(cancelled.body.data.status).toBe('CANCELLED');
+    expect(cancelled.body.data.cancelReason).toBe('Wrong entry');
+    expect(await stock()).toBe(0);
+    expect((await get(`/api/purchase-orders/${poId}`)).body.data.status).toBe('SUBMITTED');
+    await post(`/api/purchase-receipts/${r1.id}/cancel`, { reason: 'Again' }).expect(409);
+
+    // Quantity is free again, and a receipt that has been billed cannot be cancelled.
+    const r2 = await receive(100);
+    expect((await get(`/api/purchase-orders/${poId}`)).body.data.status).toBe('RECEIVED');
+    await post('/api/purchase-invoices', {
+      supplierId, purchaseReceiptId: r2.id, billNo: 'CX/1', billDate: '2026-12-17', postingDate: '2026-12-17',
+      applyTds: false, items: [{ itemId, prItemId: r2.items[0].id, uomId, qty: 100, rate: 250 }],
+    }).expect(201);
+    await post(`/api/purchase-receipts/${r2.id}/cancel`, { reason: 'Wrong entry' }).expect(409);
+
+    // Books lock: nothing dated on or before the lock date can be added or cancelled.
+    await put('/api/masters/settings', { booksLockedUntil: '2026-12-31' }).expect(200);
+    await post('/api/purchase-orders', {
+      supplierId, orderDate: '2026-12-20', items: [{ itemId, uomId, qty: 1, rate: 100 }],
+    }).expect(409);
+    await post('/api/purchase-orders', {
+      supplierId, orderDate: '2027-01-02', items: [{ itemId, uomId, qty: 1, rate: 100 }],
+    }).expect(201);
+    const draft = await post('/api/purchase-orders', {
+      supplierId, orderDate: '2027-01-03', items: [{ itemId, uomId, qty: 1, rate: 100 }],
+    }).expect(201);
+    await put('/api/masters/settings', { booksLockedUntil: '2027-01-31' }).expect(200);
+    await post(`/api/purchase-orders/${draft.body.data.id}/cancel`, { reason: 'Locked period' }).expect(409);
+    await put('/api/masters/settings', { booksLockedUntil: null }).expect(200);
+    await post(`/api/purchase-orders/${draft.body.data.id}/cancel`, { reason: 'Not needed' }).expect(200);
+  });
+
+  it('cancels invoices (same day only), debit notes and payments, and blocks a payment cancel once TDS is due', async () => {
+    const bill = async (billNo: string, postingDate = '2026-12-16') => {
+      const r = await post('/api/purchase-invoices', {
+        supplierId, billNo, billDate: postingDate, postingDate, applyTds: false,
+        items: [{ itemId, uomId, qty: 10, rate: 100 }],
+      }).expect(201);
+      await post(`/api/purchase-invoices/${r.body.data.id}/submit`).expect(200);
+      await worker.drain();
+      return r.body.data as { id: string; items: { id: string }[]; outstandingAmount: number; totalAmount: number };
+    };
+    const inv = (id: string) => get(`/api/purchase-invoices/${id}`).expect(200).then((r) => r.body.data);
+
+    // Same-day, clean invoice: reason required, then cancelled and synced.
+    const a = await bill('CX/A');
+    await post(`/api/purchase-invoices/${a.id}/cancel`, {}).expect(400);
+    const done = await post(`/api/purchase-invoices/${a.id}/cancel`, { reason: 'Wrong supplier bill' }).expect(200);
+    expect(done.body.data.status).toBe('CANCELLED');
+    expect(done.body.data.cancelReason).toBe('Wrong supplier bill');
+    await worker.drain();
+    expect((await inv(a.id)).syncStatus).toBe('SUCCESS');
+    await post(`/api/purchase-invoices/${a.id}/cancel`, { reason: 'Again' }).expect(409);
+
+    // A debit note blocks the invoice cancel; cancelling the note restores balance and quantity.
+    const b = await bill('CX/B');
+    const dn = await post('/api/debit-notes', {
+      purchaseInvoiceId: b.id, postingDate: '2026-12-16', reason: 'Damaged',
+      items: [{ piItemId: b.items[0].id, qty: 4 }],
+    }).expect(201);
+    await post(`/api/debit-notes/${dn.body.data.id}/submit`).expect(200);
+    await worker.drain();
+    const before = (await inv(b.id)).outstandingAmount as number;
+    expect(before).toBeLessThan(b.outstandingAmount);
+    await post(`/api/purchase-invoices/${b.id}/cancel`, { reason: 'Mistake' }).expect(409);
+    await post(`/api/debit-notes/${dn.body.data.id}/cancel`, { reason: 'Not needed' }).expect(200);
+    await worker.drain();
+    expect((await inv(b.id)).outstandingAmount).toBe(b.outstandingAmount);
+    // The quantity is free again: a full-quantity note is accepted.
+    await post('/api/debit-notes', {
+      purchaseInvoiceId: b.id, postingDate: '2026-12-16', reason: 'Full',
+      items: [{ piItemId: b.items[0].id, qty: 10 }],
+    }).expect(201);
+
+    // A payment blocks the invoice cancel; cancelling the payment makes the invoice unpaid again.
+    const c = await bill('CX/C', '2026-12-16');
+    const pay = await post('/api/supplier-payments', {
+      supplierId, postingDate: '2026-12-16', modeOfPayment: 'Bank Transfer', bankAccountId,
+      amount: c.outstandingAmount, referenceNo: 'UTR9', referenceDate: '2026-12-16',
+      allocations: [{ purchaseInvoiceId: c.id, allocatedAmount: c.outstandingAmount }],
+    }).expect(201);
+    await post(`/api/supplier-payments/${pay.body.data.id}/submit`).expect(200);
+    await worker.drain();
+    expect((await inv(c.id)).outstandingAmount).toBe(0);
+    await post(`/api/purchase-invoices/${c.id}/cancel`, { reason: 'Mistake' }).expect(409);
+
+    // TDS was cut on this bill and its deposit date (7th of next month) has passed: ask the CA.
+    await db.purchaseInvoice.update({ where: { id: c.id }, data: { tdsAmount: 50, postingDate: new Date('2026-10-05') } });
+    await post(`/api/supplier-payments/${pay.body.data.id}/cancel`, { reason: 'Wrong account' }).expect(409);
+    await db.purchaseInvoice.update({ where: { id: c.id }, data: { tdsAmount: 0 } });
+    const cp = await post(`/api/supplier-payments/${pay.body.data.id}/cancel`, { reason: 'Wrong account' }).expect(200);
+    expect(cp.body.data.status).toBe('CANCELLED');
+    expect((await inv(c.id)).outstandingAmount).toBe(c.outstandingAmount);
+    expect((await inv(c.id)).paidAmount).toBe(0);
+
+    // After the day it was made, an invoice can no longer be cancelled directly.
+    await db.purchaseInvoice.update({ where: { id: c.id }, data: { createdAt: new Date(Date.now() - 2 * 86_400_000) } });
+    await post(`/api/purchase-invoices/${c.id}/cancel`, { reason: 'Too late' }).expect(409);
+  });
+
+  it('one bill can cover goods from two receipts, and neither receipt can then be cancelled', async () => {
+    const po = await post('/api/purchase-orders', {
+      supplierId, orderDate: '2026-12-16', items: [{ itemId, uomId, qty: 100, rate: 250 }],
+    }).expect(201);
+    const poId = po.body.data.id as string;
+    const poItemId = po.body.data.items[0].id as string;
+    await post(`/api/purchase-orders/${poId}/submit`).expect(200);
+    const receive = async (qty: number) => {
+      const r = await post('/api/purchase-receipts', {
+        supplierId, purchaseOrderId: poId, warehouseId, receiptDate: '2026-12-17',
+        items: [{ itemId, uomId, qty, rate: 250, poItemId }],
+      }).expect(201);
+      await post(`/api/purchase-receipts/${r.body.data.id}/submit`).expect(200);
+      return { id: r.body.data.id as string, lineId: r.body.data.items[0].id as string };
+    };
+    const a = await receive(40);
+    const b = await receive(60);
+    const bill = await post('/api/purchase-invoices', {
+      supplierId, billNo: 'MULTI-1', billDate: '2026-12-17', postingDate: '2026-12-17',
+      items: [
+        { itemId, uomId, qty: 40, rate: 250, prItemId: a.lineId, poItemId },
+        { itemId, uomId, qty: 60, rate: 250, prItemId: b.lineId, poItemId },
+      ],
+    }).expect(201);
+    await post(`/api/purchase-invoices/${bill.body.data.id}/submit`).expect(200);
+    await post(`/api/purchase-receipts/${a.id}/cancel`, { reason: 'try' }).expect(409);
+    await post(`/api/purchase-receipts/${b.id}/cancel`, { reason: 'try' }).expect(409);
+    // billing the same goods again is refused
+    await post('/api/purchase-invoices', {
+      supplierId, billNo: 'MULTI-2', billDate: '2026-12-17', postingDate: '2026-12-17',
+      items: [{ itemId, uomId, qty: 1, rate: 250, prItemId: a.lineId }],
+    }).expect(400);
+  });
+
+  it('one receipt can take goods from two orders; both orders move to RECEIVED and cancel back', async () => {
+    const mkOrder = async (qty: number) => {
+      const po = await post('/api/purchase-orders', {
+        supplierId, orderDate: '2026-12-16', items: [{ itemId, uomId, qty, rate: 100 }],
+      }).expect(201);
+      await post(`/api/purchase-orders/${po.body.data.id}/submit`).expect(200);
+      return { id: po.body.data.id as string, itemLine: po.body.data.items[0].id as string };
+    };
+    const a = await mkOrder(5);
+    const b = await mkOrder(7);
+    const pr = await post('/api/purchase-receipts', {
+      supplierId, warehouseId, receiptDate: '2026-12-17',
+      items: [
+        { itemId, uomId, qty: 5, rate: 100, poItemId: a.itemLine },
+        { itemId, uomId, qty: 7, rate: 100, poItemId: b.itemLine },
+      ],
+    }).expect(201);
+    await post(`/api/purchase-receipts/${pr.body.data.id}/submit`).expect(200);
+    for (const o of [a, b]) {
+      expect((await get(`/api/purchase-orders/${o.id}`).expect(200)).body.data.status).toBe('RECEIVED');
+    }
+    // an order that already has this receipt cannot be cancelled
+    await post(`/api/purchase-orders/${a.id}/cancel`, { reason: 'Changed my mind' }).expect(409);
+    await post(`/api/purchase-receipts/${pr.body.data.id}/cancel`, { reason: 'wrong' }).expect(200);
+    for (const o of [a, b]) {
+      expect((await get(`/api/purchase-orders/${o.id}`).expect(200)).body.data.status).toBe('SUBMITTED');
+    }
+    // another supplier's order line is refused
+    const other = await post('/api/purchase-receipts', {
+      supplierId: '00000000-0000-4000-8000-000000000000', warehouseId, receiptDate: '2026-12-17',
+      items: [{ itemId, uomId, qty: 1, rate: 100, poItemId: a.itemLine }],
+    });
+    expect([400, 404, 409]).toContain(other.status);
+  });
+});

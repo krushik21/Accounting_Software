@@ -1,0 +1,676 @@
+import { HttpStatus, Injectable } from '@nestjs/common';
+import { AccountingEngineClient } from '../accounting-engine/accounting-engine.client.js';
+import type { RequestContext } from '../auth/auth.service.js';
+import { AppError, ErrorCode } from '../common/error-codes.js';
+import { ageBucket, tdsDepositDueDate, type AgeBucket } from '../common/cancel-rules.js';
+import { PrismaService } from '../prisma/prisma.service.js';
+import type {
+  DateRangeQuery,
+  GeneralLedgerQuery,
+  AgeingQuery,
+  PartyOutstandingQuery,
+  StockSummaryQuery,
+} from './dto/reports.dto.js';
+
+@Injectable()
+export class ReportsService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly engine: AccountingEngineClient,
+  ) {}
+
+  async purchaseRegister(q: DateRangeQuery) {
+    const dateFilter = dateRange(q.fromDate, q.toDate);
+    const [invoices, debitNotes] = await Promise.all([
+      this.prisma.purchaseInvoice.findMany({
+        where: { status: 'SUBMITTED', ...(dateFilter ? { postingDate: dateFilter } : {}) },
+        include: { supplier: { select: { id: true, code: true, name: true, gstin: true } } },
+        orderBy: [{ postingDate: 'desc' }, { code: 'desc' }],
+      }),
+      this.prisma.debitNote.findMany({
+        where: { status: 'SUBMITTED', ...(dateFilter ? { postingDate: dateFilter } : {}) },
+        include: { supplier: { select: { id: true, code: true, name: true, gstin: true } } },
+        orderBy: [{ postingDate: 'desc' }, { code: 'desc' }],
+      }),
+    ]);
+
+    const invTotal = round2(invoices.reduce((s, x) => s + Number(x.totalAmount), 0));
+    const dnTotal = round2(debitNotes.reduce((s, x) => s + Number(x.totalAmount), 0));
+    return {
+      summary: {
+        invoiceCount: invoices.length,
+        debitNoteCount: debitNotes.length,
+        grossPurchases: invTotal,
+        debitNotesTotal: dnTotal,
+        netPurchases: round2(invTotal - dnTotal),
+      },
+      invoices: invoices.map((i) => ({
+        id: i.id,
+        code: i.code,
+        billNo: i.billNo,
+        postingDate: i.postingDate.toISOString().slice(0, 10),
+        supplier: i.supplier,
+        subtotal: Number(i.subtotal),
+        cgstAmount: Number(i.cgstAmount),
+        sgstAmount: Number(i.sgstAmount),
+        igstAmount: Number(i.igstAmount),
+        tdsAmount: Number(i.tdsAmount),
+        totalAmount: Number(i.totalAmount),
+        outstandingAmount: Number(i.outstandingAmount),
+      })),
+      debitNotes: debitNotes.map((d) => ({
+        id: d.id,
+        code: d.code,
+        postingDate: d.postingDate.toISOString().slice(0, 10),
+        supplier: d.supplier,
+        subtotal: Number(d.subtotal),
+        cgstAmount: Number(d.cgstAmount),
+        sgstAmount: Number(d.sgstAmount),
+        igstAmount: Number(d.igstAmount),
+        totalAmount: Number(d.totalAmount),
+      })),
+    };
+  }
+
+  async salesRegister(q: DateRangeQuery) {
+    const dateFilter = dateRange(q.fromDate, q.toDate);
+    const [invoices, creditNotes] = await Promise.all([
+      this.prisma.salesInvoice.findMany({
+        where: { status: 'SUBMITTED', ...(dateFilter ? { postingDate: dateFilter } : {}) },
+        include: { customer: { select: { id: true, code: true, name: true, gstin: true } } },
+        orderBy: [{ postingDate: 'desc' }, { code: 'desc' }],
+      }),
+      this.prisma.creditNote.findMany({
+        where: { status: 'SUBMITTED', ...(dateFilter ? { postingDate: dateFilter } : {}) },
+        include: { customer: { select: { id: true, code: true, name: true, gstin: true } } },
+        orderBy: [{ postingDate: 'desc' }, { code: 'desc' }],
+      }),
+    ]);
+
+    const invTotal = round2(invoices.reduce((s, x) => s + Number(x.totalAmount), 0));
+    const cnTotal = round2(creditNotes.reduce((s, x) => s + Number(x.totalAmount), 0));
+    return {
+      summary: {
+        invoiceCount: invoices.length,
+        creditNoteCount: creditNotes.length,
+        grossSales: invTotal,
+        creditNotesTotal: cnTotal,
+        netSales: round2(invTotal - cnTotal),
+      },
+      invoices: invoices.map((i) => ({
+        id: i.id,
+        code: i.code,
+        postingDate: i.postingDate.toISOString().slice(0, 10),
+        customer: i.customer,
+        subtotal: Number(i.subtotal),
+        cgstAmount: Number(i.cgstAmount),
+        sgstAmount: Number(i.sgstAmount),
+        igstAmount: Number(i.igstAmount),
+        totalAmount: Number(i.totalAmount),
+        outstandingAmount: Number(i.outstandingAmount),
+      })),
+      creditNotes: creditNotes.map((c) => ({
+        id: c.id,
+        code: c.code,
+        postingDate: c.postingDate.toISOString().slice(0, 10),
+        customer: c.customer,
+        subtotal: Number(c.subtotal),
+        cgstAmount: Number(c.cgstAmount),
+        sgstAmount: Number(c.sgstAmount),
+        igstAmount: Number(c.igstAmount),
+        totalAmount: Number(c.totalAmount),
+      })),
+    };
+  }
+
+  async partyOutstanding(q: PartyOutstandingQuery) {
+    const receivables =
+      q.partyType === 'SUPPLIER'
+        ? []
+        : await this.prisma.salesInvoice.findMany({
+            where: { status: 'SUBMITTED', outstandingAmount: { gt: 0 } },
+            include: { customer: { select: { id: true, code: true, name: true } } },
+            orderBy: { postingDate: 'asc' },
+          });
+
+    const payables =
+      q.partyType === 'CUSTOMER'
+        ? []
+        : await this.prisma.purchaseInvoice.findMany({
+            where: { status: 'SUBMITTED', outstandingAmount: { gt: 0 } },
+            include: { supplier: { select: { id: true, code: true, name: true } } },
+            orderBy: { postingDate: 'asc' },
+          });
+
+    return {
+      totalReceivable: round2(receivables.reduce((s, x) => s + Number(x.outstandingAmount), 0)),
+      totalPayable: round2(payables.reduce((s, x) => s + Number(x.outstandingAmount), 0)),
+      receivables: receivables.map((r) => ({
+        invoiceId: r.id,
+        code: r.code,
+        postingDate: r.postingDate.toISOString().slice(0, 10),
+        customer: r.customer,
+        totalAmount: Number(r.totalAmount),
+        paidAmount: Number(r.paidAmount),
+        outstandingAmount: Number(r.outstandingAmount),
+      })),
+      payables: payables.map((p) => ({
+        invoiceId: p.id,
+        code: p.code,
+        billNo: p.billNo,
+        postingDate: p.postingDate.toISOString().slice(0, 10),
+        supplier: p.supplier,
+        totalAmount: Number(p.totalAmount),
+        paidAmount: Number(p.paidAmount),
+        outstandingAmount: Number(p.outstandingAmount),
+      })),
+    };
+  }
+
+  /** What is still owed, split by how old the invoice is (days from its date). */
+  async ageing(q: AgeingQuery) {
+    const asOn = q.asOn ? new Date(q.asOn) : new Date();
+    type Row = {
+      party: { id: string; code: string; name: string };
+      current: number;
+      days31to60: number;
+      days61to90: number;
+      over90: number;
+      total: number;
+    };
+    const fold = (docs: { party: Row['party']; postingDate: Date; outstanding: number }[]) => {
+      const map = new Map<string, Row>();
+      for (const d of docs) {
+        const row = map.get(d.party.id) ?? {
+          party: d.party,
+          current: 0,
+          days31to60: 0,
+          days61to90: 0,
+          over90: 0,
+          total: 0,
+        };
+        const b: AgeBucket = ageBucket(d.postingDate, asOn);
+        row[b] = round2(row[b] + d.outstanding);
+        row.total = round2(row.total + d.outstanding);
+        map.set(d.party.id, row);
+      }
+      const rows = [...map.values()].sort(
+        (a, b) => b.total - a.total || a.party.name.localeCompare(b.party.name),
+      );
+      const totals = rows.reduce(
+        (t, r) => ({
+          current: round2(t.current + r.current),
+          days31to60: round2(t.days31to60 + r.days31to60),
+          days61to90: round2(t.days61to90 + r.days61to90),
+          over90: round2(t.over90 + r.over90),
+          total: round2(t.total + r.total),
+        }),
+        { current: 0, days31to60: 0, days61to90: 0, over90: 0, total: 0 },
+      );
+      return { rows, totals };
+    };
+    const receivables =
+      q.partyType === 'SUPPLIER'
+        ? []
+        : await this.prisma.salesInvoice.findMany({
+            where: { status: 'SUBMITTED', outstandingAmount: { gt: 0 } },
+            include: { customer: { select: { id: true, code: true, name: true } } },
+          });
+    const payables =
+      q.partyType === 'CUSTOMER'
+        ? []
+        : await this.prisma.purchaseInvoice.findMany({
+            where: { status: 'SUBMITTED', outstandingAmount: { gt: 0 } },
+            include: { supplier: { select: { id: true, code: true, name: true } } },
+          });
+    return {
+      asOn: asOn.toISOString().slice(0, 10),
+      receivables: fold(
+        receivables.map((r) => ({
+          party: r.customer,
+          postingDate: r.postingDate,
+          outstanding: Number(r.outstandingAmount),
+        })),
+      ),
+      payables: fold(
+        payables.map((p) => ({
+          party: p.supplier,
+          postingDate: p.postingDate,
+          outstanding: Number(p.outstandingAmount),
+        })),
+      ),
+    };
+  }
+
+  /** TDS we deducted from suppliers (to deposit) and TDS customers deducted from us (to claim). */
+  async tdsReport(q: DateRangeQuery) {
+    const dateFilter = dateRange(q.fromDate, q.toDate);
+    const [bills, customerCuts] = await Promise.all([
+      this.prisma.purchaseInvoice.findMany({
+        where: {
+          status: 'SUBMITTED',
+          tdsAmount: { gt: 0 },
+          ...(dateFilter ? { postingDate: dateFilter } : {}),
+        },
+        include: {
+          supplier: { select: { id: true, code: true, name: true, pan: true } },
+          tdsCategory: { select: { name: true } },
+        },
+        orderBy: [{ postingDate: 'asc' }, { code: 'asc' }],
+      }),
+      this.prisma.customerPaymentAllocation.findMany({
+        where: {
+          tdsAmount: { gt: 0 },
+          customerPayment: {
+            status: 'SUBMITTED',
+            ...(dateFilter ? { postingDate: dateFilter } : {}),
+          },
+        },
+        include: {
+          customerPayment: {
+            select: {
+              code: true,
+              postingDate: true,
+              customer: { select: { id: true, code: true, name: true } },
+            },
+          },
+          salesInvoice: { select: { code: true } },
+        },
+        orderBy: { customerPayment: { postingDate: 'asc' } },
+      }),
+    ]);
+
+    const deducted = bills.map((b) => ({
+      id: b.id,
+      code: b.code,
+      billNo: b.billNo,
+      postingDate: b.postingDate.toISOString().slice(0, 10),
+      supplier: { id: b.supplier.id, code: b.supplier.code, name: b.supplier.name },
+      pan: b.supplier.pan,
+      section: b.tdsCategory?.name ?? 'Not set',
+      taxableValue: Number(b.subtotal),
+      tdsAmount: Number(b.tdsAmount),
+      depositDueDate: tdsDepositDueDate(b.postingDate),
+    }));
+    const bySection = new Map<
+      string,
+      { section: string; bills: number; taxableValue: number; tdsAmount: number }
+    >();
+    for (const d of deducted) {
+      const s = bySection.get(d.section) ?? {
+        section: d.section,
+        bills: 0,
+        taxableValue: 0,
+        tdsAmount: 0,
+      };
+      s.bills += 1;
+      s.taxableValue = round2(s.taxableValue + d.taxableValue);
+      s.tdsAmount = round2(s.tdsAmount + d.tdsAmount);
+      bySection.set(d.section, s);
+    }
+    const byCustomers = customerCuts.map((c) => ({
+      paymentCode: c.customerPayment.code,
+      postingDate: c.customerPayment.postingDate.toISOString().slice(0, 10),
+      customer: c.customerPayment.customer,
+      invoiceCode: c.salesInvoice.code,
+      tdsAmount: Number(c.tdsAmount),
+    }));
+    return {
+      summary: {
+        tdsToDeposit: round2(deducted.reduce((s, x) => s + x.tdsAmount, 0)),
+        tdsClaimable: round2(byCustomers.reduce((s, x) => s + x.tdsAmount, 0)),
+      },
+      bySection: [...bySection.values()],
+      deducted,
+      byCustomers,
+    };
+  }
+
+  async stockSummary(q: StockSummaryQuery) {
+    const groups = await this.prisma.stockLedgerEntry.groupBy({
+      by: ['itemId', 'warehouseId', 'uomId', 'lotNumber'],
+      where: {
+        ...(q.itemId ? { itemId: q.itemId } : {}),
+        ...(q.warehouseId ? { warehouseId: q.warehouseId } : {}),
+      },
+      _sum: { qtyDelta: true },
+    });
+
+    const itemIds = [...new Set(groups.map((g) => g.itemId))];
+    const listIds = [...new Set(groups.flatMap((g) => [g.warehouseId, g.uomId]))];
+    const [items, lists] = await Promise.all([
+      this.prisma.item.findMany({
+        where: { id: { in: itemIds } },
+        select: { id: true, itemCode: true, itemName: true },
+      }),
+      this.prisma.masterListEntry.findMany({
+        where: { id: { in: listIds } },
+        select: { id: true, name: true },
+      }),
+    ]);
+    const itemMap = new Map(items.map((i) => [i.id, i]));
+    const listMap = new Map(lists.map((l) => [l.id, l.name]));
+
+    return groups.map((g) => ({
+      item: itemMap.get(g.itemId) ?? { id: g.itemId, itemCode: '-', itemName: '-' },
+      warehouse: { id: g.warehouseId, name: listMap.get(g.warehouseId) ?? '-' },
+      uom: { id: g.uomId, name: listMap.get(g.uomId) ?? '-' },
+      lotNumber: g.lotNumber || null,
+      qty: Number(g._sum.qtyDelta ?? 0),
+    }));
+  }
+
+  async gstr1(q: DateRangeQuery) {
+    const dateFilter = dateRange(q.fromDate, q.toDate);
+    const [salesInvoices, creditNotes] = await Promise.all([
+      this.prisma.salesInvoice.findMany({
+        where: { status: 'SUBMITTED', ...(dateFilter ? { postingDate: dateFilter } : {}) },
+        include: {
+          customer: {
+            select: { id: true, code: true, name: true, gstCategory: true, gstin: true },
+          },
+          items: { include: { item: { include: { hsnCode: true } } } },
+        },
+        orderBy: { postingDate: 'asc' },
+      }),
+      this.prisma.creditNote.findMany({
+        where: { status: 'SUBMITTED', ...(dateFilter ? { postingDate: dateFilter } : {}) },
+        include: {
+          customer: {
+            select: { id: true, code: true, name: true, gstCategory: true, gstin: true },
+          },
+          salesInvoice: { select: { code: true, postingDate: true } },
+          items: { include: { item: { include: { hsnCode: true } } } },
+        },
+        orderBy: { postingDate: 'asc' },
+      }),
+    ]);
+
+    const b2b = salesInvoices
+      .filter((s) => !!s.customer.gstin)
+      .map((s) => ({
+        code: s.code,
+        postingDate: s.postingDate.toISOString().slice(0, 10),
+        customerName: s.customer.name,
+        gstin: s.customer.gstin,
+        taxableValue: Number(s.subtotal),
+        cgst: Number(s.cgstAmount),
+        sgst: Number(s.sgstAmount),
+        igst: Number(s.igstAmount),
+        invoiceValue: Number(s.totalAmount),
+      }));
+
+    const b2c = salesInvoices
+      .filter((s) => !s.customer.gstin)
+      .map((s) => ({
+        code: s.code,
+        postingDate: s.postingDate.toISOString().slice(0, 10),
+        customerName: s.customer.name,
+        taxableValue: Number(s.subtotal),
+        cgst: Number(s.cgstAmount),
+        sgst: Number(s.sgstAmount),
+        igst: Number(s.igstAmount),
+        invoiceValue: Number(s.totalAmount),
+      }));
+
+    const cdnr = creditNotes.map((c) => ({
+      code: c.code,
+      postingDate: c.postingDate.toISOString().slice(0, 10),
+      againstInvoice: c.salesInvoice.code,
+      customerName: c.customer.name,
+      gstin: c.customer.gstin,
+      taxableValue: Number(c.subtotal),
+      cgst: Number(c.cgstAmount),
+      sgst: Number(c.sgstAmount),
+      igst: Number(c.igstAmount),
+      noteValue: Number(c.totalAmount),
+    }));
+
+    const hsn = await this.hsnSummary(q);
+    return {
+      b2b,
+      b2c,
+      cdnr,
+      hsnSummary: hsn.outward,
+    };
+  }
+
+  async gstr3b(q: DateRangeQuery) {
+    const dateFilter = dateRange(q.fromDate, q.toDate);
+    const [salesInvoices, creditNotes, purchaseInvoices, debitNotes] = await Promise.all([
+      this.prisma.salesInvoice.findMany({
+        where: { status: 'SUBMITTED', ...(dateFilter ? { postingDate: dateFilter } : {}) },
+      }),
+      this.prisma.creditNote.findMany({
+        where: { status: 'SUBMITTED', ...(dateFilter ? { postingDate: dateFilter } : {}) },
+      }),
+      this.prisma.purchaseInvoice.findMany({
+        where: { status: 'SUBMITTED', ...(dateFilter ? { postingDate: dateFilter } : {}) },
+        include: { items: true },
+      }),
+      this.prisma.debitNote.findMany({
+        where: { status: 'SUBMITTED', ...(dateFilter ? { postingDate: dateFilter } : {}) },
+        include: { items: { include: { piItem: { select: { itcEligible: true } } } } },
+      }),
+    ]);
+
+    const sum = (rows: { [k: string]: unknown }[], key: string) =>
+      round2(rows.reduce((t, x) => t + Number(x[key]), 0));
+    const outTaxable = round2(sum(salesInvoices, 'subtotal') - sum(creditNotes, 'subtotal'));
+    const outCgst = round2(sum(salesInvoices, 'cgstAmount') - sum(creditNotes, 'cgstAmount'));
+    const outSgst = round2(sum(salesInvoices, 'sgstAmount') - sum(creditNotes, 'sgstAmount'));
+    const outIgst = round2(sum(salesInvoices, 'igstAmount') - sum(creditNotes, 'igstAmount'));
+
+    // Input credit: only lines marked claimable (itcEligible). A debit note takes back the credit of the
+    // line it corrects. GST on a blocked line is a cost, so it is shown apart and never offsets output tax.
+    const piLines = purchaseInvoices.flatMap((p) => p.items);
+    const dnLines = debitNotes.flatMap((d) => d.items);
+    const itc = (tax: 'cgstAmount' | 'sgstAmount' | 'igstAmount', eligible: boolean) =>
+      round2(
+        sum(
+          piLines.filter((l) => l.itcEligible === eligible),
+          tax,
+        ) -
+          sum(
+            dnLines.filter((l) => l.piItem.itcEligible === eligible),
+            tax,
+          ),
+      );
+    const itcCgst = itc('cgstAmount', true);
+    const itcSgst = itc('sgstAmount', true);
+    const itcIgst = itc('igstAmount', true);
+
+    // Reverse charge is a property of the bill (not of the supplier): the company pays that GST itself, in cash.
+    const rcm = purchaseInvoices.filter((p) => p.isReverseCharge);
+    const rcmCgst = sum(rcm, 'cgstAmount');
+    const rcmSgst = sum(rcm, 'sgstAmount');
+    const rcmIgst = sum(rcm, 'igstAmount');
+
+    return {
+      outwardSupplies: { taxableValue: outTaxable, cgst: outCgst, sgst: outSgst, igst: outIgst },
+      eligibleItc: { cgst: itcCgst, sgst: itcSgst, igst: itcIgst },
+      blockedItc: {
+        cgst: itc('cgstAmount', false),
+        sgst: itc('sgstAmount', false),
+        igst: itc('igstAmount', false),
+      },
+      inwardReverseCharge: {
+        taxableValue: sum(rcm, 'subtotal'),
+        count: rcm.length,
+        cgst: rcmCgst,
+        sgst: rcmSgst,
+        igst: rcmIgst,
+      },
+      netTaxPayable: {
+        cgst: round2(outCgst - itcCgst),
+        sgst: round2(outSgst - itcSgst),
+        igst: round2(outIgst - itcIgst),
+        total: round2(outCgst + outSgst + outIgst - (itcCgst + itcSgst + itcIgst)),
+      },
+      reverseChargePayableInCash: round2(rcmCgst + rcmSgst + rcmIgst),
+    };
+  }
+
+  async hsnSummary(q: DateRangeQuery) {
+    const dateFilter = dateRange(q.fromDate, q.toDate);
+    const [siLines, piLines] = await Promise.all([
+      this.prisma.salesInvoiceItem.findMany({
+        where: {
+          salesInvoice: { status: 'SUBMITTED', ...(dateFilter ? { postingDate: dateFilter } : {}) },
+        },
+        include: { item: { include: { hsnCode: true } }, uom: true },
+      }),
+      this.prisma.purchaseInvoiceItem.findMany({
+        where: {
+          purchaseInvoice: {
+            status: 'SUBMITTED',
+            ...(dateFilter ? { postingDate: dateFilter } : {}),
+          },
+        },
+        include: { item: { include: { hsnCode: true } }, uom: true },
+      }),
+    ]);
+
+    return {
+      outward: aggregateHsn(siLines),
+      inward: aggregateHsn(piLines),
+    };
+  }
+
+  async erpFinancialReport(
+    kind: 'trial-balance' | 'profit-and-loss' | 'balance-sheet' | 'general-ledger',
+    q: GeneralLedgerQuery,
+    ctx: RequestContext,
+  ) {
+    const co = await this.readyCompany();
+    const { fromDate, toDate } = defaultFyRange(q.fromDate, q.toDate);
+    const qs = new URLSearchParams({ fromDate, toDate });
+    let party = q.party;
+    if (q.partyId) {
+      if (!q.partyType) {
+        throw new AppError(
+          ErrorCode.VALIDATION_FAILED,
+          'partyType is required with partyId',
+          HttpStatus.BAD_REQUEST,
+        );
+      }
+      const row =
+        q.partyType === 'Customer'
+          ? await this.prisma.customer.findUnique({
+              where: { id: q.partyId },
+              select: { erpName: true },
+            })
+          : await this.prisma.supplier.findUnique({
+              where: { id: q.partyId },
+              select: { erpName: true },
+            });
+      if (!row) {
+        throw new AppError(ErrorCode.NOT_FOUND, `${q.partyType} not found`, HttpStatus.NOT_FOUND);
+      }
+      if (!row.erpName) {
+        throw new AppError(
+          ErrorCode.CONFLICT_STATE,
+          `This ${q.partyType.toLowerCase()} is not in accounting yet: wait for its sync to succeed`,
+          HttpStatus.CONFLICT,
+        );
+      }
+      party = row.erpName;
+    }
+    if (q.partyType) qs.set('partyType', q.partyType);
+    if (party) qs.set('party', party);
+    return this.engine.request('GET', `/reports/accounting/${kind}?${qs.toString()}`, {
+      correlationId: ctx.correlationId ?? `rpt-${kind}`,
+      tenantId: co.id,
+    });
+  }
+
+  private async readyCompany() {
+    const company = await this.prisma.company.findFirst();
+    if (!company)
+      throw new AppError(
+        ErrorCode.NOT_FOUND,
+        'Company (none set up yet) not found',
+        HttpStatus.NOT_FOUND,
+      );
+    if (!company.accountingReadyAt) {
+      throw new AppError(
+        ErrorCode.CONFLICT_STATE,
+        'The company is not ready in accounting yet: wait for its sync to succeed',
+        HttpStatus.CONFLICT,
+      );
+    }
+    return company;
+  }
+}
+
+function aggregateHsn(
+  lines: {
+    qty: unknown;
+    amount: unknown;
+    cgstAmount: unknown;
+    sgstAmount: unknown;
+    igstAmount: unknown;
+    item: { hsnCode: { code: string; description: string } };
+    uom: { name: string };
+  }[],
+) {
+  const map = new Map<
+    string,
+    {
+      hsnCode: string;
+      description: string;
+      uom: string;
+      totalQty: number;
+      taxableValue: number;
+      cgst: number;
+      sgst: number;
+      igst: number;
+    }
+  >();
+  for (const l of lines) {
+    const code = l.item.hsnCode.code;
+    const key = `${code}:${l.uom.name}`;
+    const cur = map.get(key) ?? {
+      hsnCode: code,
+      description: l.item.hsnCode.description,
+      uom: l.uom.name,
+      totalQty: 0,
+      taxableValue: 0,
+      cgst: 0,
+      sgst: 0,
+      igst: 0,
+    };
+    cur.totalQty = round3(cur.totalQty + Number(l.qty));
+    cur.taxableValue = round2(cur.taxableValue + Number(l.amount));
+    cur.cgst = round2(cur.cgst + Number(l.cgstAmount));
+    cur.sgst = round2(cur.sgst + Number(l.sgstAmount));
+    cur.igst = round2(cur.igst + Number(l.igstAmount));
+    map.set(key, cur);
+  }
+  return [...map.values()];
+}
+
+function dateRange(fromDate?: string, toDate?: string) {
+  if (!fromDate && !toDate) return undefined;
+  return {
+    ...(fromDate ? { gte: new Date(fromDate) } : {}),
+    ...(toDate ? { lte: new Date(toDate) } : {}),
+  };
+}
+
+function defaultFyRange(fromDate?: string, toDate?: string) {
+  const now = new Date();
+  const fyStartYear = now.getUTCMonth() >= 3 ? now.getUTCFullYear() : now.getUTCFullYear() - 1;
+  return {
+    fromDate: fromDate ?? `${fyStartYear}-04-01`,
+    toDate: toDate ?? `${fyStartYear + 1}-03-31`,
+  };
+}
+
+function round2(n: number) {
+  return Math.round(n * 100) / 100;
+}
+
+function round3(n: number) {
+  return Math.round(n * 1000) / 1000;
+}

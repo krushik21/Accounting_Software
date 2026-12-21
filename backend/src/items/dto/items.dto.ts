@@ -18,6 +18,7 @@ import {
   Min,
   ValidateNested,
 } from 'class-validator';
+import { ALL_GST_RATES } from '../item-rules.js';
 
 const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
 const trimUpper = ({ value }: { value: unknown }) =>
@@ -101,7 +102,7 @@ export class UpdateAttributeDto {
 
 // ---------------- HSN / SAC (REQ-ITM-006) ----------------
 
-export const GST_RATES = [0, 5, 18, 40] as const;
+export const GST_RATES = ALL_GST_RATES;
 export const GST_TREATMENTS = ['TAXABLE', 'NIL_RATED', 'EXEMPT', 'NON_GST'] as const;
 
 export class RateRowDto {
@@ -118,7 +119,7 @@ export class RateRowDto {
   @IsNumber({ maxDecimalPlaces: 2 })
   @Min(0)
   minNetRate?: number;
-  @ApiPropertyOptional({
+  @ApiPropertyOptional({ type: Number, nullable: true,
     example: 2500,
     description: 'Highest net rate per stock unit (both ends included); empty = no limit',
   })
@@ -197,13 +198,21 @@ export class ItemUnitDto {
 }
 
 export class CreateItemDto {
-  @ApiProperty({ example: 'SHIRT-CTN', description: 'Capitals, digits and -; never changes' })
-  @Transform(trimUpper)
+  @ApiPropertyOptional({
+    example: 'SHIRT-CTN',
+    description: 'Optional; auto-generated as ITEM-XXXX when omitted',
+  })
+  @IsOptional()
+  @Transform(({ value }) => {
+    if (typeof value !== 'string') return value;
+    const trimmed = value.trim().toUpperCase();
+    return trimmed === '' ? undefined : trimmed;
+  })
   @Matches(/^[A-Z0-9][A-Z0-9-]{0,39}$/, {
     message:
       'itemCode must be up to 40 capital letters, digits or - (starting with a letter or digit)',
   })
-  itemCode!: string;
+  itemCode?: string;
   @ApiProperty({ example: 'Cotton Shirt' })
   @Transform(trim)
   @Matches(TEXT, { message: 'itemName must be 1–140 characters without < > " \\' })
@@ -231,6 +240,10 @@ export class CreateItemDto {
   @IsUUID('4')
   hsnCodeId!: string;
   @ApiPropertyOptional({ default: true }) @IsOptional() @IsBoolean() canBuy?: boolean;
+  @ApiPropertyOptional({ default: false, description: 'Input tax credit blocked under s.17(5)' })
+  @IsOptional()
+  @IsBoolean()
+  itcBlocked?: boolean;
   @ApiPropertyOptional({ default: true }) @IsOptional() @IsBoolean() canSell?: boolean;
   @ApiPropertyOptional({
     type: [String],
@@ -249,12 +262,12 @@ export class CreateItemDto {
   @ValidateNested({ each: true })
   @Type(() => ItemUnitDto)
   units?: ItemUnitDto[];
-  @ApiPropertyOptional({ example: 450, description: 'Before GST' })
+  @ApiPropertyOptional({ type: Number, nullable: true, example: 450, description: 'Before GST' })
   @IsOptional()
   @IsNumber({ maxDecimalPlaces: 2 })
   @Min(0)
   standardSellingRate?: number | null;
-  @ApiPropertyOptional({ example: 320, description: 'Before GST' })
+  @ApiPropertyOptional({ type: Number, nullable: true, example: 320, description: 'Before GST' })
   @IsOptional()
   @IsNumber({ maxDecimalPlaces: 2 })
   @Min(0)
@@ -288,6 +301,7 @@ export class UpdateItemDto {
   stockUomId?: string;
   @ApiPropertyOptional() @IsOptional() @IsUUID('4') hsnCodeId?: string;
   @ApiPropertyOptional() @IsOptional() @IsBoolean() canBuy?: boolean;
+  @ApiPropertyOptional() @IsOptional() @IsBoolean() itcBlocked?: boolean;
   @ApiPropertyOptional() @IsOptional() @IsBoolean() canSell?: boolean;
   @ApiPropertyOptional({
     type: [String],
@@ -306,12 +320,12 @@ export class UpdateItemDto {
   @ValidateNested({ each: true })
   @Type(() => ItemUnitDto)
   units?: ItemUnitDto[];
-  @ApiPropertyOptional({ description: 'Before GST; null clears it' })
+  @ApiPropertyOptional({ type: Number, nullable: true, description: 'Before GST; null clears it' })
   @IsOptional()
   @IsNumber({ maxDecimalPlaces: 2 })
   @Min(0)
   standardSellingRate?: number | null;
-  @ApiPropertyOptional({ description: 'Before GST; null clears it' })
+  @ApiPropertyOptional({ type: Number, nullable: true, description: 'Before GST; null clears it' })
   @IsOptional()
   @IsNumber({ maxDecimalPlaces: 2 })
   @Min(0)
@@ -364,6 +378,24 @@ export class ListItemsQuery {
   @MaxLength(100)
   search?: string;
   @ApiPropertyOptional() @IsOptional() @IsUUID('4') itemGroupId?: string;
+  @ApiPropertyOptional({
+    type: [String],
+    description: 'Filter by multiple item group IDs (comma-separated or repeated)',
+  })
+  @IsOptional()
+  @Transform(({ value }) => {
+    if (Array.isArray(value)) return value.filter(Boolean);
+    if (typeof value === 'string') {
+      return value
+        .split(',')
+        .map((v) => v.trim())
+        .filter(Boolean);
+    }
+    return value;
+  })
+  @IsArray()
+  @IsUUID('4', { each: true })
+  itemGroupIds?: string[];
   @ApiPropertyOptional({ enum: ['GOODS', 'SERVICE'] })
   @IsOptional()
   @IsIn(['GOODS', 'SERVICE'])

@@ -9,10 +9,15 @@ import { AdminUsersModule } from './admin-users/admin-users.module.js';
 import { AuditModule } from './audit/audit.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { CompaniesModule } from './companies/companies.module.js';
+import { CustomersModule } from './customers/customers.module.js';
 import { HealthModule } from './health/health.module.js';
 import { ItemsModule } from './items/items.module.js';
 import { MastersModule } from './masters/masters.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
+import { PurchaseModule } from './purchase/purchase.module.js';
+import { ReportsModule } from './reports/reports.module.js';
+import { SalesModule } from './sales/sales.module.js';
+import { SuppliersModule } from './suppliers/suppliers.module.js';
 import { SyncModule } from './sync/sync.module.js';
 
 // AuthModule registers a global guard: every route needs an admin login unless marked @Public() (REQ-AUTH-001).
@@ -27,6 +32,11 @@ import { SyncModule } from './sync/sync.module.js';
     CompaniesModule,
     MastersModule,
     ItemsModule,
+    SuppliersModule,
+    CustomersModule,
+    PurchaseModule,
+    SalesModule,
+    ReportsModule,
     HealthModule,
   ],
   providers: [

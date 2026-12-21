@@ -2,7 +2,9 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import {
   IsBoolean,
+  IsDateString,
   IsInt,
+  IsNumber,
   IsOptional,
   IsString,
   IsUUID,
@@ -169,7 +171,7 @@ export class UpdateListEntryDto {
   isActive?: boolean;
 }
 
-/** REQ-MST-003 payment modes + REQ-MST-005 sales defaults. Omitted fields keep their value. */
+/** REQ-MST-003, 005..008: payment modes, sales defaults, business rules, T&C, and print details. Omitted fields keep their value. */
 export class UpdateSettingsDto {
   @ApiPropertyOptional({ description: 'Bank account behind "Bank Transfer" (NEFT/RTGS/IMPS)' })
   @IsOptional()
@@ -191,4 +193,69 @@ export class UpdateSettingsDto {
   @IsOptional()
   @IsUUID('4')
   defaultTerritoryId?: string;
+  @ApiPropertyOptional({ description: 'REQ-MST-006 / Q-021: require PO before Purchase Invoice', example: false })
+  @IsOptional()
+  @IsBoolean()
+  poRequiredForPurchaseInvoice?: boolean;
+  @ApiPropertyOptional({ description: 'REQ-MST-006 / Q-022: require SO before Sales Invoice', example: false })
+  @IsOptional()
+  @IsBoolean()
+  soRequiredForSalesInvoice?: boolean;
+  @ApiPropertyOptional({ description: 'REQ-MST-006 / Q-023: supplier bill number unique per supplier', example: true })
+  @IsOptional()
+  @IsBoolean()
+  supplierBillNoUnique?: boolean;
+  @ApiPropertyOptional({ description: 'REQ-MST-006: round off GST per tax component (recommended false)', example: false })
+  @IsOptional()
+  @IsBoolean()
+  gstRoundOffPerComponent?: boolean;
+  @ApiPropertyOptional({ description: 'Q-024: may stock go below zero (deliveries and purchase returns beyond the balance)? Default no', example: false })
+  @IsOptional()
+  @IsBoolean()
+  negativeStockAllowed?: boolean;
+  @ApiPropertyOptional({ type: String, nullable: true, example: '2026-11-30', description: 'Books are locked up to and including this date: nothing dated on or before it can be added or cancelled (null clears)' })
+  @IsOptional()
+  @IsDateString()
+  booksLockedUntil?: string | null;
+  @ApiPropertyOptional({ description: 'How far (in percent) a supplier bill line may exceed the received or ordered quantity; 0 = not at all', example: 0 })
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  @Max(20)
+  billQtyTolerancePercent?: number;
+  @ApiPropertyOptional({ description: 'How far (in percent) a purchase receipt may exceed the ordered quantity; 0 = not at all', example: 0 })
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  @Max(20)
+  receiptQtyTolerancePercent?: number;
+  @ApiPropertyOptional({ description: 'How far (in percent) a delivery note may exceed the ordered quantity; 0 = not at all', example: 0 })
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  @Max(20)
+  deliveryQtyTolerancePercent?: number;
+  @ApiPropertyOptional({ type: String, nullable: true, description: 'REQ-MST-007: standard terms and conditions printed on invoices (null clears)' })
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @MaxLength(5000)
+  termsAndConditions?: string | null;
+  @ApiPropertyOptional({ type: String, nullable: true, example: 'UDYAM-GJ-22-0012345', description: 'REQ-MST-008: MSME Udyam registration number (null clears)' })
+  @IsOptional()
+  @Transform(trimUpper)
+  @Matches(/^UDYAM-[A-Z]{2}-[0-9]{2}-[0-9]{7}$/, {
+    message: 'msmeUdyamNo must match UDYAM-XX-00-0000000',
+  })
+  msmeUdyamNo?: string | null;
+  @ApiPropertyOptional({ type: String, nullable: true, example: 'AD240326001234A', description: 'REQ-MST-008: GST LUT number (null clears)' })
+  @IsOptional()
+  @Transform(trimUpper)
+  @IsString()
+  @MaxLength(40)
+  lutNo?: string | null;
+  @ApiPropertyOptional({ type: String, nullable: true, description: 'REQ-MST-008: bank account printed on GST invoices (null clears)' })
+  @IsOptional()
+  @IsUUID('4')
+  printBankAccountId?: string | null;
 }

@@ -1,0 +1,217 @@
+'use client';
+
+import { useMemo, useState } from 'react';
+import { ErrorBanner } from '@/components/forms/ErrorBanner';
+import { FormActions } from '@/components/forms/FormActions';
+import { FormField } from '@/components/forms/FormField';
+import { Drawer, DrawerForm } from '@/components/ui/drawer';
+import { Input } from '@/components/ui/input';
+import { Select } from '@/components/ui/select';
+import { Textarea } from '@/components/ui/textarea';
+import { toast } from '@/lib/toast';
+import { ApiClientError } from '@/services/api/api-error';
+import type { DocKind } from '../config';
+import { useCreateDoc } from '../hooks';
+import { isLive, isPositiveQty, partyOf, pendingQty, todayIso } from '../lib';
+import { useSourceDocs } from '../lookups';
+import type { DocLine } from '../types';
+
+/** Returns and debit / credit notes: pick the document being corrected, then say how much of each line. */
+export function SourceDocForm({
+  kind,
+  open,
+  onClose,
+}: {
+  kind: DocKind;
+  open: boolean;
+  onClose: () => void;
+}) {
+  const side = kind.side;
+  const purchase = side === 'purchase';
+  const isReturn = kind.key === 'return';
+  const sources = useSourceDocs(side, isReturn ? 'movement' : 'invoice');
+  const create = useCreateDoc(kind);
+
+  const sourceLabel = isReturn
+    ? purchase
+      ? 'Purchase receipt'
+      : 'Delivery note'
+    : purchase
+      ? 'Purchase bill'
+      : 'Sales invoice';
+  const sourceKey = isReturn
+    ? purchase
+      ? 'purchaseReceiptId'
+      : 'deliveryNoteId'
+    : purchase
+      ? 'purchaseInvoiceId'
+      : 'salesInvoiceId';
+  const lineKey = isReturn
+    ? purchase
+      ? 'prItemId'
+      : 'dlnItemId'
+    : purchase
+      ? 'piItemId'
+      : 'siItemId';
+  const doneField: keyof DocLine = isReturn
+    ? 'returnedQty'
+    : purchase
+      ? 'debitedQty'
+      : 'creditedQty';
+  const dateKey = isReturn ? 'returnDate' : 'postingDate';
+
+  const [sourceId, setSourceId] = useState('');
+  const [date, setDate] = useState(todayIso());
+  const [reason, setReason] = useState('');
+  const [qtys, setQtys] = useState<Record<string, string>>({});
+  const [errs, setErrs] = useState<Record<string, string>>({});
+  const [dirty, setDirty] = useState(false);
+  const [serverError, setServerError] = useState<ApiClientError | null>(null);
+
+  const list = useMemo(() => (sources.data ?? []).filter(isLive), [sources.data]);
+  const source = list.find((s) => s.id === sourceId);
+  const lines = source?.items ?? [];
+
+  const submit: React.FormEventHandler = (e) => {
+    e.preventDefault();
+    setServerError(null);
+    const errors: Record<string, string> = {};
+    if (!sourceId) errors.source = `Select the ${sourceLabel.toLowerCase()}`;
+    if (!date) errors.date = 'Enter the date';
+    const items: Record<string, unknown>[] = [];
+    for (const l of lines) {
+      const text = (qtys[l.id] ?? '').trim();
+      if (!text) continue;
+      const pend = pendingQty(l, doneField);
+      if (!isPositiveQty(text)) errors[l.id] = 'Enter a quantity above 0 (up to 3 decimals)';
+      else if (Number(text) > pend)
+        errors[l.id] = `Only ${pend} can still be ${isReturn ? 'returned' : 'adjusted'}`;
+      else items.push({ [lineKey]: l.id, qty: Number(text) });
+    }
+    if (sourceId && items.length === 0 && Object.keys(errors).length === 0)
+      errors.lines = 'Enter a quantity for at least one line';
+    setErrs(errors);
+    if (Object.keys(errors).length) {
+      toast.error('The form is not saved yet: please fix the highlighted fields');
+      return;
+    }
+    create.mutate(
+      { [sourceKey]: sourceId, [dateKey]: date, reason: reason.trim() || undefined, items },
+      {
+        onSuccess: onClose,
+        onError: (er) => setServerError(er instanceof ApiClientError ? er : null),
+      },
+    );
+  };
+
+  return (
+    <Drawer
+      open={open}
+      onClose={onClose}
+      isDirty={dirty}
+      size="xl"
+      title={`New ${kind.label.toLowerCase()}`}
+      description={kind.help}
+    >
+      <DrawerForm
+        onSubmit={submit}
+        body={
+          <>
+            <ErrorBanner error={serverError} />
+            <div className="grid gap-4 sm:grid-cols-2">
+              <FormField label={sourceLabel} htmlFor="source" required error={errs.source}>
+                <Select
+                  id="source"
+                  value={sourceId}
+                  onChange={(e) => {
+                    setSourceId(e.target.value);
+                    setQtys({});
+                    setDirty(true);
+                  }}
+                >
+                  <option value="">Select {sourceLabel.toLowerCase()}</option>
+                  {list.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.code}
+                      {s.billNo ? ` (${s.billNo})` : ''} · {partyOf(s)}
+                    </option>
+                  ))}
+                </Select>
+              </FormField>
+              <FormField label="Date" htmlFor="date" required error={errs.date}>
+                <Input
+                  id="date"
+                  type="date"
+                  value={date}
+                  onChange={(e) => {
+                    setDate(e.target.value);
+                    setDirty(true);
+                  }}
+                />
+              </FormField>
+            </div>
+            <FormField label="Reason" htmlFor="reason">
+              <Textarea
+                id="reason"
+                value={reason}
+                maxLength={500}
+                onChange={(e) => {
+                  setReason(e.target.value);
+                  setDirty(true);
+                }}
+              />
+            </FormField>
+
+            {source ? (
+              <section className="space-y-2">
+                <h3 className="text-sm font-semibold text-slate-800">
+                  Lines of {source.code}: type a quantity only for the lines you want to{' '}
+                  {isReturn ? 'return' : 'correct'}
+                </h3>
+                {errs.lines ? <p className="text-xs text-red-600">{errs.lines}</p> : null}
+                {lines.map((l) => {
+                  const pend = pendingQty(l, doneField);
+                  return (
+                    <div
+                      key={l.id}
+                      className="grid items-center gap-2 rounded-lg border border-slate-200 p-2 sm:grid-cols-[minmax(0,3fr)_minmax(0,1fr)]"
+                    >
+                      <div className="text-sm">
+                        <p className="font-medium text-slate-800">
+                          {l.item.itemCode} · {l.item.itemName}
+                        </p>
+                        <p className="text-xs text-slate-500">
+                          Qty {String(l.qty)} {l.uom.name} · can still{' '}
+                          {isReturn ? 'return' : 'adjust'} {pend}
+                        </p>
+                        {errs[l.id] ? <p className="text-xs text-red-600">{errs[l.id]}</p> : null}
+                      </div>
+                      <Input
+                        aria-label={`Quantity for ${l.item.itemName}`}
+                        inputMode="decimal"
+                        disabled={pend <= 0}
+                        placeholder={pend <= 0 ? 'Nothing left' : `up to ${pend}`}
+                        value={qtys[l.id] ?? ''}
+                        onChange={(e) => {
+                          setQtys((p) => ({ ...p, [l.id]: e.target.value }));
+                          setDirty(true);
+                        }}
+                      />
+                    </div>
+                  );
+                })}
+              </section>
+            ) : null}
+          </>
+        }
+        footer={
+          <FormActions
+            onCancel={onClose}
+            submitLabel="Save as draft"
+            isSubmitting={create.isPending}
+          />
+        }
+      />
+    </Drawer>
+  );
+}

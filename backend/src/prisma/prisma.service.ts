@@ -9,7 +9,13 @@ import type { Env } from '../config/env.schema.js';
 export class PrismaService extends PrismaClient implements OnModuleDestroy {
   constructor(config: ConfigService<Env, true>) {
     super({
-      adapter: new PrismaPg({ connectionString: config.get('DATABASE_URL', { infer: true }) }),
+      adapter: new PrismaPg({
+        connectionString: config.get('DATABASE_URL', { infer: true }),
+        // The adapter sends dates as plain text, which the server reads in ITS time zone. On a
+        // database server set to e.g. Asia/Kolkata every timestamp would shift by 5.5 hours (retry
+        // times landed in the past, so failed syncs retried at once). Pin the session to UTC.
+        options: '-c timezone=UTC',
+      }),
     });
   }
 
