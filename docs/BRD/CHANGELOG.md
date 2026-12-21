@@ -64,3 +64,4 @@
 | 2026-12-21 | 0.60 | Draft invoices and notes (sales and purchase) are kept only when accounting has priced them; unconfirmed drafts cannot be submitted; the detail panel shows the GST breakdown. |
 | 2026-12-21 | 0.61 | Delete a draft: sales/purchase invoice, credit note, debit note. Accounting's draft is removed, ours is kept as DELETED and hidden (number not reused). Orders, receipts, deliveries and returns (our system only) are planned next. |
 | 2026-12-21 | 0.62 | Delete a draft also for purchase orders/receipts/returns and sales orders/delivery notes/returns (REQ-DOC-001 widened). |
+| 2026-12-21 | 0.63 | Delivery note: stock shown on order/delivery lines; a draft delivery above the warehouse stock is refused (unless negative stock is allowed); the message names item and warehouse. |

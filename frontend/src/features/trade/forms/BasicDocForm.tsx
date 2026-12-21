@@ -15,9 +15,16 @@ import { ApiClientError } from '@/services/api/api-error';
 import { KINDS, type DocKind } from '../config';
 import { useCreateDoc } from '../hooks';
 import { docDate, hasUnbilled, isLive, num, pendingQty, todayIso } from '../lib';
-import { useLookups, useSourceDocs } from '../lookups';
+import { stockOf, useLookups, useSourceDocs, useStockBalance } from '../lookups';
 import type { DocLine, TradeDoc } from '../types';
-import { blankLine, checkLines, LinesEditor, newKey, type FormLine } from './LinesEditor';
+import {
+  blankLine,
+  checkLines,
+  LinesEditor,
+  newKey,
+  type FormLine,
+  type StockHint,
+} from './LinesEditor';
 
 /** Order, goods receipt / delivery, and bill / invoice: a party, dates, optional source, and item lines. */
 export function BasicDocForm({
@@ -41,6 +48,9 @@ export function BasicDocForm({
   const orders = useSourceDocs(side, 'order', !isOrder);
   const moves = useSourceDocs(side, 'movement', isInvoice);
   const create = useCreateDoc(kind);
+  // Sales orders show stock as a hint; deliveries must not ask for more than the warehouse holds.
+  const showStock = !purchase && (isOrder || isMove);
+  const stockRows = useStockBalance(showStock).data ?? [];
 
   const [dirty, setDirty] = useState(false);
   const [err, setErr] = useState<Record<string, string>>({});
@@ -62,6 +72,24 @@ export function BasicDocForm({
     reverseCharge: false,
   });
   const [lines, setLines] = useState<FormLine[]>([blankLine()]);
+  const warehouseName = lk.warehouses.find((w) => w.id === f.warehouseId)?.name ?? '';
+  const stockHint: StockHint | undefined = showStock
+    ? {
+        strict: isMove && !lk.settings?.negativeStockAllowed,
+        where: isMove ? warehouseName : 'all warehouses',
+        available: (l) => {
+          if (!l.itemId || !l.uomId) return null;
+          if (isMove && !f.warehouseId) return null;
+          return stockOf(
+            stockRows,
+            l.itemId,
+            l.uomId,
+            isMove ? f.warehouseId : undefined,
+            isMove ? l.lotNumber.trim() || undefined : undefined,
+          );
+        },
+      }
+    : undefined;
   const [copied, setCopied] = useState(false);
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => {
     setDirty(true);
@@ -194,6 +222,9 @@ export function BasicDocForm({
     const chk = checkLines(lines, {
       needRate: true,
       needLot: (id) => Boolean(isMove && lk.items.find((i) => i.id === id)?.trackLots),
+      maxStock: stockHint?.strict
+        ? (l) => ({ have: stockHint.available(l), where: stockHint.where })
+        : undefined,
     });
     setLines(chk.lines);
     setErr(errors);
@@ -526,6 +557,7 @@ export function BasicDocForm({
                 side={side}
                 showLot={isMove}
                 lockedItems={copied}
+                stock={stockHint}
               />
               <p className="text-right text-sm text-slate-600">
                 Items total before GST:{' '}

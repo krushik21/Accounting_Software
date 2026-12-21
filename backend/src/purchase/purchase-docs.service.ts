@@ -487,7 +487,6 @@ export class PurchaseDocsService {
     return serDoc(updated);
   }
 
-  /** Cancels a purchase return: the goods come back into stock and the receipt line can be returned again. */
   /**
    * Deletes a purchase return draft. It lives only in this system and a draft holds no stock or quantity, so
    * the row is kept as DELETED (number and who/when stay) and hidden from lists.
@@ -504,6 +503,7 @@ export class PurchaseDocsService {
     return { id, code: row.code, status: 'DELETED' as const };
   }
 
+  /** Cancels a purchase return: the goods come back into stock and the receipt line can be returned again. */
   async cancelReturn(actorId: string, id: string, reason: string) {
     const updated = await this.prisma.$transaction(async (tx) => {
       const ret = await tx.purchaseReturn.findUnique({ where: { id }, include: { items: true } });

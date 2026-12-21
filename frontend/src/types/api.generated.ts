@@ -11266,7 +11266,7 @@ export interface operations {
           'application/json': components['schemas']['ErrorEnvelopeDoc'];
         };
       };
-      /** @description Company/SO not ready or disabled master reference */
+      /** @description Company/SO not ready, disabled master reference, or not enough stock */
       409: {
         headers: {
           [name: string]: unknown;
@@ -11437,7 +11437,7 @@ export interface operations {
           'application/json': components['schemas']['ErrorEnvelopeDoc'];
         };
       };
-      /** @description Only DRAFT delivery notes can be submitted or insufficient stock */
+      /** @description Only DRAFT delivery notes can be submitted or not enough stock */
       409: {
         headers: {
           [name: string]: unknown;
