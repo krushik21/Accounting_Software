@@ -83,10 +83,9 @@ export class PrismaService extends PrismaClient implements OnModuleDestroy {
         },
       },
     });
-    const self = this;
     Object.defineProperties(scoped, {
-      isReachable: { value: () => self.isReachable() },
-      onModuleDestroy: { value: () => self.onModuleDestroy() },
+      isReachable: { value: () => this.isReachable() },
+      onModuleDestroy: { value: () => this.onModuleDestroy() },
     });
     return scoped as unknown as PrismaService;
   }
