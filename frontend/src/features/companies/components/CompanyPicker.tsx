@@ -1,6 +1,6 @@
 'use client';
 
-import { Building2, Check, MapPin, Plus } from 'lucide-react';
+import { Building2, CalendarDays, Check, MapPin, Plus } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { StatusBadge } from '@/components/common/StatusBadge';
@@ -8,7 +8,9 @@ import { EmptyState } from '@/components/feedback/EmptyState';
 import { ErrorState } from '@/components/feedback/ErrorState';
 import { LoadingState } from '@/components/feedback/LoadingState';
 import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 import { APP_ROUTES } from '@/constants/routes';
+import { formatDate } from '@/lib/date';
 import { stateNameFromCode } from '@/lib/validators/india';
 import { toast } from '@/lib/toast';
 import { useQueryClient } from '@tanstack/react-query';
@@ -67,7 +69,7 @@ export function CompanyPicker() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
+      <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="text-xl font-semibold text-slate-900">Choose a company</h1>
           <p className="mt-1 text-sm text-slate-600">
@@ -97,14 +99,17 @@ export function CompanyPicker() {
         />
       ) : null}
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
         {(companies ?? []).map((c) => {
           const setup = setupLabel(c);
           const current = c.id === selectedId;
           return (
             <div
               key={c.id}
-              className="flex flex-col justify-between gap-4 rounded-xl border border-slate-200 bg-white p-4 shadow-xs"
+              className={cn(
+                'flex min-h-56 flex-col justify-between gap-5 rounded-xl border bg-white p-5 shadow-xs transition-shadow hover:shadow-md',
+                current ? 'border-blue-300 ring-1 ring-blue-200' : 'border-slate-200',
+              )}
             >
               <div className="space-y-2">
                 <div className="flex items-start justify-between gap-2">
@@ -117,9 +122,13 @@ export function CompanyPicker() {
                   </span>
                 </div>
                 <p className="font-mono text-xs text-slate-600">GSTIN {c.gstin}</p>
-                <p className="flex items-center gap-1 text-xs text-slate-500">
-                  <MapPin className="h-3.5 w-3.5" />
+                <p className="flex items-center gap-1.5 text-xs text-slate-500">
+                  <MapPin className="h-3.5 w-3.5 shrink-0" />
                   {c.city}, {stateNameFromCode(c.stateCode) ?? c.stateCode}
+                </p>
+                <p className="flex items-center gap-1.5 text-xs text-slate-500">
+                  <CalendarDays className="h-3.5 w-3.5 shrink-0" />
+                  Books start {formatDate(c.booksStartDate)}
                 </p>
                 <div className="flex flex-wrap items-center gap-2">
                   <StatusBadge status={setup.status} label={setup.label} />
