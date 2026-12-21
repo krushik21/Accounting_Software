@@ -2,10 +2,31 @@ import { formatDate } from '@/lib/date';
 import type { DueRow, Outstanding, Register, RegisterRow } from '../types';
 import { ReportTable, Tiles, type Col } from './ReportTable';
 
+/** What the registers and dues need to show one page of each of their two tables. */
+export interface TwoPager {
+  page: number;
+  page2: number;
+  pageSize: number;
+  setPage: (n: number) => void;
+  setPage2: (n: number) => void;
+  setPageSize: (n: number) => void;
+  /** Every row of the report, for the CSV download. */
+  loadAll: () => Promise<unknown>;
+}
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
 const party = (r: { supplier?: { name: string }; customer?: { name: string } }) =>
   (r.supplier ?? r.customer)?.name;
 
-export function RegisterView({ data, side }: { data: Register; side: 'sales' | 'purchase' }) {
+export function RegisterView({
+  data,
+  side,
+  pager,
+}: {
+  data: Register;
+  side: 'sales' | 'purchase';
+  pager: TwoPager;
+}) {
   const purchase = side === 'purchase';
   const s = data.summary;
   const notes = (purchase ? data.debitNotes : data.creditNotes) ?? [];
@@ -33,12 +54,12 @@ export function RegisterView({ data, side }: { data: Register; side: 'sales' | '
                 {
                   label: 'Bills',
                   value: s.grossPurchases ?? 0,
-                  note: `${s.invoiceCount ?? 0} bills`,
+                  note: plural(s.invoiceCount ?? 0, 'bill', 'bills'),
                 },
                 {
                   label: 'Debit notes',
                   value: s.debitNotesTotal ?? 0,
-                  note: `${s.debitNoteCount ?? 0} notes`,
+                  note: plural(s.debitNoteCount ?? 0, 'note', 'notes'),
                 },
                 {
                   label: 'Net purchases',
@@ -50,12 +71,12 @@ export function RegisterView({ data, side }: { data: Register; side: 'sales' | '
                 {
                   label: 'Invoices',
                   value: s.grossSales ?? 0,
-                  note: `${s.invoiceCount ?? 0} invoices`,
+                  note: plural(s.invoiceCount ?? 0, 'invoice', 'invoices'),
                 },
                 {
                   label: 'Credit notes',
                   value: s.creditNotesTotal ?? 0,
-                  note: `${s.creditNoteCount ?? 0} notes`,
+                  note: plural(s.creditNoteCount ?? 0, 'note', 'notes'),
                 },
                 { label: 'Net sales', value: s.netSales ?? 0, note: 'invoices minus credit notes' },
               ]
@@ -66,6 +87,14 @@ export function RegisterView({ data, side }: { data: Register; side: 'sales' | '
         rows={data.invoices}
         cols={cols}
         file={`${side}-register`}
+        server={{
+          page: pager.page,
+          pageSize: pager.pageSize,
+          total: data.invoicesTotal ?? data.invoices.length,
+          onPage: pager.setPage,
+          onPageSize: pager.setPageSize,
+        }}
+        loadAll={async () => ((await pager.loadAll()) as Register).invoices}
       />
       <ReportTable
         title={purchase ? 'Debit notes' : 'Credit notes'}
@@ -73,12 +102,23 @@ export function RegisterView({ data, side }: { data: Register; side: 'sales' | '
         cols={noteCols}
         file={`${side}-register-notes`}
         emptyText="No notes in this period."
+        server={{
+          page: pager.page2,
+          pageSize: pager.pageSize,
+          total: data.notesTotal ?? notes.length,
+          onPage: pager.setPage2,
+          onPageSize: pager.setPageSize,
+        }}
+        loadAll={async () => {
+          const all = (await pager.loadAll()) as Register;
+          return (purchase ? all.debitNotes : all.creditNotes) ?? [];
+        }}
       />
     </div>
   );
 }
 
-export function OutstandingView({ data }: { data: Outstanding }) {
+export function OutstandingView({ data, pager }: { data: Outstanding; pager: TwoPager }) {
   const cols = (purchase: boolean): Col<DueRow>[] => [
     { h: 'Number', v: (r) => r.code },
     ...(purchase ? [{ h: 'Supplier bill no.', v: (r: DueRow) => r.billNo }] : []),
@@ -107,6 +147,14 @@ export function OutstandingView({ data }: { data: Outstanding }) {
         cols={cols(false)}
         file="receivables"
         emptyText="No customer owes you anything."
+        server={{
+          page: pager.page,
+          pageSize: pager.pageSize,
+          total: data.receivablesCount ?? data.receivables.length,
+          onPage: pager.setPage,
+          onPageSize: pager.setPageSize,
+        }}
+        loadAll={async () => ((await pager.loadAll()) as Outstanding).receivables}
       />
       <ReportTable
         title="To pay to suppliers"
@@ -114,6 +162,14 @@ export function OutstandingView({ data }: { data: Outstanding }) {
         cols={cols(true)}
         file="payables"
         emptyText="You owe no supplier anything."
+        server={{
+          page: pager.page2,
+          pageSize: pager.pageSize,
+          total: data.payablesCount ?? data.payables.length,
+          onPage: pager.setPage2,
+          onPageSize: pager.setPageSize,
+        }}
+        loadAll={async () => ((await pager.loadAll()) as Outstanding).payables}
       />
     </div>
   );

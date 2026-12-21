@@ -22,6 +22,9 @@ export interface RegisterRow {
 }
 
 export interface Register {
+  /** Rows across all pages (the tables hold one page each). */
+  invoicesTotal?: number;
+  notesTotal?: number;
   summary: Record<string, number>;
   invoices: RegisterRow[];
   debitNotes?: RegisterRow[];
@@ -41,6 +44,9 @@ export interface DueRow {
 }
 
 export interface Outstanding {
+  /** Rows across all pages (the tables hold one page each). */
+  receivablesCount?: number;
+  payablesCount?: number;
   totalReceivable: number;
   totalPayable: number;
   receivables: DueRow[];

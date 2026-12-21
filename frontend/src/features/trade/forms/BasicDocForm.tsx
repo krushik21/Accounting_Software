@@ -1,5 +1,6 @@
 'use client';
 
+import { statusLabel } from '@/components/common/StatusBadge';
 import { useMemo, useState } from 'react';
 import { ErrorBanner } from '@/components/forms/ErrorBanner';
 import { FormActions } from '@/components/forms/FormActions';
@@ -10,6 +11,7 @@ import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { formatDate } from '@/lib/date';
+import { scrollToFirstProblem } from '@/lib/form-errors';
 import { toast } from '@/lib/toast';
 import { ApiClientError } from '@/services/api/api-error';
 import { KINDS, type DocKind } from '../config';
@@ -23,6 +25,7 @@ import {
   LinesEditor,
   newKey,
   type FormLine,
+  stockShortText,
   type StockHint,
 } from './LinesEditor';
 
@@ -96,6 +99,31 @@ export function BasicDocForm({
     setF((p) => ({ ...p, [k]: v }));
     setErr((e) => ({ ...e, [k]: '' }));
   };
+
+  // What stops the save, in words. Stock is known live, so it blocks the button before any click.
+  const lineName = (l: FormLine, i: number) => {
+    const code = lk.items.find((x) => x.id === l.itemId)?.itemCode;
+    return `Line ${i + 1}${code ? ` (${code})` : ''}`;
+  };
+  const overStock = stockHint?.strict
+    ? lines.flatMap((l, i) => {
+        const have = stockHint.available(l);
+        if (have == null || l.qty.trim() === '' || !(Number(l.qty) > have)) return [];
+        return [
+          { key: l.key, text: `${lineName(l, i)}: ${stockShortText(have, stockHint.where)}` },
+        ];
+      })
+    : [];
+  const overKeys = new Set(overStock.map((o) => o.key));
+  const problems = [
+    ...new Set([
+      ...Object.values(err).filter(Boolean),
+      ...lines.flatMap((l, i) =>
+        l.error && !overKeys.has(l.key) ? [`${lineName(l, i)}: ${l.error}`] : [],
+      ),
+      ...overStock.map((o) => o.text),
+    ]),
+  ];
 
   const partyLabel = purchase ? 'Supplier' : 'Customer';
   const openOrders = useMemo(
@@ -229,7 +257,7 @@ export function BasicDocForm({
     setLines(chk.lines);
     setErr(errors);
     if (Object.keys(errors).length || !chk.ok) {
-      toast.error('The form is not saved yet: please fix the highlighted fields');
+      scrollToFirstProblem();
       return;
     }
 
@@ -403,9 +431,7 @@ export function BasicDocForm({
                         />
                         <span className="font-mono text-xs">{o.code}</span>
                         <span className="text-slate-500">{formatDate(docDate(o, orderKind))}</span>
-                        <span className="text-slate-500">
-                          · {o.status.replace(/_/g, ' ').toLowerCase()}
-                        </span>
+                        <span className="text-slate-500">· {statusLabel(o.status)}</span>
                       </label>
                     ))}
                   </div>
@@ -586,6 +612,8 @@ export function BasicDocForm({
             onCancel={onClose}
             submitLabel="Save as draft"
             isSubmitting={create.isPending}
+            disabled={overStock.length > 0}
+            problems={problems}
           />
         }
       />

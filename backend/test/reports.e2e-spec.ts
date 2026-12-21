@@ -306,6 +306,21 @@ describe.skipIf(!DB)('Reports & GST (e2e, real database)', () => {
     expect(out.body.data.totalReceivable).toBe(18900);
     expect(out.body.data.totalPayable).toBe(26250);
 
+    // Paging: the cards are added up over every row; a page beyond the last is empty, not an error.
+    const first = await get('/api/reports/sales-register?page=1&pageSize=1').expect(200);
+    expect(first.body.data.invoices).toHaveLength(1);
+    expect(first.body.data.invoicesTotal).toBe(1);
+    expect(first.body.data.summary.grossSales).toBe(21000);
+    const beyond = await get('/api/reports/sales-register?page=2&pageSize=1').expect(200);
+    expect(beyond.body.data.invoices).toHaveLength(0);
+    expect(beyond.body.data.invoicesTotal).toBe(1);
+    expect(beyond.body.data.summary.netSales).toBe(18900);
+    const beyondDue = await get('/api/reports/party-outstanding?page=2&pageSize=1').expect(200);
+    expect(beyondDue.body.data.receivables).toHaveLength(0);
+    expect(beyondDue.body.data.receivablesCount).toBe(1);
+    expect(beyondDue.body.data.totalReceivable).toBe(18900);
+    await get('/api/reports/sales-register?pageSize=500').expect(400);
+
     // everything was invoiced today, so all of it is in the first age bucket
     const ageing = await get('/api/reports/ageing').expect(200);
     expect(ageing.body.data.receivables.totals).toMatchObject({ current: 18900, over90: 0, total: 18900 });

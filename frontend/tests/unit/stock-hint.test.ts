@@ -38,7 +38,14 @@ describe('stock shown on order and delivery lines', () => {
     const maxStock = () => ({ have: 50, where: 'Main warehouse' });
     const bad = checkLines([line('51')], { needRate: true, maxStock });
     expect(bad.ok).toBe(false);
-    expect(bad.lines[0]!.error).toBe('Only 50 in stock in Main warehouse');
+    expect(bad.lines[0]!.error).toBe(
+      'Only 50 in stock in Main warehouse. Lower the quantity to 50 or less.',
+    );
+    const none = checkLines([line('5')], {
+      needRate: true,
+      maxStock: () => ({ have: 0, where: 'Main warehouse' }),
+    });
+    expect(none.lines[0]!.error).toMatch(/^None in stock in Main warehouse/);
     expect(checkLines([line('50')], { needRate: true, maxStock }).ok).toBe(true);
   });
 });

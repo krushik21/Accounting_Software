@@ -14,7 +14,7 @@ export function TradeModule({ side }: { side: Side }) {
   const copy = SIDE_COPY[side];
   return (
     <div className="space-y-6">
-      <PageHeader title={copy.title} description={copy.description} />
+      <PageHeader title={copy.title} description={kind.help} />
       <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-3">
         {kinds.map((k) => (
           <button

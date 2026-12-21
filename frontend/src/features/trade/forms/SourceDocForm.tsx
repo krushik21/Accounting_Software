@@ -8,7 +8,7 @@ import { Drawer, DrawerForm } from '@/components/ui/drawer';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
-import { toast } from '@/lib/toast';
+import { scrollToFirstProblem } from '@/lib/form-errors';
 import { ApiClientError } from '@/services/api/api-error';
 import type { DocKind } from '../config';
 import { useCreateDoc } from '../hooks';
@@ -92,7 +92,7 @@ export function SourceDocForm({
       errors.lines = 'Enter a quantity for at least one line';
     setErrs(errors);
     if (Object.keys(errors).length) {
-      toast.error('The form is not saved yet: please fix the highlighted fields');
+      scrollToFirstProblem();
       return;
     }
     create.mutate(
@@ -126,6 +126,7 @@ export function SourceDocForm({
                   onChange={(e) => {
                     setSourceId(e.target.value);
                     setQtys({});
+                    setErrs({});
                     setDirty(true);
                   }}
                 >
@@ -145,6 +146,7 @@ export function SourceDocForm({
                   value={date}
                   onChange={(e) => {
                     setDate(e.target.value);
+                    setErrs((p) => ({ ...p, date: '' }));
                     setDirty(true);
                   }}
                 />
@@ -194,6 +196,7 @@ export function SourceDocForm({
                         value={qtys[l.id] ?? ''}
                         onChange={(e) => {
                           setQtys((p) => ({ ...p, [l.id]: e.target.value }));
+                          setErrs((p) => ({ ...p, [l.id]: '', lines: '' }));
                           setDirty(true);
                         }}
                       />
@@ -209,6 +212,7 @@ export function SourceDocForm({
             onCancel={onClose}
             submitLabel="Save as draft"
             isSubmitting={create.isPending}
+            problems={[...new Set(Object.values(errs).filter(Boolean))]}
           />
         }
       />

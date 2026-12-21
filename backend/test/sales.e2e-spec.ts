@@ -705,4 +705,27 @@ describe.skipIf(!DB)('Sales (e2e, real database)', () => {
       items: [{ itemId, uomId, qty: have, rate: 100 }],
     }).expect(201);
   });
+
+  it('lists documents a page at a time, with search and a status filter', async () => {
+    const codes: string[] = [];
+    for (let i = 0; i < 3; i++) {
+      const r = await post('/api/sales-orders', {
+        customerId, orderDate: '2026-12-19', items: [{ itemId, uomId, qty: 1, rate: 100 }],
+      }).expect(201);
+      codes.push(r.body.data.code);
+    }
+    const first = await get('/api/sales-orders/page?page=1&pageSize=2').expect(200);
+    expect(first.body.data.docs).toHaveLength(2);
+    expect(first.body.data.pageSize).toBe(2);
+    expect(first.body.data.total).toBeGreaterThanOrEqual(3);
+    const last = await get(`/api/sales-orders/page?page=${Math.ceil(first.body.data.total / 2)}&pageSize=2`).expect(200);
+    expect(last.body.data.docs.length).toBeGreaterThan(0);
+    // Search by number, case-insensitive; deleted drafts never appear.
+    const found = await get(`/api/sales-orders/page?search=${codes[1]!.toLowerCase()}`).expect(200);
+    expect(found.body.data.docs.map((d: { code: string }) => d.code)).toEqual([codes[1]]);
+    const drafts = await get('/api/sales-orders/page?status=DRAFT&pageSize=100').expect(200);
+    expect(drafts.body.data.docs.every((d: { status: string }) => d.status === 'DRAFT')).toBe(true);
+    await get('/api/sales-orders/page?pageSize=500').expect(400);
+    await get('/api/sales-orders/page?status=DELETED').expect(400);
+  });
 });

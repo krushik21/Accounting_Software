@@ -1,5 +1,6 @@
 'use client';
 
+import { IconButton } from '@/components/ui/icon-button';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Download, Plus, RefreshCw, Tags, Trash2 } from 'lucide-react';
 import { useState } from 'react';
@@ -80,14 +81,13 @@ function ValueRows({ control, register, errors, name }: ValueRowsProps) {
               {...register(`values.${i}.abbreviation`)}
             />
           </FormField>
-          <button
-            type="button"
-            aria-label={`Remove value ${i + 1}`}
+          <IconButton
+            variant="danger"
+            label={`Remove value ${i + 1}`}
+            icon={Trash2}
             onClick={() => remove(i)}
-            className={`rounded p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600 ${i === 0 ? 'mt-6' : ''}`}
-          >
-            <Trash2 className="h-4 w-4" />
-          </button>
+            className={i === 0 ? 'mt-6' : ''}
+          />
         </div>
       ))}
       <Button

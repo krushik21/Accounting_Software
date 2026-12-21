@@ -1,5 +1,6 @@
 'use client';
 
+import { IconButton } from '@/components/ui/icon-button';
 import { Pencil, Plus, RefreshCw } from 'lucide-react';
 import { useState } from 'react';
 import { StatusBadge } from '@/components/common/StatusBadge';
@@ -109,14 +110,13 @@ export function PartyDetailsDrawer({
                       actions={
                         canEdit ? (
                           <>
-                            <Button
-                              type="button"
-                              size="sm"
+                            <IconButton
                               variant="outline"
+                              size="sm"
+                              label="Edit address"
+                              icon={Pencil}
                               onClick={() => setChild({ type: 'address', row: a })}
-                            >
-                              <Pencil className="h-3.5 w-3.5" />
-                            </Button>
+                            />
                             <Button
                               type="button"
                               size="sm"
@@ -178,14 +178,13 @@ export function PartyDetailsDrawer({
                       actions={
                         canEdit ? (
                           <>
-                            <Button
-                              type="button"
-                              size="sm"
+                            <IconButton
                               variant="outline"
+                              size="sm"
+                              label="Edit contact"
+                              icon={Pencil}
                               onClick={() => setChild({ type: 'contact', row: c })}
-                            >
-                              <Pencil className="h-3.5 w-3.5" />
-                            </Button>
+                            />
                             <Button
                               type="button"
                               size="sm"
@@ -235,24 +234,22 @@ export function PartyDetailsDrawer({
                         canEdit ? (
                           <>
                             {b.syncStatus === 'FAILED' || b.syncStatus === 'RETRY_REQUIRED' ? (
-                              <Button
-                                type="button"
-                                size="sm"
+                              <IconButton
                                 variant="outline"
+                                size="sm"
+                                label="Retry bank account sync"
+                                icon={RefreshCw}
                                 onClick={() => retryBank.mutate(b.id)}
                                 disabled={retryBank.isPending}
-                              >
-                                <RefreshCw className="h-3.5 w-3.5" />
-                              </Button>
+                              />
                             ) : null}
-                            <Button
-                              type="button"
-                              size="sm"
+                            <IconButton
                               variant="outline"
+                              size="sm"
+                              label="Edit bank account"
+                              icon={Pencil}
                               onClick={() => setChild({ type: 'bank', row: b })}
-                            >
-                              <Pencil className="h-3.5 w-3.5" />
-                            </Button>
+                            />
                             <Button
                               type="button"
                               size="sm"

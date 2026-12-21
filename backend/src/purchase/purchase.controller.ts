@@ -13,6 +13,7 @@ import {
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Request } from 'express';
 import { CurrentUser, type AuthUser } from '../auth/auth-user.js';
+import { DocPageQuery } from '../common/doc-page.js';
 import { CancelDocumentDto } from '../common/dto/cancel.dto.js';
 import { requestContext } from '../auth/request-context.js';
 import {
@@ -60,6 +61,13 @@ export class PurchaseOrdersController {
   @Get()
   list(@Query() q: PurchaseOrderListQuery) {
     return this.docs.listOrders(q);
+  }
+
+  @ApiOperation({ summary: 'List purchase orders - one page, with search and status filter' })
+  @ApiSuccess(200, 'A page of documents', { docs: [], total: 0, page: 1, pageSize: 20 })
+  @Get('page')
+  listPageOf(@Query() q: DocPageQuery) {
+    return this.docs.listPageOrders(q);
   }
 
   @ApiOperation({ summary: 'Get one purchase order by id' })
@@ -134,6 +142,13 @@ export class PurchaseReceiptsController {
   @Get()
   list(@Query() q: PurchaseReceiptListQuery) {
     return this.docs.listReceipts(q);
+  }
+
+  @ApiOperation({ summary: 'List purchase receipts - one page, with search and status filter' })
+  @ApiSuccess(200, 'A page of documents', { docs: [], total: 0, page: 1, pageSize: 20 })
+  @Get('page')
+  listPageOf(@Query() q: DocPageQuery) {
+    return this.docs.listPageReceipts(q);
   }
 
   @ApiOperation({ summary: 'Get one purchase receipt by id' })
@@ -212,6 +227,13 @@ export class PurchaseReturnsController {
   @Get()
   list() {
     return this.docs.listReturns();
+  }
+
+  @ApiOperation({ summary: 'List purchase returns (goods side, app-only, ADR-017) - one page, with search and status filter' })
+  @ApiSuccess(200, 'A page of documents', { docs: [], total: 0, page: 1, pageSize: 20 })
+  @Get('page')
+  listPageOf(@Query() q: DocPageQuery) {
+    return this.docs.listPageReturns(q);
   }
 
   @ApiOperation({ summary: 'Get one purchase return by id' })
@@ -312,6 +334,13 @@ export class PurchaseInvoicesController {
     return this.acc.listInvoices();
   }
 
+  @ApiOperation({ summary: 'List purchase invoices - one page, with search and status filter' })
+  @ApiSuccess(200, 'A page of documents', { docs: [], total: 0, page: 1, pageSize: 20 })
+  @Get('page')
+  listPageOf(@Query() q: DocPageQuery) {
+    return this.acc.listPageInvoices(q);
+  }
+
   @ApiOperation({ summary: 'Get one purchase invoice by id' })
   @ApiSuccess(200, 'Purchase invoice', EX_PI)
   @ApiValidationError()
@@ -402,6 +431,13 @@ export class DebitNotesController {
     return this.acc.listDebitNotes();
   }
 
+  @ApiOperation({ summary: 'List debit notes - one page, with search and status filter' })
+  @ApiSuccess(200, 'A page of documents', { docs: [], total: 0, page: 1, pageSize: 20 })
+  @Get('page')
+  listPageOf(@Query() q: DocPageQuery) {
+    return this.acc.listPageDebitNotes(q);
+  }
+
   @ApiOperation({ summary: 'Get one debit note by id' })
   @ApiSuccess(200, 'Debit note', EX_DN)
   @ApiValidationError()
@@ -490,6 +526,13 @@ export class SupplierPaymentsController {
   @Get()
   list() {
     return this.acc.listPayments();
+  }
+
+  @ApiOperation({ summary: 'List supplier payments - one page, with search and status filter' })
+  @ApiSuccess(200, 'A page of documents', { docs: [], total: 0, page: 1, pageSize: 20 })
+  @Get('page')
+  listPageOf(@Query() q: DocPageQuery) {
+    return this.acc.listPagePayments(q);
   }
 
   @ApiOperation({ summary: 'Get one supplier payment by id' })

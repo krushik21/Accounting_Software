@@ -26,6 +26,21 @@ export function useDocs(
   });
 }
 
+export function useDocPage(
+  kind: Pick<DocKind, 'path'>,
+  params: { page: number; pageSize: number; search?: string; status?: string },
+) {
+  return useQuery({
+    queryKey: TRADE_KEYS.list(kind.path, { page: params }),
+    queryFn: () => tradeApi.listPage(kind, params),
+    placeholderData: keepPreviousData,
+    refetchInterval: (q) =>
+      q.state.data?.docs.some((d) => d.syncStatus === 'PENDING' || d.syncStatus === 'IN_PROGRESS')
+        ? 3000
+        : false,
+  });
+}
+
 /** Any document change can alter stock, balances and other lists, so refresh the whole trade cache. */
 function useRefresh() {
   const qc = useQueryClient();

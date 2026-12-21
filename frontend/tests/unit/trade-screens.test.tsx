@@ -219,8 +219,11 @@ vi.mock('@/services/api/client/browser-api-client', () => ({
     get: (url: string) => {
       calls.get.push(url);
       const key = Object.keys(DATA).find((k) => url.includes(`/proxy/${k}`));
-      if (key) return Promise.resolve(DATA[key]);
-      return Promise.resolve([]);
+      const rows = key ? DATA[key] : [];
+      // The lists ask for one page at a time: `/page?page=1&pageSize=20`.
+      if (url.includes('/page?'))
+        return Promise.resolve({ docs: rows, total: (rows as unknown[]).length, page: 1, pageSize: 20 });
+      return Promise.resolve(rows);
     },
     post: (url: string, body: unknown) => {
       calls.post.push({ url, body });
@@ -261,12 +264,33 @@ describe('Purchases screen', () => {
     );
   });
 
+  it('asks the server for one page at a time and searches on the server', async () => {
+    renderModule('purchase');
+    await screen.findByText('PO-0001');
+    expect(calls.get).toContain('/proxy/purchase-orders/page?page=1&pageSize=20');
+    fireEvent.change(screen.getByPlaceholderText('Search number or name'), {
+      target: { value: 'rathi' },
+    });
+    await waitFor(() =>
+      expect(calls.get).toContain('/proxy/purchase-orders/page?page=1&pageSize=20&search=rathi'),
+    );
+    fireEvent.change(document.querySelector('select:has(option[value="DRAFT"])')!, {
+      target: { value: 'DRAFT' },
+    });
+    await waitFor(() =>
+      expect(calls.get.some((u) => u.includes('search=rathi&status=DRAFT'))).toBe(true),
+    );
+  });
+
   it('does not save an empty order and shows what is missing', async () => {
     renderModule('purchase');
     await screen.findByText('PO-0001');
     fireEvent.click(screen.getByRole('button', { name: /New purchase order/i }));
     fireEvent.click(await screen.findByRole('button', { name: 'Save as draft' }));
-    expect(await screen.findByText('Select a supplier')).toBeInTheDocument();
+    // The reason shows under the field AND in the list above the buttons; never as a toast.
+    expect((await screen.findAllByText('Select a supplier')).length).toBe(2);
+    expect(screen.getByText(/to fix before saving/)).toBeInTheDocument();
+    expect(screen.queryByText(/The form is not saved yet/)).not.toBeInTheDocument();
     expect(screen.getByText('Select an item')).toBeInTheDocument();
     expect(calls.post).toHaveLength(0);
   });
@@ -342,7 +366,7 @@ describe('Sales screen', () => {
     });
     fireEvent.change(pick('Bank Transfer')!, { target: { value: 'Cash' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save as draft' }));
-    expect(await screen.findByText(/More than the/)).toBeInTheDocument();
+    expect((await screen.findAllByText(/More than the/)).length).toBeGreaterThan(0);
     expect(calls.post).toHaveLength(0);
   });
 
@@ -355,7 +379,7 @@ describe('Sales screen', () => {
     const qty = await screen.findByLabelText('Quantity for Cotton fabric');
     fireEvent.change(qty, { target: { value: '9' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save as draft' }));
-    expect(await screen.findByText('Only 8 can still be adjusted')).toBeInTheDocument();
+    expect((await screen.findAllByText('Only 8 can still be adjusted')).length).toBeGreaterThan(0);
     fireEvent.change(qty, { target: { value: '3' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save as draft' }));
     await waitFor(() => expect(calls.post).toHaveLength(1));

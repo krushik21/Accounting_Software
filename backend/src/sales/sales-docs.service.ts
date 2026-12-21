@@ -1,4 +1,5 @@
 import { reverseStock } from '../common/stock-reversal.js';
+import { pageWhere, pageWindow, type DocPage, type DocPageQuery } from '../common/doc-page.js';
 import { lockStock } from '../common/stock-lock.js';
 import { firstStockShortage, shortageMessage } from '../common/stock-check.js';
 import { receiptQtyProblem } from '../common/tax/receipt-quantity.js';
@@ -55,6 +56,23 @@ export class SalesDocsService {
   constructor(private readonly prisma: PrismaService) {}
 
   // ---- Sales Orders ----
+
+  /** One page of this list (the full list above stays for pick-lists). */
+  async listPageOrders(q: DocPageQuery): Promise<DocPage<ReturnType<typeof serDoc>>> {
+    const { page, pageSize, skip, take } = pageWindow(q);
+    const where = pageWhere<Prisma.SalesOrderWhereInput>(q, 'customer', { kind: 'salesOrder' });
+    const [rows, total] = await this.prisma.$transaction([
+      this.prisma.salesOrder.findMany({
+        where,
+        include: SO_INCLUDE,
+        orderBy: { createdAt: 'desc' },
+        skip,
+        take,
+      }),
+      this.prisma.salesOrder.count({ where }),
+    ]);
+    return { docs: rows.map(serDoc), total, page, pageSize };
+  }
 
   async listOrders() {
     const rows = await this.prisma.salesOrder.findMany({
@@ -149,6 +167,23 @@ export class SalesDocsService {
   }
 
   // ---- Delivery Notes ----
+
+  /** One page of this list (the full list above stays for pick-lists). */
+  async listPageDeliveries(q: DocPageQuery): Promise<DocPage<ReturnType<typeof serDoc>>> {
+    const { page, pageSize, skip, take } = pageWindow(q);
+    const where = pageWhere<Prisma.DeliveryNoteWhereInput>(q, 'customer');
+    const [rows, total] = await this.prisma.$transaction([
+      this.prisma.deliveryNote.findMany({
+        where,
+        include: DLN_INCLUDE,
+        orderBy: { createdAt: 'desc' },
+        skip,
+        take,
+      }),
+      this.prisma.deliveryNote.count({ where }),
+    ]);
+    return { docs: rows.map(serDoc), total, page, pageSize };
+  }
 
   async listDeliveries() {
     const rows = await this.prisma.deliveryNote.findMany({
@@ -357,6 +392,23 @@ export class SalesDocsService {
   }
 
   // ---- Sales Returns ----
+
+  /** One page of this list (the full list above stays for pick-lists). */
+  async listPageReturns(q: DocPageQuery): Promise<DocPage<ReturnType<typeof serDoc>>> {
+    const { page, pageSize, skip, take } = pageWindow(q);
+    const where = pageWhere<Prisma.SalesReturnWhereInput>(q, 'customer');
+    const [rows, total] = await this.prisma.$transaction([
+      this.prisma.salesReturn.findMany({
+        where,
+        include: SRET_INCLUDE,
+        orderBy: { createdAt: 'desc' },
+        skip,
+        take,
+      }),
+      this.prisma.salesReturn.count({ where }),
+    ]);
+    return { docs: rows.map(serDoc), total, page, pageSize };
+  }
 
   async listReturns() {
     const rows = await this.prisma.salesReturn.findMany({

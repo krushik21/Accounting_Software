@@ -1,11 +1,7 @@
 import { NextResponse } from 'next/server';
 import { refreshSession } from '@/lib/refresh-session';
 import { getServerEnv } from '@/config/environment';
-import {
-  clearSessionCookies,
-  getSessionTokens,
-  setSessionCookies,
-} from '@/lib/session-cookies';
+import { clearSessionCookies, getSessionTokens, setSessionCookies } from '@/lib/session-cookies';
 
 export async function POST() {
   const { refreshToken } = await getSessionTokens();

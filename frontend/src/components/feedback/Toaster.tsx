@@ -1,5 +1,6 @@
 'use client';
 
+import { IconButton } from '@/components/ui/icon-button';
 import { AlertCircle, CheckCircle2, Info, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { dismissToast, subscribeToasts, type ToastItem } from '@/lib/toast';
@@ -45,14 +46,13 @@ export function Toaster() {
                   <p className="mt-1 text-[11px] opacity-70">Reference: {t.reference}</p>
                 ) : null}
               </div>
-              <button
-                type="button"
-                aria-label="Dismiss"
+              <IconButton
+                size="sm"
+                label="Dismiss"
+                icon={X}
                 onClick={() => dismissToast(t.id)}
-                className="rounded p-0.5 opacity-60 hover:opacity-100"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
+                className="-mt-1 -mr-1 text-current opacity-60 hover:bg-black/5 hover:text-current hover:opacity-100"
+              />
             </div>
           </div>
         );

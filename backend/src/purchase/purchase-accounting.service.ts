@@ -4,6 +4,7 @@ import {
   msmePaymentWarning,
   payableToSupplier,
 } from '../common/tax/tax-rules.js';
+import { pageWhere, pageWindow, type DocPage, type DocPageQuery } from '../common/doc-page.js';
 import { HttpStatus, Injectable, Logger } from '@nestjs/common';
 import { AccountingEngineClient } from '../accounting-engine/accounting-engine.client.js';
 import type { RequestContext } from '../auth/auth.service.js';
@@ -78,6 +79,23 @@ export class PurchaseAccountingService {
   ) {}
 
   // ---- Purchase Invoices ----
+
+  /** One page of this list (the full list above stays for pick-lists). */
+  async listPageInvoices(q: DocPageQuery): Promise<DocPage<ReturnType<typeof serPi>>> {
+    const { page, pageSize, skip, take } = pageWindow(q);
+    const where = pageWhere<Prisma.PurchaseInvoiceWhereInput>(q, 'supplier', { billNo: true });
+    const [rows, total] = await this.prisma.$transaction([
+      this.prisma.purchaseInvoice.findMany({
+        where,
+        include: PI_INCLUDE,
+        orderBy: { createdAt: 'desc' },
+        skip,
+        take,
+      }),
+      this.prisma.purchaseInvoice.count({ where }),
+    ]);
+    return { docs: rows.map(serPi), total, page, pageSize };
+  }
 
   async listInvoices() {
     const rows = await this.prisma.purchaseInvoice.findMany({
@@ -449,6 +467,23 @@ export class PurchaseAccountingService {
 
   // ---- Debit Notes ----
 
+  /** One page of this list (the full list above stays for pick-lists). */
+  async listPageDebitNotes(q: DocPageQuery): Promise<DocPage<ReturnType<typeof serDn>>> {
+    const { page, pageSize, skip, take } = pageWindow(q);
+    const where = pageWhere<Prisma.DebitNoteWhereInput>(q, 'supplier');
+    const [rows, total] = await this.prisma.$transaction([
+      this.prisma.debitNote.findMany({
+        where,
+        include: DN_INCLUDE,
+        orderBy: { createdAt: 'desc' },
+        skip,
+        take,
+      }),
+      this.prisma.debitNote.count({ where }),
+    ]);
+    return { docs: rows.map(serDn), total, page, pageSize };
+  }
+
   async listDebitNotes() {
     const rows = await this.prisma.debitNote.findMany({
       where: { status: { not: 'DELETED' } },
@@ -696,6 +731,23 @@ export class PurchaseAccountingService {
   }
 
   // ---- Supplier Payments ----
+
+  /** One page of this list (the full list above stays for pick-lists). */
+  async listPagePayments(q: DocPageQuery): Promise<DocPage<ReturnType<typeof serPay>>> {
+    const { page, pageSize, skip, take } = pageWindow(q);
+    const where = pageWhere<Prisma.SupplierPaymentWhereInput>(q, 'supplier');
+    const [rows, total] = await this.prisma.$transaction([
+      this.prisma.supplierPayment.findMany({
+        where,
+        include: PAY_INCLUDE,
+        orderBy: { createdAt: 'desc' },
+        skip,
+        take,
+      }),
+      this.prisma.supplierPayment.count({ where }),
+    ]);
+    return { docs: rows.map(serPay), total, page, pageSize };
+  }
 
   async listPayments() {
     const rows = await this.prisma.supplierPayment.findMany({

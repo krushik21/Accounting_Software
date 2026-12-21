@@ -1199,6 +1199,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/purchase-orders/page': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List purchase orders - one page, with search and status filter */
+    get: operations['PurchaseOrdersController_listPageOf'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/purchase-orders/{id}': {
     parameters: {
       query?: never;
@@ -1269,6 +1286,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/purchase-receipts/page': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List purchase receipts - one page, with search and status filter */
+    get: operations['PurchaseReceiptsController_listPageOf'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/purchase-receipts/{id}': {
     parameters: {
       query?: never;
@@ -1333,6 +1367,23 @@ export interface paths {
     put?: never;
     /** Create a draft purchase return against a submitted purchase receipt */
     post: operations['PurchaseReturnsController_create'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/purchase-returns/page': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List purchase returns (goods side, app-only, ADR-017) - one page, with search and status filter */
+    get: operations['PurchaseReturnsController_listPageOf'];
+    put?: never;
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -1443,6 +1494,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/purchase-invoices/page': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List purchase invoices - one page, with search and status filter */
+    get: operations['PurchaseInvoicesController_listPageOf'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/purchase-invoices/{id}': {
     parameters: {
       query?: never;
@@ -1524,6 +1592,23 @@ export interface paths {
     put?: never;
     /** Create a draft debit note against a submitted purchase invoice (Draft in ERPNext) */
     post: operations['DebitNotesController_create'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/debit-notes/page': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List debit notes - one page, with search and status filter */
+    get: operations['DebitNotesController_listPageOf'];
+    put?: never;
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -1617,6 +1702,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/supplier-payments/page': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List supplier payments - one page, with search and status filter */
+    get: operations['SupplierPaymentsController_listPageOf'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/supplier-payments/{id}': {
     parameters: {
       query?: never;
@@ -1703,6 +1805,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/sales-orders/page': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List sales orders (app-only, ADR-017) - one page, with search and status filter */
+    get: operations['SalesOrdersController_listPageOf'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/sales-orders/{id}': {
     parameters: {
       query?: never;
@@ -1767,6 +1886,23 @@ export interface paths {
     put?: never;
     /** Create a draft delivery note (DLN-XXXX) */
     post: operations['DeliveryNotesController_create'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/delivery-notes/page': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List delivery notes (app-only, ADR-017) - one page, with search and status filter */
+    get: operations['DeliveryNotesController_listPageOf'];
+    put?: never;
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -1843,6 +1979,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/sales-returns/page': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List sales returns (goods side, app-only, ADR-017) - one page, with search and status filter */
+    get: operations['SalesReturnsController_listPageOf'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/sales-returns/{id}': {
     parameters: {
       query?: never;
@@ -1907,6 +2060,23 @@ export interface paths {
     put?: never;
     /** Create a draft sales invoice (creates Draft in ERPNext & checks credit limit) */
     post: operations['SalesInvoicesController_create'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/sales-invoices/page': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List sales invoices - one page, with search and status filter */
+    get: operations['SalesInvoicesController_listPageOf'];
+    put?: never;
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -2000,6 +2170,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/credit-notes/page': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List credit notes - one page, with search and status filter */
+    get: operations['CreditNotesController_listPageOf'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/credit-notes/{id}': {
     parameters: {
       query?: never;
@@ -2081,6 +2268,23 @@ export interface paths {
     put?: never;
     /** Create a draft customer payment allocated to submitted sales invoices */
     post: operations['CustomerPaymentsController_create'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/customer-payments/page': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List customer payments - one page, with search and status filter */
+    get: operations['CustomerPaymentsController_listPageOf'];
+    put?: never;
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -8682,6 +8886,53 @@ export interface operations {
       };
     };
   };
+  PurchaseOrdersController_listPageOf: {
+    parameters: {
+      query?: {
+        page?: number;
+        pageSize?: number;
+        /** @description Part of the number, the bill number or the party name */
+        search?: string;
+        status?:
+          | 'DRAFT'
+          | 'SUBMITTED'
+          | 'PARTIALLY_RECEIVED'
+          | 'PARTIALLY_DELIVERED'
+          | 'RECEIVED'
+          | 'DELIVERED'
+          | 'CANCELLED';
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description A page of documents */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @example true */
+            success?: boolean;
+            data?: unknown;
+            meta?: components['schemas']['MetaDoc'];
+          };
+        };
+      };
+      /** @description Not logged in, or the access token has expired or was revoked */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+    };
+  };
   PurchaseOrdersController_get: {
     parameters: {
       query?: never;
@@ -9026,6 +9277,53 @@ export interface operations {
       };
     };
   };
+  PurchaseReceiptsController_listPageOf: {
+    parameters: {
+      query?: {
+        page?: number;
+        pageSize?: number;
+        /** @description Part of the number, the bill number or the party name */
+        search?: string;
+        status?:
+          | 'DRAFT'
+          | 'SUBMITTED'
+          | 'PARTIALLY_RECEIVED'
+          | 'PARTIALLY_DELIVERED'
+          | 'RECEIVED'
+          | 'DELIVERED'
+          | 'CANCELLED';
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description A page of documents */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @example true */
+            success?: boolean;
+            data?: unknown;
+            meta?: components['schemas']['MetaDoc'];
+          };
+        };
+      };
+      /** @description Not logged in, or the access token has expired or was revoked */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+    };
+  };
   PurchaseReceiptsController_get: {
     parameters: {
       query?: never;
@@ -9354,6 +9652,53 @@ export interface operations {
       };
       /** @description Purchase receipt not submitted */
       409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+    };
+  };
+  PurchaseReturnsController_listPageOf: {
+    parameters: {
+      query?: {
+        page?: number;
+        pageSize?: number;
+        /** @description Part of the number, the bill number or the party name */
+        search?: string;
+        status?:
+          | 'DRAFT'
+          | 'SUBMITTED'
+          | 'PARTIALLY_RECEIVED'
+          | 'PARTIALLY_DELIVERED'
+          | 'RECEIVED'
+          | 'DELIVERED'
+          | 'CANCELLED';
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description A page of documents */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @example true */
+            success?: boolean;
+            data?: unknown;
+            meta?: components['schemas']['MetaDoc'];
+          };
+        };
+      };
+      /** @description Not logged in, or the access token has expired or was revoked */
+      401: {
         headers: {
           [name: string]: unknown;
         };
@@ -9794,6 +10139,53 @@ export interface operations {
       };
     };
   };
+  PurchaseInvoicesController_listPageOf: {
+    parameters: {
+      query?: {
+        page?: number;
+        pageSize?: number;
+        /** @description Part of the number, the bill number or the party name */
+        search?: string;
+        status?:
+          | 'DRAFT'
+          | 'SUBMITTED'
+          | 'PARTIALLY_RECEIVED'
+          | 'PARTIALLY_DELIVERED'
+          | 'RECEIVED'
+          | 'DELIVERED'
+          | 'CANCELLED';
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description A page of documents */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @example true */
+            success?: boolean;
+            data?: unknown;
+            meta?: components['schemas']['MetaDoc'];
+          };
+        };
+      };
+      /** @description Not logged in, or the access token has expired or was revoked */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+    };
+  };
   PurchaseInvoicesController_get: {
     parameters: {
       query?: never;
@@ -10185,6 +10577,53 @@ export interface operations {
       };
       /** @description Purchase invoice not submitted */
       409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+    };
+  };
+  DebitNotesController_listPageOf: {
+    parameters: {
+      query?: {
+        page?: number;
+        pageSize?: number;
+        /** @description Part of the number, the bill number or the party name */
+        search?: string;
+        status?:
+          | 'DRAFT'
+          | 'SUBMITTED'
+          | 'PARTIALLY_RECEIVED'
+          | 'PARTIALLY_DELIVERED'
+          | 'RECEIVED'
+          | 'DELIVERED'
+          | 'CANCELLED';
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description A page of documents */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @example true */
+            success?: boolean;
+            data?: unknown;
+            meta?: components['schemas']['MetaDoc'];
+          };
+        };
+      };
+      /** @description Not logged in, or the access token has expired or was revoked */
+      401: {
         headers: {
           [name: string]: unknown;
         };
@@ -10594,6 +11033,53 @@ export interface operations {
       };
     };
   };
+  SupplierPaymentsController_listPageOf: {
+    parameters: {
+      query?: {
+        page?: number;
+        pageSize?: number;
+        /** @description Part of the number, the bill number or the party name */
+        search?: string;
+        status?:
+          | 'DRAFT'
+          | 'SUBMITTED'
+          | 'PARTIALLY_RECEIVED'
+          | 'PARTIALLY_DELIVERED'
+          | 'RECEIVED'
+          | 'DELIVERED'
+          | 'CANCELLED';
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description A page of documents */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @example true */
+            success?: boolean;
+            data?: unknown;
+            meta?: components['schemas']['MetaDoc'];
+          };
+        };
+      };
+      /** @description Not logged in, or the access token has expired or was revoked */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+    };
+  };
   SupplierPaymentsController_get: {
     parameters: {
       query?: never;
@@ -10940,6 +11426,53 @@ export interface operations {
       };
     };
   };
+  SalesOrdersController_listPageOf: {
+    parameters: {
+      query?: {
+        page?: number;
+        pageSize?: number;
+        /** @description Part of the number, the bill number or the party name */
+        search?: string;
+        status?:
+          | 'DRAFT'
+          | 'SUBMITTED'
+          | 'PARTIALLY_RECEIVED'
+          | 'PARTIALLY_DELIVERED'
+          | 'RECEIVED'
+          | 'DELIVERED'
+          | 'CANCELLED';
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description A page of documents */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @example true */
+            success?: boolean;
+            data?: unknown;
+            meta?: components['schemas']['MetaDoc'];
+          };
+        };
+      };
+      /** @description Not logged in, or the access token has expired or was revoked */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+    };
+  };
   SalesOrdersController_get: {
     parameters: {
       query?: never;
@@ -11268,6 +11801,53 @@ export interface operations {
       };
       /** @description Company/SO not ready, disabled master reference, or not enough stock */
       409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+    };
+  };
+  DeliveryNotesController_listPageOf: {
+    parameters: {
+      query?: {
+        page?: number;
+        pageSize?: number;
+        /** @description Part of the number, the bill number or the party name */
+        search?: string;
+        status?:
+          | 'DRAFT'
+          | 'SUBMITTED'
+          | 'PARTIALLY_RECEIVED'
+          | 'PARTIALLY_DELIVERED'
+          | 'RECEIVED'
+          | 'DELIVERED'
+          | 'CANCELLED';
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description A page of documents */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @example true */
+            success?: boolean;
+            data?: unknown;
+            meta?: components['schemas']['MetaDoc'];
+          };
+        };
+      };
+      /** @description Not logged in, or the access token has expired or was revoked */
+      401: {
         headers: {
           [name: string]: unknown;
         };
@@ -11614,6 +12194,53 @@ export interface operations {
       };
     };
   };
+  SalesReturnsController_listPageOf: {
+    parameters: {
+      query?: {
+        page?: number;
+        pageSize?: number;
+        /** @description Part of the number, the bill number or the party name */
+        search?: string;
+        status?:
+          | 'DRAFT'
+          | 'SUBMITTED'
+          | 'PARTIALLY_RECEIVED'
+          | 'PARTIALLY_DELIVERED'
+          | 'RECEIVED'
+          | 'DELIVERED'
+          | 'CANCELLED';
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description A page of documents */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @example true */
+            success?: boolean;
+            data?: unknown;
+            meta?: components['schemas']['MetaDoc'];
+          };
+        };
+      };
+      /** @description Not logged in, or the access token has expired or was revoked */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+    };
+  };
   SalesReturnsController_get: {
     parameters: {
       query?: never;
@@ -11942,6 +12569,53 @@ export interface operations {
       };
       /** @description Credit limit exceeded or disabled master reference */
       409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+    };
+  };
+  SalesInvoicesController_listPageOf: {
+    parameters: {
+      query?: {
+        page?: number;
+        pageSize?: number;
+        /** @description Part of the number, the bill number or the party name */
+        search?: string;
+        status?:
+          | 'DRAFT'
+          | 'SUBMITTED'
+          | 'PARTIALLY_RECEIVED'
+          | 'PARTIALLY_DELIVERED'
+          | 'RECEIVED'
+          | 'DELIVERED'
+          | 'CANCELLED';
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description A page of documents */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @example true */
+            success?: boolean;
+            data?: unknown;
+            meta?: components['schemas']['MetaDoc'];
+          };
+        };
+      };
+      /** @description Not logged in, or the access token has expired or was revoked */
+      401: {
         headers: {
           [name: string]: unknown;
         };
@@ -12351,6 +13025,53 @@ export interface operations {
       };
     };
   };
+  CreditNotesController_listPageOf: {
+    parameters: {
+      query?: {
+        page?: number;
+        pageSize?: number;
+        /** @description Part of the number, the bill number or the party name */
+        search?: string;
+        status?:
+          | 'DRAFT'
+          | 'SUBMITTED'
+          | 'PARTIALLY_RECEIVED'
+          | 'PARTIALLY_DELIVERED'
+          | 'RECEIVED'
+          | 'DELIVERED'
+          | 'CANCELLED';
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description A page of documents */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @example true */
+            success?: boolean;
+            data?: unknown;
+            meta?: components['schemas']['MetaDoc'];
+          };
+        };
+      };
+      /** @description Not logged in, or the access token has expired or was revoked */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+    };
+  };
   CreditNotesController_get: {
     parameters: {
       query?: never;
@@ -12751,6 +13472,53 @@ export interface operations {
       };
     };
   };
+  CustomerPaymentsController_listPageOf: {
+    parameters: {
+      query?: {
+        page?: number;
+        pageSize?: number;
+        /** @description Part of the number, the bill number or the party name */
+        search?: string;
+        status?:
+          | 'DRAFT'
+          | 'SUBMITTED'
+          | 'PARTIALLY_RECEIVED'
+          | 'PARTIALLY_DELIVERED'
+          | 'RECEIVED'
+          | 'DELIVERED'
+          | 'CANCELLED';
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description A page of documents */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @example true */
+            success?: boolean;
+            data?: unknown;
+            meta?: components['schemas']['MetaDoc'];
+          };
+        };
+      };
+      /** @description Not logged in, or the access token has expired or was revoked */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+    };
+  };
   CustomerPaymentsController_get: {
     parameters: {
       query?: never;
@@ -13003,6 +13771,13 @@ export interface operations {
       query?: {
         fromDate?: string;
         toDate?: string;
+        /** @description Page of the first table */
+        page?: number;
+        /** @description Page of the second table */
+        page2?: number;
+        pageSize?: number;
+        /** @description true = every row, no paging (for downloads) */
+        all?: boolean;
       };
       header?: never;
       path?: never;
@@ -13049,6 +13824,13 @@ export interface operations {
       query?: {
         fromDate?: string;
         toDate?: string;
+        /** @description Page of the first table */
+        page?: number;
+        /** @description Page of the second table */
+        page2?: number;
+        pageSize?: number;
+        /** @description true = every row, no paging (for downloads) */
+        all?: boolean;
       };
       header?: never;
       path?: never;
@@ -13094,6 +13876,13 @@ export interface operations {
     parameters: {
       query?: {
         partyType?: 'CUSTOMER' | 'SUPPLIER';
+        /** @description Page of the first table */
+        page?: number;
+        /** @description Page of the second table */
+        page2?: number;
+        pageSize?: number;
+        /** @description true = every row, no paging (for downloads) */
+        all?: boolean;
       };
       header?: never;
       path?: never;

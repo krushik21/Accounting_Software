@@ -27,7 +27,10 @@ const ROWS = [
 vi.mock('@/services/api/client/browser-api-client', () => ({
   unwrapApiResponse: <T,>(p: Promise<T>) => p,
   browserApiClient: {
-    get: () => Promise.resolve(ROWS),
+    get: (url: string) =>
+      Promise.resolve(
+        url.includes('/page?') ? { docs: ROWS, total: ROWS.length, page: 1, pageSize: 20 } : ROWS,
+      ),
     delete: (url: string) => {
       deletes.push(url);
       return Promise.resolve({ id: 'd1', code: 'SINV-0002', status: 'DELETED' });

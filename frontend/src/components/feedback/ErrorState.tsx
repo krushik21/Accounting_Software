@@ -31,7 +31,7 @@ export function ErrorState({
       <h3 className="mt-3 text-sm font-semibold text-slate-900">{title}</h3>
       <p className="mt-1 max-w-md text-sm text-slate-600">{message}</p>
       {correlationId ? (
-        <p className="mt-1 font-mono text-xs text-slate-400">Ref: {correlationId}</p>
+        <p className="mt-1 font-mono text-xs text-slate-400">Reference: {correlationId}</p>
       ) : null}
       {onRetry ? (
         <Button variant="outline" size="sm" onClick={onRetry} className="mt-4">

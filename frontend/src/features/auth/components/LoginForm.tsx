@@ -1,5 +1,6 @@
 'use client';
 
+import { IconButton } from '@/components/ui/icon-button';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Eye, EyeOff, FileSpreadsheet, Lock, Mail } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
@@ -87,14 +88,13 @@ export function LoginForm() {
                 className="pr-10 pl-9"
                 {...register('password')}
               />
-              <button
-                type="button"
+              <IconButton
+                size="sm"
+                label={showPassword ? 'Hide password' : 'Show password'}
+                icon={showPassword ? EyeOff : Eye}
                 onClick={() => setShowPassword((prev) => !prev)}
-                aria-label={showPassword ? 'Hide password' : 'Show password'}
-                className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded p-1 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600"
-              >
-                {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-              </button>
+                className="absolute top-1/2 right-1 -translate-y-1/2 text-slate-400"
+              />
             </div>
           </FormField>
 
