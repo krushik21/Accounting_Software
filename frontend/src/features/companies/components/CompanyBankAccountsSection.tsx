@@ -1,5 +1,6 @@
 'use client';
 
+import { plainSyncError } from '@/lib/sync-error';
 import { ErrorBanner } from '@/components/forms/ErrorBanner';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Landmark, Pencil, Plus, RefreshCw, Star } from 'lucide-react';
@@ -193,7 +194,7 @@ export function CompanyBankAccountsSection({ canEdit }: CompanyBankAccountsSecti
                     <p className="text-xs text-slate-500">Ledger: {account.erpLedger}</p>
                   ) : null}
                   {account.syncStatus === 'FAILED' && account.syncError ? (
-                    <p className="text-xs text-red-600">Sync error: {account.syncError}</p>
+                    <p className="text-xs text-red-600">Sync problem: {plainSyncError(account.syncError)}</p>
                   ) : null}
                 </div>
 

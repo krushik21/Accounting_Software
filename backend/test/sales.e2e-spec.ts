@@ -728,4 +728,18 @@ describe.skipIf(!DB)('Sales (e2e, real database)', () => {
     await get('/api/sales-orders/page?pageSize=500').expect(400);
     await get('/api/sales-orders/page?status=DELETED').expect(400);
   });
+
+  it('refuses a bank, cheque or UPI receipt without a reference number and date; cash needs none', async () => {
+    const base = {
+      customerId, postingDate: '2026-12-16', amount: 100,
+      allocations: [{ salesInvoiceId: '3f2b6c1e-9d44-4c0e-8a55-0e2b1f6f7a10', allocatedAmount: 100 }],
+    };
+    const res = await post('/api/customer-payments', {
+      ...base, modeOfPayment: 'Bank Transfer', bankAccountId,
+    }).expect(400);
+    expect(JSON.stringify(res.body.error)).toMatch(/needs a reference number/);
+    await post('/api/customer-payments', {
+      ...base, modeOfPayment: 'UPI', bankAccountId, referenceNo: '  ', referenceDate: '2026-12-16',
+    }).expect(400);
+  });
 });

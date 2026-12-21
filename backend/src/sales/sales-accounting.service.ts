@@ -708,6 +708,11 @@ export class SalesAccountingService {
 
       if (dto.modeOfPayment !== 'Cash') {
         if (!dto.bankAccountId) throw invalid(`bankAccountId is required for ${dto.modeOfPayment}`);
+        // Accounting refuses a bank, cheque or UPI entry without these, so ask for them now.
+        if (!dto.referenceNo?.trim() || !dto.referenceDate)
+          throw invalid(
+            `A ${dto.modeOfPayment} payment needs a reference number (cheque no., UTR or UPI reference) and its date`,
+          );
         const bank = await tx.companyBankAccount.findUnique({ where: { id: dto.bankAccountId } });
         if (!bank) throw notFound('Company bank account');
         if (!bank.isActive) throw conflict(`Bank account "${bank.accountName}" is disabled`);

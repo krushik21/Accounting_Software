@@ -1,5 +1,6 @@
 'use client';
 
+import { plainSyncError } from '@/lib/sync-error';
 import { ErrorBanner } from '@/components/forms/ErrorBanner';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { CalendarClock, Pencil, Plus, RefreshCw, Star } from 'lucide-react';
@@ -155,7 +156,7 @@ export function PaymentTermsTab({ canEdit }: { canEdit: boolean }) {
                     {!item.isActive ? <StatusBadge status="INACTIVE" /> : null}
                   </div>
                   {item.syncStatus === 'FAILED' && item.syncError ? (
-                    <p className="text-xs text-red-600">{item.syncError}</p>
+                    <p className="text-xs text-red-600">{plainSyncError(item.syncError)}</p>
                   ) : null}
                 </div>
 

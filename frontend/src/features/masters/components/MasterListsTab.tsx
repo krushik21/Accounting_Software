@@ -1,5 +1,6 @@
 'use client';
 
+import { plainSyncError } from '@/lib/sync-error';
 import { ErrorBanner } from '@/components/forms/ErrorBanner';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Layers, Plus, RefreshCw } from 'lucide-react';
@@ -145,7 +146,7 @@ export function MasterListsTab({ canEdit }: { canEdit: boolean }) {
                     ) : null}
                   </div>
                   {entry.syncStatus === 'FAILED' && entry.syncError ? (
-                    <p className="text-xs text-red-600">{entry.syncError}</p>
+                    <p className="text-xs text-red-600">{plainSyncError(entry.syncError)}</p>
                   ) : null}
                 </div>
 
