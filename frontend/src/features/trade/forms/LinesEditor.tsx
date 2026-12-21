@@ -16,6 +16,13 @@ export interface StockHint {
   strict: boolean;
 }
 
+/** Plain words for a line that asks for more than the warehouse holds. */
+export function stockShortText(have: number, where: string): string {
+  return have <= 0
+    ? `None in stock in ${where}. Remove this line, or receive the goods first.`
+    : `Only ${have} in stock in ${where}. Lower the quantity to ${have} or less.`;
+}
+
 export function stockNote(
   hint: StockHint,
   l: FormLine,
@@ -26,7 +33,13 @@ export function stockNote(
   const qty = Number(l.qty);
   if (Number.isFinite(qty) && qty > have && l.qty.trim() !== '') {
     return hint.strict
-      ? { text: `Only ${have} ${unit} in stock in ${hint.where}`, tone: 'error' }
+      ? {
+          text:
+            have <= 0
+              ? `None in stock in ${hint.where}`
+              : `Only ${have} ${unit} in stock in ${hint.where}`,
+          tone: 'error',
+        }
       : {
           text: `Only ${have} ${unit} in stock now (${hint.where}). You can still take the order and deliver once the goods arrive.`,
           tone: 'warn',
@@ -222,7 +235,7 @@ export function checkLines(
         return m.have != null && Number(l.qty) > m.have;
       })()
     )
-      error = `Only ${opts.maxStock(l).have} in stock in ${opts.maxStock(l).where}`;
+      error = stockShortText(opts.maxStock(l).have ?? 0, opts.maxStock(l).where);
     else if (opts.needRate && !/^\d{1,11}(\.\d{1,2})?$/.test(l.rate.trim()))
       error = 'Enter the rate (up to 2 decimals)';
     else if (opts.needLot?.(l.itemId) && !l.lotNumber.trim())

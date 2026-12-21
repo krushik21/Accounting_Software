@@ -1,5 +1,4 @@
 import type { FieldErrors, FieldPath, FieldValues, UseFormSetError } from 'react-hook-form';
-import { toast } from '@/lib/toast';
 import { ApiClientError } from '@/services/api/api-error';
 
 /**
@@ -19,6 +18,13 @@ export function applyServerFieldErrors<T extends FieldValues>(
   }
 }
 
+/** Every message in a react-hook-form error tree, in plain strings (for the summary above the buttons). */
+export function messagesOf(errors: unknown): string[] {
+  const out: string[] = [];
+  collectMessages(errors, out);
+  return [...new Set(out)];
+}
+
 function collectMessages(node: unknown, out: string[]) {
   if (!node || typeof node !== 'object') return;
   const n = node as { message?: unknown; [k: string]: unknown };
@@ -29,17 +35,16 @@ function collectMessages(node: unknown, out: string[]) {
   }
 }
 
-/**
- * Pass as the second argument of handleSubmit. When the form's own checks stop a save, say so in a
- * toast (a problem further down the drawer is easy to miss) and scroll to the first one.
- */
-export function onInvalidSubmit<T extends FieldValues>(errors: FieldErrors<T>): void {
-  const messages: string[] = [];
-  collectMessages(errors, messages);
-  toast.error('The form is not saved yet: please fix the highlighted fields', messages.slice(0, 4));
+/** Brings the first problem field into view. The reasons are listed above the buttons (FormActions). */
+export function scrollToFirstProblem(): void {
   setTimeout(() => {
     document
-      .querySelector('[role="alert"], [aria-invalid="true"]')
+      .querySelector('[aria-invalid="true"], [data-field-error="true"]')
       ?.scrollIntoView({ block: 'center', behavior: 'smooth' });
   }, 50);
+}
+
+/** Pass as the second argument of handleSubmit: the form's own checks stopped the save. */
+export function onInvalidSubmit<T extends FieldValues>(errors: FieldErrors<T>): void {
+  if (Object.keys(errors).length) scrollToFirstProblem();
 }

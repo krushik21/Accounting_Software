@@ -266,7 +266,10 @@ describe('Purchases screen', () => {
     await screen.findByText('PO-0001');
     fireEvent.click(screen.getByRole('button', { name: /New purchase order/i }));
     fireEvent.click(await screen.findByRole('button', { name: 'Save as draft' }));
-    expect(await screen.findByText('Select a supplier')).toBeInTheDocument();
+    // The reason shows under the field AND in the list above the buttons; never as a toast.
+    expect((await screen.findAllByText('Select a supplier')).length).toBe(2);
+    expect(screen.getByText(/to fix before saving/)).toBeInTheDocument();
+    expect(screen.queryByText(/The form is not saved yet/)).not.toBeInTheDocument();
     expect(screen.getByText('Select an item')).toBeInTheDocument();
     expect(calls.post).toHaveLength(0);
   });
@@ -342,7 +345,7 @@ describe('Sales screen', () => {
     });
     fireEvent.change(pick('Bank Transfer')!, { target: { value: 'Cash' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save as draft' }));
-    expect(await screen.findByText(/More than the/)).toBeInTheDocument();
+    expect((await screen.findAllByText(/More than the/)).length).toBeGreaterThan(0);
     expect(calls.post).toHaveLength(0);
   });
 
@@ -355,7 +358,7 @@ describe('Sales screen', () => {
     const qty = await screen.findByLabelText('Quantity for Cotton fabric');
     fireEvent.change(qty, { target: { value: '9' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save as draft' }));
-    expect(await screen.findByText('Only 8 can still be adjusted')).toBeInTheDocument();
+    expect((await screen.findAllByText('Only 8 can still be adjusted')).length).toBeGreaterThan(0);
     fireEvent.change(qty, { target: { value: '3' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save as draft' }));
     await waitFor(() => expect(calls.post).toHaveLength(1));

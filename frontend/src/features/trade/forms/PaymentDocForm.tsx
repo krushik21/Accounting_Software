@@ -11,7 +11,7 @@ import { Select } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { formatINR } from '@/lib/currency';
 import { isMoneyText, paiseFromText } from '@/lib/money';
-import { toast } from '@/lib/toast';
+import { scrollToFirstProblem } from '@/lib/form-errors';
 import { ApiClientError } from '@/services/api/api-error';
 import type { DocKind } from '../config';
 import { useCreateDoc } from '../hooks';
@@ -144,7 +144,7 @@ export function PaymentDocForm({
       errors.allocations = 'Enter an amount against at least one bill';
     setErrs(errors);
     if (Object.keys(errors).length) {
-      toast.error('The form is not saved yet: please fix the highlighted fields');
+      scrollToFirstProblem();
       return;
     }
     create.mutate(
@@ -332,6 +332,7 @@ export function PaymentDocForm({
                       value={alloc[inv.id] ?? ''}
                       onChange={(e) => {
                         setAlloc((p) => ({ ...p, [inv.id]: e.target.value }));
+                        setErrs((p) => ({ ...p, [inv.id]: '', allocations: '' }));
                         setDirty(true);
                       }}
                     />
@@ -345,6 +346,7 @@ export function PaymentDocForm({
                         value={tds[inv.id] ?? ''}
                         onChange={(e) => {
                           setTds((p) => ({ ...p, [inv.id]: e.target.value }));
+                          setErrs((p) => ({ ...p, [inv.id]: '', allocations: '' }));
                           setDirty(true);
                         }}
                       />
@@ -373,6 +375,7 @@ export function PaymentDocForm({
             onCancel={onClose}
             submitLabel="Save as draft"
             isSubmitting={create.isPending}
+            problems={[...new Set(Object.values(errs).filter(Boolean))]}
           />
         }
       />
