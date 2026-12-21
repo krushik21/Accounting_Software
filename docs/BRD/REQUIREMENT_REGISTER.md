@@ -133,6 +133,7 @@ Tracks every requirement through business approval, development and testing. BRD
 | REQ-AUTH-006 | Authentication | DEPRECATED: audit table dropped by owner; logins, logouts and admin changes go to the application log only | DEPRECATED | NOT_STARTED | PENDING | Owner 2026-12-14 |
 | REQ-AUTH-007 | Authentication | Forgotten password reset | NOT NEEDED | NOT_STARTED | NOT_APPLICABLE | Owner 2026-12-21: not needed |
 | REQ-AUTH-008 | Authentication | After 5 wrong passwords the account is locked for 15 minutes; another admin can unlock it | APPROVED (defaults chosen by Claude 2026-12-21, owner to confirm numbers) | CODE_COMPLETED | Automated tests pass | Q-020 |
+| REQ-DOC-001 | Documents | Delete a draft invoice or note: accounting's draft removed, ours kept as DELETED and hidden | APPROVED | CODE_COMPLETED | Automated tests (sales invoice, purchase invoice); credit/debit note and wrapper not tested on their own | Owner 2026-12-21 |
 
 ## Requirement change history
 
@@ -175,4 +176,4 @@ Note: REQ-GEN-001 and REQ-GEN-002 restate what the owner already said; they stay
 | 2026-12-14 | REQ-COM-001 | Backend saves the company, then calls the Wrapper in the same request | Saved at once; accounting setup by the background sync worker | Owner: production standard (outbox) | Owner 2026-12-14 |
 | 2026-12-14 | REQ-COM-006 | Contact change sent to ERPNext first, then saved | Saved at once; synced in the background | Owner: production standard (outbox) | Owner 2026-12-14 |
 | 2026-12-14 | REQ-COM-007 | FAILED status + manual retry | Automatic retries with backoff (RETRY_REQUIRED), FAILED only when permanent or retries used up; admin retry | Owner: production standard (outbox) | Owner 2026-12-14 |
-| REQ-DOC-001 | Documents | Delete a draft invoice or note: accounting's draft removed, ours kept as DELETED and hidden | APPROVED | CODE_COMPLETED | Automated tests (sales invoice, purchase invoice); credit/debit note and wrapper not tested on their own | Owner 2026-12-21 |
+| 2026-12-21 | REQ-DOC-001 | Delete a draft invoice or note (accounting's draft removed, ours kept as DELETED) | Owner request |
