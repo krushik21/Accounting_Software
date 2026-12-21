@@ -63,6 +63,7 @@ export class PurchaseDocsService {
   async listOrders(q: PurchaseOrderListQuery = {}) {
     const rows = await this.prisma.purchaseOrder.findMany({
       where: {
+        NOT: { status: 'DELETED' },
         ...(q.supplierId ? { supplierId: q.supplierId } : {}),
         ...(q.status ? { status: q.status as PurchaseOrderStatus } : {}),
         ...(q.open
@@ -120,6 +121,22 @@ export class PurchaseDocsService {
     return serDoc(updated);
   }
 
+  /**
+   * Deletes a purchase order draft. It lives only in this system and a draft holds no stock or quantity, so
+   * the row is kept as DELETED (number and who/when stay) and hidden from lists.
+   */
+  async deleteOrder(actorId: string, id: string) {
+    const row = await this.prisma.purchaseOrder.findUnique({ where: { id } });
+    if (!row) throw notFound('Purchase order');
+    if (row.status !== 'DRAFT')
+      throw conflict('Only a draft can be deleted. Cancel a submitted purchase order instead.');
+    await this.prisma.purchaseOrder.update({
+      where: { id },
+      data: { status: 'DELETED', deletedAt: new Date(), deletedById: actorId },
+    });
+    return { id, code: row.code, status: 'DELETED' as const };
+  }
+
   async cancelOrder(actorId: string, id: string, reason: string) {
     const updated = await this.prisma.$transaction(async (tx) => {
       const row = await tx.purchaseOrder.findUnique({ where: { id } });
@@ -130,7 +147,7 @@ export class PurchaseDocsService {
       }
       await assertBooksOpen(tx, row.companyId, row.orderDate, 'Purchase order');
       const open = await tx.purchaseReceipt.count({
-        where: { ...(await this.receiptsOfOrder(tx, id)), status: { not: 'CANCELLED' } },
+        where: { ...(await this.receiptsOfOrder(tx, id)), status: { notIn: ['CANCELLED', 'DELETED'] } },
       });
       if (open > 0) throw conflict('Cancel its draft purchase receipts first');
       return tx.purchaseOrder.update({
@@ -147,6 +164,7 @@ export class PurchaseDocsService {
   async listReceipts(q: PurchaseReceiptListQuery = {}) {
     const rows = await this.prisma.purchaseReceipt.findMany({
       where: {
+        NOT: { status: 'DELETED' },
         ...(q.supplierId ? { supplierId: q.supplierId } : {}),
         ...(q.purchaseOrderId ? await this.receiptsOfOrder(this.prisma, q.purchaseOrderId) : {}),
         ...(q.submitted ? { status: 'SUBMITTED' as const } : {}),
@@ -274,6 +292,22 @@ export class PurchaseDocsService {
    * Cancels a receipt. A submitted receipt takes its goods back out of stock, so it cannot be
    * cancelled once the goods were returned, billed, or already sold.
    */
+  /**
+   * Deletes a purchase receipt draft. It lives only in this system and a draft holds no stock or quantity, so
+   * the row is kept as DELETED (number and who/when stay) and hidden from lists.
+   */
+  async deleteReceipt(actorId: string, id: string) {
+    const row = await this.prisma.purchaseReceipt.findUnique({ where: { id } });
+    if (!row) throw notFound('Purchase receipt');
+    if (row.status !== 'DRAFT')
+      throw conflict('Only a draft can be deleted. Cancel a submitted purchase receipt instead.');
+    await this.prisma.purchaseReceipt.update({
+      where: { id },
+      data: { status: 'DELETED', deletedAt: new Date(), deletedById: actorId },
+    });
+    return { id, code: row.code, status: 'DELETED' as const };
+  }
+
   async cancelReceipt(actorId: string, id: string, reason: string) {
     const updated = await this.prisma.$transaction(async (tx) => {
       const pr = await tx.purchaseReceipt.findUnique({ where: { id }, include: { items: true } });
@@ -282,7 +316,7 @@ export class PurchaseDocsService {
       if (pr.status === 'SUBMITTED') {
         await assertBooksOpen(tx, pr.companyId, pr.receiptDate, 'Purchase receipt');
         const returns = await tx.purchaseReturn.count({
-          where: { purchaseReceiptId: id, status: { not: 'CANCELLED' } },
+          where: { purchaseReceiptId: id, status: { notIn: ['CANCELLED', 'DELETED'] } },
         });
         if (returns > 0) throw conflict('Cancel its purchase returns first');
         if (pr.items.some((l) => Number(l.billedQty) > 0)) {
@@ -325,6 +359,7 @@ export class PurchaseDocsService {
 
   async listReturns() {
     const rows = await this.prisma.purchaseReturn.findMany({
+      where: { status: { not: 'DELETED' } },
       include: PRET_INCLUDE,
       orderBy: { createdAt: 'desc' },
     });
@@ -453,6 +488,22 @@ export class PurchaseDocsService {
   }
 
   /** Cancels a purchase return: the goods come back into stock and the receipt line can be returned again. */
+  /**
+   * Deletes a purchase return draft. It lives only in this system and a draft holds no stock or quantity, so
+   * the row is kept as DELETED (number and who/when stay) and hidden from lists.
+   */
+  async deleteReturn(actorId: string, id: string) {
+    const row = await this.prisma.purchaseReturn.findUnique({ where: { id } });
+    if (!row) throw notFound('Purchase return');
+    if (row.status !== 'DRAFT')
+      throw conflict('Only a draft can be deleted. Cancel a submitted purchase return instead.');
+    await this.prisma.purchaseReturn.update({
+      where: { id },
+      data: { status: 'DELETED', deletedAt: new Date(), deletedById: actorId },
+    });
+    return { id, code: row.code, status: 'DELETED' as const };
+  }
+
   async cancelReturn(actorId: string, id: string, reason: string) {
     const updated = await this.prisma.$transaction(async (tx) => {
       const ret = await tx.purchaseReturn.findUnique({ where: { id }, include: { items: true } });

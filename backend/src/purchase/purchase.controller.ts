@@ -108,6 +108,15 @@ export class PurchaseOrdersController {
   ) {
     return this.docs.cancelOrder(u.id, id, dto.reason);
   }
+
+  @ApiOperation({ summary: 'Delete a draft purchase order (the number is not reused)' })
+  @ApiSuccess(200, 'Deleted: kept as DELETED and hidden from the list', { id: '00000000-0000-4000-8000-000000000001', code: 'PO-0001', status: 'DELETED' })
+  @ApiNotFound('Purchase order')
+  @ApiError(409, 'Not a draft', 'CONFLICT_STATE')
+  @Delete(':id')
+  delete(@CurrentUser() u: AuthUser, @Param('id', uuid) id: string) {
+    return this.docs.deleteOrder(u.id, id);
+  }
 }
 
 @ApiTags('purchase')
@@ -180,6 +189,15 @@ export class PurchaseReceiptsController {
   ) {
     return this.docs.cancelReceipt(u.id, id, dto.reason);
   }
+
+  @ApiOperation({ summary: 'Delete a draft purchase receipt (the number is not reused)' })
+  @ApiSuccess(200, 'Deleted: kept as DELETED and hidden from the list', { id: '00000000-0000-4000-8000-000000000001', code: 'PR-0001', status: 'DELETED' })
+  @ApiNotFound('Purchase receipt')
+  @ApiError(409, 'Not a draft', 'CONFLICT_STATE')
+  @Delete(':id')
+  delete(@CurrentUser() u: AuthUser, @Param('id', uuid) id: string) {
+    return this.docs.deleteReceipt(u.id, id);
+  }
 }
 
 @ApiTags('purchase')
@@ -241,6 +259,15 @@ export class PurchaseReturnsController {
     @Body() dto: CancelDocumentDto,
   ) {
     return this.docs.cancelReturn(u.id, id, dto.reason);
+  }
+
+  @ApiOperation({ summary: 'Delete a draft purchase return (the number is not reused)' })
+  @ApiSuccess(200, 'Deleted: kept as DELETED and hidden from the list', { id: '00000000-0000-4000-8000-000000000001', code: 'PRET-0001', status: 'DELETED' })
+  @ApiNotFound('Purchase return')
+  @ApiError(409, 'Not a draft', 'CONFLICT_STATE')
+  @Delete(':id')
+  delete(@CurrentUser() u: AuthUser, @Param('id', uuid) id: string) {
+    return this.docs.deleteReturn(u.id, id);
   }
 }
 

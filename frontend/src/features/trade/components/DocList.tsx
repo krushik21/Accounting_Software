@@ -16,7 +16,14 @@ import { formatDate } from '@/lib/date';
 import { ApiClientError } from '@/services/api/api-error';
 import type { DocKind } from '../config';
 import { useCancelDoc, useDeleteDoc, useDocs, useRetryDoc, useSubmitDoc } from '../hooks';
-import { canDeleteDraft, docAmount, docDate, draftNeedsAccounting, partyOf } from '../lib';
+import {
+  canDeleteDraft,
+  docAmount,
+  docDate,
+  draftIsInAccounting,
+  draftNeedsAccounting,
+  partyOf,
+} from '../lib';
 import type { TradeDoc } from '../types';
 import { BasicDocForm } from '../forms/BasicDocForm';
 import { PaymentDocForm } from '../forms/PaymentDocForm';
@@ -214,7 +221,11 @@ export function DocList({ kind }: { kind: DocKind }) {
         open={Boolean(toDelete)}
         onClose={() => setToDelete(null)}
         title={`Delete draft ${toDelete?.code ?? ''}?`}
-        description="The draft is removed from accounting and from this list. Its number is not used again, and any quantity it held is given back."
+        description={
+          draftIsInAccounting(kind.key)
+            ? 'The draft is removed from accounting and from this list. Its number is not used again, and any quantity it held is given back.'
+            : 'The draft is removed from this list. Its number is not used again.'
+        }
         confirmLabel="Delete draft"
         destructive
         isLoading={deleteM.isPending}

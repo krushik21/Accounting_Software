@@ -771,4 +771,21 @@ describe.skipIf(!DB)('Purchase (e2e, real database)', () => {
     // The same supplier bill number can be entered again.
     await post('/api/purchase-invoices', body).expect(201);
   });
+
+  it('deletes draft purchase orders and receipts (our system only)', async () => {
+    const del = (url: string) => http().delete(url).set('Authorization', auth);
+    const po = await post('/api/purchase-orders', {
+      supplierId, orderDate: '2026-12-18', items: [{ itemId, uomId, qty: 2, rate: 100 }],
+    }).expect(201);
+    expect((await del(`/api/purchase-orders/${po.body.data.id}`).expect(200)).body.data.status).toBe('DELETED');
+    const list = await http().get('/api/purchase-orders').set('Authorization', auth).expect(200);
+    expect(list.body.data.some((r: { id: string }) => r.id === po.body.data.id)).toBe(false);
+    await del(`/api/purchase-orders/${po.body.data.id}`).expect(409);
+
+    const live = await post('/api/purchase-orders', {
+      supplierId, orderDate: '2026-12-18', items: [{ itemId, uomId, qty: 1, rate: 100 }],
+    }).expect(201);
+    await post(`/api/purchase-orders/${live.body.data.id}/submit`).expect(200);
+    await del(`/api/purchase-orders/${live.body.data.id}`).expect(409);
+  });
 });

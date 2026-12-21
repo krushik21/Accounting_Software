@@ -779,6 +779,7 @@ enum PurchaseOrderStatus {
   PARTIALLY_RECEIVED
   RECEIVED
   CANCELLED
+  DELETED /// a draft the user removed: kept for numbering and history, hidden from lists
 }
 
 enum DocStatus {
@@ -810,6 +811,8 @@ model PurchaseOrder {
   cancelledAt    DateTime?           @map("cancelled_at") @db.Timestamptz(3)
   cancelReason   String?             @map("cancel_reason")
   cancelledById  String?             @map("cancelled_by_id") @db.Uuid
+  deletedAt      DateTime?           @map("deleted_at") @db.Timestamptz(3)
+  deletedById    String?             @map("deleted_by_id") @db.Uuid
   createdAt      DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt      DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
 
@@ -864,6 +867,8 @@ model PurchaseReceipt {
   cancelledAt       DateTime?      @map("cancelled_at") @db.Timestamptz(3)
   cancelReason      String?        @map("cancel_reason")
   cancelledById     String?        @map("cancelled_by_id") @db.Uuid
+  deletedAt         DateTime?      @map("deleted_at") @db.Timestamptz(3)
+  deletedById       String?        @map("deleted_by_id") @db.Uuid
   createdAt         DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt         DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
 
@@ -919,6 +924,8 @@ model PurchaseReturn {
   cancelledAt       DateTime? @map("cancelled_at") @db.Timestamptz(3)
   cancelReason      String?   @map("cancel_reason")
   cancelledById     String?   @map("cancelled_by_id") @db.Uuid
+  deletedAt         DateTime? @map("deleted_at") @db.Timestamptz(3)
+  deletedById       String?   @map("deleted_by_id") @db.Uuid
   createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
@@ -1179,6 +1186,7 @@ enum SalesOrderStatus {
   PARTIALLY_DELIVERED
   DELIVERED
   CANCELLED
+  DELETED /// a draft the user removed: kept for numbering and history, hidden from lists
 }
 
 model SalesOrder {
@@ -1196,6 +1204,8 @@ model SalesOrder {
   cancelledAt    DateTime?        @map("cancelled_at") @db.Timestamptz(3)
   cancelReason   String?          @map("cancel_reason")
   cancelledById  String?          @map("cancelled_by_id") @db.Uuid
+  deletedAt      DateTime?        @map("deleted_at") @db.Timestamptz(3)
+  deletedById    String?          @map("deleted_by_id") @db.Uuid
   createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt      DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
 
@@ -1249,6 +1259,8 @@ model DeliveryNote {
   cancelledAt   DateTime?      @map("cancelled_at") @db.Timestamptz(3)
   cancelReason  String?        @map("cancel_reason")
   cancelledById String?        @map("cancelled_by_id") @db.Uuid
+  deletedAt     DateTime?      @map("deleted_at") @db.Timestamptz(3)
+  deletedById   String?        @map("deleted_by_id") @db.Uuid
   createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt     DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
 
@@ -1304,6 +1316,8 @@ model SalesReturn {
   cancelledAt    DateTime? @map("cancelled_at") @db.Timestamptz(3)
   cancelReason   String?   @map("cancel_reason")
   cancelledById  String?   @map("cancelled_by_id") @db.Uuid
+  deletedAt      DateTime? @map("deleted_at") @db.Timestamptz(3)
+  deletedById    String?   @map("deleted_by_id") @db.Uuid
   createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 

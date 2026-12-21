@@ -659,4 +659,31 @@ describe.skipIf(!DB)('Sales (e2e, real database)', () => {
     expect(refused.status).toBe(409);
     expect(refused.body.error.message).toMatch(/Only a draft/);
   });
+
+  it('deletes draft orders and deliveries (our system only): kept as DELETED, hidden, numbers not reused', async () => {
+    const del = (url: string) => http().delete(url).set('Authorization', auth);
+    const so = await post('/api/sales-orders', {
+      customerId, orderDate: '2026-12-18', items: [{ itemId, uomId, qty: 2, rate: 100 }],
+    }).expect(201);
+    const dln = await post('/api/delivery-notes', {
+      customerId, warehouseId, deliveryDate: '2026-12-18', items: [{ itemId, uomId, qty: 1, rate: 100 }],
+    }).expect(201);
+
+    expect((await del(`/api/delivery-notes/${dln.body.data.id}`).expect(200)).body.data.status).toBe('DELETED');
+    expect((await del(`/api/sales-orders/${so.body.data.id}`).expect(200)).body.data.status).toBe('DELETED');
+    for (const [url, id] of [['/api/delivery-notes', dln.body.data.id], ['/api/sales-orders', so.body.data.id]]) {
+      const list = await get(url).expect(200);
+      expect(list.body.data.some((r: { id: string }) => r.id === id)).toBe(false);
+      await del(`${url}/${id}`).expect(409);
+    }
+    const row = await db.salesOrder.findUniqueOrThrow({ where: { id: so.body.data.id } });
+    expect(row.deletedAt).not.toBeNull();
+
+    // A submitted order is cancelled, not deleted.
+    const live = await post('/api/sales-orders', {
+      customerId, orderDate: '2026-12-18', items: [{ itemId, uomId, qty: 1, rate: 100 }],
+    }).expect(201);
+    await post(`/api/sales-orders/${live.body.data.id}/submit`).expect(200);
+    await del(`/api/sales-orders/${live.body.data.id}`).expect(409);
+  });
 });

@@ -133,7 +133,7 @@ Tracks every requirement through business approval, development and testing. BRD
 | REQ-AUTH-006 | Authentication | DEPRECATED: audit table dropped by owner; logins, logouts and admin changes go to the application log only | DEPRECATED | NOT_STARTED | PENDING | Owner 2026-12-14 |
 | REQ-AUTH-007 | Authentication | Forgotten password reset | NOT NEEDED | NOT_STARTED | NOT_APPLICABLE | Owner 2026-12-21: not needed |
 | REQ-AUTH-008 | Authentication | After 5 wrong passwords the account is locked for 15 minutes; another admin can unlock it | APPROVED (defaults chosen by Claude 2026-12-21, owner to confirm numbers) | CODE_COMPLETED | Automated tests pass | Q-020 |
-| REQ-DOC-001 | Documents | Delete a draft invoice or note: accounting's draft removed, ours kept as DELETED and hidden | APPROVED | CODE_COMPLETED | Automated tests (sales invoice, purchase invoice); credit/debit note and wrapper not tested on their own | Owner 2026-12-21 |
+| REQ-DOC-001 | Documents | Delete a draft: invoice/credit/debit note (accounting's draft removed first) and order/receipt/delivery/return (our system only); row kept as DELETED and hidden, number not reused | APPROVED | CODE_COMPLETED | Automated tests (sales + purchase invoice, sales order, delivery note, purchase order); credit/debit note, receipts, returns and the wrapper route not tested on their own | Owner 2026-12-21 |
 
 ## Requirement change history
 

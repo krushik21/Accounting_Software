@@ -89,6 +89,15 @@ export class SalesOrdersController {
   ) {
     return this.docs.cancelOrder(u.id, id, dto.reason);
   }
+
+  @ApiOperation({ summary: 'Delete a draft sales order (the number is not reused)' })
+  @ApiSuccess(200, 'Deleted: kept as DELETED and hidden from the list', { id: '00000000-0000-4000-8000-000000000001', code: 'SO-0001', status: 'DELETED' })
+  @ApiNotFound('Sales order')
+  @ApiError(409, 'Not a draft', 'CONFLICT_STATE')
+  @Delete(':id')
+  delete(@CurrentUser() u: AuthUser, @Param('id', uuid) id: string) {
+    return this.docs.deleteOrder(u.id, id);
+  }
 }
 
 @ApiTags('sales')
@@ -158,6 +167,15 @@ export class DeliveryNotesController {
   ) {
     return this.docs.cancelDelivery(u.id, id, dto.reason);
   }
+
+  @ApiOperation({ summary: 'Delete a draft delivery note (the number is not reused)' })
+  @ApiSuccess(200, 'Deleted: kept as DELETED and hidden from the list', { id: '00000000-0000-4000-8000-000000000001', code: 'DLN-0001', status: 'DELETED' })
+  @ApiNotFound('Delivery note')
+  @ApiError(409, 'Not a draft', 'CONFLICT_STATE')
+  @Delete(':id')
+  delete(@CurrentUser() u: AuthUser, @Param('id', uuid) id: string) {
+    return this.docs.deleteDelivery(u.id, id);
+  }
 }
 
 @ApiTags('sales')
@@ -223,6 +241,15 @@ export class SalesReturnsController {
     @Body() dto: CancelDocumentDto,
   ) {
     return this.docs.cancelReturn(u.id, id, dto.reason);
+  }
+
+  @ApiOperation({ summary: 'Delete a draft sales return (the number is not reused)' })
+  @ApiSuccess(200, 'Deleted: kept as DELETED and hidden from the list', { id: '00000000-0000-4000-8000-000000000001', code: 'SRET-0001', status: 'DELETED' })
+  @ApiNotFound('Sales return')
+  @ApiError(409, 'Not a draft', 'CONFLICT_STATE')
+  @Delete(':id')
+  delete(@CurrentUser() u: AuthUser, @Param('id', uuid) id: string) {
+    return this.docs.deleteReturn(u.id, id);
   }
 }
 

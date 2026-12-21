@@ -57,6 +57,7 @@ export class SalesDocsService {
 
   async listOrders() {
     const rows = await this.prisma.salesOrder.findMany({
+      where: { status: { not: 'DELETED' } },
       include: SO_INCLUDE,
       orderBy: { createdAt: 'desc' },
     });
@@ -108,6 +109,22 @@ export class SalesDocsService {
     return serDoc(updated);
   }
 
+  /**
+   * Deletes a sales order draft. It lives only in this system and a draft holds no stock or quantity, so
+   * the row is kept as DELETED (number and who/when stay) and hidden from lists.
+   */
+  async deleteOrder(actorId: string, id: string) {
+    const row = await this.prisma.salesOrder.findUnique({ where: { id } });
+    if (!row) throw notFound('Sales order');
+    if (row.status !== 'DRAFT')
+      throw conflict('Only a draft can be deleted. Cancel a submitted sales order instead.');
+    await this.prisma.salesOrder.update({
+      where: { id },
+      data: { status: 'DELETED', deletedAt: new Date(), deletedById: actorId },
+    });
+    return { id, code: row.code, status: 'DELETED' as const };
+  }
+
   async cancelOrder(actorId: string, id: string, reason: string) {
     const updated = await this.prisma.$transaction(async (tx) => {
       const row = await tx.salesOrder.findUnique({ where: { id } });
@@ -118,7 +135,7 @@ export class SalesDocsService {
       }
       await assertBooksOpen(tx, row.companyId, row.orderDate, 'Sales order');
       const open = await tx.deliveryNote.count({
-        where: { ...(await this.deliveriesOfOrder(tx, id)), status: { not: 'CANCELLED' } },
+        where: { ...(await this.deliveriesOfOrder(tx, id)), status: { notIn: ['CANCELLED', 'DELETED'] } },
       });
       if (open > 0) throw conflict('Cancel its draft delivery notes first');
       return tx.salesOrder.update({
@@ -134,6 +151,7 @@ export class SalesDocsService {
 
   async listDeliveries() {
     const rows = await this.prisma.deliveryNote.findMany({
+      where: { status: { not: 'DELETED' } },
       include: DLN_INCLUDE,
       orderBy: { createdAt: 'desc' },
     });
@@ -266,6 +284,22 @@ export class SalesDocsService {
   }
 
   /** Cancels a delivery note: goods come back into stock. Blocked once returned or invoiced. */
+  /**
+   * Deletes a delivery note draft. It lives only in this system and a draft holds no stock or quantity, so
+   * the row is kept as DELETED (number and who/when stay) and hidden from lists.
+   */
+  async deleteDelivery(actorId: string, id: string) {
+    const row = await this.prisma.deliveryNote.findUnique({ where: { id } });
+    if (!row) throw notFound('Delivery note');
+    if (row.status !== 'DRAFT')
+      throw conflict('Only a draft can be deleted. Cancel a submitted delivery note instead.');
+    await this.prisma.deliveryNote.update({
+      where: { id },
+      data: { status: 'DELETED', deletedAt: new Date(), deletedById: actorId },
+    });
+    return { id, code: row.code, status: 'DELETED' as const };
+  }
+
   async cancelDelivery(actorId: string, id: string, reason: string) {
     const updated = await this.prisma.$transaction(async (tx) => {
       const dln = await tx.deliveryNote.findUnique({ where: { id }, include: { items: true } });
@@ -274,7 +308,7 @@ export class SalesDocsService {
       if (dln.status === 'SUBMITTED') {
         await assertBooksOpen(tx, dln.companyId, dln.deliveryDate, 'Delivery note');
         const returns = await tx.salesReturn.count({
-          where: { deliveryNoteId: id, status: { not: 'CANCELLED' } },
+          where: { deliveryNoteId: id, status: { notIn: ['CANCELLED', 'DELETED'] } },
         });
         if (returns > 0) throw conflict('Cancel its sales returns first');
         if (dln.items.some((l) => Number(l.billedQty) > 0)) {
@@ -315,6 +349,7 @@ export class SalesDocsService {
 
   async listReturns() {
     const rows = await this.prisma.salesReturn.findMany({
+      where: { status: { not: 'DELETED' } },
       include: SRET_INCLUDE,
       orderBy: { createdAt: 'desc' },
     });
@@ -420,6 +455,22 @@ export class SalesDocsService {
   }
 
   /** Cancels a sales return: the returned goods leave stock again (they must still be there). */
+  /**
+   * Deletes a sales return draft. It lives only in this system and a draft holds no stock or quantity, so
+   * the row is kept as DELETED (number and who/when stay) and hidden from lists.
+   */
+  async deleteReturn(actorId: string, id: string) {
+    const row = await this.prisma.salesReturn.findUnique({ where: { id } });
+    if (!row) throw notFound('Sales return');
+    if (row.status !== 'DRAFT')
+      throw conflict('Only a draft can be deleted. Cancel a submitted sales return instead.');
+    await this.prisma.salesReturn.update({
+      where: { id },
+      data: { status: 'DELETED', deletedAt: new Date(), deletedById: actorId },
+    });
+    return { id, code: row.code, status: 'DELETED' as const };
+  }
+
   async cancelReturn(actorId: string, id: string, reason: string) {
     const updated = await this.prisma.$transaction(async (tx) => {
       const ret = await tx.salesReturn.findUnique({ where: { id }, include: { items: true } });
