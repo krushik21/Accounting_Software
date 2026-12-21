@@ -27,6 +27,12 @@ export const envSchema = z.object({
     .enum(['true', 'false'])
     .default('true')
     .transform((v) => v === 'true'),
+  // Lets an admin load sample documents into the company they are in (the Overview page button).
+  // Keep it off on a real company: the documents are real entries in the books.
+  ALLOW_DEMO_DATA: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((v) => v === 'true'),
   SYNC_POLL_INTERVAL_MS: z.coerce.number().int().positive().default(2000),
   SYNC_RETRY_BASE_MS: z.coerce.number().int().positive().default(5000),
   SYNC_RETRY_MAX_MS: z.coerce.number().int().positive().default(900000),

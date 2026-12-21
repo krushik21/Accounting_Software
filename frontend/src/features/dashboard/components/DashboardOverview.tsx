@@ -13,6 +13,7 @@ import { LoadingState } from '@/components/feedback/LoadingState';
 import { buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { financialYear, iso } from '@/features/reports/dates';
+import { LoadDemoDataButton } from './LoadDemoDataButton';
 import { reportsApi } from '@/features/reports/api';
 import type { Gstr3b, Outstanding, Register, RegisterRow } from '@/features/reports/types';
 import { formatINR } from '@/lib/currency';
@@ -148,6 +149,8 @@ export function DashboardOverview() {
           </>
         }
       />
+
+      <LoadDemoDataButton />
 
       {loading ? (
         <LoadingState label="Loading your figures..." />
