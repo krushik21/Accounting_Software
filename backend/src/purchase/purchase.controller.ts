@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   Param,
@@ -337,6 +338,17 @@ export class PurchaseInvoicesController {
     return this.acc.cancelInvoice(u.id, id, dto.reason, requestContext(req));
   }
 
+  @ApiOperation({
+    summary: 'Delete a draft purchase invoice (its draft in accounting is removed too; the number is not reused)',
+  })
+  @ApiSuccess(200, 'Deleted: kept as DELETED and hidden from the list', { id: '00000000-0000-4000-8000-000000000001', code: 'PINV-0002', status: 'DELETED' })
+  @ApiNotFound('Purchase invoice')
+  @ApiError(409, 'Not a draft, or accounting could not delete its draft', 'CONFLICT_STATE')
+  @Delete(':id')
+  delete(@CurrentUser() u: AuthUser, @Param('id', uuid) id: string, @Req() req: Request) {
+    return this.acc.deleteInvoice(u.id, id, requestContext(req));
+  }
+
   @ApiOperation({ summary: 'Retry a failed purchase invoice sync' })
   @ApiSuccess(200, 'Retry queued', EX_PI)
   @ApiValidationError()
@@ -414,6 +426,17 @@ export class DebitNotesController {
     @Req() req: Request,
   ) {
     return this.acc.cancelNote(u.id, id, dto.reason, requestContext(req));
+  }
+
+  @ApiOperation({
+    summary: 'Delete a draft debit note (its draft in accounting is removed too; the number is not reused)',
+  })
+  @ApiSuccess(200, 'Deleted: kept as DELETED and hidden from the list', { id: '00000000-0000-4000-8000-000000000001', code: 'DN-0001', status: 'DELETED' })
+  @ApiNotFound('Debit note')
+  @ApiError(409, 'Not a draft, or accounting could not delete its draft', 'CONFLICT_STATE')
+  @Delete(':id')
+  delete(@CurrentUser() u: AuthUser, @Param('id', uuid) id: string, @Req() req: Request) {
+    return this.acc.deleteDebitNote(u.id, id, requestContext(req));
   }
 
   @ApiOperation({ summary: 'Retry a failed debit note sync' })

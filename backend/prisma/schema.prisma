@@ -20,17 +20,17 @@ enum UserRole {
 
 /// REQ-AUTH-001: our own application users. Not ERPNext users.
 model User {
-  id           String   @id @default(uuid()) @db.Uuid
-  email        String   @unique /// stored lower-case
-  passwordHash String   @map("password_hash")
-  fullName     String   @map("full_name")
-  role         UserRole @default(ADMIN)
-  isActive     Boolean  @default(true) @map("is_active")
+  id               String    @id @default(uuid()) @db.Uuid
+  email            String    @unique /// stored lower-case
+  passwordHash     String    @map("password_hash")
+  fullName         String    @map("full_name")
+  role             UserRole  @default(ADMIN)
+  isActive         Boolean   @default(true) @map("is_active")
   failedLoginCount Int       @default(0) @map("failed_login_count") /// wrong passwords since the last good sign-in
   lockedUntil      DateTime? @map("locked_until") @db.Timestamptz(3) /// sign-in refused until then (REQ-AUTH-008)
-  createdById  String?  @map("created_by_id") @db.Uuid
-  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdById      String?   @map("created_by_id") @db.Uuid
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   createdBy User?            @relation("UserCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   created   User[]           @relation("UserCreatedBy")
@@ -243,31 +243,31 @@ model MasterListEntry {
   createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt       DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  company                Company           @relation(fields: [companyId], references: [id], onDelete: Restrict)
-  defaultCustomerGroupOf CompanySettings[] @relation("DefaultCustomerGroup")
-  defaultTerritoryOf     CompanySettings[] @relation("DefaultTerritory")
-  itemsInGroup           Item[]            @relation("ItemGroup")
-  itemsWithStockUom      Item[]            @relation("ItemStockUom")
+  company                Company               @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  defaultCustomerGroupOf CompanySettings[]     @relation("DefaultCustomerGroup")
+  defaultTerritoryOf     CompanySettings[]     @relation("DefaultTerritory")
+  itemsInGroup           Item[]                @relation("ItemGroup")
+  itemsWithStockUom      Item[]                @relation("ItemStockUom")
   itemUnits              ItemUnit[]
-  suppliersInGroup       Supplier[]        @relation("SupplierGroup")
-  suppliersWithTds       Supplier[]        @relation("SupplierTdsCategory")
-  customersInGroup       Customer[]        @relation("CustomerGroup")
-  customersInTerritory   Customer[]        @relation("CustomerTerritory")
+  suppliersInGroup       Supplier[]            @relation("SupplierGroup")
+  suppliersWithTds       Supplier[]            @relation("SupplierTdsCategory")
+  customersInGroup       Customer[]            @relation("CustomerGroup")
+  customersInTerritory   Customer[]            @relation("CustomerTerritory")
   poItemUoms             PurchaseOrderItem[]   @relation("PoItemUom")
   prWarehouses           PurchaseReceipt[]     @relation("PrWarehouse")
-  prItemUoms             PurchaseReceiptItem[]   @relation("PrItemUom")
-  pretItemUoms           PurchaseReturnItem[]    @relation("PretItemUom")
-  piItemUoms             PurchaseInvoiceItem[]   @relation("PiItemUom")
-  piTdsCategories        PurchaseInvoice[]       @relation("PiTdsCategory")
-  dnItemUoms             DebitNoteItem[]         @relation("DnItemUom")
-  stockWarehouses        StockLedgerEntry[]      @relation("StockWarehouse")
-  stockUoms              StockLedgerEntry[]      @relation("StockUom")
-  soItemUoms             SalesOrderItem[]        @relation("SoItemUom")
-  dnWarehouses           DeliveryNote[]          @relation("DnWarehouse")
-  dlnItemUoms            DeliveryNoteItem[]      @relation("DlnItemUom")
-  sretItemUoms           SalesReturnItem[]       @relation("SretItemUom")
-  siItemUoms             SalesInvoiceItem[]      @relation("SiItemUom")
-  cnItemUoms             CreditNoteItem[]        @relation("CnItemUom")
+  prItemUoms             PurchaseReceiptItem[] @relation("PrItemUom")
+  pretItemUoms           PurchaseReturnItem[]  @relation("PretItemUom")
+  piItemUoms             PurchaseInvoiceItem[] @relation("PiItemUom")
+  piTdsCategories        PurchaseInvoice[]     @relation("PiTdsCategory")
+  dnItemUoms             DebitNoteItem[]       @relation("DnItemUom")
+  stockWarehouses        StockLedgerEntry[]    @relation("StockWarehouse")
+  stockUoms              StockLedgerEntry[]    @relation("StockUom")
+  soItemUoms             SalesOrderItem[]      @relation("SoItemUom")
+  dnWarehouses           DeliveryNote[]        @relation("DnWarehouse")
+  dlnItemUoms            DeliveryNoteItem[]    @relation("DlnItemUom")
+  sretItemUoms           SalesReturnItem[]     @relation("SretItemUom")
+  siItemUoms             SalesInvoiceItem[]    @relation("SiItemUom")
+  cnItemUoms             CreditNoteItem[]      @relation("CnItemUom")
 
   @@unique([companyId, listType, name])
   @@unique([id, listType])
@@ -370,19 +370,19 @@ model Item {
   variantOf Item?           @relation("Variants", fields: [variantOfId], references: [id], onDelete: Restrict)
   variants  Item[]          @relation("Variants")
 
-  units         ItemUnit[]
-  attributes    ItemAttributeLink[]
-  poItems       PurchaseOrderItem[]
-  prItems       PurchaseReceiptItem[]
-  pretItems     PurchaseReturnItem[]
-  piItems       PurchaseInvoiceItem[]
-  dnItems       DebitNoteItem[]
-  stockEntries  StockLedgerEntry[]
-  soItems       SalesOrderItem[]
-  dlnItems      DeliveryNoteItem[]
-  sretItems     SalesReturnItem[]
-  siItems       SalesInvoiceItem[]
-  cnItems       CreditNoteItem[]
+  units        ItemUnit[]
+  attributes   ItemAttributeLink[]
+  poItems      PurchaseOrderItem[]
+  prItems      PurchaseReceiptItem[]
+  pretItems    PurchaseReturnItem[]
+  piItems      PurchaseInvoiceItem[]
+  dnItems      DebitNoteItem[]
+  stockEntries StockLedgerEntry[]
+  soItems      SalesOrderItem[]
+  dlnItems     DeliveryNoteItem[]
+  sretItems    SalesReturnItem[]
+  siItems      SalesInvoiceItem[]
+  cnItems      CreditNoteItem[]
 
   @@unique([companyId, itemCode])
   @@index([companyId, isActive])
@@ -543,36 +543,36 @@ enum AddressType {
 }
 
 model Supplier {
-  id              String         @id @default(uuid()) @db.Uuid
-  companyId       String         @map("company_id") @db.Uuid
-  code            String /// auto SUPP-0001.. per company; never changes
-  name            String /// unique per company, case-insensitive
-  supplierType    SupplierType   @map("supplier_type")
-  supplierGroupId String         @map("supplier_group_id") @db.Uuid
-  supplierGroupType MasterListType @default(SUPPLIER_GROUP) @map("supplier_group_type")
-  gstCategory     GstCategory    @map("gst_category")
-  gstin           String?
-  pan             String?
-  paymentTermsId  String?        @map("payment_terms_id") @db.Uuid
-  tdsCategoryId   String?        @map("tds_category_id") @db.Uuid
-  tdsCategoryType MasterListType? @map("tds_category_type")
-  reverseCharge   Boolean        @default(false) @map("reverse_charge")
-  msmeType        MsmeType       @default(NONE) @map("msme_type")
-  udyamNo         String?        @map("udyam_no")
-  notes           String?
-  isUsed          Boolean        @default(false) @map("is_used")
-  isActive        Boolean        @default(true) @map("is_active")
-  erpName         String?        @map("erp_name")
-  syncStatus      SyncStatus     @default(PENDING) @map("sync_status")
-  syncError       String?        @map("sync_error")
-  createdById     String?        @map("created_by_id") @db.Uuid
-  createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt       DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id                String          @id @default(uuid()) @db.Uuid
+  companyId         String          @map("company_id") @db.Uuid
+  code              String /// auto SUPP-0001.. per company; never changes
+  name              String /// unique per company, case-insensitive
+  supplierType      SupplierType    @map("supplier_type")
+  supplierGroupId   String          @map("supplier_group_id") @db.Uuid
+  supplierGroupType MasterListType  @default(SUPPLIER_GROUP) @map("supplier_group_type")
+  gstCategory       GstCategory     @map("gst_category")
+  gstin             String?
+  pan               String?
+  paymentTermsId    String?         @map("payment_terms_id") @db.Uuid
+  tdsCategoryId     String?         @map("tds_category_id") @db.Uuid
+  tdsCategoryType   MasterListType? @map("tds_category_type")
+  reverseCharge     Boolean         @default(false) @map("reverse_charge")
+  msmeType          MsmeType        @default(NONE) @map("msme_type")
+  udyamNo           String?         @map("udyam_no")
+  notes             String?
+  isUsed            Boolean         @default(false) @map("is_used")
+  isActive          Boolean         @default(true) @map("is_active")
+  erpName           String?         @map("erp_name")
+  syncStatus        SyncStatus      @default(PENDING) @map("sync_status")
+  syncError         String?         @map("sync_error")
+  createdById       String?         @map("created_by_id") @db.Uuid
+  createdAt         DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  company       Company               @relation(fields: [companyId], references: [id], onDelete: Restrict)
-  supplierGroup MasterListEntry       @relation("SupplierGroup", fields: [supplierGroupId, supplierGroupType], references: [id, listType], onDelete: Restrict)
-  paymentTerms  PaymentTermsTemplate? @relation(fields: [paymentTermsId], references: [id], onDelete: Restrict)
-  tdsCategory   MasterListEntry?      @relation("SupplierTdsCategory", fields: [tdsCategoryId, tdsCategoryType], references: [id, listType], onDelete: Restrict)
+  company          Company               @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  supplierGroup    MasterListEntry       @relation("SupplierGroup", fields: [supplierGroupId, supplierGroupType], references: [id, listType], onDelete: Restrict)
+  paymentTerms     PaymentTermsTemplate? @relation(fields: [paymentTermsId], references: [id], onDelete: Restrict)
+  tdsCategory      MasterListEntry?      @relation("SupplierTdsCategory", fields: [tdsCategoryId, tdsCategoryType], references: [id, listType], onDelete: Restrict)
   addresses        SupplierAddress[]
   contacts         SupplierContact[]
   bankAccounts     SupplierBankAccount[]
@@ -683,10 +683,10 @@ model Customer {
   createdAt         DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt         DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  company       Company               @relation(fields: [companyId], references: [id], onDelete: Restrict)
-  customerGroup MasterListEntry       @relation("CustomerGroup", fields: [customerGroupId, customerGroupType], references: [id, listType], onDelete: Restrict)
-  territory     MasterListEntry       @relation("CustomerTerritory", fields: [territoryId, territoryType], references: [id, listType], onDelete: Restrict)
-  paymentTerms  PaymentTermsTemplate? @relation(fields: [paymentTermsId], references: [id], onDelete: Restrict)
+  company          Company               @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  customerGroup    MasterListEntry       @relation("CustomerGroup", fields: [customerGroupId, customerGroupType], references: [id, listType], onDelete: Restrict)
+  territory        MasterListEntry       @relation("CustomerTerritory", fields: [territoryId, territoryType], references: [id, listType], onDelete: Restrict)
+  paymentTerms     PaymentTermsTemplate? @relation(fields: [paymentTermsId], references: [id], onDelete: Restrict)
   addresses        CustomerAddress[]
   contacts         CustomerContact[]
   bankAccounts     CustomerBankAccount[]
@@ -785,6 +785,7 @@ enum DocStatus {
   DRAFT
   SUBMITTED
   CANCELLED
+  DELETED /// a draft the user removed: kept for numbering and history, hidden from lists
 }
 
 enum StockVoucherType {
@@ -806,9 +807,9 @@ model PurchaseOrder {
   totalAmount    Decimal             @map("total_amount") @db.Decimal(14, 2)
   notes          String?
   createdById    String?             @map("created_by_id") @db.Uuid
-  cancelledAt   DateTime?  @map("cancelled_at") @db.Timestamptz(3)
-  cancelReason  String?    @map("cancel_reason")
-  cancelledById String?    @map("cancelled_by_id") @db.Uuid
+  cancelledAt    DateTime?           @map("cancelled_at") @db.Timestamptz(3)
+  cancelReason   String?             @map("cancel_reason")
+  cancelledById  String?             @map("cancelled_by_id") @db.Uuid
   createdAt      DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt      DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
 
@@ -860,9 +861,9 @@ model PurchaseReceipt {
   totalAmount       Decimal        @map("total_amount") @db.Decimal(14, 2)
   notes             String?
   createdById       String?        @map("created_by_id") @db.Uuid
-  cancelledAt   DateTime?  @map("cancelled_at") @db.Timestamptz(3)
-  cancelReason  String?    @map("cancel_reason")
-  cancelledById String?    @map("cancelled_by_id") @db.Uuid
+  cancelledAt       DateTime?      @map("cancelled_at") @db.Timestamptz(3)
+  cancelReason      String?        @map("cancel_reason")
+  cancelledById     String?        @map("cancelled_by_id") @db.Uuid
   createdAt         DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt         DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
 
@@ -915,9 +916,9 @@ model PurchaseReturn {
   status            DocStatus @default(DRAFT)
   totalAmount       Decimal   @map("total_amount") @db.Decimal(14, 2)
   createdById       String?   @map("created_by_id") @db.Uuid
-  cancelledAt   DateTime?  @map("cancelled_at") @db.Timestamptz(3)
-  cancelReason  String?    @map("cancel_reason")
-  cancelledById String?    @map("cancelled_by_id") @db.Uuid
+  cancelledAt       DateTime? @map("cancelled_at") @db.Timestamptz(3)
+  cancelReason      String?   @map("cancel_reason")
+  cancelledById     String?   @map("cancelled_by_id") @db.Uuid
   createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
@@ -967,7 +968,7 @@ model StockLedgerEntry {
   rate          Decimal          @db.Decimal(14, 2)
   postingDate   DateTime         @map("posting_date") @db.Date
   createdAt     DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
-  isReversal  Boolean  @default(false) @map("is_reversal") /// written when a document is cancelled; cancels out the original line
+  isReversal    Boolean          @default(false) @map("is_reversal") /// written when a document is cancelled; cancels out the original line
 
   company   Company         @relation(fields: [companyId], references: [id], onDelete: Restrict)
   item      Item            @relation(fields: [itemId], references: [id], onDelete: Restrict)
@@ -1009,9 +1010,11 @@ model PurchaseInvoice {
   syncStatus        SyncStatus      @default(PENDING) @map("sync_status")
   syncError         String?         @map("sync_error")
   createdById       String?         @map("created_by_id") @db.Uuid
-  cancelledAt   DateTime?  @map("cancelled_at") @db.Timestamptz(3)
-  cancelReason  String?    @map("cancel_reason")
-  cancelledById String?    @map("cancelled_by_id") @db.Uuid
+  cancelledAt       DateTime?       @map("cancelled_at") @db.Timestamptz(3)
+  cancelReason      String?         @map("cancel_reason")
+  cancelledById     String?         @map("cancelled_by_id") @db.Uuid
+  deletedAt         DateTime?       @map("deleted_at") @db.Timestamptz(3)
+  deletedById       String?         @map("deleted_by_id") @db.Uuid
   createdAt         DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt         DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
 
@@ -1080,9 +1083,11 @@ model DebitNote {
   syncStatus        SyncStatus @default(PENDING) @map("sync_status")
   syncError         String?    @map("sync_error")
   createdById       String?    @map("created_by_id") @db.Uuid
-  cancelledAt   DateTime?  @map("cancelled_at") @db.Timestamptz(3)
-  cancelReason  String?    @map("cancel_reason")
-  cancelledById String?    @map("cancelled_by_id") @db.Uuid
+  cancelledAt       DateTime?  @map("cancelled_at") @db.Timestamptz(3)
+  cancelReason      String?    @map("cancel_reason")
+  cancelledById     String?    @map("cancelled_by_id") @db.Uuid
+  deletedAt         DateTime?  @map("deleted_at") @db.Timestamptz(3)
+  deletedById       String?    @map("deleted_by_id") @db.Uuid
   createdAt         DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt         DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
 
@@ -1188,9 +1193,9 @@ model SalesOrder {
   totalAmount    Decimal          @map("total_amount") @db.Decimal(14, 2)
   notes          String?
   createdById    String?          @map("created_by_id") @db.Uuid
-  cancelledAt   DateTime?  @map("cancelled_at") @db.Timestamptz(3)
-  cancelReason  String?    @map("cancel_reason")
-  cancelledById String?    @map("cancelled_by_id") @db.Uuid
+  cancelledAt    DateTime?        @map("cancelled_at") @db.Timestamptz(3)
+  cancelReason   String?          @map("cancel_reason")
+  cancelledById  String?          @map("cancelled_by_id") @db.Uuid
   createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt      DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
 
@@ -1214,7 +1219,7 @@ model SalesOrderItem {
   uomType      MasterListType @default(UOM) @map("uom_type")
   qty          Decimal        @db.Decimal(14, 3)
   deliveredQty Decimal        @default(0) @map("delivered_qty") @db.Decimal(14, 3)
-  billedQty      Decimal        @default(0) @map("billed_qty") @db.Decimal(14, 3) /// on sales invoices (counts drafts)
+  billedQty    Decimal        @default(0) @map("billed_qty") @db.Decimal(14, 3) /// on sales invoices (counts drafts)
   rate         Decimal        @db.Decimal(14, 2)
   amount       Decimal        @db.Decimal(14, 2)
 
@@ -1241,9 +1246,9 @@ model DeliveryNote {
   totalAmount   Decimal        @map("total_amount") @db.Decimal(14, 2)
   notes         String?
   createdById   String?        @map("created_by_id") @db.Uuid
-  cancelledAt   DateTime?  @map("cancelled_at") @db.Timestamptz(3)
-  cancelReason  String?    @map("cancel_reason")
-  cancelledById String?    @map("cancelled_by_id") @db.Uuid
+  cancelledAt   DateTime?      @map("cancelled_at") @db.Timestamptz(3)
+  cancelReason  String?        @map("cancel_reason")
+  cancelledById String?        @map("cancelled_by_id") @db.Uuid
   createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt     DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
 
@@ -1296,9 +1301,9 @@ model SalesReturn {
   status         DocStatus @default(DRAFT)
   totalAmount    Decimal   @map("total_amount") @db.Decimal(14, 2)
   createdById    String?   @map("created_by_id") @db.Uuid
-  cancelledAt   DateTime?  @map("cancelled_at") @db.Timestamptz(3)
-  cancelReason  String?    @map("cancel_reason")
-  cancelledById String?    @map("cancelled_by_id") @db.Uuid
+  cancelledAt    DateTime? @map("cancelled_at") @db.Timestamptz(3)
+  cancelReason   String?   @map("cancel_reason")
+  cancelledById  String?   @map("cancelled_by_id") @db.Uuid
   createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
@@ -1357,9 +1362,11 @@ model SalesInvoice {
   syncStatus        SyncStatus @default(PENDING) @map("sync_status")
   syncError         String?    @map("sync_error")
   createdById       String?    @map("created_by_id") @db.Uuid
-  cancelledAt   DateTime?  @map("cancelled_at") @db.Timestamptz(3)
-  cancelReason  String?    @map("cancel_reason")
-  cancelledById String?    @map("cancelled_by_id") @db.Uuid
+  cancelledAt       DateTime?  @map("cancelled_at") @db.Timestamptz(3)
+  cancelReason      String?    @map("cancel_reason")
+  cancelledById     String?    @map("cancelled_by_id") @db.Uuid
+  deletedAt         DateTime?  @map("deleted_at") @db.Timestamptz(3)
+  deletedById       String?    @map("deleted_by_id") @db.Uuid
   createdAt         DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt         DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
 
@@ -1425,9 +1432,11 @@ model CreditNote {
   syncStatus     SyncStatus @default(PENDING) @map("sync_status")
   syncError      String?    @map("sync_error")
   createdById    String?    @map("created_by_id") @db.Uuid
-  cancelledAt   DateTime?  @map("cancelled_at") @db.Timestamptz(3)
-  cancelReason  String?    @map("cancel_reason")
-  cancelledById String?    @map("cancelled_by_id") @db.Uuid
+  cancelledAt    DateTime?  @map("cancelled_at") @db.Timestamptz(3)
+  cancelReason   String?    @map("cancel_reason")
+  cancelledById  String?    @map("cancelled_by_id") @db.Uuid
+  deletedAt      DateTime?  @map("deleted_at") @db.Timestamptz(3)
+  deletedById    String?    @map("deleted_by_id") @db.Uuid
   createdAt      DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt      DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
 

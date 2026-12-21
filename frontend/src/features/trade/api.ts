@@ -28,6 +28,12 @@ export const tradeApi = {
       browserApiClient.post(`${base(kind)}/${id}/cancel`, { reason }),
     );
   },
+  /** Delete a draft: accounting's draft is removed, ours is kept as DELETED and hidden. */
+  remove(kind: Pick<DocKind, 'path'>, id: string) {
+    return unwrapApiResponse<{ id: string; code: string; status: string }>(
+      browserApiClient.delete(`${base(kind)}/${id}`),
+    );
+  },
   retry(kind: Pick<DocKind, 'path'>, id: string) {
     return unwrapApiResponse<TradeDoc>(browserApiClient.post(`${base(kind)}/${id}/retry-sync`));
   },

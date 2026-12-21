@@ -19043,6 +19043,139 @@
         "tags": [
           "purchase"
         ]
+      },
+      "delete": {
+        "operationId": "PurchaseInvoicesController_delete",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Deleted: kept as DELETED and hidden from the list",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "data": {},
+                    "meta": {
+                      "$ref": "#/components/schemas/MetaDoc"
+                    }
+                  },
+                  "example": {
+                    "success": true,
+                    "data": {
+                      "id": "00000000-0000-4000-8000-000000000001",
+                      "code": "PINV-0002",
+                      "status": "DELETED"
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in, or the access token has expired or was revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelopeDoc"
+                    }
+                  ],
+                  "example": {
+                    "success": false,
+                    "error": {
+                      "code": "UNAUTHENTICATED",
+                      "message": "Not logged in, or the access token has expired or was revoked",
+                      "details": [],
+                      "retryable": false
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Purchase invoice not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelopeDoc"
+                    }
+                  ],
+                  "example": {
+                    "success": false,
+                    "error": {
+                      "code": "NOT_FOUND",
+                      "message": "Purchase invoice not found",
+                      "details": [],
+                      "retryable": false
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Not a draft, or accounting could not delete its draft",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelopeDoc"
+                    }
+                  ],
+                  "example": {
+                    "success": false,
+                    "error": {
+                      "code": "CONFLICT_STATE",
+                      "message": "Not a draft, or accounting could not delete its draft",
+                      "details": [],
+                      "retryable": false
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "user": []
+          }
+        ],
+        "summary": "Delete a draft purchase invoice (its draft in accounting is removed too; the number is not reused)",
+        "tags": [
+          "purchase"
+        ]
       }
     },
     "/api/purchase-invoices/{id}/submit": {
@@ -19973,6 +20106,139 @@
           }
         ],
         "summary": "Get one debit note by id",
+        "tags": [
+          "purchase"
+        ]
+      },
+      "delete": {
+        "operationId": "DebitNotesController_delete",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Deleted: kept as DELETED and hidden from the list",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "data": {},
+                    "meta": {
+                      "$ref": "#/components/schemas/MetaDoc"
+                    }
+                  },
+                  "example": {
+                    "success": true,
+                    "data": {
+                      "id": "00000000-0000-4000-8000-000000000001",
+                      "code": "DN-0001",
+                      "status": "DELETED"
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in, or the access token has expired or was revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelopeDoc"
+                    }
+                  ],
+                  "example": {
+                    "success": false,
+                    "error": {
+                      "code": "UNAUTHENTICATED",
+                      "message": "Not logged in, or the access token has expired or was revoked",
+                      "details": [],
+                      "retryable": false
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Debit note not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelopeDoc"
+                    }
+                  ],
+                  "example": {
+                    "success": false,
+                    "error": {
+                      "code": "NOT_FOUND",
+                      "message": "Debit note not found",
+                      "details": [],
+                      "retryable": false
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Not a draft, or accounting could not delete its draft",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelopeDoc"
+                    }
+                  ],
+                  "example": {
+                    "success": false,
+                    "error": {
+                      "code": "CONFLICT_STATE",
+                      "message": "Not a draft, or accounting could not delete its draft",
+                      "details": [],
+                      "retryable": false
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "user": []
+          }
+        ],
+        "summary": "Delete a draft debit note (its draft in accounting is removed too; the number is not reused)",
         "tags": [
           "purchase"
         ]
@@ -23956,6 +24222,139 @@
         "tags": [
           "sales"
         ]
+      },
+      "delete": {
+        "operationId": "SalesInvoicesController_delete",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Deleted: kept as DELETED and hidden from the list",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "data": {},
+                    "meta": {
+                      "$ref": "#/components/schemas/MetaDoc"
+                    }
+                  },
+                  "example": {
+                    "success": true,
+                    "data": {
+                      "id": "00000000-0000-4000-8000-000000000001",
+                      "code": "SINV-0002",
+                      "status": "DELETED"
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in, or the access token has expired or was revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelopeDoc"
+                    }
+                  ],
+                  "example": {
+                    "success": false,
+                    "error": {
+                      "code": "UNAUTHENTICATED",
+                      "message": "Not logged in, or the access token has expired or was revoked",
+                      "details": [],
+                      "retryable": false
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Sales invoice not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelopeDoc"
+                    }
+                  ],
+                  "example": {
+                    "success": false,
+                    "error": {
+                      "code": "NOT_FOUND",
+                      "message": "Sales invoice not found",
+                      "details": [],
+                      "retryable": false
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Not a draft, or accounting could not delete its draft",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelopeDoc"
+                    }
+                  ],
+                  "example": {
+                    "success": false,
+                    "error": {
+                      "code": "CONFLICT_STATE",
+                      "message": "Not a draft, or accounting could not delete its draft",
+                      "details": [],
+                      "retryable": false
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "user": []
+          }
+        ],
+        "summary": "Delete a draft sales invoice (its draft in accounting is removed too; the number is not reused)",
+        "tags": [
+          "sales"
+        ]
       }
     },
     "/api/sales-invoices/{id}/submit": {
@@ -24883,6 +25282,139 @@
           }
         ],
         "summary": "Get one credit note by id",
+        "tags": [
+          "sales"
+        ]
+      },
+      "delete": {
+        "operationId": "CreditNotesController_delete",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Deleted: kept as DELETED and hidden from the list",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "data": {},
+                    "meta": {
+                      "$ref": "#/components/schemas/MetaDoc"
+                    }
+                  },
+                  "example": {
+                    "success": true,
+                    "data": {
+                      "id": "00000000-0000-4000-8000-000000000001",
+                      "code": "CN-0001",
+                      "status": "DELETED"
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in, or the access token has expired or was revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelopeDoc"
+                    }
+                  ],
+                  "example": {
+                    "success": false,
+                    "error": {
+                      "code": "UNAUTHENTICATED",
+                      "message": "Not logged in, or the access token has expired or was revoked",
+                      "details": [],
+                      "retryable": false
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Credit note not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelopeDoc"
+                    }
+                  ],
+                  "example": {
+                    "success": false,
+                    "error": {
+                      "code": "NOT_FOUND",
+                      "message": "Credit note not found",
+                      "details": [],
+                      "retryable": false
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Not a draft, or accounting could not delete its draft",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelopeDoc"
+                    }
+                  ],
+                  "example": {
+                    "success": false,
+                    "error": {
+                      "code": "CONFLICT_STATE",
+                      "message": "Not a draft, or accounting could not delete its draft",
+                      "details": [],
+                      "retryable": false
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "user": []
+          }
+        ],
+        "summary": "Delete a draft credit note (its draft in accounting is removed too; the number is not reused)",
         "tags": [
           "sales"
         ]

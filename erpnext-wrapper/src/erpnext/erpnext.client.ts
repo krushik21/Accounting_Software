@@ -1,4 +1,4 @@
-import { HttpStatus, Injectable, Logger } from '@nestjs/common';
+import { ConflictException, HttpStatus, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { ErrorCode, WrapperError } from '../common/error-codes.js';
 import type { Env } from '../config/env.schema.js';
@@ -81,6 +81,19 @@ export class ErpNextClient {
       { body: patch },
     );
     return body.data;
+  }
+
+  /**
+   * Removes a draft for good. Already gone counts as done. A document that was posted is refused:
+   * posted documents are cancelled, never deleted.
+   */
+  async deleteDraft(doctype: string, name: string): Promise<void> {
+    const cur = await this.getDoc<{ name: string; docstatus?: 0 | 1 | 2 }>(doctype, name);
+    if (!cur) return;
+    if ((cur.docstatus ?? 0) !== 0) {
+      throw new ConflictException(`${doctype} ${name} is already posted in accounting, so it cannot be deleted`);
+    }
+    await this.deleteDoc(doctype, name);
   }
 
   /** Deletes a draft document (docstatus 0). Submitted documents are cancelled, never deleted. */

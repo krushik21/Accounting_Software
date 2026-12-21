@@ -64,6 +64,15 @@ export function useCancelDoc(kind: DocKind) {
   });
 }
 
+export function useDeleteDoc(kind: DocKind) {
+  const done = useRefresh();
+  return useMutation({
+    mutationFn: (id: string) => tradeApi.remove(kind, id),
+    meta: { successMessage: `${kind.label} draft deleted` },
+    onSuccess: () => void done(),
+  });
+}
+
 export function useRetryDoc(kind: DocKind) {
   const done = useRefresh();
   return useMutation({

@@ -59,6 +59,7 @@ describe.skipIf(!DB)('Sales (e2e, real database)', () => {
       body: Record<string, unknown>,
     ) => {
       calls.push({ method, path, ctx, body });
+      if (path.endsWith('/discard')) return { deleted: true };
       if (path === '/companies') return { companyRef: body.companyName, status: 'READY' };
       if (path.startsWith('/masters/lists/')) return { erpName: body.name };
       if (path.startsWith('/masters/bank-accounts/')) {
@@ -627,5 +628,35 @@ describe.skipIf(!DB)('Sales (e2e, real database)', () => {
       data: { syncStatus: 'SUCCESS' },
     });
     await post(`/api/sales-invoices/${ok.body.data.id}/submit`).expect(200);
+  });
+
+  it('deletes a draft invoice: accounting draft removed, row kept as DELETED, hidden, quantity given back', async () => {
+    const body = {
+      customerId,
+      postingDate: '2026-12-18',
+      items: [{ itemId, uomId, qty: 1, rate: 100 }],
+    };
+    const draft = await post('/api/sales-invoices', body).expect(201);
+    const id = draft.body.data.id as string;
+    const del = () => http().delete(`/api/sales-invoices/${id}`).set('Authorization', auth);
+
+    const before = calls.length;
+    const res = await del().expect(200);
+    expect(res.body.data.status).toBe('DELETED');
+    expect(calls.slice(before).some((c) => c.method === 'POST' && c.path === `/sales-invoices/${id}/discard`)).toBe(true);
+    const row = await db.salesInvoice.findUniqueOrThrow({ where: { id } });
+    expect(row.status).toBe('DELETED');
+    expect(row.deletedAt).not.toBeNull();
+    expect(row.deletedById).not.toBeNull();
+    const list = await get('/api/sales-invoices').expect(200);
+    expect(list.body.data.some((r: { id: string }) => r.id === id)).toBe(false);
+    await del().expect(409);
+
+    // A submitted invoice cannot be deleted.
+    const live = await post('/api/sales-invoices', body).expect(201);
+    await post(`/api/sales-invoices/${live.body.data.id}/submit`).expect(200);
+    const refused = await http().delete(`/api/sales-invoices/${live.body.data.id}`).set('Authorization', auth);
+    expect(refused.status).toBe(409);
+    expect(refused.body.error.message).toMatch(/Only a draft/);
   });
 });

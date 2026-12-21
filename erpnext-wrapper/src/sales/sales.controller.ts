@@ -1,6 +1,7 @@
-import { Body, Controller, Headers, Param, Put } from '@nestjs/common';
+import { Body, Controller, Headers, Param, Post, Put } from '@nestjs/common';
 import { ApiHeader, ApiOperation, ApiSecurity, ApiTags } from '@nestjs/swagger';
 import { ApiError, ApiSuccess } from '../common/api-responses.js';
+import { DiscardDraftDto } from '../common/discard-draft.dto.js';
 import { CreditNoteDto, CustomerPaymentDto, SalesInvoiceDto } from './dto/sales.dto.js';
 import { SalesService } from './sales.service.js';
 
@@ -30,6 +31,22 @@ export class SalesController {
     @Body() dto: SalesInvoiceDto,
   ) {
     return this.sales.syncSalesInvoice(tenantId, dto);
+  }
+
+  @ApiOperation({ summary: 'Delete a Sales Invoice draft in ERPNext (posted invoices are refused)' })
+  @ApiSuccess(200, 'Deleted, or already gone', { deleted: true })
+  @ApiError(409, 'Already posted in accounting', 'ERPNEXT_ERROR')
+  @Post('sales-invoices/:ref/discard')
+  discardInvoice(@Param('ref') _ref: string, @Body() dto: DiscardDraftDto) {
+    return this.sales.discardDraft(dto.erpName);
+  }
+
+  @ApiOperation({ summary: 'Delete a Credit Note draft in ERPNext (posted notes are refused)' })
+  @ApiSuccess(200, 'Deleted, or already gone', { deleted: true })
+  @ApiError(409, 'Already posted in accounting', 'ERPNEXT_ERROR')
+  @Post('credit-notes/:ref/discard')
+  discardCreditNote(@Param('ref') _ref: string, @Body() dto: DiscardDraftDto) {
+    return this.sales.discardDraft(dto.erpName);
   }
 
   @ApiOperation({ summary: 'Create/update Draft or Submit/Cancel a Credit Note (Sales Invoice is_return: 1) in ERPNext' })

@@ -81,6 +81,7 @@ export class PurchaseAccountingService {
 
   async listInvoices() {
     const rows = await this.prisma.purchaseInvoice.findMany({
+      where: { status: { not: 'DELETED' } },
       include: PI_INCLUDE,
       orderBy: { createdAt: 'desc' },
     });
@@ -153,7 +154,7 @@ export class PurchaseAccountingService {
       }
       if (settings?.supplierBillNoUnique) {
         const dup = await tx.purchaseInvoice.findFirst({
-          where: { supplierId: dto.supplierId, billNo: dto.billNo, status: { not: 'CANCELLED' } },
+          where: { supplierId: dto.supplierId, billNo: dto.billNo, status: { notIn: ['CANCELLED', 'DELETED'] } },
         });
         if (dup)
           throw conflict(`Supplier bill number "${dto.billNo}" already exists for "${sup.name}"`);
@@ -389,6 +390,32 @@ export class PurchaseAccountingService {
     );
   }
 
+  /**
+   * Deletes a purchase invoice draft: accounting's draft is removed first (if it has one), then ours is kept
+   * with the status DELETED (number and history stay, hidden from lists) and its quantity is given back.
+   */
+  async deleteInvoice(actorId: string, id: string, ctx: RequestContext) {
+    const co = await this.readyCompany();
+    const doc = await this.prisma.purchaseInvoice.findUnique({ where: { id } });
+    if (!doc) throw notFound('Purchase invoice');
+    if (doc.status !== 'DRAFT')
+      throw conflict('Only a draft can be deleted. Cancel a submitted invoice instead.');
+    if (doc.erpName) {
+      await this.engine.request(
+        'POST',
+        `/purchase-invoices/${id}/discard`,
+        { correlationId: ctx.correlationId ?? id, tenantId: co.id, actingUserId: actorId },
+        { erpName: doc.erpName },
+      );
+    }
+    await this.releaseBilledQty(id);
+    await this.prisma.purchaseInvoice.update({
+      where: { id },
+      data: { status: 'DELETED', deletedAt: new Date(), deletedById: actorId },
+    });
+    return { id, code: doc.code, status: 'DELETED' as const };
+  }
+
   async submitInvoice(actorId: string, id: string, ctx: RequestContext) {
     const co = await this.readyCompany();
     const updated = await this.prisma.$transaction(async (tx) => {
@@ -424,6 +451,7 @@ export class PurchaseAccountingService {
 
   async listDebitNotes() {
     const rows = await this.prisma.debitNote.findMany({
+      where: { status: { not: 'DELETED' } },
       include: DN_INCLUDE,
       orderBy: { createdAt: 'desc' },
     });
@@ -601,6 +629,32 @@ export class PurchaseAccountingService {
         ]),
       ),
     );
+  }
+
+  /**
+   * Deletes a debit note draft: accounting's draft is removed first (if it has one), then ours is kept
+   * with the status DELETED (number and history stay, hidden from lists) and its quantity is given back.
+   */
+  async deleteDebitNote(actorId: string, id: string, ctx: RequestContext) {
+    const co = await this.readyCompany();
+    const doc = await this.prisma.debitNote.findUnique({ where: { id } });
+    if (!doc) throw notFound('Debit note');
+    if (doc.status !== 'DRAFT')
+      throw conflict('Only a draft can be deleted. Cancel a submitted debit note instead.');
+    if (doc.erpName) {
+      await this.engine.request(
+        'POST',
+        `/debit-notes/${id}/discard`,
+        { correlationId: ctx.correlationId ?? id, tenantId: co.id, actingUserId: actorId },
+        { erpName: doc.erpName },
+      );
+    }
+    await this.releaseDebitedQty(id);
+    await this.prisma.debitNote.update({
+      where: { id },
+      data: { status: 'DELETED', deletedAt: new Date(), deletedById: actorId },
+    });
+    return { id, code: doc.code, status: 'DELETED' as const };
   }
 
   async submitDebitNote(actorId: string, id: string, ctx: RequestContext) {
@@ -855,7 +909,7 @@ export class PurchaseAccountingService {
       if (inv.status === 'SUBMITTED') {
         await assertBooksOpen(tx, inv.companyId, inv.postingDate, 'Purchase invoice');
         const notes = await tx.debitNote.count({
-          where: { purchaseInvoiceId: id, status: { not: 'CANCELLED' } },
+          where: { purchaseInvoiceId: id, status: { notIn: ['CANCELLED', 'DELETED'] } },
         });
         const problem = directInvoiceCancelProblem({
           createdAt: inv.createdAt,
@@ -867,7 +921,7 @@ export class PurchaseAccountingService {
         if (problem) throw conflict(problem);
       } else {
         const notes = await tx.debitNote.count({
-          where: { purchaseInvoiceId: id, status: { not: 'CANCELLED' } },
+          where: { purchaseInvoiceId: id, status: { notIn: ['CANCELLED', 'DELETED'] } },
         });
         if (notes > 0) throw conflict('Cancel its debit notes first');
       }

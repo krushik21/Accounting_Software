@@ -1,4 +1,14 @@
-import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Req } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Req,
+} from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Request } from 'express';
 import { CurrentUser, type AuthUser } from '../auth/auth-user.js';
@@ -283,6 +293,17 @@ export class SalesInvoicesController {
     return this.acc.cancelInvoice(u.id, id, dto.reason, requestContext(req));
   }
 
+  @ApiOperation({
+    summary: 'Delete a draft sales invoice (its draft in accounting is removed too; the number is not reused)',
+  })
+  @ApiSuccess(200, 'Deleted: kept as DELETED and hidden from the list', { id: '00000000-0000-4000-8000-000000000001', code: 'SINV-0002', status: 'DELETED' })
+  @ApiNotFound('Sales invoice')
+  @ApiError(409, 'Not a draft, or accounting could not delete its draft', 'CONFLICT_STATE')
+  @Delete(':id')
+  delete(@CurrentUser() u: AuthUser, @Param('id', uuid) id: string, @Req() req: Request) {
+    return this.acc.deleteInvoice(u.id, id, requestContext(req));
+  }
+
   @ApiOperation({ summary: 'Retry a failed sales invoice sync' })
   @ApiSuccess(200, 'Retry queued', EX_SINV)
   @ApiValidationError()
@@ -360,6 +381,17 @@ export class CreditNotesController {
     @Req() req: Request,
   ) {
     return this.acc.cancelNote(u.id, id, dto.reason, requestContext(req));
+  }
+
+  @ApiOperation({
+    summary: 'Delete a draft credit note (its draft in accounting is removed too; the number is not reused)',
+  })
+  @ApiSuccess(200, 'Deleted: kept as DELETED and hidden from the list', { id: '00000000-0000-4000-8000-000000000001', code: 'CN-0001', status: 'DELETED' })
+  @ApiNotFound('Credit note')
+  @ApiError(409, 'Not a draft, or accounting could not delete its draft', 'CONFLICT_STATE')
+  @Delete(':id')
+  delete(@CurrentUser() u: AuthUser, @Param('id', uuid) id: string, @Req() req: Request) {
+    return this.acc.deleteCreditNote(u.id, id, requestContext(req));
   }
 
   @ApiOperation({ summary: 'Retry a failed credit note sync' })

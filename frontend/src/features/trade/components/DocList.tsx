@@ -15,8 +15,8 @@ import { formatINR } from '@/lib/currency';
 import { formatDate } from '@/lib/date';
 import { ApiClientError } from '@/services/api/api-error';
 import type { DocKind } from '../config';
-import { useCancelDoc, useDocs, useRetryDoc, useSubmitDoc } from '../hooks';
-import { docAmount, docDate, draftNeedsAccounting, partyOf } from '../lib';
+import { useCancelDoc, useDeleteDoc, useDocs, useRetryDoc, useSubmitDoc } from '../hooks';
+import { canDeleteDraft, docAmount, docDate, draftNeedsAccounting, partyOf } from '../lib';
 import type { TradeDoc } from '../types';
 import { BasicDocForm } from '../forms/BasicDocForm';
 import { PaymentDocForm } from '../forms/PaymentDocForm';
@@ -35,6 +35,7 @@ export function DocList({ kind }: { kind: DocKind }) {
   const { data, isLoading, error, refetch } = useDocs(kind);
   const submitM = useSubmitDoc(kind);
   const cancelM = useCancelDoc(kind);
+  const deleteM = useDeleteDoc(kind);
   const retryM = useRetryDoc(kind);
 
   const [search, setSearch] = useState('');
@@ -43,6 +44,7 @@ export function DocList({ kind }: { kind: DocKind }) {
   const [viewing, setViewing] = useState<TradeDoc | null>(null);
   const [toSubmit, setToSubmit] = useState<TradeDoc | null>(null);
   const [toCancel, setToCancel] = useState<TradeDoc | null>(null);
+  const [toDelete, setToDelete] = useState<TradeDoc | null>(null);
 
   const rows = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -122,7 +124,12 @@ export function DocList({ kind }: { kind: DocKind }) {
                 Retry sync
               </Button>
             ) : null}
-            {canCancel(kind, d) ? (
+            {canDeleteDraft(kind.key, d) ? (
+              <Button size="sm" variant="outline" onClick={() => setToDelete(d)}>
+                Delete
+              </Button>
+            ) : null}
+            {canCancel(kind, d) && !canDeleteDraft(kind.key, d) ? (
               <Button size="sm" variant="outline" onClick={() => setToCancel(d)}>
                 Cancel
               </Button>
@@ -183,7 +190,7 @@ export function DocList({ kind }: { kind: DocKind }) {
       />
 
       {/* a failed submit / cancel / retry must be seen: show the server's reason as a toast */}
-      <ErrorBanner error={submitM.error ?? cancelM.error ?? retryM.error} />
+      <ErrorBanner error={submitM.error ?? cancelM.error ?? retryM.error ?? deleteM.error} />
 
       {creating ? <Form kind={kind} open onClose={() => setCreating(false)} /> : null}
       <DocViewDrawer kind={kind} doc={viewing} onClose={() => setViewing(null)} />
@@ -201,6 +208,18 @@ export function DocList({ kind }: { kind: DocKind }) {
         isLoading={submitM.isPending}
         onConfirm={() =>
           toSubmit && submitM.mutate(toSubmit.id, { onSettled: () => setToSubmit(null) })
+        }
+      />
+      <ConfirmDialog
+        open={Boolean(toDelete)}
+        onClose={() => setToDelete(null)}
+        title={`Delete draft ${toDelete?.code ?? ''}?`}
+        description="The draft is removed from accounting and from this list. Its number is not used again, and any quantity it held is given back."
+        confirmLabel="Delete draft"
+        destructive
+        isLoading={deleteM.isPending}
+        onConfirm={() =>
+          toDelete && deleteM.mutate(toDelete.id, { onSettled: () => setToDelete(null) })
         }
       />
       {toCancel ? (

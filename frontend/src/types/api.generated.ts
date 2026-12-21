@@ -1451,7 +1451,8 @@ export interface paths {
     get: operations['PurchaseInvoicesController_get'];
     put?: never;
     post?: never;
-    delete?: never;
+    /** Delete a draft purchase invoice (its draft in accounting is removed too; the number is not reused) */
+    delete: operations['PurchaseInvoicesController_delete'];
     options?: never;
     head?: never;
     patch?: never;
@@ -1537,7 +1538,8 @@ export interface paths {
     get: operations['DebitNotesController_get'];
     put?: never;
     post?: never;
-    delete?: never;
+    /** Delete a draft debit note (its draft in accounting is removed too; the number is not reused) */
+    delete: operations['DebitNotesController_delete'];
     options?: never;
     head?: never;
     patch?: never;
@@ -1916,7 +1918,8 @@ export interface paths {
     get: operations['SalesInvoicesController_get'];
     put?: never;
     post?: never;
-    delete?: never;
+    /** Delete a draft sales invoice (its draft in accounting is removed too; the number is not reused) */
+    delete: operations['SalesInvoicesController_delete'];
     options?: never;
     head?: never;
     patch?: never;
@@ -2002,7 +2005,8 @@ export interface paths {
     get: operations['CreditNotesController_get'];
     put?: never;
     post?: never;
-    delete?: never;
+    /** Delete a draft credit note (its draft in accounting is removed too; the number is not reused) */
+    delete: operations['CreditNotesController_delete'];
     options?: never;
     head?: never;
     patch?: never;
@@ -9676,6 +9680,60 @@ export interface operations {
       };
     };
   };
+  PurchaseInvoicesController_delete: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Deleted: kept as DELETED and hidden from the list */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @example true */
+            success?: boolean;
+            data?: unknown;
+            meta?: components['schemas']['MetaDoc'];
+          };
+        };
+      };
+      /** @description Not logged in, or the access token has expired or was revoked */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Purchase invoice not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Not a draft, or accounting could not delete its draft */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+    };
+  };
   PurchaseInvoicesController_submit: {
     parameters: {
       query?: never;
@@ -10013,6 +10071,60 @@ export interface operations {
       };
       /** @description Debit note not found */
       404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+    };
+  };
+  DebitNotesController_delete: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Deleted: kept as DELETED and hidden from the list */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @example true */
+            success?: boolean;
+            data?: unknown;
+            meta?: components['schemas']['MetaDoc'];
+          };
+        };
+      };
+      /** @description Not logged in, or the access token has expired or was revoked */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Debit note not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Not a draft, or accounting could not delete its draft */
+      409: {
         headers: {
           [name: string]: unknown;
         };
@@ -11563,6 +11675,60 @@ export interface operations {
       };
     };
   };
+  SalesInvoicesController_delete: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Deleted: kept as DELETED and hidden from the list */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @example true */
+            success?: boolean;
+            data?: unknown;
+            meta?: components['schemas']['MetaDoc'];
+          };
+        };
+      };
+      /** @description Not logged in, or the access token has expired or was revoked */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Sales invoice not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Not a draft, or accounting could not delete its draft */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+    };
+  };
   SalesInvoicesController_submit: {
     parameters: {
       query?: never;
@@ -11900,6 +12066,60 @@ export interface operations {
       };
       /** @description Credit note not found */
       404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+    };
+  };
+  CreditNotesController_delete: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Deleted: kept as DELETED and hidden from the list */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @example true */
+            success?: boolean;
+            data?: unknown;
+            meta?: components['schemas']['MetaDoc'];
+          };
+        };
+      };
+      /** @description Not logged in, or the access token has expired or was revoked */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Credit note not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Not a draft, or accounting could not delete its draft */
+      409: {
         headers: {
           [name: string]: unknown;
         };

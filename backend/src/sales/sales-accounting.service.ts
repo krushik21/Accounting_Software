@@ -75,6 +75,7 @@ export class SalesAccountingService {
 
   async listInvoices() {
     const rows = await this.prisma.salesInvoice.findMany({
+      where: { status: { not: 'DELETED' } },
       include: SI_INCLUDE,
       orderBy: { createdAt: 'desc' },
     });
@@ -333,6 +334,32 @@ export class SalesAccountingService {
     );
   }
 
+  /**
+   * Deletes a sales invoice draft: accounting's draft is removed first (if it has one), then ours is kept
+   * with the status DELETED (number and history stay, hidden from lists) and its quantity is given back.
+   */
+  async deleteInvoice(actorId: string, id: string, ctx: RequestContext) {
+    const co = await this.readyCompany();
+    const doc = await this.prisma.salesInvoice.findUnique({ where: { id } });
+    if (!doc) throw notFound('Sales invoice');
+    if (doc.status !== 'DRAFT')
+      throw conflict('Only a draft can be deleted. Cancel a submitted invoice instead.');
+    if (doc.erpName) {
+      await this.engine.request(
+        'POST',
+        `/sales-invoices/${id}/discard`,
+        { correlationId: ctx.correlationId ?? id, tenantId: co.id, actingUserId: actorId },
+        { erpName: doc.erpName },
+      );
+    }
+    await this.releaseBilledQty(id);
+    await this.prisma.salesInvoice.update({
+      where: { id },
+      data: { status: 'DELETED', deletedAt: new Date(), deletedById: actorId },
+    });
+    return { id, code: doc.code, status: 'DELETED' as const };
+  }
+
   async submitInvoice(actorId: string, id: string, ctx: RequestContext) {
     const co = await this.readyCompany();
     const updated = await this.prisma.$transaction(async (tx) => {
@@ -368,6 +395,7 @@ export class SalesAccountingService {
 
   async listCreditNotes() {
     const rows = await this.prisma.creditNote.findMany({
+      where: { status: { not: 'DELETED' } },
       include: CN_INCLUDE,
       orderBy: { createdAt: 'desc' },
     });
@@ -536,6 +564,32 @@ export class SalesAccountingService {
         ]),
       ),
     );
+  }
+
+  /**
+   * Deletes a credit note draft: accounting's draft is removed first (if it has one), then ours is kept
+   * with the status DELETED (number and history stay, hidden from lists) and its quantity is given back.
+   */
+  async deleteCreditNote(actorId: string, id: string, ctx: RequestContext) {
+    const co = await this.readyCompany();
+    const doc = await this.prisma.creditNote.findUnique({ where: { id } });
+    if (!doc) throw notFound('Credit note');
+    if (doc.status !== 'DRAFT')
+      throw conflict('Only a draft can be deleted. Cancel a submitted credit note instead.');
+    if (doc.erpName) {
+      await this.engine.request(
+        'POST',
+        `/credit-notes/${id}/discard`,
+        { correlationId: ctx.correlationId ?? id, tenantId: co.id, actingUserId: actorId },
+        { erpName: doc.erpName },
+      );
+    }
+    await this.releaseCreditedQty(id);
+    await this.prisma.creditNote.update({
+      where: { id },
+      data: { status: 'DELETED', deletedAt: new Date(), deletedById: actorId },
+    });
+    return { id, code: doc.code, status: 'DELETED' as const };
   }
 
   async submitCreditNote(actorId: string, id: string, ctx: RequestContext) {
@@ -730,7 +784,7 @@ export class SalesAccountingService {
       if (inv.status === 'SUBMITTED') {
         await assertBooksOpen(tx, inv.companyId, inv.postingDate, 'Sales invoice');
         const notes = await tx.creditNote.count({
-          where: { salesInvoiceId: id, status: { not: 'CANCELLED' } },
+          where: { salesInvoiceId: id, status: { notIn: ['CANCELLED', 'DELETED'] } },
         });
         const problem = directInvoiceCancelProblem({
           createdAt: inv.createdAt,
@@ -742,7 +796,7 @@ export class SalesAccountingService {
         if (problem) throw conflict(problem);
       } else {
         const notes = await tx.creditNote.count({
-          where: { salesInvoiceId: id, status: { not: 'CANCELLED' } },
+          where: { salesInvoiceId: id, status: { notIn: ['CANCELLED', 'DELETED'] } },
         });
         if (notes > 0) throw conflict('Cancel its credit notes first');
       }
