@@ -2,9 +2,16 @@ import { Controller, Get, Query, Req } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Request } from 'express';
 import { requestContext } from '../auth/request-context.js';
-import { EX_GSTR1, EX_GSTR3B, EX_OUTSTANDING, EX_REPORT_TABLE, EX_STOCK } from '../common/api-examples.js';
+import {
+  EX_GSTR1,
+  EX_GSTR3B,
+  EX_OUTSTANDING,
+  EX_REPORT_TABLE,
+  EX_STOCK,
+} from '../common/api-examples.js';
 import { ApiError, ApiNotFound, ApiSuccess, ApiValidationError } from '../common/api-responses.js';
 import {
+  AgeingQuery,
   DateRangeQuery,
   GeneralLedgerQuery,
   PartyOutstandingQuery,
@@ -20,7 +27,11 @@ export class AccountingReportsController {
   constructor(private readonly reports: ReportsService) {}
 
   @ApiOperation({ summary: 'Purchase Register (submitted Purchase Invoices and Debit Notes)' })
-  @ApiSuccess(200, 'Purchase Register', { summary: { invoiceCount: 1, grossPurchases: 26250 }, invoices: [], debitNotes: [] })
+  @ApiSuccess(200, 'Purchase Register', {
+    summary: { invoiceCount: 1, grossPurchases: 26250 },
+    invoices: [],
+    debitNotes: [],
+  })
   @ApiValidationError()
   @Get('purchase-register')
   purchaseRegister(@Query() q: DateRangeQuery) {
@@ -28,7 +39,11 @@ export class AccountingReportsController {
   }
 
   @ApiOperation({ summary: 'Sales Register (submitted Sales Invoices and Credit Notes)' })
-  @ApiSuccess(200, 'Sales Register', { summary: { invoiceCount: 1, grossSales: 21000 }, invoices: [], creditNotes: [] })
+  @ApiSuccess(200, 'Sales Register', {
+    summary: { invoiceCount: 1, grossSales: 21000 },
+    invoices: [],
+    creditNotes: [],
+  })
   @ApiValidationError()
   @Get('sales-register')
   salesRegister(@Query() q: DateRangeQuery) {
@@ -41,6 +56,37 @@ export class AccountingReportsController {
   @Get('party-outstanding')
   partyOutstanding(@Query() q: PartyOutstandingQuery) {
     return this.reports.partyOutstanding(q);
+  }
+
+  @ApiOperation({ summary: 'Ageing of receivables and payables: 0-30, 31-60, 61-90, over 90 days' })
+  @ApiSuccess(200, 'Ageing', {
+    asOn: '2026-12-21',
+    receivables: {
+      rows: [],
+      totals: { current: 0, days31to60: 0, days61to90: 0, over90: 0, total: 0 },
+    },
+    payables: {
+      rows: [],
+      totals: { current: 0, days31to60: 0, days61to90: 0, over90: 0, total: 0 },
+    },
+  })
+  @ApiValidationError()
+  @Get('ageing')
+  ageing(@Query() q: AgeingQuery) {
+    return this.reports.ageing(q);
+  }
+
+  @ApiOperation({ summary: 'TDS deducted from suppliers (to deposit) and by customers (to claim)' })
+  @ApiSuccess(200, 'TDS report', {
+    summary: { tdsToDeposit: 0, tdsClaimable: 0 },
+    bySection: [],
+    deducted: [],
+    byCustomers: [],
+  })
+  @ApiValidationError()
+  @Get('tds')
+  tds(@Query() q: DateRangeQuery) {
+    return this.reports.tdsReport(q);
   }
 
   @ApiOperation({ summary: 'Local Stock Summary per item, warehouse, UOM, and lot' })

@@ -14,6 +14,45 @@ const DATA: Record<string, unknown> = {
     netTaxPayable: { cgst: -175, sgst: -175, igst: 0, total: -350 },
     reverseChargePayableInCash: 180,
   },
+  'reports/ageing': {
+    asOn: '2026-12-31',
+    receivables: {
+      rows: [
+        {
+          party: { id: 'c1', code: 'CUS-1', name: 'Shah Garments' },
+          current: 1000,
+          days31to60: 0,
+          days61to90: 0,
+          over90: 500,
+          total: 1500,
+        },
+      ],
+      totals: { current: 1000, days31to60: 0, days61to90: 0, over90: 500, total: 1500 },
+    },
+    payables: {
+      rows: [],
+      totals: { current: 0, days31to60: 0, days61to90: 0, over90: 0, total: 0 },
+    },
+  },
+  'reports/tds': {
+    summary: { tdsToDeposit: 250, tdsClaimable: 40 },
+    bySection: [{ section: '194C', bills: 1, taxableValue: 25000, tdsAmount: 250 }],
+    deducted: [
+      {
+        id: 'b1',
+        code: 'PINV-0001',
+        billNo: 'RT/1',
+        postingDate: '2026-12-16',
+        supplier: { id: 's1', code: 'SUP-1', name: 'Rathi Textiles' },
+        pan: 'ABCDE1234F',
+        section: '194C',
+        taxableValue: 25000,
+        tdsAmount: 250,
+        depositDueDate: '2027-01-07',
+      },
+    ],
+    byCustomers: [],
+  },
   'reports/sales-register': {
     summary: {
       invoiceCount: 1,
@@ -148,5 +187,22 @@ describe('Reports screen', () => {
         true,
       ),
     );
+  });
+
+  it('shows ageing buckets per customer and where the over-90 amount sits', async () => {
+    renderIt();
+    fireEvent.click(await screen.findByRole('button', { name: 'Ageing: how old is what is owed' }));
+    expect(await screen.findByText('Shah Garments (CUS-1)')).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'Over 90 days' })).toHaveClass('text-right');
+    expect(urls.some((u) => u.startsWith('/proxy/reports/ageing'))).toBe(true);
+  });
+
+  it('lists TDS to deposit with its due date and shows the caution', async () => {
+    renderIt();
+    fireEvent.click(await screen.findByRole('button', { name: 'TDS' }));
+    expect(await screen.findByText('TDS to deposit')).toBeInTheDocument();
+    expect(await screen.findByText('PINV-0001')).toBeInTheDocument();
+    expect(screen.getByText(/Check with your CA before you deposit/)).toBeInTheDocument();
+    expect(urls.some((u) => /^\/proxy\/reports\/tds\?fromDate=/.test(u))).toBe(true);
   });
 });

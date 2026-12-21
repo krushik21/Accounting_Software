@@ -16,3 +16,6 @@ It affects **when** a bill must be paid, not how the bill is booked. A supplier 
 ## Confirm with your CA
 - The day count starts from the date of acceptance of goods; which date should the app use?
 - Whether you have written agreements with MSME suppliers (45 vs 15 days).
+
+## Ageing report (not the MSME report)
+Reports > Ageing groups unpaid invoices by age (0-30, 31-60, 61-90, over 90 days from the invoice date). Use the *over 90* columns to see what is long overdue. It does not yet pick out MSME suppliers or the 45-day legal limit: that report is still to build.
