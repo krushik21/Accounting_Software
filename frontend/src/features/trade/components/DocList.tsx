@@ -166,7 +166,6 @@ export function DocList({ kind }: { kind: DocKind }) {
 
   return (
     <div className="space-y-4">
-      <p className="text-sm text-slate-600">{kind.help}</p>
       <FilterBar
         actions={
           <Button size="sm" onClick={() => setCreating(true)}>

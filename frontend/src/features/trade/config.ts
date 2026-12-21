@@ -143,15 +143,11 @@ export const KINDS: Record<Side, DocKind[]> = {
   ],
 };
 
-export const SIDE_COPY: Record<Side, { title: string; description: string }> = {
+export const SIDE_COPY: Record<Side, { title: string }> = {
   purchase: {
     title: 'Purchases',
-    description:
-      'Order, receive, bill and pay your suppliers. Cancel with a reason; submitted bills are corrected with a debit note.',
   },
   sales: {
     title: 'Sales',
-    description:
-      'Order, deliver, invoice and collect from your customers. Submitted invoices are corrected with a credit note.',
   },
 };
