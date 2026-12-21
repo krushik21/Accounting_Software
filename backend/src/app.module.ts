@@ -7,7 +7,6 @@ import { HttpExceptionFilter } from './common/http-exception.filter.js';
 import { ResponseEnvelopeInterceptor } from './common/response-envelope.interceptor.js';
 import { validateEnv } from './config/env.schema.js';
 import { AdminUsersModule } from './admin-users/admin-users.module.js';
-import { DemoDataModule } from './demo-data/demo-data.module.js';
 import { AuditModule } from './audit/audit.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { CompaniesModule } from './companies/companies.module.js';
@@ -31,7 +30,6 @@ import { SyncModule } from './sync/sync.module.js';
     AuthModule,
     SyncModule,
     AdminUsersModule,
-    DemoDataModule,
     CompaniesModule,
     MastersModule,
     ItemsModule,

@@ -332,11 +332,4 @@ describe.skipIf(!DB)('Demo data script (e2e, real database)', () => {
     // A second run is refused (it would double everything) unless forced.
     await expect(seedDemo(api, () => undefined, { bulk: 0 })).rejects.toThrow(/already here/);
   });
-
-  it('the demo-data button is off unless the server allows it', async () => {
-    const st = await get('/api/demo-data/status').expect(200);
-    expect(st.body.data).toMatchObject({ enabled: false, running: false, error: null });
-    const res = await post('/api/demo-data').expect(403);
-    expect(res.body.error.message).toMatch(/switched off/);
-  });
 });
