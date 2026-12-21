@@ -1,5 +1,6 @@
 'use client';
 
+import { IconButton } from '@/components/ui/icon-button';
 import { Plus, Trash2 } from 'lucide-react';
 import {
   useFieldArray,
@@ -80,14 +81,13 @@ export function ItemUnitsSection({
             <Checkbox {...register(`units.${i}.isVariable`)} />
             Variable
           </label>
-          <button
-            type="button"
-            aria-label={`Remove unit ${i + 1}`}
+          <IconButton
+            variant="danger"
+            label={`Remove unit ${i + 1}`}
+            icon={Trash2}
             onClick={() => remove(i)}
-            className="mt-1.5 rounded p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600"
-          >
-            <Trash2 className="h-4 w-4" />
-          </button>
+            className="mt-0.5"
+          />
         </div>
       ))}
     </section>

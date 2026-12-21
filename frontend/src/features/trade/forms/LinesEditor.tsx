@@ -1,5 +1,6 @@
 'use client';
 
+import { IconButton } from '@/components/ui/icon-button';
 import { Plus, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -88,7 +89,7 @@ export function LinesEditor({
 
   return (
     <div className="space-y-2">
-      <div className="hidden gap-2 text-xs font-medium text-slate-500 sm:grid sm:grid-cols-[minmax(0,3fr)_minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)_2rem]">
+      <div className="hidden gap-2 text-xs font-medium text-slate-500 sm:grid sm:grid-cols-[minmax(0,3fr)_minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)_2.25rem]">
         <span>Item</span>
         <span>Unit</span>
         <span>Quantity</span>
@@ -99,7 +100,7 @@ export function LinesEditor({
         const it = items.find((i) => i.id === l.itemId);
         return (
           <div key={l.key} className="rounded-lg border border-slate-200 p-2">
-            <div className="grid gap-2 sm:grid-cols-[minmax(0,3fr)_minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)_2rem]">
+            <div className="grid items-start gap-2 sm:grid-cols-[minmax(0,3fr)_minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)_2.25rem]">
               <Select
                 aria-label="Item"
                 value={l.itemId}
@@ -140,16 +141,14 @@ export function LinesEditor({
                 value={l.rate}
                 onChange={(e) => patch(l.key, { rate: e.target.value })}
               />
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                aria-label="Remove line"
+              <IconButton
+                variant="danger"
+                label="Remove line"
+                icon={Trash2}
                 disabled={lines.length === 1}
                 onClick={() => onChange(lines.filter((x) => x.key !== l.key))}
-              >
-                <Trash2 className="h-4 w-4" />
-              </Button>
+                className="sm:justify-self-end"
+              />
             </div>
             {showLot && it?.trackLots ? (
               <Input

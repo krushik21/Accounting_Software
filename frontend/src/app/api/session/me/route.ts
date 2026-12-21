@@ -1,11 +1,7 @@
 import { NextResponse } from 'next/server';
 import { refreshSession } from '@/lib/refresh-session';
 import { getServerEnv } from '@/config/environment';
-import {
-  clearSessionCookies,
-  getSessionTokens,
-  setSessionCookies,
-} from '@/lib/session-cookies';
+import { clearSessionCookies, getSessionTokens, setSessionCookies } from '@/lib/session-cookies';
 import type { ApiErrorEnvelope, ApiSuccessEnvelope } from '@/types/api.types';
 import type { AuthUser } from '@/types/common.types';
 

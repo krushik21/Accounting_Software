@@ -1,5 +1,6 @@
 'use client';
 
+import { IconButton } from '@/components/ui/icon-button';
 import { Search, X } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
@@ -27,14 +28,13 @@ export function SearchInput({
         className="pr-8 pl-9"
       />
       {value ? (
-        <button
-          type="button"
+        <IconButton
+          size="sm"
+          label="Clear search"
+          icon={X}
           onClick={() => onChange('')}
-          aria-label="Clear search"
-          className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
-        >
-          <X className="h-3.5 w-3.5" />
-        </button>
+          className="absolute top-1/2 right-0.5 h-7 w-7 -translate-y-1/2 text-slate-400"
+        />
       ) : null}
     </div>
   );

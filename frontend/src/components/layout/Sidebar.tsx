@@ -1,5 +1,6 @@
 'use client';
 
+import { IconButton } from '@/components/ui/icon-button';
 import {
   BarChart3,
   FileSpreadsheet,
@@ -130,24 +131,14 @@ export function Sidebar({ collapsed, onToggleCollapse, mobileOpen, onCloseMobile
           ) : null}
 
           {isMobileDrawer ? (
-            <button
-              type="button"
-              onClick={onCloseMobile}
-              aria-label="Close navigation"
-              className="rounded-lg p-1.5 text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-800"
-            >
-              <X className="h-4 w-4" />
-            </button>
+            <IconButton label="Close navigation" icon={X} onClick={onCloseMobile} />
           ) : (
-            <button
-              type="button"
+            <IconButton
+              label={isCompact ? 'Expand sidebar' : 'Collapse sidebar'}
+              icon={Menu}
               onClick={onToggleCollapse}
-              aria-label={isCompact ? 'Expand sidebar' : 'Collapse sidebar'}
-              title={isCompact ? 'Expand sidebar' : 'Collapse sidebar'}
-              className="rounded-lg p-1.5 text-slate-500 transition-colors hover:bg-blue-50 hover:text-blue-600"
-            >
-              <Menu className="h-4 w-4" />
-            </button>
+              className="hover:bg-blue-50 hover:text-blue-600"
+            />
           )}
         </div>
 
