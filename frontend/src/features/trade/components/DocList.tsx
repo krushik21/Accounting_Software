@@ -68,7 +68,7 @@ export function DocList({ kind }: { kind: DocKind }) {
 
   const columns: ColumnDef<TradeDoc, unknown>[] = [
     {
-      header: 'No.',
+      header: 'Number',
       accessorKey: 'code',
       cell: ({ row }) => (
         <span className="font-mono text-xs">

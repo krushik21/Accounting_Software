@@ -141,7 +141,7 @@ export function DocViewDrawer({
                   <thead className="bg-slate-50 text-left text-xs text-slate-500">
                     <tr>
                       <th className="px-3 py-2">Item</th>
-                      <th className="px-3 py-2 text-right">Qty</th>
+                      <th className="px-3 py-2 text-right">Quantity</th>
                       <th className="px-3 py-2 text-right">Rate</th>
                     </tr>
                   </thead>

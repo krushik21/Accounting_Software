@@ -143,7 +143,7 @@ export function LinesEditor({
               <Input
                 aria-label="Quantity"
                 inputMode="decimal"
-                placeholder={l.max != null ? `max ${l.max}` : 'Qty'}
+                placeholder={l.max != null ? `max ${l.max}` : 'Quantity'}
                 value={l.qty}
                 onChange={(e) => patch(l.key, { qty: e.target.value })}
               />
