@@ -14,7 +14,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
     <div className="min-h-screen bg-slate-50 text-slate-900">
       <header className="border-b border-slate-200 bg-white">
         {/* same width and side padding as the page below, so the logo and Sign out line up with its content */}
-        <div className="mx-auto flex h-14 w-full max-w-6xl items-center justify-between px-4 sm:px-6">
+        <div className="mx-auto flex h-14 w-full max-w-[1600px] items-center justify-between px-4 sm:px-8">
           <div className="flex items-center gap-2">
             <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-600 text-white">
               <FileSpreadsheet className="h-4 w-4" />
@@ -38,7 +38,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
           </div>
         </div>
       </header>
-      <main className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 sm:py-10">{children}</main>
+      <main className="mx-auto w-full max-w-[1600px] px-4 py-8 sm:px-6 sm:py-10">{children}</main>
     </div>
   );
 }
