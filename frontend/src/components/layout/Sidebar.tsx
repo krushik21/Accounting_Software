@@ -75,7 +75,7 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       {
         label: 'Company Settings',
-        href: APP_ROUTES.COMPANIES,
+        href: APP_ROUTES.COMPANY,
         icon: Settings,
       },
       {
@@ -220,7 +220,7 @@ export function Sidebar({ collapsed, onToggleCollapse, mobileOpen, onCloseMobile
               className="block rounded-lg border border-blue-100 bg-blue-50/60 px-3 py-2.5 transition-colors hover:bg-blue-50"
             >
               <p className="truncate text-xs font-semibold text-blue-900">
-                {company ? company.name : 'Company Setup Required'}
+                {company ? company.name : 'Choose a company'}
               </p>
               <p className="mt-0.5 flex items-center gap-1.5 text-[11px] text-blue-700">
                 <span
@@ -235,9 +235,9 @@ export function Sidebar({ collapsed, onToggleCollapse, mobileOpen, onCloseMobile
                 />
                 {company
                   ? company.accountingReady
-                    ? 'Accounting Ready'
-                    : `Sync ${company.syncStatus}`
-                  : 'Click to set up company'}
+                    ? 'Accounting ready · Switch company'
+                    : `Sync ${company.syncStatus} · Switch company`
+                  : 'Click to choose'}
               </p>
             </Link>
           )}

@@ -112,6 +112,9 @@ describe.skipIf(!DB)('Company setup + background sync (e2e, real database)', () 
 
   beforeEach(async () => {
     await db.syncJob.deleteMany();
+    await db.paymentTermsTemplate.deleteMany();
+    await db.companySettings.deleteMany();
+    await db.masterListEntry.deleteMany();
     await db.company.deleteMany();
     await db.refreshSession.deleteMany();
     await db.user.deleteMany();
@@ -184,12 +187,80 @@ describe.skipIf(!DB)('Company setup + background sync (e2e, real database)', () 
     });
   });
 
-  it('REQ-COM-002: a second company is refused', async () => {
-    await create().expect(201);
-    const res = await create({ ...COMPANY, name: 'Another', gstin: '24AAPFU0939F2Z0' }).expect(409);
-    expect(res.body.error.code).toBe('CONFLICT_STATE');
-    expect(await db.company.count()).toBe(1);
-    expect(await db.syncJob.count()).toBe(1);
+  it('REQ-COM-002: more than one company can be set up, each with its own short code, name and GSTIN', async () => {
+    const first = await create().expect(201);
+    const second = { ...COMPANY, name: 'Another', abbreviation: 'ano', gstin: '24AAPFU0939F2Z0' };
+    const made = await create(second).expect(201);
+    expect(await db.company.count()).toBe(2);
+    expect(await db.syncJob.count()).toBe(2);
+    // the same short code, GSTIN or name is refused
+    const sameCode = await create({
+      ...second,
+      name: 'Third',
+      gstin: '24AAPFU0939F2Z0',
+      abbreviation: 'SKT',
+    }).expect(409);
+    expect(sameCode.body.error.code).toBe('DUPLICATE');
+    expect(sameCode.body.error.message).toMatch(/short code/);
+    await create({ ...second, abbreviation: 'xyz' }).expect(409);
+    const list = await http().get('/api/companies').set('Authorization', auth).expect(200);
+    expect(list.body.data.map((c: { id: string }) => c.id)).toEqual([
+      first.body.data.id,
+      made.body.data.id,
+    ]);
+  });
+
+  it('the company named in X-Company-Id is the one used; with several and none named it must be chosen', async () => {
+    const first = await create().expect(201);
+    const made = await create({
+      ...COMPANY,
+      name: 'Another',
+      abbreviation: 'ano',
+      gstin: '24AAPFU0939F2Z0',
+    }).expect(201);
+    const cur = (id?: string) => {
+      const r = http().get('/api/companies/current').set('Authorization', auth);
+      return id ? r.set('X-Company-Id', id) : r;
+    };
+    expect((await cur(made.body.data.id).expect(200)).body.data.name).toBe('Another');
+    expect((await cur(first.body.data.id).expect(200)).body.data.name).toBe(
+      'Shree Krishna Textiles',
+    );
+    await cur('00000000-0000-4000-8000-000000000000').expect(404);
+    const none = await cur().expect(400);
+    expect(none.body.error.message).toMatch(/Choose a company first/);
+  });
+
+  it('data stays inside its company: a list, a lookup by id and a name check never cross over', async () => {
+    const first = (await create().expect(201)).body.data.id as string;
+    const second = (
+      await create({
+        ...COMPANY,
+        name: 'Another',
+        abbreviation: 'ano',
+        gstin: '24AAPFU0939F2Z0',
+      }).expect(201)
+    ).body.data.id as string;
+    await db.company.updateMany({ data: { accountingReadyAt: new Date() } });
+    const as = (id: string) => ({
+      get: (url: string) => http().get(url).set('Authorization', auth).set('X-Company-Id', id),
+      post: (url: string, body: object) =>
+        http().post(url).set('Authorization', auth).set('X-Company-Id', id).send(body),
+    });
+    const a1 = as(first);
+    const b1 = as(second);
+    const net30 = (
+      await a1
+        .post('/api/masters/payment-terms', { name: 'Net 30 Days', creditDays: 30 })
+        .expect(201)
+    ).body.data;
+    // the other company sees nothing, and may use the same name
+    expect((await b1.get('/api/masters/payment-terms').expect(200)).body.data).toHaveLength(0);
+    await b1
+      .post('/api/masters/payment-terms', { name: 'Net 30 Days', creditDays: 30 })
+      .expect(201);
+    expect((await a1.get('/api/masters/payment-terms').expect(200)).body.data).toHaveLength(1);
+    expect((await a1.get('/api/masters/payment-terms').expect(200)).body.data[0].id).toBe(net30.id);
   });
 
   describe('REQ-COM-003 GSTIN required and checked', () => {

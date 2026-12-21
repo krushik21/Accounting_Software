@@ -11,6 +11,7 @@ import type {
   PartyOutstandingQuery,
   StockSummaryQuery,
 } from './dto/reports.dto.js';
+import { selectedCompany } from '../common/company-context.js';
 
 @Injectable()
 export class ReportsService {
@@ -585,7 +586,7 @@ export class ReportsService {
   }
 
   private async readyCompany() {
-    const company = await this.prisma.company.findFirst();
+    const company = await selectedCompany(this.prisma);
     if (!company)
       throw new AppError(
         ErrorCode.NOT_FOUND,

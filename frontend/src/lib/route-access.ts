@@ -10,7 +10,7 @@ import type { UserRole } from '@/types/common.types';
  * NOTE: this is a convenience for users, not security. The backend must enforce roles itself.
  */
 const ROUTE_RULES: { prefix: string; permission: PermissionAction }[] = [
-  { prefix: APP_ROUTES.COMPANIES, permission: 'company:manage' },
+  { prefix: APP_ROUTES.COMPANY, permission: 'company:manage' },
   { prefix: APP_ROUTES.MASTERS, permission: 'masters:write' },
   { prefix: APP_ROUTES.REPORTS, permission: 'reports:view' },
 ];

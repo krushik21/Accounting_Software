@@ -9,6 +9,7 @@ import { SyncWorkerService } from '../sync/sync-worker.service.js';
 import { COMPANY_CONTACT_UPDATE, COMPANY_ENTITY, COMPANY_SETUP } from './company-sync.handler.js';
 import type { CompanyContactDto, CreateCompanyDto } from './dto/company.dto.js';
 import { panFromGstin, validateGstin } from './gstin.js';
+import { selectedCompany } from '../common/company-context.js';
 
 export interface CompanyView {
   id: string;
@@ -62,8 +63,17 @@ export class CompaniesService {
     let company: Company;
     try {
       company = await this.prisma.$transaction(async (tx) => {
-        // REQ-COM-002: one company in the first release.
-        if ((await tx.company.count()) > 0) throw oneCompanyOnly();
+        // Several companies are allowed (owner 2026-12-21). Accounting needs each short code to be different.
+        const sameCode = await tx.company.findFirst({
+          where: { abbreviation: { equals: dto.abbreviation, mode: 'insensitive' } },
+        });
+        if (sameCode) {
+          throw new AppError(
+            ErrorCode.DUPLICATE,
+            `The short code "${dto.abbreviation}" is already used by "${sameCode.name}". Choose a different one.`,
+            HttpStatus.CONFLICT,
+          );
+        }
         const c = await tx.company.create({
           data: {
             name: dto.name.trim(),
@@ -91,7 +101,11 @@ export class CompaniesService {
       });
     } catch (e) {
       if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002')
-        throw oneCompanyOnly();
+        throw new AppError(
+          ErrorCode.DUPLICATE,
+          'A company with this name or GSTIN already exists',
+          HttpStatus.CONFLICT,
+        );
       throw e;
     }
     this.audit.record({
@@ -102,6 +116,12 @@ export class CompaniesService {
     });
     this.worker.nudge();
     return toView(company);
+  }
+
+  /** Every company, for the company picker shown after sign-in. */
+  async list(): Promise<CompanyView[]> {
+    const rows = await this.prisma.company.findMany({ orderBy: { createdAt: 'asc' } });
+    return rows.map(toView);
   }
 
   async current(): Promise<CompanyView> {
@@ -174,7 +194,7 @@ export class CompaniesService {
   }
 
   private async require(): Promise<Company> {
-    const company = await this.prisma.company.findFirst();
+    const company = await selectedCompany(this.prisma);
     if (!company)
       throw new AppError(
         ErrorCode.NOT_FOUND,
@@ -183,14 +203,6 @@ export class CompaniesService {
       );
     return company;
   }
-}
-
-function oneCompanyOnly(): AppError {
-  return new AppError(
-    ErrorCode.CONFLICT_STATE,
-    'A company is already set up (first release allows one)',
-    HttpStatus.CONFLICT,
-  );
 }
 
 function contactData(dto: CompanyContactDto) {

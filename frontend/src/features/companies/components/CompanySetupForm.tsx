@@ -22,7 +22,13 @@ import {
 import { useCreateCompany } from '../hooks/useCompany';
 import { createCompanySchema, type CreateCompanyFormValues } from '../schemas/company.schema';
 
-export function CompanySetupForm() {
+export function CompanySetupForm({
+  onCreated,
+  onCancel,
+}: {
+  onCreated?: () => void;
+  onCancel?: () => void;
+}) {
   const createMutation = useCreateCompany();
 
   const {
@@ -68,7 +74,7 @@ export function CompanySetupForm() {
   const apiError = createMutation.error instanceof ApiClientError ? createMutation.error : null;
 
   const onSubmit = (values: CreateCompanyFormValues) => {
-    createMutation.mutate(values);
+    createMutation.mutate(values, { onSuccess: () => onCreated?.() });
   };
 
   return (
@@ -261,6 +267,7 @@ export function CompanySetupForm() {
       <FormActions
         submitLabel="Create Company & Sync to Accounting"
         isSubmitting={createMutation.isPending}
+        onCancel={onCancel}
       />
     </form>
   );

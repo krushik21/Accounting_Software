@@ -3,6 +3,7 @@ import { AccountingEngineClient } from '../accounting-engine/accounting-engine.c
 import type { RequestContext } from '../auth/auth.service.js';
 import { AppError, ErrorCode } from '../common/error-codes.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { selectedCompany } from '../common/company-context.js';
 
 export interface ReadinessItem {
   key: string;
@@ -23,7 +24,7 @@ export class ReadinessService {
   ) {}
 
   async check(ctx: RequestContext): Promise<{ ready: boolean; items: ReadinessItem[] }> {
-    const company = await this.prisma.company.findFirst();
+    const company = await selectedCompany(this.prisma);
     if (!company)
       throw new AppError(
         ErrorCode.NOT_FOUND,

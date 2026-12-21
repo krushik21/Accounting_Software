@@ -124,6 +124,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/admin-users/{id}/unlock': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Unlock an admin who was locked out by wrong passwords (REQ-AUTH-008) */
+    post: operations['AdminUsersController_unlock'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/admin-users/{id}': {
     parameters: {
       query?: never;
@@ -148,7 +165,8 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    get?: never;
+    /** All companies (for the company picker after sign-in) */
+    get: operations['CompaniesController_list'];
     put?: never;
     /** Set up the company (REQ-COM-001..005). Also creates it in accounting; check setupStatus (READY or FAILED). */
     post: operations['CompaniesController_create'];
@@ -165,7 +183,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** The company, its syncStatus and whether accounting is ready */
+    /** The company being worked in: the one named in the X-Company-Id header (or the only one that exists) */
     get: operations['CompaniesController_current'];
     put?: never;
     post?: never;
@@ -3756,6 +3774,51 @@ export interface operations {
       };
     };
   };
+  AdminUsersController_unlock: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The admin can sign in again */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @example true */
+            success?: boolean;
+            data?: unknown;
+            meta?: components['schemas']['MetaDoc'];
+          };
+        };
+      };
+      /** @description Not logged in, or the access token has expired or was revoked */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Admin not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+    };
+  };
   AdminUsersController_update: {
     parameters: {
       query?: never;
@@ -3823,6 +3886,40 @@ export interface operations {
       };
     };
   };
+  CompaniesController_list: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Every company with its sync status */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @example true */
+            success?: boolean;
+            data?: unknown;
+            meta?: components['schemas']['MetaDoc'];
+          };
+        };
+      };
+      /** @description Not logged in, or the access token has expired or was revoked */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+    };
+  };
   CompaniesController_create: {
     parameters: {
       query?: never;
@@ -3868,7 +3965,7 @@ export interface operations {
           'application/json': components['schemas']['ErrorEnvelopeDoc'];
         };
       };
-      /** @description A company is already set up (first release allows one) */
+      /** @description The company name, GSTIN or short code is already used by another company */
       409: {
         headers: {
           [name: string]: unknown;

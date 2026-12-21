@@ -30,6 +30,7 @@ import {
   CUSTOMER_ENTITY,
   CUSTOMER_UPSERT,
 } from './customers-sync.handler.js';
+import { selectedCompany } from '../common/company-context.js';
 
 type Tx = Prisma.TransactionClient;
 
@@ -501,7 +502,7 @@ export class CustomersService {
   // ---- Helpers ----
 
   private async readyCompany(): Promise<Company> {
-    const company = await this.prisma.company.findFirst();
+    const company = await selectedCompany(this.prisma);
     if (!company) throw notFound('Company (none set up yet)');
     if (!company.accountingReadyAt) {
       throw conflict('The company is not ready in accounting yet: wait for its sync to succeed');

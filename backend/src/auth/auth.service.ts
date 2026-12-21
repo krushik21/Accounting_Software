@@ -1,4 +1,5 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
+import { afterWrongPassword, lockMinutesLeft } from './lockout.js';
 import { AuditAction, AuditService } from '../audit/audit.service.js';
 import { AppError, ErrorCode } from '../common/error-codes.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -53,7 +54,36 @@ export class AuthService {
   async login(emailInput: string, password: string, ctx: RequestContext): Promise<TokenPair> {
     const email = emailInput.trim().toLowerCase();
     const user = await this.prisma.user.findUnique({ where: { email } });
+    const minutesLeft = lockMinutesLeft(user?.lockedUntil ?? null, new Date());
+    if (user && minutesLeft > 0) {
+      this.audit.record({
+        action: AuditAction.LOGIN_FAILED,
+        targetUserId: user.id,
+        email,
+        correlationId: ctx.correlationId,
+        ipAddress: ctx.ipAddress,
+        details: { reason: 'locked' },
+      });
+      throw new AppError(
+        ErrorCode.ACCOUNT_LOCKED,
+        `Too many wrong passwords. Try again in ${minutesLeft} minute${minutesLeft === 1 ? '' : 's'}, or ask another admin to unlock this account.`,
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
     const ok = await this.passwords.verify(user?.passwordHash ?? null, password);
+    if (user && user.isActive && !ok) {
+      const next = afterWrongPassword(user.failedLoginCount, new Date());
+      await this.prisma.user.update({ where: { id: user.id }, data: next });
+      if (next.lockedUntil) {
+        this.audit.record({
+          action: AuditAction.LOGIN_LOCKED,
+          targetUserId: user.id,
+          email,
+          correlationId: ctx.correlationId,
+          ipAddress: ctx.ipAddress,
+        });
+      }
+    }
     if (!user || !ok || !user.isActive) {
       this.audit.record({
         action: AuditAction.LOGIN_FAILED,
@@ -67,6 +97,12 @@ export class AuthService {
       throw new AppError(ErrorCode.UNAUTHENTICATED, INVALID_LOGIN, HttpStatus.UNAUTHORIZED);
     }
 
+    if (user.failedLoginCount > 0 || user.lockedUntil) {
+      await this.prisma.user.update({
+        where: { id: user.id },
+        data: { failedLoginCount: 0, lockedUntil: null },
+      });
+    }
     const refreshToken = this.tokens.newRefreshToken();
     const session = await this.prisma.refreshSession.create({
       data: {

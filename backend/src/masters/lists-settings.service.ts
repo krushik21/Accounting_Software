@@ -19,6 +19,7 @@ import type {
   UpdateSettingsDto,
 } from './dto/masters.dto.js';
 import { LIST_ENTRY_ENTITY, MASTER_UPSERT, SETTINGS_ENTITY } from './masters-sync.handler.js';
+import { selectedCompany } from '../common/company-context.js';
 
 type Tx = Prisma.TransactionClient;
 
@@ -434,7 +435,7 @@ export class ListsSettingsService {
   }
 
   private async requireCompany(): Promise<Company> {
-    const company = await this.prisma.company.findFirst();
+    const company = await selectedCompany(this.prisma);
     if (!company)
       throw new AppError(
         ErrorCode.NOT_FOUND,

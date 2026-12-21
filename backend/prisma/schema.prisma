@@ -26,6 +26,8 @@ model User {
   fullName     String   @map("full_name")
   role         UserRole @default(ADMIN)
   isActive     Boolean  @default(true) @map("is_active")
+  failedLoginCount Int       @default(0) @map("failed_login_count") /// wrong passwords since the last good sign-in
+  lockedUntil      DateTime? @map("locked_until") @db.Timestamptz(3) /// sign-in refused until then (REQ-AUTH-008)
   createdById  String?  @map("created_by_id") @db.Uuid
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
