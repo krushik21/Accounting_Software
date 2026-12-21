@@ -23,6 +23,7 @@ export function useLogin(redirectTo: string = APP_ROUTES.DASHBOARD) {
 
   return useMutation({
     mutationFn: (payload: LoginRequest) => authApi.login(payload),
+    meta: { successMessage: 'Signed in' },
     onSuccess: (data) => {
       if (data.user) {
         queryClient.setQueryData(AUTH_QUERY_KEY, data.user);
@@ -41,6 +42,7 @@ export function useLogout() {
 
   return useMutation({
     mutationFn: () => authApi.logout(),
+    meta: { successMessage: 'Signed out' },
     onSettled: () => {
       queryClient.clear();
       router.replace(APP_ROUTES.LOGIN);
