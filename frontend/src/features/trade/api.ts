@@ -1,6 +1,6 @@
 import { browserApiClient, unwrapApiResponse } from '@/services/api/client/browser-api-client';
 import type { DocKind } from './config';
-import type { TradeDoc } from './types';
+import type { DocPage, TradeDoc } from './types';
 
 const base = (kind: Pick<DocKind, 'path'>) => `/proxy/${kind.path}`;
 
@@ -13,6 +13,16 @@ export const tradeApi = {
     return unwrapApiResponse<TradeDoc[]>(
       browserApiClient.get(`${base(kind)}${qs ? `?${qs}` : ''}`),
     );
+  },
+  /** One page of a list, filtered on the server (so a thousand documents are not all fetched). */
+  listPage(
+    kind: Pick<DocKind, 'path'>,
+    params: { page: number; pageSize: number; search?: string; status?: string },
+  ) {
+    const q = new URLSearchParams({ page: String(params.page), pageSize: String(params.pageSize) });
+    if (params.search) q.set('search', params.search);
+    if (params.status) q.set('status', params.status);
+    return unwrapApiResponse<DocPage>(browserApiClient.get(`${base(kind)}/page?${q.toString()}`));
   },
   get(kind: Pick<DocKind, 'path'>, id: string) {
     return unwrapApiResponse<TradeDoc>(browserApiClient.get(`${base(kind)}/${id}`));

@@ -7,11 +7,13 @@ import {
   Param,
   ParseUUIDPipe,
   Post,
+  Query,
   Req,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Request } from 'express';
 import { CurrentUser, type AuthUser } from '../auth/auth-user.js';
+import { DocPageQuery } from '../common/doc-page.js';
 import { CancelDocumentDto } from '../common/dto/cancel.dto.js';
 import { requestContext } from '../auth/request-context.js';
 import { EX_CN, EX_DLN, EX_REC, EX_SINV, EX_SO, EX_SRET } from '../common/api-examples.js';
@@ -43,6 +45,13 @@ export class SalesOrdersController {
   @Get()
   list() {
     return this.docs.listOrders();
+  }
+
+  @ApiOperation({ summary: 'List sales orders (app-only, ADR-017) - one page, with search and status filter' })
+  @ApiSuccess(200, 'A page of documents', { docs: [], total: 0, page: 1, pageSize: 20 })
+  @Get('page')
+  listPageOf(@Query() q: DocPageQuery) {
+    return this.docs.listPageOrders(q);
   }
 
   @ApiOperation({ summary: 'Get one sales order by id' })
@@ -112,6 +121,13 @@ export class DeliveryNotesController {
   @Get()
   list() {
     return this.docs.listDeliveries();
+  }
+
+  @ApiOperation({ summary: 'List delivery notes (app-only, ADR-017) - one page, with search and status filter' })
+  @ApiSuccess(200, 'A page of documents', { docs: [], total: 0, page: 1, pageSize: 20 })
+  @Get('page')
+  listPageOf(@Query() q: DocPageQuery) {
+    return this.docs.listPageDeliveries(q);
   }
 
   @ApiOperation({ summary: 'Get one delivery note by id' })
@@ -192,6 +208,13 @@ export class SalesReturnsController {
     return this.docs.listReturns();
   }
 
+  @ApiOperation({ summary: 'List sales returns (goods side, app-only, ADR-017) - one page, with search and status filter' })
+  @ApiSuccess(200, 'A page of documents', { docs: [], total: 0, page: 1, pageSize: 20 })
+  @Get('page')
+  listPageOf(@Query() q: DocPageQuery) {
+    return this.docs.listPageReturns(q);
+  }
+
   @ApiOperation({ summary: 'Get one sales return by id' })
   @ApiSuccess(200, 'Sales return', EX_SRET)
   @ApiValidationError()
@@ -265,6 +288,13 @@ export class SalesInvoicesController {
   @Get()
   list() {
     return this.acc.listInvoices();
+  }
+
+  @ApiOperation({ summary: 'List sales invoices - one page, with search and status filter' })
+  @ApiSuccess(200, 'A page of documents', { docs: [], total: 0, page: 1, pageSize: 20 })
+  @Get('page')
+  listPageOf(@Query() q: DocPageQuery) {
+    return this.acc.listPageInvoices(q);
   }
 
   @ApiOperation({ summary: 'Get one sales invoice by id' })
@@ -357,6 +387,13 @@ export class CreditNotesController {
     return this.acc.listCreditNotes();
   }
 
+  @ApiOperation({ summary: 'List credit notes - one page, with search and status filter' })
+  @ApiSuccess(200, 'A page of documents', { docs: [], total: 0, page: 1, pageSize: 20 })
+  @Get('page')
+  listPageOf(@Query() q: DocPageQuery) {
+    return this.acc.listPageCreditNotes(q);
+  }
+
   @ApiOperation({ summary: 'Get one credit note by id' })
   @ApiSuccess(200, 'Credit note', EX_CN)
   @ApiValidationError()
@@ -445,6 +482,13 @@ export class CustomerPaymentsController {
   @Get()
   list() {
     return this.acc.listPayments();
+  }
+
+  @ApiOperation({ summary: 'List customer payments - one page, with search and status filter' })
+  @ApiSuccess(200, 'A page of documents', { docs: [], total: 0, page: 1, pageSize: 20 })
+  @Get('page')
+  listPageOf(@Query() q: DocPageQuery) {
+    return this.acc.listPagePayments(q);
   }
 
   @ApiOperation({ summary: 'Get one customer payment by id' })

@@ -1,4 +1,5 @@
 import { reverseStock } from '../common/stock-reversal.js';
+import { pageWhere, pageWindow, type DocPage, type DocPageQuery } from '../common/doc-page.js';
 import { lockStock } from '../common/stock-lock.js';
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { AppError, ErrorCode } from '../common/error-codes.js';
@@ -59,6 +60,23 @@ export class PurchaseDocsService {
   constructor(private readonly prisma: PrismaService) {}
 
   // ---- Purchase Orders ----
+
+  /** One page of this list (the full list above stays for pick-lists). */
+  async listPageOrders(q: DocPageQuery): Promise<DocPage<ReturnType<typeof serDoc>>> {
+    const { page, pageSize, skip, take } = pageWindow(q);
+    const where = pageWhere<Prisma.PurchaseOrderWhereInput>(q, 'supplier', { kind: 'purchaseOrder' });
+    const [rows, total] = await this.prisma.$transaction([
+      this.prisma.purchaseOrder.findMany({
+        where,
+        include: PO_INCLUDE,
+        orderBy: { createdAt: 'desc' },
+        skip,
+        take,
+      }),
+      this.prisma.purchaseOrder.count({ where }),
+    ]);
+    return { docs: rows.map(serDoc), total, page, pageSize };
+  }
 
   async listOrders(q: PurchaseOrderListQuery = {}) {
     const rows = await this.prisma.purchaseOrder.findMany({
@@ -160,6 +178,23 @@ export class PurchaseDocsService {
   }
 
   // ---- Purchase Receipts ----
+
+  /** One page of this list (the full list above stays for pick-lists). */
+  async listPageReceipts(q: DocPageQuery): Promise<DocPage<ReturnType<typeof serDoc>>> {
+    const { page, pageSize, skip, take } = pageWindow(q);
+    const where = pageWhere<Prisma.PurchaseReceiptWhereInput>(q, 'supplier');
+    const [rows, total] = await this.prisma.$transaction([
+      this.prisma.purchaseReceipt.findMany({
+        where,
+        include: PR_INCLUDE,
+        orderBy: { createdAt: 'desc' },
+        skip,
+        take,
+      }),
+      this.prisma.purchaseReceipt.count({ where }),
+    ]);
+    return { docs: rows.map(serDoc), total, page, pageSize };
+  }
 
   async listReceipts(q: PurchaseReceiptListQuery = {}) {
     const rows = await this.prisma.purchaseReceipt.findMany({
@@ -356,6 +391,23 @@ export class PurchaseDocsService {
   }
 
   // ---- Purchase Returns ----
+
+  /** One page of this list (the full list above stays for pick-lists). */
+  async listPageReturns(q: DocPageQuery): Promise<DocPage<ReturnType<typeof serDoc>>> {
+    const { page, pageSize, skip, take } = pageWindow(q);
+    const where = pageWhere<Prisma.PurchaseReturnWhereInput>(q, 'supplier');
+    const [rows, total] = await this.prisma.$transaction([
+      this.prisma.purchaseReturn.findMany({
+        where,
+        include: PRET_INCLUDE,
+        orderBy: { createdAt: 'desc' },
+        skip,
+        take,
+      }),
+      this.prisma.purchaseReturn.count({ where }),
+    ]);
+    return { docs: rows.map(serDoc), total, page, pageSize };
+  }
 
   async listReturns() {
     const rows = await this.prisma.purchaseReturn.findMany({

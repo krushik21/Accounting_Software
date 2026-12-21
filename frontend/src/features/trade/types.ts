@@ -74,3 +74,11 @@ export interface TradeDoc {
   items?: DocLine[];
   allocations?: DocAllocation[];
 }
+
+/** One page of a document list, as the server sends it. */
+export interface DocPage {
+  docs: TradeDoc[];
+  total: number;
+  page: number;
+  pageSize: number;
+}

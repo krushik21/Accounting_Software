@@ -219,8 +219,11 @@ vi.mock('@/services/api/client/browser-api-client', () => ({
     get: (url: string) => {
       calls.get.push(url);
       const key = Object.keys(DATA).find((k) => url.includes(`/proxy/${k}`));
-      if (key) return Promise.resolve(DATA[key]);
-      return Promise.resolve([]);
+      const rows = key ? DATA[key] : [];
+      // The lists ask for one page at a time: `/page?page=1&pageSize=20`.
+      if (url.includes('/page?'))
+        return Promise.resolve({ docs: rows, total: (rows as unknown[]).length, page: 1, pageSize: 20 });
+      return Promise.resolve(rows);
     },
     post: (url: string, body: unknown) => {
       calls.post.push({ url, body });
@@ -258,6 +261,24 @@ describe('Purchases screen', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Bills' }));
     await waitFor(() =>
       expect(calls.get.some((u) => u.includes('/proxy/purchase-invoices'))).toBe(true),
+    );
+  });
+
+  it('asks the server for one page at a time and searches on the server', async () => {
+    renderModule('purchase');
+    await screen.findByText('PO-0001');
+    expect(calls.get).toContain('/proxy/purchase-orders/page?page=1&pageSize=20');
+    fireEvent.change(screen.getByPlaceholderText('Search number or name'), {
+      target: { value: 'rathi' },
+    });
+    await waitFor(() =>
+      expect(calls.get).toContain('/proxy/purchase-orders/page?page=1&pageSize=20&search=rathi'),
+    );
+    fireEvent.change(document.querySelector('select:has(option[value="DRAFT"])')!, {
+      target: { value: 'DRAFT' },
+    });
+    await waitFor(() =>
+      expect(calls.get.some((u) => u.includes('search=rathi&status=DRAFT'))).toBe(true),
     );
   });
 

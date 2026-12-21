@@ -1,4 +1,5 @@
 import { customerTdsProblem, decideSalesGst } from '../common/tax/tax-rules.js';
+import { pageWhere, pageWindow, type DocPage, type DocPageQuery } from '../common/doc-page.js';
 import { HttpStatus, Injectable, Logger } from '@nestjs/common';
 import { AccountingEngineClient } from '../accounting-engine/accounting-engine.client.js';
 import type { RequestContext } from '../auth/auth.service.js';
@@ -72,6 +73,23 @@ export class SalesAccountingService {
   ) {}
 
   // ---- Sales Invoices ----
+
+  /** One page of this list (the full list above stays for pick-lists). */
+  async listPageInvoices(q: DocPageQuery): Promise<DocPage<ReturnType<typeof serSi>>> {
+    const { page, pageSize, skip, take } = pageWindow(q);
+    const where = pageWhere<Prisma.SalesInvoiceWhereInput>(q, 'customer');
+    const [rows, total] = await this.prisma.$transaction([
+      this.prisma.salesInvoice.findMany({
+        where,
+        include: SI_INCLUDE,
+        orderBy: { createdAt: 'desc' },
+        skip,
+        take,
+      }),
+      this.prisma.salesInvoice.count({ where }),
+    ]);
+    return { docs: rows.map(serSi), total, page, pageSize };
+  }
 
   async listInvoices() {
     const rows = await this.prisma.salesInvoice.findMany({
@@ -393,6 +411,23 @@ export class SalesAccountingService {
 
   // ---- Credit Notes ----
 
+  /** One page of this list (the full list above stays for pick-lists). */
+  async listPageCreditNotes(q: DocPageQuery): Promise<DocPage<ReturnType<typeof serCn>>> {
+    const { page, pageSize, skip, take } = pageWindow(q);
+    const where = pageWhere<Prisma.CreditNoteWhereInput>(q, 'customer');
+    const [rows, total] = await this.prisma.$transaction([
+      this.prisma.creditNote.findMany({
+        where,
+        include: CN_INCLUDE,
+        orderBy: { createdAt: 'desc' },
+        skip,
+        take,
+      }),
+      this.prisma.creditNote.count({ where }),
+    ]);
+    return { docs: rows.map(serCn), total, page, pageSize };
+  }
+
   async listCreditNotes() {
     const rows = await this.prisma.creditNote.findMany({
       where: { status: { not: 'DELETED' } },
@@ -629,6 +664,23 @@ export class SalesAccountingService {
   }
 
   // ---- Customer Payments ----
+
+  /** One page of this list (the full list above stays for pick-lists). */
+  async listPagePayments(q: DocPageQuery): Promise<DocPage<ReturnType<typeof serRec>>> {
+    const { page, pageSize, skip, take } = pageWindow(q);
+    const where = pageWhere<Prisma.CustomerPaymentWhereInput>(q, 'customer');
+    const [rows, total] = await this.prisma.$transaction([
+      this.prisma.customerPayment.findMany({
+        where,
+        include: REC_INCLUDE,
+        orderBy: { createdAt: 'desc' },
+        skip,
+        take,
+      }),
+      this.prisma.customerPayment.count({ where }),
+    ]);
+    return { docs: rows.map(serRec), total, page, pageSize };
+  }
 
   async listPayments() {
     const rows = await this.prisma.customerPayment.findMany({
