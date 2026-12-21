@@ -682,4 +682,38 @@ describe.skipIf(!DB)('Purchase (e2e, real database)', () => {
     await db.purchaseInvoice.update({ where: { id: c.id }, data: { createdAt: new Date(Date.now() - 2 * 86_400_000) } });
     await post(`/api/purchase-invoices/${c.id}/cancel`, { reason: 'Too late' }).expect(409);
   });
+
+  it('one bill can cover goods from two receipts, and neither receipt can then be cancelled', async () => {
+    const po = await post('/api/purchase-orders', {
+      supplierId, orderDate: '2026-12-16', items: [{ itemId, uomId, qty: 100, rate: 250 }],
+    }).expect(201);
+    const poId = po.body.data.id as string;
+    const poItemId = po.body.data.items[0].id as string;
+    await post(`/api/purchase-orders/${poId}/submit`).expect(200);
+    const receive = async (qty: number) => {
+      const r = await post('/api/purchase-receipts', {
+        supplierId, purchaseOrderId: poId, warehouseId, receiptDate: '2026-12-17',
+        items: [{ itemId, uomId, qty, rate: 250, poItemId }],
+      }).expect(201);
+      await post(`/api/purchase-receipts/${r.body.data.id}/submit`).expect(200);
+      return { id: r.body.data.id as string, lineId: r.body.data.items[0].id as string };
+    };
+    const a = await receive(40);
+    const b = await receive(60);
+    const bill = await post('/api/purchase-invoices', {
+      supplierId, billNo: 'MULTI-1', billDate: '2026-12-17', postingDate: '2026-12-17',
+      items: [
+        { itemId, uomId, qty: 40, rate: 250, prItemId: a.lineId, poItemId },
+        { itemId, uomId, qty: 60, rate: 250, prItemId: b.lineId, poItemId },
+      ],
+    }).expect(201);
+    await post(`/api/purchase-invoices/${bill.body.data.id}/submit`).expect(200);
+    await post(`/api/purchase-receipts/${a.id}/cancel`, { reason: 'try' }).expect(409);
+    await post(`/api/purchase-receipts/${b.id}/cancel`, { reason: 'try' }).expect(409);
+    // billing the same goods again is refused
+    await post('/api/purchase-invoices', {
+      supplierId, billNo: 'MULTI-2', billDate: '2026-12-17', postingDate: '2026-12-17',
+      items: [{ itemId, uomId, qty: 1, rate: 250, prItemId: a.lineId }],
+    }).expect(400);
+  });
 });

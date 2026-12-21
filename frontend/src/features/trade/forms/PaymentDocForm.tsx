@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import { ErrorBanner } from '@/components/forms/ErrorBanner';
 import { FormActions } from '@/components/forms/FormActions';
 import { FormField } from '@/components/forms/FormField';
+import { Button } from '@/components/ui/button';
 import { Drawer, DrawerForm } from '@/components/ui/drawer';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
@@ -57,15 +58,61 @@ export function PaymentDocForm({
 
   const open_ = useMemo(
     () =>
-      (invoices.data ?? []).filter(
-        (i) =>
-          isLive(i) && num(i.outstandingAmount) > 0 && (i.supplier ?? i.customer)?.id === f.partyId,
-      ),
+      (invoices.data ?? [])
+        .filter(
+          (i) =>
+            isLive(i) &&
+            num(i.outstandingAmount) > 0 &&
+            (i.supplier ?? i.customer)?.id === f.partyId,
+        )
+        // oldest first: that is the order a payment is normally spread over
+        .sort(
+          (a, b) =>
+            (a.postingDate ?? '').localeCompare(b.postingDate ?? '') ||
+            a.code.localeCompare(b.code),
+        ),
     [invoices.data, f.partyId],
   );
 
   const paise = (t: string | undefined) => (t && isMoneyText(t) ? (paiseFromText(t) ?? 0) : 0);
   const totalPaise = Object.values(alloc).reduce((s, t) => s + paise(t), 0);
+  const [spread, setSpread] = useState('');
+  const text = (p: number) => (p / 100).toFixed(2);
+  const duePaise = (id: string) => {
+    const inv = open_.find((i) => i.id === id);
+    return Math.max(0, Math.round(num(inv?.outstandingAmount) * 100) - paise(tds[id]));
+  };
+
+  /** Settle one bill in full (what is still due, less any TDS the customer kept back). */
+  const fillFull = (id: string) => {
+    setAlloc((p) => ({ ...p, [id]: text(duePaise(id)) }));
+    setDirty(true);
+  };
+  const fillAllFull = () => {
+    setAlloc(Object.fromEntries(open_.map((i) => [i.id, text(duePaise(i.id))])));
+    setDirty(true);
+  };
+  /** Spread one amount over the bills, oldest first: older ones in full, the last one part-paid. */
+  const spreadAmount = () => {
+    let left = paiseFromText(spread.replace(/,/g, ''));
+    if (left === null || left <= 0) {
+      setErrs((e) => ({ ...e, spread: 'Enter the amount like 25000 or 25000.50' }));
+      return;
+    }
+    const next: Record<string, string> = {};
+    for (const inv of open_) {
+      const take = Math.min(left, duePaise(inv.id));
+      if (take > 0) next[inv.id] = text(take);
+      left -= take;
+    }
+    setAlloc(next);
+    setErrs((e) => ({
+      ...e,
+      spread:
+        left > 0 ? `${formatINR(left / 100)} is more than everything due: it was left out` : '',
+    }));
+    setDirty(true);
+  };
 
   const submit: React.FormEventHandler = (e) => {
     e.preventDefault();
@@ -219,7 +266,42 @@ export function PaymentDocForm({
                 ) : null}
                 {open_.length === 0 ? (
                   <p className="text-sm text-slate-500">Nothing is due to this {party}.</p>
-                ) : null}
+                ) : (
+                  <div className="flex flex-wrap items-end gap-2 rounded-lg bg-slate-50 p-2">
+                    <FormField
+                      label={`Total ${purchase ? 'paid' : 'received'}`}
+                      htmlFor="spread"
+                      error={errs.spread}
+                      className="w-48"
+                    >
+                      <Input
+                        id="spread"
+                        inputMode="decimal"
+                        placeholder="e.g. 25000"
+                        value={spread}
+                        onChange={(e) => setSpread(e.target.value)}
+                      />
+                    </FormField>
+                    <Button type="button" size="sm" variant="outline" onClick={spreadAmount}>
+                      Spread over bills, oldest first
+                    </Button>
+                    <Button type="button" size="sm" variant="outline" onClick={fillAllFull}>
+                      Settle all in full
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => {
+                        setAlloc({});
+                        setTds({});
+                        setSpread('');
+                      }}
+                    >
+                      Clear
+                    </Button>
+                  </div>
+                )}
                 {open_.map((inv) => (
                   <div
                     key={inv.id}
@@ -235,6 +317,13 @@ export function PaymentDocForm({
                         {formatINR(num(inv.totalAmount))}
                       </p>
                       {errs[inv.id] ? <p className="text-xs text-red-600">{errs[inv.id]}</p> : null}
+                      <button
+                        type="button"
+                        className="mt-0.5 text-xs text-blue-600 hover:underline"
+                        onClick={() => fillFull(inv.id)}
+                      >
+                        Pay this one in full
+                      </button>
                     </div>
                     <Input
                       aria-label={`Amount for ${inv.code}`}
