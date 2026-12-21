@@ -30,13 +30,27 @@ export class CompaniesController {
     'VALIDATION_FAILED',
     'GSTIN is not valid',
   )
-  @ApiError(409, 'A company is already set up (first release allows one)', 'CONFLICT_STATE')
+  @ApiError(
+    409,
+    'The company name, GSTIN or short code is already used by another company',
+    'DUPLICATE',
+  )
   @Post()
   create(@CurrentUser() user: AuthUser, @Body() dto: CreateCompanyDto, @Req() req: Request) {
     return this.companies.create(user.id, dto, requestContext(req));
   }
 
-  @ApiOperation({ summary: 'The company, its syncStatus and whether accounting is ready' })
+  @ApiOperation({ summary: 'All companies (for the company picker after sign-in)' })
+  @ApiSuccess(200, 'Every company with its sync status', [EX_COMPANY])
+  @Get()
+  list() {
+    return this.companies.list();
+  }
+
+  @ApiOperation({
+    summary:
+      'The company being worked in: the one named in the X-Company-Id header (or the only one that exists)',
+  })
   @ApiSuccess(200, 'The company with its sync status', EX_COMPANY)
   @ApiNotFound('Company (none set up yet)')
   @Get('current')

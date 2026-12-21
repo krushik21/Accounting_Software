@@ -4,6 +4,7 @@ import type { RequestContext } from '../auth/auth.service.js';
 import { AppError, ErrorCode } from '../common/error-codes.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { TdsLedgerDto } from './dto/suppliers.dto.js';
+import { selectedCompany } from '../common/company-context.js';
 
 interface WrapperTdsSection {
   name: string;
@@ -109,7 +110,7 @@ export class TdsSectionsService {
   }
 
   private async readyCompany() {
-    const company = await this.prisma.company.findFirst();
+    const company = await selectedCompany(this.prisma);
     if (!company)
       throw new AppError(ErrorCode.NOT_FOUND, 'Company (none set up yet) not found', HttpStatus.NOT_FOUND);
     if (!company.accountingReadyAt)

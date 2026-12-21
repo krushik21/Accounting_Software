@@ -22,6 +22,7 @@ import {
   MASTER_UPSERT,
   PAYMENT_TERMS_ENTITY,
 } from './masters-sync.handler.js';
+import { selectedCompany } from '../common/company-context.js';
 
 type Tx = Prisma.TransactionClient;
 
@@ -211,7 +212,7 @@ export class MastersService {
 
   /** Masters are sent to the company in accounting, so the company must be set up there first. */
   private async readyCompany(): Promise<Company> {
-    const company = await this.prisma.company.findFirst();
+    const company = await selectedCompany(this.prisma);
     if (!company)
       throw new AppError(
         ErrorCode.NOT_FOUND,

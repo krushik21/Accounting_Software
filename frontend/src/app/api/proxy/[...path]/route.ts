@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { getServerEnv } from '@/config/environment';
 import {
   clearSessionCookies,
+  getSelectedCompanyId,
   getSessionTokens,
   setSessionCookies,
   type TokenPair,
@@ -13,11 +14,13 @@ async function forwardToBackend(
   targetUrl: string,
   accessToken?: string,
   bodyBuffer?: ArrayBuffer,
+  companyId?: string,
 ): Promise<Response> {
   const headers = new Headers();
   const contentType = request.headers.get('content-type');
   if (contentType) headers.set('content-type', contentType);
   if (accessToken) headers.set('authorization', `Bearer ${accessToken}`);
+  if (companyId) headers.set('x-company-id', companyId);
 
   return fetch(targetUrl, {
     method: request.method,
@@ -34,10 +37,11 @@ async function handleProxy(request: NextRequest, context: { params: Promise<{ pa
   const targetUrl = `${backendApiUrl}/${path.join('/')}${search}`;
 
   const { accessToken, refreshToken } = await getSessionTokens();
+  const companyId = await getSelectedCompanyId();
   const hasBody = !['GET', 'HEAD'].includes(request.method);
   const bodyBuffer = hasBody ? await request.arrayBuffer() : undefined;
 
-  let backendRes = await forwardToBackend(request, targetUrl, accessToken, bodyBuffer);
+  let backendRes = await forwardToBackend(request, targetUrl, accessToken, bodyBuffer, companyId);
   let refreshedTokens: TokenPair | null = null;
 
   if (backendRes.status === 401 && refreshToken) {
@@ -48,6 +52,7 @@ async function handleProxy(request: NextRequest, context: { params: Promise<{ pa
         targetUrl,
         refreshedTokens.accessToken,
         bodyBuffer,
+        companyId,
       );
     }
   }

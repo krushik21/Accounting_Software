@@ -11,7 +11,7 @@ An admin sets up the textile company once, through our API (Swagger now, website
 | ID | Title | Description | BRD Status |
 |---|---|---|---|
 | REQ-COM-001 | Create company from our app | An admin creates the company through the Main Backend API. It is saved at once; the background sync worker then creates the same company in ERPNext (ADR-007, REQ-ARC-014). | APPROVED |
-| REQ-COM-002 | One company | First release supports exactly one company; a second attempt is refused. | APPROVED |
+| REQ-COM-002 | Several companies | Any number of companies. Each needs its own name, GSTIN and short code (accounting needs unique short codes). After sign-in the admin lands on a page that lists the companies, can add one, and opens one; every screen and report then shows that company only. Every admin sees every company until roles are decided (Q-003). Changed 2026-12-21 from "exactly one company". | APPROVED |
 | REQ-COM-003 | GSTIN required | GSTIN is required, checked for format and check digit, its first 2 digits must match the chosen GST state code, and PAN is taken from it. | APPROVED |
 | REQ-COM-004 | Accounting defaults | In ERPNext: currency INR, ERPNext standard chart of accounts for India, financial year April–March, ERPNext's default warehouses. | APPROVED |
 | REQ-COM-005 | Fresh books | Books start fresh from a chosen start date. No opening balances (Q-018). | APPROVED |

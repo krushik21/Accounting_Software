@@ -1,3 +1,4 @@
+import { companyContextMiddleware } from './common/company-context.js';
 import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { APP_FILTER, APP_INTERCEPTOR } from '@nestjs/core';
@@ -46,6 +47,6 @@ import { SyncModule } from './sync/sync.module.js';
 })
 export class AppModule implements NestModule {
   configure(consumer: MiddlewareConsumer): void {
-    consumer.apply(CorrelationIdMiddleware).forRoutes('*path');
+    consumer.apply(CorrelationIdMiddleware, companyContextMiddleware).forRoutes('*path');
   }
 }

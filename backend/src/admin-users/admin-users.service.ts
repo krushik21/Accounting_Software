@@ -62,6 +62,25 @@ export class AdminUsersService {
     }
   }
 
+  /** Lets an admin back in before their lock runs out (REQ-AUTH-008). */
+  async unlock(actorId: string, targetId: string, ctx: RequestContext): Promise<PublicUser> {
+    const target = await this.prisma.user.findUnique({ where: { id: targetId } });
+    if (!target) throw new AppError(ErrorCode.NOT_FOUND, 'Admin not found', HttpStatus.NOT_FOUND);
+    const updated = await this.prisma.user.update({
+      where: { id: targetId },
+      data: { failedLoginCount: 0, lockedUntil: null },
+    });
+    this.audit.record({
+      action: AuditAction.LOGIN_UNLOCKED,
+      actorUserId: actorId,
+      targetUserId: targetId,
+      email: target.email,
+      correlationId: ctx.correlationId,
+      ipAddress: ctx.ipAddress,
+    });
+    return toPublicUser(updated);
+  }
+
   async setActive(
     actorId: string,
     targetId: string,

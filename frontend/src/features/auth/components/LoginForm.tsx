@@ -23,7 +23,7 @@ export function LoginForm() {
   const redirectTarget =
     nextPath && nextPath.startsWith('/') && !nextPath.startsWith('//')
       ? nextPath
-      : APP_ROUTES.DASHBOARD;
+      : APP_ROUTES.COMPANIES;
 
   const [showPassword, setShowPassword] = useState(false);
   const loginMutation = useLogin(redirectTarget);

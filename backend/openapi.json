@@ -911,6 +911,118 @@
         ]
       }
     },
+    "/api/admin-users/{id}/unlock": {
+      "post": {
+        "operationId": "AdminUsersController_unlock",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The admin can sign in again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "data": {},
+                    "meta": {
+                      "$ref": "#/components/schemas/MetaDoc"
+                    }
+                  },
+                  "example": {
+                    "success": true,
+                    "data": {
+                      "id": "5d9e2f10-7c3b-4a8e-b1d2-3e4f5a6b7c8d",
+                      "email": "test@yopmail.com",
+                      "fullName": "Owner",
+                      "role": "ADMIN",
+                      "isActive": true,
+                      "createdAt": "2026-12-15T05:00:00.000Z"
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in, or the access token has expired or was revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelopeDoc"
+                    }
+                  ],
+                  "example": {
+                    "success": false,
+                    "error": {
+                      "code": "UNAUTHENTICATED",
+                      "message": "Not logged in, or the access token has expired or was revoked",
+                      "details": [],
+                      "retryable": false
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Admin not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelopeDoc"
+                    }
+                  ],
+                  "example": {
+                    "success": false,
+                    "error": {
+                      "code": "NOT_FOUND",
+                      "message": "Admin not found",
+                      "details": [],
+                      "retryable": false
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "user": []
+          }
+        ],
+        "summary": "Unlock an admin who was locked out by wrong passwords (REQ-AUTH-008)",
+        "tags": [
+          "admin-users"
+        ]
+      }
+    },
     "/api/admin-users/{id}": {
       "patch": {
         "operationId": "AdminUsersController_update",
@@ -1202,7 +1314,7 @@
             }
           },
           "409": {
-            "description": "A company is already set up (first release allows one)",
+            "description": "The company name, GSTIN or short code is already used by another company",
             "content": {
               "application/json": {
                 "schema": {
@@ -1214,8 +1326,8 @@
                   "example": {
                     "success": false,
                     "error": {
-                      "code": "CONFLICT_STATE",
-                      "message": "A company is already set up (first release allows one)",
+                      "code": "DUPLICATE",
+                      "message": "The company name, GSTIN or short code is already used by another company",
                       "details": [],
                       "retryable": false
                     },
@@ -1234,6 +1346,98 @@
           }
         ],
         "summary": "Set up the company (REQ-COM-001..005). Also creates it in accounting; check setupStatus (READY or FAILED).",
+        "tags": [
+          "companies"
+        ]
+      },
+      "get": {
+        "operationId": "CompaniesController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Every company with its sync status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "data": {},
+                    "meta": {
+                      "$ref": "#/components/schemas/MetaDoc"
+                    }
+                  },
+                  "example": {
+                    "success": true,
+                    "data": [
+                      {
+                        "id": "0b7c6f3e-2a51-4d8e-9f1a-6c2d4b8e1a90",
+                        "name": "Shree Krishna Textiles",
+                        "abbreviation": "SKT",
+                        "legalName": "Shree Krishna Textiles Private Limited",
+                        "gstin": "24AAPFU0939F1Z1",
+                        "pan": "AAPFU0939F",
+                        "stateCode": "24",
+                        "addressLine1": "Plot 12, Ring Road",
+                        "addressLine2": null,
+                        "city": "Surat",
+                        "pincode": "395003",
+                        "phone": "+91 98250 00000",
+                        "email": "accounts@example.com",
+                        "booksStartDate": "2026-12-01",
+                        "currency": "INR",
+                        "syncStatus": "SUCCESS",
+                        "syncError": null,
+                        "accountingReady": true,
+                        "accountingReadyAt": "2026-12-15T05:00:00.000Z",
+                        "createdAt": "2026-12-15T05:00:00.000Z",
+                        "updatedAt": "2026-12-15T05:00:00.000Z"
+                      }
+                    ],
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in, or the access token has expired or was revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelopeDoc"
+                    }
+                  ],
+                  "example": {
+                    "success": false,
+                    "error": {
+                      "code": "UNAUTHENTICATED",
+                      "message": "Not logged in, or the access token has expired or was revoked",
+                      "details": [],
+                      "retryable": false
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "user": []
+          }
+        ],
+        "summary": "All companies (for the company picker after sign-in)",
         "tags": [
           "companies"
         ]
@@ -1351,7 +1555,7 @@
             "user": []
           }
         ],
-        "summary": "The company, its syncStatus and whether accounting is ready",
+        "summary": "The company being worked in: the one named in the X-Company-Id header (or the only one that exists)",
         "tags": [
           "companies"
         ]

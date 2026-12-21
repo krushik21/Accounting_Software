@@ -33,6 +33,23 @@ export const companyApi = {
     }
   },
 
+  list(): Promise<Company[]> {
+    return unwrapApiResponse<Company[]>(browserApiClient.get(API_ENDPOINTS.COMPANIES.BASE));
+  },
+
+  /** The company this browser works in, or null before one is chosen. */
+  async selectedId(): Promise<string | null> {
+    const res = await unwrapApiResponse<{ companyId: string | null }>(
+      browserApiClient.get(API_ENDPOINTS.COMPANIES.SELECTED),
+    );
+    return res.companyId;
+  },
+
+  /** Work in this company from now on: later calls carry it to the backend. */
+  async select(companyId: string): Promise<void> {
+    await unwrapApiResponse(browserApiClient.post(API_ENDPOINTS.COMPANIES.SELECTED, { companyId }));
+  },
+
   create(input: CreateCompanyInput): Promise<Company> {
     return unwrapApiResponse<Company>(
       browserApiClient.post(API_ENDPOINTS.COMPANIES.BASE, cleanOptionalFields(input)),

@@ -51,7 +51,7 @@ Tracks every requirement through business approval, development and testing. BRD
 | REQ-INF-001 | Infrastructure | ERPNext v16 + India Compliance installed **fresh** via frappe_docker; old setup removed without backup (owner choice) after owner confirms the deletion list; Docker config kept separate from Wrapper | DRAFT (v3) | NOT_STARTED | PENDING | Guide §6; ADR-001; owner 2026-12-14 (fresh start) |
 | REQ-INF-002 | Infrastructure | ERPNext v16 includes the India Compliance app for Indian GST | APPROVED | NOT_STARTED | PENDING | Owner 2026-12-14 (ADR-005, was ADR-004) |
 | REQ-COM-001 | Company | Admin creates the company via our API; saved at once, set up in ERPNext in the background (outbox, REQ-ARC-014) | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-14) | Owner decision cards 2026-12-14 |
-| REQ-COM-002 | Company | First release: exactly one company | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-14) | Owner decision cards 2026-12-14 |
+| REQ-COM-002 | Company | Several companies; after sign-in the admin picks one (or adds one) and works inside it; data never mixes between companies | APPROVED (changed 2026-12-21 from "exactly one") | CODE_COMPLETED | Automated tests pass; not yet tried on real ERPNext with two companies | Owner 2026-12-21 |
 | REQ-COM-003 | Company | GSTIN required; format, check digit and state code checked; PAN taken from GSTIN | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-14) | Owner decision cards 2026-12-14 |
 | REQ-COM-004 | Company | ERPNext: INR, standard India chart of accounts, April–March financial year, default warehouses | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-14) | Owner decision cards 2026-12-14 |
 | REQ-COM-005 | Company | Books start fresh from a chosen date; no opening balances | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-14) | Owner decision cards 2026-12-14 |
@@ -131,8 +131,8 @@ Tracks every requirement through business approval, development and testing. BRD
 | REQ-AUTH-004 | Authentication | First admin created by a server setup command; no public sign-up | APPROVED | COMPLETED | PASSED | Owner decision cards 2026-12-14 |
 | REQ-AUTH-005 | Authentication | Admin can create, disable, re-enable other admins via API (not self, not last admin) | APPROVED | COMPLETED | PASSED | Owner decision cards 2026-12-14 |
 | REQ-AUTH-006 | Authentication | DEPRECATED: audit table dropped by owner; logins, logouts and admin changes go to the application log only | DEPRECATED | NOT_STARTED | PENDING | Owner 2026-12-14 |
-| REQ-AUTH-007 | Authentication | Forgotten password reset (open, Q-019) | DRAFT | NOT_STARTED | PENDING | Open question |
-| REQ-AUTH-008 | Authentication | Behaviour after repeated wrong passwords (open, Q-020) | DRAFT | NOT_STARTED | PENDING | Open question |
+| REQ-AUTH-007 | Authentication | Forgotten password reset | NOT NEEDED | NOT_STARTED | NOT_APPLICABLE | Owner 2026-12-21: not needed |
+| REQ-AUTH-008 | Authentication | After 5 wrong passwords the account is locked for 15 minutes; another admin can unlock it | APPROVED (defaults chosen by Claude 2026-12-21, owner to confirm numbers) | CODE_COMPLETED | Automated tests pass | Q-020 |
 
 ## Requirement change history
 
