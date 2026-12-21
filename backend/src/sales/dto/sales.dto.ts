@@ -279,12 +279,19 @@ export class CreateCustomerPaymentDto {
   @IsIn(['Cash', 'Bank Transfer', 'Cheque', 'UPI'])
   modeOfPayment!: string;
 
-  @ApiPropertyOptional({ type: String, nullable: true, description: 'Required for Bank Transfer / Cheque / UPI' })
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description: 'Required for Bank Transfer / Cheque / UPI',
+  })
   @IsOptional()
   @IsUUID('4')
   bankAccountId?: string | null;
 
-  @ApiProperty({ example: 10000, description: 'Cash actually received (excluding TDS the customer deducted)' })
+  @ApiProperty({
+    example: 10000,
+    description: 'Cash actually received (excluding TDS the customer deducted)',
+  })
   @IsNumber({ maxDecimalPlaces: 2 })
   @Min(0.01)
   amount!: number;

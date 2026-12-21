@@ -306,6 +306,27 @@ describe.skipIf(!DB)('Reports & GST (e2e, real database)', () => {
     expect(out.body.data.totalReceivable).toBe(18900);
     expect(out.body.data.totalPayable).toBe(26250);
 
+    // everything was invoiced today, so all of it is in the first age bucket
+    const ageing = await get('/api/reports/ageing').expect(200);
+    expect(ageing.body.data.receivables.totals).toMatchObject({ current: 18900, over90: 0, total: 18900 });
+    expect(ageing.body.data.payables.totals).toMatchObject({ current: 26250, over90: 0, total: 26250 });
+    // seen from a date 100 days on, the same amounts are over 90 days old
+    const later = new Date(Date.now() + 100 * 86_400_000).toISOString().slice(0, 10);
+    const old = await get(`/api/reports/ageing?asOn=${later}&partyType=CUSTOMER`).expect(200);
+    expect(old.body.data.receivables.totals.over90).toBe(18900);
+    expect(old.body.data.payables.rows).toHaveLength(0);
+
+    const tds = await get('/api/reports/tds').expect(200);
+    expect(tds.body.data.summary).toEqual({ tdsToDeposit: 0, tdsClaimable: 0 });
+    // once a bill carries TDS, it appears with its deposit due date
+    const bill = await db.purchaseInvoice.findFirstOrThrow({ where: { status: 'SUBMITTED' } });
+    await db.purchaseInvoice.update({ where: { id: bill.id }, data: { tdsAmount: 250, postingDate: new Date('2026-12-16') } });
+    const tds2 = await get('/api/reports/tds?fromDate=2026-12-01&toDate=2026-12-31').expect(200);
+    expect(tds2.body.data.summary.tdsToDeposit).toBe(250);
+    expect(tds2.body.data.deducted[0]).toMatchObject({ tdsAmount: 250, depositDueDate: '2027-01-07' });
+    expect(tds2.body.data.bySection[0]).toMatchObject({ bills: 1, tdsAmount: 250 });
+    await db.purchaseInvoice.update({ where: { id: bill.id }, data: { tdsAmount: 0 } });
+
     const stock = await get('/api/reports/stock-summary').expect(200);
     expect(stock.body.data[0].qty).toBe(100);
 

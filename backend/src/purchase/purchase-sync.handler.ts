@@ -75,35 +75,30 @@ export class PurchaseInvoiceSyncHandler implements SyncHandler, OnModuleInit {
       igstAmount?: number;
       tdsAmount?: number;
       totalAmount?: number;
-    }>(
-      'PUT',
-      `/purchase-invoices/${inv.id}`,
-      ctxOf(job),
-      {
-        erpName: inv.erpName,
-        code: inv.code,
-        supplierErpName: inv.supplier.erpName,
-        billNo: inv.billNo,
-        billDate: inv.billDate.toISOString().slice(0, 10),
-        postingDate: inv.postingDate.toISOString().slice(0, 10),
-        paymentTerms: inv.paymentTerms?.erpName ?? null,
-        applyTds: inv.applyTds,
-        tdsCategory: inv.tdsCategory?.erpName ?? null,
-        isReverseCharge: inv.isReverseCharge,
-        placeOfSupply: inv.placeOfSupply,
-        cgstAmount: Number(inv.cgstAmount),
-        sgstAmount: Number(inv.sgstAmount),
-        igstAmount: Number(inv.igstAmount),
-        status: inv.status,
-        items: inv.items.map((l) => ({
-          itemCode: l.item.erpName!,
-          uom: l.uom.erpName!,
-          qty: Number(l.qty),
-          rate: Number(l.rate),
-          itcEligible: l.itcEligible,
-        })),
-      },
-    );
+    }>('PUT', `/purchase-invoices/${inv.id}`, ctxOf(job), {
+      erpName: inv.erpName,
+      code: inv.code,
+      supplierErpName: inv.supplier.erpName,
+      billNo: inv.billNo,
+      billDate: inv.billDate.toISOString().slice(0, 10),
+      postingDate: inv.postingDate.toISOString().slice(0, 10),
+      paymentTerms: inv.paymentTerms?.erpName ?? null,
+      applyTds: inv.applyTds,
+      tdsCategory: inv.tdsCategory?.erpName ?? null,
+      isReverseCharge: inv.isReverseCharge,
+      placeOfSupply: inv.placeOfSupply,
+      cgstAmount: Number(inv.cgstAmount),
+      sgstAmount: Number(inv.sgstAmount),
+      igstAmount: Number(inv.igstAmount),
+      status: inv.status,
+      items: inv.items.map((l) => ({
+        itemCode: l.item.erpName!,
+        uom: l.uom.erpName!,
+        qty: Number(l.qty),
+        rate: Number(l.rate),
+        itcEligible: l.itcEligible,
+      })),
+    });
     await this.prisma.purchaseInvoice.update({
       where: { id: inv.id },
       data: {

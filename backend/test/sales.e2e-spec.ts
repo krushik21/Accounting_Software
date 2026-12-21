@@ -566,4 +566,32 @@ describe.skipIf(!DB)('Sales (e2e, real database)', () => {
     await db.salesInvoice.update({ where: { id: c.id }, data: { createdAt: new Date(Date.now() - 2 * 86_400_000) } });
     await post(`/api/sales-invoices/${c.id}/cancel`, { reason: 'Too late' }).expect(409);
   });
+
+  it('one delivery can serve two sales orders; both orders move to DELIVERED and cancel back', async () => {
+    const mkOrder = async (qty: number) => {
+      const so = await post('/api/sales-orders', {
+        customerId, orderDate: '2026-12-18', items: [{ itemId, uomId, qty, rate: 400 }],
+      }).expect(201);
+      await post(`/api/sales-orders/${so.body.data.id}/submit`).expect(200);
+      return { id: so.body.data.id as string, itemLine: so.body.data.items[0].id as string };
+    };
+    const a = await mkOrder(1);
+    const b = await mkOrder(2);
+    const dln = await post('/api/delivery-notes', {
+      customerId, warehouseId, deliveryDate: '2026-12-18',
+      items: [
+        { itemId, uomId, qty: 1, rate: 400, soItemId: a.itemLine },
+        { itemId, uomId, qty: 2, rate: 400, soItemId: b.itemLine },
+      ],
+    }).expect(201);
+    await post(`/api/delivery-notes/${dln.body.data.id}/submit`).expect(200);
+    for (const o of [a, b]) {
+      expect((await get(`/api/sales-orders/${o.id}`).expect(200)).body.data.status).toBe('DELIVERED');
+    }
+    await post(`/api/sales-orders/${a.id}/cancel`, { reason: 'Changed my mind' }).expect(409);
+    await post(`/api/delivery-notes/${dln.body.data.id}/cancel`, { reason: 'wrong' }).expect(200);
+    for (const o of [a, b]) {
+      expect((await get(`/api/sales-orders/${o.id}`).expect(200)).body.data.status).toBe('SUBMITTED');
+    }
+  });
 });

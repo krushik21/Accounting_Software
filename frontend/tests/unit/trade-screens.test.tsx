@@ -8,6 +8,9 @@ const calls = vi.hoisted(() => ({
 }));
 
 const DATA: Record<string, unknown> = {
+  'masters/lists/WAREHOUSE': [
+    { id: 'wh1', name: 'Main godown', listType: 'WAREHOUSE', isActive: true, syncStatus: 'SYNCED' },
+  ],
   'purchase-orders': [
     {
       id: 'po1',
@@ -60,9 +63,103 @@ const DATA: Record<string, unknown> = {
         },
       ],
     },
+    {
+      id: 'po-new1',
+      code: 'PO-NEW1',
+      status: 'SUBMITTED',
+      orderDate: '2026-12-11',
+      totalAmount: 1,
+      supplier: { id: 's1', name: 'Rathi Textiles', code: 'SUP-1' },
+      items: [
+        {
+          id: 'po-new1-l',
+          itemId: 'i1',
+          uomId: 'u1',
+          qty: '10',
+          receivedQty: '0',
+          billedQty: '0',
+          rate: '100',
+          item: { id: 'i1', itemCode: 'FAB-1', itemName: 'Cotton fabric' },
+          uom: { id: 'u1', name: 'Meter' },
+        },
+      ],
+    },
+    {
+      id: 'po-new2',
+      code: 'PO-NEW2',
+      status: 'SUBMITTED',
+      orderDate: '2026-12-12',
+      totalAmount: 1,
+      supplier: { id: 's1', name: 'Rathi Textiles', code: 'SUP-1' },
+      items: [
+        {
+          id: 'po-new2-l',
+          itemId: 'i1',
+          uomId: 'u1',
+          qty: '10',
+          receivedQty: '0',
+          billedQty: '0',
+          rate: '100',
+          item: { id: 'i1', itemCode: 'FAB-1', itemName: 'Cotton fabric' },
+          uom: { id: 'u1', name: 'Meter' },
+        },
+      ],
+    },
+  ],
+  'purchase-receipts': [
+    {
+      id: 'pr1',
+      code: 'PR-0001',
+      status: 'SUBMITTED',
+      receiptDate: '2026-12-11',
+      totalAmount: 1,
+      supplier: { id: 's1', name: 'Rathi Textiles', code: 'SUP-1' },
+      items: [
+        {
+          id: 'pr1-l',
+          itemId: 'i1',
+          uomId: 'u1',
+          qty: '10',
+          billedQty: '0',
+          rate: '100',
+          item: { id: 'i1', itemCode: 'FAB-1', itemName: 'Cotton fabric' },
+          uom: { id: 'u1', name: 'Meter' },
+        },
+      ],
+    },
+    {
+      id: 'pr2',
+      code: 'PR-0002',
+      status: 'SUBMITTED',
+      receiptDate: '2026-12-12',
+      totalAmount: 1,
+      supplier: { id: 's1', name: 'Rathi Textiles', code: 'SUP-1' },
+      items: [
+        {
+          id: 'pr2-l',
+          itemId: 'i1',
+          uomId: 'u1',
+          qty: '10',
+          billedQty: '0',
+          rate: '100',
+          item: { id: 'i1', itemCode: 'FAB-1', itemName: 'Cotton fabric' },
+          uom: { id: 'u1', name: 'Meter' },
+        },
+      ],
+    },
   ],
   'purchase-invoices': [],
   'sales-invoices': [
+    {
+      id: 'si0',
+      code: 'SINV-0000',
+      status: 'SUBMITTED',
+      postingDate: '2026-12-05',
+      totalAmount: 800,
+      outstandingAmount: 800,
+      customer: { id: 'c1', name: 'Shah Garments', code: 'CUS-1' },
+      items: [],
+    },
     {
       id: 'si1',
       code: 'SINV-0001',
@@ -277,9 +374,120 @@ describe('Purchase bill form', () => {
     renderModule('purchase');
     fireEvent.click(await screen.findByRole('button', { name: 'Bills' }));
     fireEvent.click(await screen.findByRole('button', { name: /New purchase bill/i }));
-    await waitFor(() =>
-      expect(document.querySelector('select:has(option[value="po-open"])')).not.toBeNull(),
+    expect(await screen.findByRole('checkbox', { name: /PO-OPEN/ })).toBeInTheDocument();
+    expect(screen.queryByRole('checkbox', { name: /PO-BILLED/ })).toBeNull();
+  });
+});
+
+describe('Bill from several receipts', () => {
+  afterEach(cleanup);
+  const pick = (hasOption: string) =>
+    document.querySelector(`select:has(option[value="${hasOption}"])`) as HTMLSelectElement | null;
+
+  it('copies the lines of every ticked receipt into one bill, each tied to its own receipt line', async () => {
+    calls.post.length = 0;
+    renderModule('purchase');
+    fireEvent.click(await screen.findByRole('button', { name: 'Bills' }));
+    fireEvent.click(await screen.findByRole('button', { name: /New purchase bill/i }));
+    await vi.waitFor(() => {
+      if (!pick('s1')) throw new Error('suppliers not loaded');
+    });
+    fireEvent.change(pick('s1')!, { target: { value: 's1' } });
+    fireEvent.click(await screen.findByRole('checkbox', { name: /PR-0001/ }));
+    fireEvent.click(await screen.findByRole('checkbox', { name: /PR-0002/ }));
+    await vi.waitFor(() =>
+      expect(document.querySelectorAll('input[aria-label="Quantity"]')).toHaveLength(2),
     );
-    expect(document.querySelector('option[value="po-billed"]')).toBeNull();
+    fireEvent.change(document.getElementById('billNo')!, { target: { value: 'RT/77' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save as draft' }));
+    await vi.waitFor(() => expect(calls.post).toHaveLength(1));
+    const body = calls.post[0]!.body as {
+      items: { prItemId: string; qty: number }[];
+      purchaseReceiptId?: string;
+    };
+    expect(body.items.map((l) => [l.prItemId, l.qty])).toEqual([
+      ['pr1-l', 10],
+      ['pr2-l', 10],
+    ]);
+    expect(body.purchaseReceiptId).toBeUndefined();
+  });
+});
+
+describe('Spreading a receipt over invoices', () => {
+  afterEach(cleanup);
+  const pick = (hasOption: string) =>
+    document.querySelector(`select:has(option[value="${hasOption}"])`) as HTMLSelectElement | null;
+
+  it('pays the oldest invoice in full and part-pays the next', async () => {
+    calls.post.length = 0;
+    renderModule('sales');
+    fireEvent.click(await screen.findByRole('button', { name: 'Receipts' }));
+    fireEvent.click(await screen.findByRole('button', { name: /New customer receipt/i }));
+    await vi.waitFor(() => {
+      if (!pick('c1')) throw new Error('customers not loaded');
+    });
+    fireEvent.change(pick('c1')!, { target: { value: 'c1' } });
+    fireEvent.change(await screen.findByLabelText(/Total received/), { target: { value: '1200' } });
+    fireEvent.click(screen.getByRole('button', { name: /Spread over bills/ }));
+    expect((screen.getByLabelText('Amount for SINV-0000') as HTMLInputElement).value).toBe(
+      '800.00',
+    );
+    expect((screen.getByLabelText('Amount for SINV-0001') as HTMLInputElement).value).toBe(
+      '400.00',
+    );
+    fireEvent.change(pick('Bank Transfer')!, { target: { value: 'Cash' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save as draft' }));
+    await vi.waitFor(() => expect(calls.post).toHaveLength(1));
+    expect(calls.post[0]!.body).toMatchObject({
+      amount: 1200,
+      allocations: [
+        { salesInvoiceId: 'si0', allocatedAmount: 800 },
+        { salesInvoiceId: 'si1', allocatedAmount: 400 },
+      ],
+    });
+  });
+});
+
+describe('Receipt and bill from several orders', () => {
+  afterEach(cleanup);
+  const pick = (hasOption: string) =>
+    document.querySelector(`select:has(option[value="${hasOption}"])`) as HTMLSelectElement | null;
+  const open = async (tab: string, button: RegExp) => {
+    calls.post.length = 0;
+    renderModule('purchase');
+    fireEvent.click(await screen.findByRole('button', { name: tab }));
+    fireEvent.click(await screen.findByRole('button', { name: button }));
+    await vi.waitFor(() => {
+      if (!pick('s1')) throw new Error('suppliers not loaded');
+    });
+    fireEvent.change(pick('s1')!, { target: { value: 's1' } });
+    fireEvent.click(await screen.findByRole('checkbox', { name: /PO-NEW1/ }));
+    fireEvent.click(await screen.findByRole('checkbox', { name: /PO-NEW2/ }));
+    await vi.waitFor(() =>
+      expect(document.querySelectorAll('input[aria-label="Quantity"]')).toHaveLength(2),
+    );
+  };
+
+  it('one receipt can take lines from two orders, each tied to its own order line', async () => {
+    await open('Receipts', /New purchase receipt/i);
+    await vi.waitFor(() => {
+      if (!pick('wh1')) throw new Error('warehouses not loaded');
+    });
+    fireEvent.change(pick('wh1')!, { target: { value: 'wh1' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save as draft' }));
+    await vi.waitFor(() => expect(calls.post).toHaveLength(1));
+    const body = calls.post[0]!.body as { items: { poItemId: string }[]; purchaseOrderId?: string };
+    expect(body.items.map((l) => l.poItemId)).toEqual(['po-new1-l', 'po-new2-l']);
+    expect(body.purchaseOrderId).toBeUndefined();
+  });
+
+  it('one bill can take lines from two orders', async () => {
+    await open('Bills', /New purchase bill/i);
+    fireEvent.change(document.getElementById('billNo')!, { target: { value: 'RT/90' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save as draft' }));
+    await vi.waitFor(() => expect(calls.post).toHaveLength(1));
+    const body = calls.post[0]!.body as { items: { poItemId: string }[]; purchaseOrderId?: string };
+    expect(body.items.map((l) => l.poItemId)).toEqual(['po-new1-l', 'po-new2-l']);
+    expect(body.purchaseOrderId).toBeUndefined();
   });
 });

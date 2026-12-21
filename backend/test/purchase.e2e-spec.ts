@@ -682,4 +682,73 @@ describe.skipIf(!DB)('Purchase (e2e, real database)', () => {
     await db.purchaseInvoice.update({ where: { id: c.id }, data: { createdAt: new Date(Date.now() - 2 * 86_400_000) } });
     await post(`/api/purchase-invoices/${c.id}/cancel`, { reason: 'Too late' }).expect(409);
   });
+
+  it('one bill can cover goods from two receipts, and neither receipt can then be cancelled', async () => {
+    const po = await post('/api/purchase-orders', {
+      supplierId, orderDate: '2026-12-16', items: [{ itemId, uomId, qty: 100, rate: 250 }],
+    }).expect(201);
+    const poId = po.body.data.id as string;
+    const poItemId = po.body.data.items[0].id as string;
+    await post(`/api/purchase-orders/${poId}/submit`).expect(200);
+    const receive = async (qty: number) => {
+      const r = await post('/api/purchase-receipts', {
+        supplierId, purchaseOrderId: poId, warehouseId, receiptDate: '2026-12-17',
+        items: [{ itemId, uomId, qty, rate: 250, poItemId }],
+      }).expect(201);
+      await post(`/api/purchase-receipts/${r.body.data.id}/submit`).expect(200);
+      return { id: r.body.data.id as string, lineId: r.body.data.items[0].id as string };
+    };
+    const a = await receive(40);
+    const b = await receive(60);
+    const bill = await post('/api/purchase-invoices', {
+      supplierId, billNo: 'MULTI-1', billDate: '2026-12-17', postingDate: '2026-12-17',
+      items: [
+        { itemId, uomId, qty: 40, rate: 250, prItemId: a.lineId, poItemId },
+        { itemId, uomId, qty: 60, rate: 250, prItemId: b.lineId, poItemId },
+      ],
+    }).expect(201);
+    await post(`/api/purchase-invoices/${bill.body.data.id}/submit`).expect(200);
+    await post(`/api/purchase-receipts/${a.id}/cancel`, { reason: 'try' }).expect(409);
+    await post(`/api/purchase-receipts/${b.id}/cancel`, { reason: 'try' }).expect(409);
+    // billing the same goods again is refused
+    await post('/api/purchase-invoices', {
+      supplierId, billNo: 'MULTI-2', billDate: '2026-12-17', postingDate: '2026-12-17',
+      items: [{ itemId, uomId, qty: 1, rate: 250, prItemId: a.lineId }],
+    }).expect(400);
+  });
+
+  it('one receipt can take goods from two orders; both orders move to RECEIVED and cancel back', async () => {
+    const mkOrder = async (qty: number) => {
+      const po = await post('/api/purchase-orders', {
+        supplierId, orderDate: '2026-12-16', items: [{ itemId, uomId, qty, rate: 100 }],
+      }).expect(201);
+      await post(`/api/purchase-orders/${po.body.data.id}/submit`).expect(200);
+      return { id: po.body.data.id as string, itemLine: po.body.data.items[0].id as string };
+    };
+    const a = await mkOrder(5);
+    const b = await mkOrder(7);
+    const pr = await post('/api/purchase-receipts', {
+      supplierId, warehouseId, receiptDate: '2026-12-17',
+      items: [
+        { itemId, uomId, qty: 5, rate: 100, poItemId: a.itemLine },
+        { itemId, uomId, qty: 7, rate: 100, poItemId: b.itemLine },
+      ],
+    }).expect(201);
+    await post(`/api/purchase-receipts/${pr.body.data.id}/submit`).expect(200);
+    for (const o of [a, b]) {
+      expect((await get(`/api/purchase-orders/${o.id}`).expect(200)).body.data.status).toBe('RECEIVED');
+    }
+    // an order that already has this receipt cannot be cancelled
+    await post(`/api/purchase-orders/${a.id}/cancel`, { reason: 'Changed my mind' }).expect(409);
+    await post(`/api/purchase-receipts/${pr.body.data.id}/cancel`, { reason: 'wrong' }).expect(200);
+    for (const o of [a, b]) {
+      expect((await get(`/api/purchase-orders/${o.id}`).expect(200)).body.data.status).toBe('SUBMITTED');
+    }
+    // another supplier's order line is refused
+    const other = await post('/api/purchase-receipts', {
+      supplierId: '00000000-0000-4000-8000-000000000000', warehouseId, receiptDate: '2026-12-17',
+      items: [{ itemId, uomId, qty: 1, rate: 100, poItemId: a.itemLine }],
+    });
+    expect([400, 404, 409]).toContain(other.status);
+  });
 });

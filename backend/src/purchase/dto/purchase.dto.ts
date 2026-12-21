@@ -179,7 +179,8 @@ export class PurchaseInvoiceLineDto extends PurchaseLineDto {
   prItemId?: string | null;
 
   @ApiPropertyOptional({
-    description: 'false = input tax credit not claimed on this line. Default: from the item (s.17(5) flag).',
+    description:
+      'false = input tax credit not claimed on this line. Default: from the item (s.17(5) flag).',
   })
   @IsOptional()
   @IsBoolean()
@@ -230,7 +231,7 @@ export class CreatePurchaseInvoiceDto {
 
   @ApiPropertyOptional({
     description:
-      'Reverse charge on this bill (GST paid by the company, not to the supplier). Default: the supplier\'s reverse-charge setting.',
+      "Reverse charge on this bill (GST paid by the company, not to the supplier). Default: the supplier's reverse-charge setting.",
   })
   @IsOptional()
   @IsBoolean()
@@ -317,7 +318,11 @@ export class CreateSupplierPaymentDto {
   @IsIn(['Cash', 'Bank Transfer', 'Cheque', 'UPI'])
   modeOfPayment!: string;
 
-  @ApiPropertyOptional({ type: String, nullable: true, description: 'Required for Bank Transfer / Cheque / UPI' })
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description: 'Required for Bank Transfer / Cheque / UPI',
+  })
   @IsOptional()
   @IsUUID('4')
   bankAccountId?: string | null;
@@ -393,12 +398,16 @@ export class PurchaseOrderListQuery {
   @IsUUID('4')
   supplierId?: string;
 
-  @ApiPropertyOptional({ enum: ['DRAFT', 'SUBMITTED', 'PARTIALLY_RECEIVED', 'RECEIVED', 'CANCELLED'] })
+  @ApiPropertyOptional({
+    enum: ['DRAFT', 'SUBMITTED', 'PARTIALLY_RECEIVED', 'RECEIVED', 'CANCELLED'],
+  })
   @IsOptional()
   @IsIn(['DRAFT', 'SUBMITTED', 'PARTIALLY_RECEIVED', 'RECEIVED', 'CANCELLED'])
   status?: string;
 
-  @ApiPropertyOptional({ description: 'true = only orders that can still receive goods (submitted or partly received)' })
+  @ApiPropertyOptional({
+    description: 'true = only orders that can still receive goods (submitted or partly received)',
+  })
   @IsOptional()
   @Transform(({ value }) => value === 'true' || value === true)
   @IsBoolean()
@@ -416,7 +425,9 @@ export class PurchaseReceiptListQuery {
   @IsUUID('4')
   purchaseOrderId?: string;
 
-  @ApiPropertyOptional({ description: 'true = only submitted receipts (what a bill can be raised against)' })
+  @ApiPropertyOptional({
+    description: 'true = only submitted receipts (what a bill can be raised against)',
+  })
   @IsOptional()
   @Transform(({ value }) => value === 'true' || value === true)
   @IsBoolean()

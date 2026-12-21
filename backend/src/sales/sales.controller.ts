@@ -1,13 +1,4 @@
-import {
-  Body,
-  Controller,
-  Get,
-  HttpCode,
-  Param,
-  ParseUUIDPipe,
-  Post,
-  Req,
-} from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Req } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Request } from 'express';
 import { CurrentUser, type AuthUser } from '../auth/auth-user.js';
@@ -81,7 +72,11 @@ export class SalesOrdersController {
   @ApiError(409, 'Cannot cancel a sales order with deliveries', 'CONFLICT_STATE')
   @Post(':id/cancel')
   @HttpCode(200)
-  cancel(@CurrentUser() u: AuthUser, @Param('id', uuid) id: string, @Body() dto: CancelDocumentDto) {
+  cancel(
+    @CurrentUser() u: AuthUser,
+    @Param('id', uuid) id: string,
+    @Body() dto: CancelDocumentDto,
+  ) {
     return this.docs.cancelOrder(u.id, id, dto.reason);
   }
 }
@@ -119,25 +114,38 @@ export class DeliveryNotesController {
     return this.docs.createDelivery(u.id, dto);
   }
 
-  @ApiOperation({ summary: 'Submit a draft delivery note (deducts local stock & updates SO delivered qty)' })
+  @ApiOperation({
+    summary: 'Submit a draft delivery note (deducts local stock & updates SO delivered qty)',
+  })
   @ApiSuccess(200, 'Delivery note submitted', { ...EX_DLN, status: 'SUBMITTED' })
   @ApiValidationError()
   @ApiNotFound('Delivery note')
-  @ApiError(409, 'Only DRAFT delivery notes can be submitted or insufficient stock', 'CONFLICT_STATE')
+  @ApiError(
+    409,
+    'Only DRAFT delivery notes can be submitted or insufficient stock',
+    'CONFLICT_STATE',
+  )
   @Post(':id/submit')
   @HttpCode(200)
   submit(@Param('id', uuid) id: string) {
     return this.docs.submitDelivery(id);
   }
 
-  @ApiOperation({ summary: 'Cancel a delivery note: goods come back into stock; blocked if returned or invoiced. A reason is required' })
+  @ApiOperation({
+    summary:
+      'Cancel a delivery note: goods come back into stock; blocked if returned or invoiced. A reason is required',
+  })
   @ApiSuccess(200, 'Delivery note cancelled', { ...EX_DLN, status: 'CANCELLED' })
   @ApiValidationError()
   @ApiNotFound('Delivery note')
   @ApiError(409, 'Returned, invoiced, or the books are locked for that date', 'CONFLICT_STATE')
   @Post(':id/cancel')
   @HttpCode(200)
-  cancel(@CurrentUser() u: AuthUser, @Param('id', uuid) id: string, @Body() dto: CancelDocumentDto) {
+  cancel(
+    @CurrentUser() u: AuthUser,
+    @Param('id', uuid) id: string,
+    @Body() dto: CancelDocumentDto,
+  ) {
     return this.docs.cancelDelivery(u.id, id, dto.reason);
   }
 }
@@ -186,14 +194,24 @@ export class SalesReturnsController {
     return this.docs.submitReturn(id);
   }
 
-  @ApiOperation({ summary: 'Cancel a sales return: the goods leave stock again. A reason is required' })
+  @ApiOperation({
+    summary: 'Cancel a sales return: the goods leave stock again. A reason is required',
+  })
   @ApiSuccess(200, 'Sales return cancelled', { ...EX_SRET, status: 'CANCELLED' })
   @ApiValidationError()
   @ApiNotFound('Sales return')
-  @ApiError(409, 'Goods no longer in stock, or the books are locked for that date', 'CONFLICT_STATE')
+  @ApiError(
+    409,
+    'Goods no longer in stock, or the books are locked for that date',
+    'CONFLICT_STATE',
+  )
   @Post(':id/cancel')
   @HttpCode(200)
-  cancel(@CurrentUser() u: AuthUser, @Param('id', uuid) id: string, @Body() dto: CancelDocumentDto) {
+  cancel(
+    @CurrentUser() u: AuthUser,
+    @Param('id', uuid) id: string,
+    @Body() dto: CancelDocumentDto,
+  ) {
     return this.docs.cancelReturn(u.id, id, dto.reason);
   }
 }
@@ -221,7 +239,9 @@ export class SalesInvoicesController {
     return this.acc.getInvoice(id);
   }
 
-  @ApiOperation({ summary: 'Create a draft sales invoice (creates Draft in ERPNext & checks credit limit)' })
+  @ApiOperation({
+    summary: 'Create a draft sales invoice (creates Draft in ERPNext & checks credit limit)',
+  })
   @ApiSuccess(201, 'Draft sales invoice created', EX_SINV)
   @ApiValidationError()
   @ApiNotFound('Company, customer, item, or unit')
@@ -231,7 +251,9 @@ export class SalesInvoicesController {
     return this.acc.createInvoice(u.id, dto, requestContext(req));
   }
 
-  @ApiOperation({ summary: 'Submit a draft sales invoice (marks customer/items used & submits in ERPNext)' })
+  @ApiOperation({
+    summary: 'Submit a draft sales invoice (marks customer/items used & submits in ERPNext)',
+  })
   @ApiSuccess(200, 'Submitted; sync queued', { ...EX_SINV, status: 'SUBMITTED' })
   @ApiValidationError()
   @ApiNotFound('Sales invoice')
@@ -242,14 +264,22 @@ export class SalesInvoicesController {
     return this.acc.submitInvoice(u.id, id, requestContext(req));
   }
 
-  @ApiOperation({ summary: 'Cancel a submitted invoice directly: only on the day it was made, with no payment or credit note against it, and the books open. A reason is required' })
+  @ApiOperation({
+    summary:
+      'Cancel a submitted invoice directly: only on the day it was made, with no payment or credit note against it, and the books open. A reason is required',
+  })
   @ApiSuccess(200, 'Cancelled; sync queued', { ...EX_SINV, status: 'CANCELLED' })
   @ApiValidationError()
   @ApiNotFound('Sales invoice')
   @ApiError(409, 'Not same-day, paid, has a credit note, or the books are locked', 'CONFLICT_STATE')
   @Post(':id/cancel')
   @HttpCode(200)
-  cancel(@CurrentUser() u: AuthUser, @Param('id', uuid) id: string, @Body() dto: CancelDocumentDto, @Req() req: Request) {
+  cancel(
+    @CurrentUser() u: AuthUser,
+    @Param('id', uuid) id: string,
+    @Body() dto: CancelDocumentDto,
+    @Req() req: Request,
+  ) {
     return this.acc.cancelInvoice(u.id, id, dto.reason, requestContext(req));
   }
 
@@ -288,7 +318,9 @@ export class CreditNotesController {
     return this.acc.getCreditNote(id);
   }
 
-  @ApiOperation({ summary: 'Create a draft credit note against a submitted sales invoice (Draft in ERPNext)' })
+  @ApiOperation({
+    summary: 'Create a draft credit note against a submitted sales invoice (Draft in ERPNext)',
+  })
   @ApiSuccess(201, 'Draft credit note created', EX_CN)
   @ApiValidationError()
   @ApiNotFound('Company, sales invoice, or line')
@@ -298,7 +330,9 @@ export class CreditNotesController {
     return this.acc.createCreditNote(u.id, dto, requestContext(req));
   }
 
-  @ApiOperation({ summary: 'Submit a draft credit note (reduces invoice outstanding & submits in ERPNext)' })
+  @ApiOperation({
+    summary: 'Submit a draft credit note (reduces invoice outstanding & submits in ERPNext)',
+  })
   @ApiSuccess(200, 'Submitted; sync queued', { ...EX_CN, status: 'SUBMITTED' })
   @ApiValidationError()
   @ApiNotFound('Credit note')
@@ -309,14 +343,22 @@ export class CreditNotesController {
     return this.acc.submitCreditNote(u.id, id, requestContext(req));
   }
 
-  @ApiOperation({ summary: 'Cancel a submitted or draft credit note: the invoice balance and note quantity come back. A reason is required' })
+  @ApiOperation({
+    summary:
+      'Cancel a submitted or draft credit note: the invoice balance and note quantity come back. A reason is required',
+  })
   @ApiSuccess(200, 'Cancelled; sync queued', { ...EX_CN, status: 'CANCELLED' })
   @ApiValidationError()
   @ApiNotFound('Credit note')
   @ApiError(409, 'The books are locked for that date', 'CONFLICT_STATE')
   @Post(':id/cancel')
   @HttpCode(200)
-  cancel(@CurrentUser() u: AuthUser, @Param('id', uuid) id: string, @Body() dto: CancelDocumentDto, @Req() req: Request) {
+  cancel(
+    @CurrentUser() u: AuthUser,
+    @Param('id', uuid) id: string,
+    @Body() dto: CancelDocumentDto,
+    @Req() req: Request,
+  ) {
     return this.acc.cancelNote(u.id, id, dto.reason, requestContext(req));
   }
 
@@ -355,7 +397,9 @@ export class CustomerPaymentsController {
     return this.acc.getPayment(id);
   }
 
-  @ApiOperation({ summary: 'Create a draft customer payment allocated to submitted sales invoices' })
+  @ApiOperation({
+    summary: 'Create a draft customer payment allocated to submitted sales invoices',
+  })
   @ApiSuccess(201, 'Draft customer payment created', EX_REC)
   @ApiValidationError()
   @ApiNotFound('Company, customer, bank account, or invoice')
@@ -365,7 +409,10 @@ export class CustomerPaymentsController {
     return this.acc.createPayment(u.id, dto);
   }
 
-  @ApiOperation({ summary: 'Submit a draft customer payment (updates paid/outstanding & syncs Payment Entry Receive)' })
+  @ApiOperation({
+    summary:
+      'Submit a draft customer payment (updates paid/outstanding & syncs Payment Entry Receive)',
+  })
   @ApiSuccess(200, 'Submitted; sync queued', { ...EX_REC, status: 'SUBMITTED' })
   @ApiValidationError()
   @ApiNotFound('Customer payment')
@@ -376,14 +423,21 @@ export class CustomerPaymentsController {
     return this.acc.submitPayment(u.id, id, requestContext(req));
   }
 
-  @ApiOperation({ summary: 'Cancel a customer receipt: the invoices become unpaid again. A reason is required' })
+  @ApiOperation({
+    summary: 'Cancel a customer receipt: the invoices become unpaid again. A reason is required',
+  })
   @ApiSuccess(200, 'Cancelled; sync queued', { ...EX_REC, status: 'CANCELLED' })
   @ApiValidationError()
   @ApiNotFound('Customer receipt')
   @ApiError(409, 'The books are locked for that date', 'CONFLICT_STATE')
   @Post(':id/cancel')
   @HttpCode(200)
-  cancel(@CurrentUser() u: AuthUser, @Param('id', uuid) id: string, @Body() dto: CancelDocumentDto, @Req() req: Request) {
+  cancel(
+    @CurrentUser() u: AuthUser,
+    @Param('id', uuid) id: string,
+    @Body() dto: CancelDocumentDto,
+    @Req() req: Request,
+  ) {
     return this.acc.cancelPayment(u.id, id, dto.reason, requestContext(req));
   }
 

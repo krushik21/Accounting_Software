@@ -53,8 +53,21 @@ export class GeneralLedgerQuery {
   @IsString()
   party?: string;
 
-  @ApiPropertyOptional({ description: 'A customer or supplier of this app (needs partyType). Its accounting name is looked up for you' })
+  @ApiPropertyOptional({
+    description:
+      'A customer or supplier of this app (needs partyType). Its accounting name is looked up for you',
+  })
   @IsOptional()
   @IsUUID('4')
   partyId?: string;
+}
+
+export class AgeingQuery extends PartyOutstandingQuery {
+  @ApiPropertyOptional({
+    example: '2026-12-31',
+    description: 'Ages are counted up to this date (default today)',
+  })
+  @IsOptional()
+  @IsDateString()
+  asOn?: string;
 }

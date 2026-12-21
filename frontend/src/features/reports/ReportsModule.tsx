@@ -15,7 +15,17 @@ import { ApiClientError } from '@/services/api/api-error';
 import { reportsApi } from './api';
 import { GROUPS, REPORTS, type ReportDef } from './config';
 import { financialYear, PRESETS, presetRange, type Range } from './dates';
-import type { ErpReport, Gstr1, Gstr3b, HsnSummary, Outstanding, Register } from './types';
+import type {
+  Ageing,
+  ErpReport,
+  Gstr1,
+  Gstr3b,
+  HsnSummary,
+  Outstanding,
+  Register,
+  TdsReport,
+} from './types';
+import { AgeingView, TdsView } from './views/AgeingTdsViews';
 import { ErpReportView } from './views/ErpReportView';
 import { Gstr1View, Gstr3bView, HsnView } from './views/GstViews';
 import { OutstandingView, RegisterView } from './views/TradeViews';
@@ -68,6 +78,10 @@ function View({ def, data }: { def: ReportDef; data: unknown }) {
       return <RegisterView data={data as Register} side="purchase" />;
     case 'party-outstanding':
       return <OutstandingView data={data as Outstanding} />;
+    case 'ageing':
+      return <AgeingView data={data as Ageing} />;
+    case 'tds':
+      return <TdsView data={data as TdsReport} />;
     case 'gstr-1':
       return <Gstr1View data={data as Gstr1} />;
     case 'gstr-3b':

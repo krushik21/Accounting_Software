@@ -29,13 +29,23 @@ type Tx = Prisma.TransactionClient;
 const SI_INCLUDE = {
   customer: { select: { id: true, code: true, name: true } },
   paymentTerms: { select: { id: true, name: true } },
-  items: { include: { item: { select: { id: true, itemCode: true, itemName: true } }, uom: { select: { id: true, name: true } } } },
+  items: {
+    include: {
+      item: { select: { id: true, itemCode: true, itemName: true } },
+      uom: { select: { id: true, name: true } },
+    },
+  },
 };
 
 const CN_INCLUDE = {
   customer: { select: { id: true, code: true, name: true } },
   salesInvoice: { select: { id: true, code: true } },
-  items: { include: { item: { select: { id: true, itemCode: true, itemName: true } }, uom: { select: { id: true, name: true } } } },
+  items: {
+    include: {
+      item: { select: { id: true, itemCode: true, itemName: true } },
+      uom: { select: { id: true, name: true } },
+    },
+  },
 };
 
 const REC_INCLUDE = {
@@ -82,13 +92,18 @@ export class SalesAccountingService {
       if (!cust.isActive) throw conflict(`Customer "${cust.name}" is disabled`);
 
       const settings = await tx.companySettings.findUnique({ where: { companyId: co.id } });
-      if (settings?.soRequiredForSalesInvoice && !dto.salesOrderId) {
+      if (
+        settings?.soRequiredForSalesInvoice &&
+        !dto.salesOrderId &&
+        !dto.items.every((l) => l.soItemId)
+      ) {
         throw invalid('salesOrderId is required by company settings');
       }
       if (dto.salesOrderId) {
         const so = await tx.salesOrder.findUnique({ where: { id: dto.salesOrderId } });
         if (!so) throw notFound('Sales order');
-        if (so.customerId !== dto.customerId) throw invalid('Sales order belongs to a different customer');
+        if (so.customerId !== dto.customerId)
+          throw invalid('Sales order belongs to a different customer');
         if (so.status === 'DRAFT' || so.status === 'CANCELLED') {
           throw conflict('Linked sales order must be submitted');
         }
@@ -96,9 +111,24 @@ export class SalesAccountingService {
       if (dto.deliveryNoteId) {
         const dln = await tx.deliveryNote.findUnique({ where: { id: dto.deliveryNoteId } });
         if (!dln) throw notFound('Delivery note');
-        if (dln.customerId !== dto.customerId) throw invalid('Delivery note belongs to a different customer');
+        if (dln.customerId !== dto.customerId)
+          throw invalid('Delivery note belongs to a different customer');
         if (dln.status !== 'SUBMITTED') {
           throw conflict('Linked delivery note must be submitted');
+        }
+      }
+
+      // lines may come from several orders (one invoice over many orders): each must be this customer's, submitted
+      for (const l of dto.items) {
+        if (!l.soItemId) continue;
+        const soLine = await tx.salesOrderItem.findUnique({ where: { id: l.soItemId } });
+        if (!soLine) throw notFound('Sales order line');
+        const lineOrder = await tx.salesOrder.findUnique({ where: { id: soLine.salesOrderId } });
+        if (!lineOrder || lineOrder.customerId !== dto.customerId) {
+          throw invalid('Sales order belongs to a different customer');
+        }
+        if (lineOrder.status === 'DRAFT' || lineOrder.status === 'CANCELLED') {
+          throw conflict(`Sales order ${lineOrder.code} must be submitted`);
         }
       }
 
@@ -121,7 +151,11 @@ export class SalesAccountingService {
       for (const l of dto.items) {
         const item = await tx.item.findUnique({
           where: { id: l.itemId },
-          include: { hsnCode: { include: { rates: { orderBy: [{ validFrom: 'desc' }, { minNetRate: 'asc' }] } } } },
+          include: {
+            hsnCode: {
+              include: { rates: { orderBy: [{ validFrom: 'desc' }, { minNetRate: 'asc' }] } },
+            },
+          },
         });
         if (!item) throw notFound('Item');
         if (!item.isActive) throw conflict(`Item "${item.itemCode}" is disabled`);
@@ -166,7 +200,9 @@ export class SalesAccountingService {
         });
         const openAmt = Number(openAgg._sum.outstandingAmount ?? 0);
         if (openAmt + totalAmount > Number(cust.creditLimit)) {
-          throw conflict(`Customer credit limit (${cust.creditLimit}) exceeded (open: ${openAmt}, new: ${totalAmount})`);
+          throw conflict(
+            `Customer credit limit (${cust.creditLimit}) exceeded (open: ${openAmt}, new: ${totalAmount})`,
+          );
         }
       }
 
@@ -199,7 +235,11 @@ export class SalesAccountingService {
 
     const full = await this.prisma.salesInvoice.findUniqueOrThrow({
       where: { id: created.id },
-      include: { customer: true, paymentTerms: true, items: { include: { item: true, uom: true } } },
+      include: {
+        customer: true,
+        paymentTerms: true,
+        items: { include: { item: true, uom: true } },
+      },
     });
     if (
       full.customer.erpName &&
@@ -328,7 +368,8 @@ export class SalesAccountingService {
         include: { items: true },
       });
       if (!si) throw notFound('Sales invoice');
-      if (si.status !== 'SUBMITTED') throw conflict('Sales invoice must be SUBMITTED before creating a credit note');
+      if (si.status !== 'SUBMITTED')
+        throw conflict('Sales invoice must be SUBMITTED before creating a credit note');
 
       const lines = [];
       for (const reqLine of dto.items) {
@@ -394,7 +435,11 @@ export class SalesAccountingService {
 
     const full = await this.prisma.creditNote.findUniqueOrThrow({
       where: { id: created.id },
-      include: { customer: true, salesInvoice: true, items: { include: { item: true, uom: true } } },
+      include: {
+        customer: true,
+        salesInvoice: true,
+        items: { include: { item: true, uom: true } },
+      },
     });
     if (
       full.customer.erpName &&
@@ -476,7 +521,10 @@ export class SalesAccountingService {
       if (cn.status !== 'DRAFT') throw conflict('Only DRAFT credit notes can be submitted');
 
       const si = await tx.salesInvoice.findUniqueOrThrow({ where: { id: cn.salesInvoiceId } });
-      const nextOutstanding = Math.max(0, round2(Number(si.outstandingAmount) - Number(cn.totalAmount)));
+      const nextOutstanding = Math.max(
+        0,
+        round2(Number(si.outstandingAmount) - Number(cn.totalAmount)),
+      );
       await tx.salesInvoice.update({
         where: { id: si.id },
         data: { outstandingAmount: nextOutstanding },
@@ -511,7 +559,10 @@ export class SalesAccountingService {
   }
 
   async getPayment(id: string) {
-    const row = await this.prisma.customerPayment.findUnique({ where: { id }, include: REC_INCLUDE });
+    const row = await this.prisma.customerPayment.findUnique({
+      where: { id },
+      include: REC_INCLUDE,
+    });
     if (!row) throw notFound('Customer payment');
     return serRec(row);
   }
@@ -538,12 +589,15 @@ export class SalesAccountingService {
       for (const a of dto.allocations) {
         const si = await tx.salesInvoice.findUnique({ where: { id: a.salesInvoiceId } });
         if (!si) throw notFound('Sales invoice');
-        if (si.customerId !== dto.customerId) throw invalid('Invoice belongs to a different customer');
+        if (si.customerId !== dto.customerId)
+          throw invalid('Invoice belongs to a different customer');
         if (si.status !== 'SUBMITTED') throw conflict(`Invoice ${si.code} is not SUBMITTED`);
         const tds = a.tdsAmount ?? 0;
         // Cash plus the TDS the customer kept both settle the invoice.
         if (round2(a.allocatedAmount + tds) > Number(si.outstandingAmount)) {
-          throw invalid(`Allocated amount plus TDS exceeds outstanding (${si.outstandingAmount}) on ${si.code}`);
+          throw invalid(
+            `Allocated amount plus TDS exceeds outstanding (${si.outstandingAmount}) on ${si.code}`,
+          );
         }
         const tdsProblem = customerTdsProblem(tds, Number(si.subtotal));
         if (tdsProblem) throw invalid(`${si.code}: ${tdsProblem}`);
@@ -649,7 +703,9 @@ export class SalesAccountingService {
       if (inv.status === 'CANCELLED') throw conflict('Sales invoice is already cancelled');
       if (inv.status === 'SUBMITTED') {
         await assertBooksOpen(tx, inv.companyId, inv.postingDate, 'Sales invoice');
-        const notes = await tx.creditNote.count({ where: { salesInvoiceId: id, status: { not: 'CANCELLED' } } });
+        const notes = await tx.creditNote.count({
+          where: { salesInvoiceId: id, status: { not: 'CANCELLED' } },
+        });
         const problem = directInvoiceCancelProblem({
           createdAt: inv.createdAt,
           now: new Date(),
@@ -659,15 +715,23 @@ export class SalesAccountingService {
         });
         if (problem) throw conflict(problem);
       } else {
-        const notes = await tx.creditNote.count({ where: { salesInvoiceId: id, status: { not: 'CANCELLED' } } });
+        const notes = await tx.creditNote.count({
+          where: { salesInvoiceId: id, status: { not: 'CANCELLED' } },
+        });
         if (notes > 0) throw conflict('Cancel its credit notes first');
       }
       // Give the quantity back to the receipt/delivery (or order) lines it was billed against.
       for (const l of inv.items) {
         if (l.dlnItemId) {
-          await tx.deliveryNoteItem.update({ where: { id: l.dlnItemId }, data: { billedQty: { decrement: l.qty } } });
+          await tx.deliveryNoteItem.update({
+            where: { id: l.dlnItemId },
+            data: { billedQty: { decrement: l.qty } },
+          });
         } else if (l.soItemId) {
-          await tx.salesOrderItem.update({ where: { id: l.soItemId }, data: { billedQty: { decrement: l.qty } } });
+          await tx.salesOrderItem.update({
+            where: { id: l.soItemId },
+            data: { billedQty: { decrement: l.qty } },
+          });
         }
       }
       const res = await tx.salesInvoice.update({
@@ -705,9 +769,20 @@ export class SalesAccountingService {
           where: { salesInvoiceId: inv.id, status: 'SUBMITTED', id: { not: id } },
           _sum: { totalAmount: true },
         });
-        const cap = Math.max(0, round2(Number(inv.totalAmount) - Number(inv.paidAmount) - Number(others._sum.totalAmount ?? 0)));
-        const restored = Math.min(round2(Number(inv.outstandingAmount) + Number(note.totalAmount)), cap);
-        await tx.salesInvoice.update({ where: { id: inv.id }, data: { outstandingAmount: restored } });
+        const cap = Math.max(
+          0,
+          round2(
+            Number(inv.totalAmount) - Number(inv.paidAmount) - Number(others._sum.totalAmount ?? 0),
+          ),
+        );
+        const restored = Math.min(
+          round2(Number(inv.outstandingAmount) + Number(note.totalAmount)),
+          cap,
+        );
+        await tx.salesInvoice.update({
+          where: { id: inv.id },
+          data: { outstandingAmount: restored },
+        });
       }
       for (const l of note.items) {
         await tx.salesInvoiceItem.update({
@@ -739,7 +814,10 @@ export class SalesAccountingService {
   /** Cancels a customer receipt: the invoices it settled become unpaid again. */
   async cancelPayment(actorId: string, id: string, reason: string, ctx: RequestContext) {
     const updated = await this.prisma.$transaction(async (tx) => {
-      const pay = await tx.customerPayment.findUnique({ where: { id }, include: { allocations: true } });
+      const pay = await tx.customerPayment.findUnique({
+        where: { id },
+        include: { allocations: true },
+      });
       if (!pay) throw notFound('Customer receipt');
       if (pay.status === 'CANCELLED') throw conflict('Customer receipt is already cancelled');
       if (pay.status === 'SUBMITTED') {
@@ -816,7 +894,8 @@ export class SalesAccountingService {
       if (l.dlnItemId) {
         const row = await tx.deliveryNoteItem.findUnique({ where: { id: l.dlnItemId } });
         if (!row) throw notFound('Delivery note line');
-        if (row.itemId !== l.itemId) throw invalid('Invoice line item differs from the delivery line item');
+        if (row.itemId !== l.itemId)
+          throw invalid('Invoice line item differs from the delivery line item');
         const after = await tx.deliveryNoteItem.update({
           where: { id: l.dlnItemId },
           data: { billedQty: { increment: l.qty } },
@@ -833,7 +912,8 @@ export class SalesAccountingService {
       } else if (l.soItemId) {
         const row = await tx.salesOrderItem.findUnique({ where: { id: l.soItemId } });
         if (!row) throw notFound('Sales order line');
-        if (row.itemId !== l.itemId) throw invalid('Invoice line item differs from the order line item');
+        if (row.itemId !== l.itemId)
+          throw invalid('Invoice line item differs from the order line item');
         const after = await tx.salesOrderItem.update({
           where: { id: l.soItemId },
           data: { billedQty: { increment: l.qty } },
@@ -852,12 +932,20 @@ export class SalesAccountingService {
 
   /** Gives the quantity back when an invoice is removed (the accounting engine refused it). */
   private async releaseBilledQty(invoiceId: string) {
-    const items = await this.prisma.salesInvoiceItem.findMany({ where: { salesInvoiceId: invoiceId } });
+    const items = await this.prisma.salesInvoiceItem.findMany({
+      where: { salesInvoiceId: invoiceId },
+    });
     for (const l of items) {
       if (l.dlnItemId) {
-        await this.prisma.deliveryNoteItem.update({ where: { id: l.dlnItemId }, data: { billedQty: { decrement: l.qty } } });
+        await this.prisma.deliveryNoteItem.update({
+          where: { id: l.dlnItemId },
+          data: { billedQty: { decrement: l.qty } },
+        });
       } else if (l.soItemId) {
-        await this.prisma.salesOrderItem.update({ where: { id: l.soItemId }, data: { billedQty: { decrement: l.qty } } });
+        await this.prisma.salesOrderItem.update({
+          where: { id: l.soItemId },
+          data: { billedQty: { decrement: l.qty } },
+        });
       }
     }
   }
@@ -873,7 +961,13 @@ export class SalesAccountingService {
 }
 
 function resolveGstRate(
-  rates: { validFrom: Date; minNetRate: Prisma.Decimal; maxNetRate: Prisma.Decimal | null; gstRate: Prisma.Decimal; gstTreatment: string }[],
+  rates: {
+    validFrom: Date;
+    minNetRate: Prisma.Decimal;
+    maxNetRate: Prisma.Decimal | null;
+    gstRate: Prisma.Decimal;
+    gstTreatment: string;
+  }[],
   postingDate: Date,
   unitRate: number,
 ): number {
@@ -891,7 +985,17 @@ function round2(n: number): number {
   return Math.round(n * 100) / 100;
 }
 
-function serSi<T extends { subtotal: Prisma.Decimal; cgstAmount: Prisma.Decimal; sgstAmount: Prisma.Decimal; igstAmount: Prisma.Decimal; totalAmount: Prisma.Decimal; paidAmount: Prisma.Decimal; outstandingAmount: Prisma.Decimal }>(d: T) {
+function serSi<
+  T extends {
+    subtotal: Prisma.Decimal;
+    cgstAmount: Prisma.Decimal;
+    sgstAmount: Prisma.Decimal;
+    igstAmount: Prisma.Decimal;
+    totalAmount: Prisma.Decimal;
+    paidAmount: Prisma.Decimal;
+    outstandingAmount: Prisma.Decimal;
+  },
+>(d: T) {
   return {
     ...d,
     subtotal: Number(d.subtotal),
@@ -904,7 +1008,15 @@ function serSi<T extends { subtotal: Prisma.Decimal; cgstAmount: Prisma.Decimal;
   };
 }
 
-function serCn<T extends { subtotal: Prisma.Decimal; cgstAmount: Prisma.Decimal; sgstAmount: Prisma.Decimal; igstAmount: Prisma.Decimal; totalAmount: Prisma.Decimal }>(d: T) {
+function serCn<
+  T extends {
+    subtotal: Prisma.Decimal;
+    cgstAmount: Prisma.Decimal;
+    sgstAmount: Prisma.Decimal;
+    igstAmount: Prisma.Decimal;
+    totalAmount: Prisma.Decimal;
+  },
+>(d: T) {
   return {
     ...d,
     subtotal: Number(d.subtotal),

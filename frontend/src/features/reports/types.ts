@@ -47,6 +47,54 @@ export interface Outstanding {
   payables: DueRow[];
 }
 
+export interface AgeRow {
+  party: PartyRef;
+  current: number;
+  days31to60: number;
+  days61to90: number;
+  over90: number;
+  total: number;
+}
+
+export interface AgeSide {
+  rows: AgeRow[];
+  totals: Omit<AgeRow, 'party'>;
+}
+
+export interface Ageing {
+  asOn: string;
+  receivables: AgeSide;
+  payables: AgeSide;
+}
+
+export interface TdsDeducted {
+  id: string;
+  code: string;
+  billNo: string;
+  postingDate: string;
+  supplier: PartyRef;
+  pan: string | null;
+  section: string;
+  taxableValue: number;
+  tdsAmount: number;
+  depositDueDate: string;
+}
+
+export interface TdsByCustomer {
+  paymentCode: string;
+  postingDate: string;
+  customer: PartyRef;
+  invoiceCode: string;
+  tdsAmount: number;
+}
+
+export interface TdsReport {
+  summary: { tdsToDeposit: number; tdsClaimable: number };
+  bySection: { section: string; bills: number; taxableValue: number; tdsAmount: number }[];
+  deducted: TdsDeducted[];
+  byCustomers: TdsByCustomer[];
+}
+
 export interface GstRow {
   code: string;
   postingDate: string;

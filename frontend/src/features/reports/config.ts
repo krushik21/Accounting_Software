@@ -1,4 +1,4 @@
-export type ReportGroup = 'trade' | 'gst' | 'books';
+export type ReportGroup = 'trade' | 'gst' | 'tds' | 'books';
 
 export interface ReportDef {
   id: string;
@@ -16,6 +16,7 @@ export interface ReportDef {
 export const GROUPS: { id: ReportGroup; label: string }[] = [
   { id: 'trade', label: 'Sales & Purchases' },
   { id: 'gst', label: 'GST' },
+  { id: 'tds', label: 'TDS' },
   { id: 'books', label: 'Books of account' },
 ];
 
@@ -48,6 +49,26 @@ export const REPORTS: ReportDef[] = [
     dates: false,
     about:
       'Invoices not fully paid yet: what customers owe you, and what you owe suppliers, as of today.',
+  },
+  {
+    id: 'ageing',
+    group: 'trade',
+    title: 'Ageing: how old is what is owed',
+    path: 'ageing',
+    dates: false,
+    about:
+      'The same unpaid invoices as above, grouped by how many days old they are (0–30, 31–60, 61–90, over 90). Old amounts are the ones to chase first, or to pay before the supplier asks.',
+  },
+  {
+    id: 'tds',
+    group: 'tds',
+    title: 'TDS to deposit and to claim',
+    path: 'tds',
+    dates: true,
+    caution:
+      'The deposit dates assume the 7th of the next month (30 April for March). Check with your CA before you deposit or file.',
+    about:
+      'TDS is tax you hold back from a supplier and must deposit with the government, and tax your customers hold back from you, which you claim as credit. This lists both for the period.',
   },
   {
     id: 'gstr-1',
