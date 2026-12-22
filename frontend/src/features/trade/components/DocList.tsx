@@ -29,6 +29,7 @@ import {
   draftNeedsAccounting,
   isLive,
   partyOf,
+  returnState,
 } from '../lib';
 import type { TradeDoc } from '../types';
 import { BasicDocForm } from '../forms/BasicDocForm';
@@ -83,6 +84,7 @@ export function DocList({ kind }: { kind: DocKind }) {
     status,
   });
   const [creating, setCreating] = useState(false);
+  const [editing, setEditing] = useState<TradeDoc | null>(null);
   const [viewing, setViewing] = useState<TradeDoc | null>(null);
   const [toSubmit, setToSubmit] = useState<TradeDoc | null>(null);
   const [toCancel, setToCancel] = useState<TradeDoc | null>(null);
@@ -129,17 +131,22 @@ export function DocList({ kind }: { kind: DocKind }) {
           {(kind.key === 'order' || kind.key === 'movement') &&
           isLive(row.original) &&
           row.original.status !== 'DRAFT' &&
-          billingState(row.original, kind.side === 'sales') !== 'none' ? (
+          billingState(row.original, true) !== 'none' ? (
             <span
               className={`rounded-full border px-2 py-0.5 text-xs font-medium whitespace-nowrap ${
-                billingState(row.original, kind.side === 'sales') === 'billed'
+                billingState(row.original, true) === 'billed'
                   ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
                   : 'border-amber-200 bg-amber-50 text-amber-700'
               }`}
             >
-              {billingState(row.original, kind.side === 'sales') === 'billed'
-                ? 'Billed'
-                : 'Partly billed'}
+              {billingState(row.original, true) === 'billed' ? 'Billed' : 'Partly billed'}
+            </span>
+          ) : null}
+          {kind.key === 'movement' &&
+          isLive(row.original) &&
+          returnState(row.original) !== 'none' ? (
+            <span className="rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 text-xs font-medium whitespace-nowrap text-rose-700">
+              {returnState(row.original) === 'returned' ? 'Returned' : 'Partly returned'}
             </span>
           ) : null}
           {kind.syncs && row.original.syncError && isSyncFailed(row.original) ? (
@@ -184,6 +191,11 @@ export function DocList({ kind }: { kind: DocKind }) {
                 onClick={() => retryM.mutate(d.id)}
               >
                 Retry sync
+              </Button>
+            ) : null}
+            {d.status === 'DRAFT' && ['order', 'movement', 'return'].includes(kind.key) ? (
+              <Button size="sm" variant="outline" onClick={() => setEditing(d)}>
+                Edit
               </Button>
             ) : null}
             {canDeleteDraft(kind.key, d) ? (
@@ -292,6 +304,15 @@ export function DocList({ kind }: { kind: DocKind }) {
       <ErrorBanner error={submitM.error ?? cancelM.error ?? retryM.error ?? deleteM.error} />
 
       {creating ? <Form kind={kind} open onClose={() => setCreating(false)} /> : null}
+      {editing ? (
+        <Form
+          key={editing.id}
+          kind={kind}
+          open
+          editing={editing}
+          onClose={() => setEditing(null)}
+        />
+      ) : null}
       <DocViewDrawer kind={kind} doc={viewing} onClose={() => setViewing(null)} />
       {toFix ? <FixPaymentDialog kind={kind} doc={toFix} onClose={() => setToFix(null)} /> : null}
 

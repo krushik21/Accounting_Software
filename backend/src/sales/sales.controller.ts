@@ -27,6 +27,7 @@ import {
   CreateSalesInvoiceDto,
   CreateSalesOrderDto,
   CreateSalesReturnDto,
+  PostInvoiceStockDto,
 } from './dto/sales.dto.js';
 import { SalesAccountingService } from './sales-accounting.service.js';
 import { SalesDocsService } from './sales-docs.service.js';
@@ -73,6 +74,18 @@ export class SalesOrdersController {
   @Post()
   create(@CurrentUser() u: AuthUser, @Body() dto: CreateSalesOrderDto) {
     return this.docs.createOrder(u.id, dto);
+  }
+
+  @ApiOperation({
+    summary: 'Edit a draft sales order: send the whole document again; it keeps its number. Only a draft can be edited',
+  })
+  @ApiSuccess(200, 'Draft sales order saved', EX_SO)
+  @ApiValidationError()
+  @ApiNotFound('Sales order')
+  @ApiError(409, 'Only a draft can be edited', 'CONFLICT_STATE')
+  @Put(':id')
+  update(@CurrentUser() u: AuthUser, @Param('id', uuid) id: string, @Body() dto: CreateSalesOrderDto) {
+    return this.docs.updateOrder(u.id, id, dto);
   }
 
   @ApiOperation({ summary: 'Submit a draft sales order' })
@@ -149,6 +162,18 @@ export class DeliveryNotesController {
   @Post()
   create(@CurrentUser() u: AuthUser, @Body() dto: CreateDeliveryNoteDto) {
     return this.docs.createDelivery(u.id, dto);
+  }
+
+  @ApiOperation({
+    summary: 'Edit a draft delivery note: send the whole document again; it keeps its number. Only a draft can be edited',
+  })
+  @ApiSuccess(200, 'Draft delivery note saved', EX_DLN)
+  @ApiValidationError()
+  @ApiNotFound('Delivery note')
+  @ApiError(409, 'Only a draft can be edited', 'CONFLICT_STATE')
+  @Put(':id')
+  update(@CurrentUser() u: AuthUser, @Param('id', uuid) id: string, @Body() dto: CreateDeliveryNoteDto) {
+    return this.docs.updateDelivery(u.id, id, dto);
   }
 
   @ApiOperation({
@@ -236,6 +261,18 @@ export class SalesReturnsController {
     return this.docs.createReturn(u.id, dto);
   }
 
+  @ApiOperation({
+    summary: 'Edit a draft sales return: send the whole document again; it keeps its number. Only a draft can be edited',
+  })
+  @ApiSuccess(200, 'Draft sales return saved', EX_SRET)
+  @ApiValidationError()
+  @ApiNotFound('Sales return')
+  @ApiError(409, 'Only a draft can be edited', 'CONFLICT_STATE')
+  @Put(':id')
+  update(@CurrentUser() u: AuthUser, @Param('id', uuid) id: string, @Body() dto: CreateSalesReturnDto) {
+    return this.docs.updateReturn(u.id, id, dto);
+  }
+
   @ApiOperation({ summary: 'Submit a draft sales return (adds local stock back)' })
   @ApiSuccess(200, 'Sales return submitted', { ...EX_SRET, status: 'SUBMITTED' })
   @ApiValidationError()
@@ -297,6 +334,29 @@ export class SalesInvoicesController {
   @Get('page')
   listPageOf(@Query() q: DocPageQuery) {
     return this.acc.listPageInvoices(q);
+  }
+
+  @ApiOperation({
+    summary:
+      'Older invoices with goods but no delivery note and no stock entry: they never took their goods out of stock',
+  })
+  @ApiSuccess(200, 'Invoices that need their stock recorded', [])
+  @Get('without-stock')
+  withoutStock() {
+    return this.acc.listInvoicesWithoutStock();
+  }
+
+  @ApiOperation({
+    summary: 'Take the goods of an older invoice out of stock now, from the chosen warehouse (once)',
+  })
+  @ApiSuccess(200, 'Sales invoice', EX_SINV)
+  @ApiValidationError()
+  @ApiNotFound('Sales invoice')
+  @ApiError(409, 'Not submitted, its stock was already recorded, or not enough stock', 'CONFLICT_STATE')
+  @Post(':id/take-stock')
+  @HttpCode(200)
+  takeStock(@Param('id', uuid) id: string, @Body() dto: PostInvoiceStockDto) {
+    return this.acc.takeStockForInvoice(id, dto.warehouseId);
   }
 
   @ApiOperation({ summary: 'Get one sales invoice by id' })

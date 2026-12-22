@@ -18,6 +18,8 @@ export interface DocLine {
   deliveredQty?: number | string;
   billedQty?: number | string;
   returnedQty?: number | string;
+  /** On an order line: goods a bill / invoice made straight from the order already moved in stock. */
+  directBilledQty?: number | string;
   debitedQty?: number | string;
   creditedQty?: number | string;
   /** On a bill / invoice line: the receipt / delivery line it came from. */
@@ -25,7 +27,7 @@ export interface DocLine {
   dlnItemId?: string | null;
   /** On a debit / credit note line: how much of the quantity is goods that went back / came back. */
   goodsBackQty?: number | string;
-  item: { id: string; itemCode: string; itemName: string; trackLots?: boolean };
+  item: { id: string; itemCode: string; itemName: string; trackLots?: boolean; itemType?: string };
   uom: { id: string; name: string };
 }
 
@@ -43,6 +45,8 @@ export interface TradeDoc {
   code: string;
   status: string;
   createdAt?: string;
+  /** On a bill / invoice with goods but no receipt / delivery: the warehouse its goods went through. */
+  warehouseId?: string | null;
   syncStatus?: string;
   syncError?: string | null;
   cancelReason?: string | null;

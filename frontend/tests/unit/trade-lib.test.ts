@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { KINDS } from '@/features/trade/config';
 import { blankLine, checkLines } from '@/features/trade/forms/LinesEditor';
 import {
+  billingState,
   cancelBlockReason,
   closedLabel,
   hasReturnable,
@@ -9,6 +10,7 @@ import {
   pendingQty,
   qtyRound,
   returnableQty,
+  returnState,
 } from '@/features/trade/lib';
 import type { DocLine, TradeDoc } from '@/features/trade/types';
 
@@ -194,5 +196,32 @@ describe('returnable goods', () => {
   it('only the unbilled, unreturned part can be returned', () => {
     expect(returnableQty(rl({ billedQty: 4, returnedQty: 2 }))).toBe(4);
     expect(returnableQty(rl({ billedQty: 10 }))).toBe(0);
+  });
+});
+
+describe('returnState', () => {
+  const l = (qty: number, returnedQty: number) => ({ id: 'l', qty, returnedQty }) as never;
+  const d = (...lines: never[]) =>
+    ({ id: 'd', code: 'X', status: 'SUBMITTED', items: lines }) as never;
+  it('says none, partly or returned', () => {
+    expect(returnState(d(l(10, 0)))).toBe('none');
+    expect(returnState(d(l(10, 4)))).toBe('partly');
+    expect(returnState(d(l(10, 10), l(5, 2)))).toBe('partly');
+    expect(returnState(d(l(10, 10), l(5, 5)))).toBe('returned');
+  });
+});
+
+describe('billingState with returns', () => {
+  const doc = (billed: number, returned: number) =>
+    ({
+      id: 'd',
+      code: 'X',
+      status: 'SUBMITTED',
+      items: [{ id: 'l', qty: 500, billedQty: billed, returnedQty: returned }],
+    }) as never;
+  it('is billed when everything that was kept is billed', () => {
+    expect(billingState(doc(400, 100), true)).toBe('billed');
+    expect(billingState(doc(300, 100), true)).toBe('partly');
+    expect(billingState(doc(0, 100), true)).toBe('none');
   });
 });

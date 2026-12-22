@@ -322,7 +322,7 @@ describe.skipIf(!DB)('Purchase (e2e, real database)', () => {
     }).expect(400);
 
     // 4. Purchase Invoice (GST + TDS + unique billNo + isUsed + ERPNext sync)
-    const pi = await post('/api/purchase-invoices', {
+    const pi = await post('/api/purchase-invoices', { warehouseId,
       supplierId,
       purchaseOrderId: poId,
       purchaseReceiptId: prId,
@@ -344,7 +344,7 @@ describe.skipIf(!DB)('Purchase (e2e, real database)', () => {
     const piItemId = pi.body.data.items[0].id;
 
     // Duplicate supplier billNo rejected
-    await post('/api/purchase-invoices', {
+    await post('/api/purchase-invoices', { warehouseId,
       supplierId,
       billNo: 'RT/2026/001',
       billDate: '2026-12-16',
@@ -495,7 +495,7 @@ describe.skipIf(!DB)('Purchase (e2e, real database)', () => {
 
   it('lets only one of two payments submitted at once go through', async () => {
     // (two overlapping draft returns can no longer be saved at all: see the draft return test)
-    const pi = await post('/api/purchase-invoices', {
+    const pi = await post('/api/purchase-invoices', { warehouseId,
       supplierId, billNo: 'RACE/1', billDate: '2026-12-17', postingDate: '2026-12-17', applyTds: false,
       items: [{ itemId, uomId, qty: 40, rate: 250 }],
     }).expect(201);
@@ -517,6 +517,199 @@ describe.skipIf(!DB)('Purchase (e2e, real database)', () => {
     expect(after.body.data.outstandingAmount).toBe(0);
   });
 
+  it('an order shows how much of it was sent back, so billed = ordered less returned', async () => {
+    const po = await post('/api/purchase-orders', {
+      supplierId, orderDate: '2026-12-18', items: [{ itemId, uomId, qty: 10, rate: 250 }],
+    }).expect(201);
+    const poItemId = po.body.data.items[0].id;
+    await post(`/api/purchase-orders/${po.body.data.id}/submit`).expect(200);
+    const pr = await post('/api/purchase-receipts', {
+      supplierId, purchaseOrderId: po.body.data.id, warehouseId, receiptDate: '2026-12-18',
+      items: [{ itemId, poItemId, uomId, qty: 10, rate: 250 }],
+    }).expect(201);
+    await post(`/api/purchase-receipts/${pr.body.data.id}/submit`).expect(200);
+    const ret = await post('/api/purchase-returns', {
+      purchaseReceiptId: pr.body.data.id, returnDate: '2026-12-18',
+      items: [{ prItemId: pr.body.data.items[0].id, qty: 3 }],
+    }).expect(201);
+    await post(`/api/purchase-returns/${ret.body.data.id}/submit`).expect(200);
+    const one = await get(`/api/purchase-orders/${po.body.data.id}`).expect(200);
+    expect(Number(one.body.data.items[0].returnedQty)).toBe(3);
+    const page = await get('/api/purchase-orders/page?pageSize=50').expect(200);
+    const row = page.body.data.docs.find((d: { id: string }) => d.id === po.body.data.id);
+    expect(Number(row.items[0].returnedQty)).toBe(3);
+  });
+
+  it('goods are not counted twice: a receipt after a bill made straight from the order is refused, and so is that bill after a receipt', async () => {
+    const order = async (qty: number) => {
+      const po = await post('/api/purchase-orders', {
+        supplierId, orderDate: '2026-12-18', items: [{ itemId, uomId, qty, rate: 100 }],
+      }).expect(201);
+      await post(`/api/purchase-orders/${po.body.data.id}/submit`).expect(200);
+      const full = await get(`/api/purchase-orders/${po.body.data.id}`).expect(200);
+      return { id: po.body.data.id as string, lineId: full.body.data.items[0].id as string };
+    };
+    const receipt = (o: { id: string; lineId: string }, qty: number) =>
+      post('/api/purchase-receipts', {
+        supplierId, purchaseOrderId: o.id, warehouseId, receiptDate: '2026-12-18',
+        items: [{ itemId, poItemId: o.lineId, uomId, qty, rate: 100 }],
+      });
+    const bill = (o: { id: string; lineId: string }, qty: number, no: string) =>
+      post('/api/purchase-invoices', {
+        supplierId, billNo: no, billDate: '2026-12-18', postingDate: '2026-12-18', applyTds: false, warehouseId,
+        purchaseOrderId: o.id,
+        items: [{ itemId, uomId, qty, rate: 100, poItemId: o.lineId }],
+      });
+
+    // 1. billed straight from the order first: the order line can no longer be received
+    const a = await order(10);
+    await bill(a, 10, 'DB/1').expect(201);
+    const res = await receipt(a, 10).expect(400);
+    expect(res.body.error.message).toMatch(/through a bill made straight from the order/);
+    const listed = (await get('/api/purchase-orders').expect(200)).body.data.find((o: { id: string }) => o.id === a.id);
+    expect(Number(listed.items[0].directBilledQty)).toBe(10);
+
+    // 2. part billed straight: only the rest can be received
+    const b = await order(10);
+    await bill(b, 4, 'DB/2').expect(201);
+    await receipt(b, 7).expect(400);
+    await receipt(b, 6).expect(201);
+
+    // 3. received first: a bill straight from that order line is refused
+    const c = await order(10);
+    const r = await receipt(c, 10).expect(201);
+    await post(`/api/purchase-receipts/${r.body.data.id}/submit`).expect(200);
+    const res2 = await bill(c, 10, 'DB/3').expect(400);
+    expect(res2.body.error.message).toMatch(/already received on a receipt/);
+
+    // a cancelled direct bill frees the line again
+    const d = await order(10);
+    const pb = await bill(d, 10, 'DB/4').expect(201);
+    await post(`/api/purchase-invoices/${pb.body.data.id}/cancel`, { reason: 'Wrong' }).expect(200);
+    await receipt(d, 10).expect(201);
+  });
+
+  it('a draft order, receipt and return can be edited (same number); a submitted one cannot; a bad edit changes nothing', async () => {
+    const po = await post('/api/purchase-orders', {
+      supplierId, orderDate: '2026-12-18', items: [{ itemId, uomId, qty: 10, rate: 250 }],
+    }).expect(201);
+    const edited = await put(`/api/purchase-orders/${po.body.data.id}`, {
+      supplierId, orderDate: '2026-12-18', items: [{ itemId, uomId, qty: 12, rate: 300 }],
+    }).expect(200);
+    expect(edited.body.data.code).toBe(po.body.data.code);
+    expect(edited.body.data.totalAmount).toBe(3600);
+    expect(edited.body.data.items).toHaveLength(1);
+    await post(`/api/purchase-orders/${po.body.data.id}/submit`).expect(200);
+    await put(`/api/purchase-orders/${po.body.data.id}`, {
+      supplierId, orderDate: '2026-12-18', items: [{ itemId, uomId, qty: 1, rate: 1 }],
+    }).expect(409);
+
+    // A draft receipt: editing it does not count its own old quantity twice; too much is refused and the draft stays as it was.
+    const poItemId = (await get(`/api/purchase-orders/${po.body.data.id}`).expect(200)).body.data.items[0].id;
+    const pr = await post('/api/purchase-receipts', {
+      supplierId, purchaseOrderId: po.body.data.id, warehouseId, receiptDate: '2026-12-18',
+      items: [{ itemId, poItemId, uomId, qty: 12, rate: 300 }],
+    }).expect(201);
+    const body = (qty: number) => ({
+      supplierId, purchaseOrderId: po.body.data.id, warehouseId, receiptDate: '2026-12-18',
+      items: [{ itemId, poItemId, uomId, qty, rate: 300 }],
+    });
+    await put(`/api/purchase-receipts/${pr.body.data.id}`, body(12)).expect(200);
+    await put(`/api/purchase-receipts/${pr.body.data.id}`, body(40)).expect(400);
+    const kept = await get(`/api/purchase-receipts/${pr.body.data.id}`).expect(200);
+    expect(Number(kept.body.data.items[0].qty)).toBe(12);
+    await put(`/api/purchase-receipts/${pr.body.data.id}`, body(8)).expect(200);
+    await post(`/api/purchase-receipts/${pr.body.data.id}/submit`).expect(200);
+    await put(`/api/purchase-receipts/${pr.body.data.id}`, body(8)).expect(409);
+
+    // A draft return can be edited too.
+    const prItemId = (await get(`/api/purchase-receipts/${pr.body.data.id}`).expect(200)).body.data.items[0].id;
+    const ret = await post('/api/purchase-returns', {
+      purchaseReceiptId: pr.body.data.id, returnDate: '2026-12-18', items: [{ prItemId, qty: 3 }],
+    }).expect(201);
+    const ret2 = await put(`/api/purchase-returns/${ret.body.data.id}`, {
+      purchaseReceiptId: pr.body.data.id, returnDate: '2026-12-18', reason: 'Torn', items: [{ prItemId, qty: 8 }],
+    }).expect(200);
+    expect(ret2.body.data.code).toBe(ret.body.data.code);
+    expect(Number(ret2.body.data.items[0].qty)).toBe(8);
+    await put(`/api/purchase-returns/${ret.body.data.id}`, {
+      purchaseReceiptId: pr.body.data.id, returnDate: '2026-12-18', items: [{ prItemId, qty: 9 }],
+    }).expect(400); // only 8 were received
+  });
+
+  it('a bill with no receipt puts the goods into stock itself: needs a warehouse, cancel takes them out, a bill from a receipt adds nothing', async () => {
+    const stockNow = async () =>
+      (await get(`/api/stock/balance?itemId=${itemId}&warehouseId=${warehouseId}`).expect(200)).body.data.reduce(
+        (n: number, r: { qty: number }) => n + r.qty,
+        0,
+      );
+    const base = stockNow;
+    const before = await base();
+    const direct = (n: string, extra: Record<string, unknown> = {}) =>
+      post('/api/purchase-invoices', {
+        supplierId, billNo: n, billDate: '2026-12-18', postingDate: '2026-12-18', applyTds: false,
+        items: [{ itemId, uomId, qty: 7, rate: 250 }], ...extra,
+      });
+    const noWh = await direct('DIR/0').expect(400);
+    expect(noWh.body.error.message).toMatch(/Pick the warehouse/);
+
+    const bill = await direct('DIR/1', { warehouseId }).expect(201);
+    expect(await base()).toBe(before); // a draft moves nothing
+    await post(`/api/purchase-invoices/${bill.body.data.id}/submit`).expect(200);
+    expect(await base()).toBe(before + 7);
+    const led = (await get(`/api/stock/ledger?itemId=${itemId}`).expect(200)).body.data;
+    expect(JSON.stringify(led)).toContain('PURCHASE_INVOICE');
+
+    await post(`/api/purchase-invoices/${bill.body.data.id}/cancel`, { reason: 'Wrong bill' }).expect(200);
+    expect(await base()).toBe(before);
+
+    // A bill made from a receipt adds nothing: the receipt already did.
+    const po = await post('/api/purchase-orders', {
+      supplierId, orderDate: '2026-12-18', items: [{ itemId, uomId, qty: 5, rate: 250 }],
+    }).expect(201);
+    const poItemId = po.body.data.items[0].id;
+    await post(`/api/purchase-orders/${po.body.data.id}/submit`).expect(200);
+    const pr = await post('/api/purchase-receipts', {
+      supplierId, purchaseOrderId: po.body.data.id, warehouseId, receiptDate: '2026-12-18',
+      items: [{ itemId, poItemId, uomId, qty: 5, rate: 250 }],
+    }).expect(201);
+    await post(`/api/purchase-receipts/${pr.body.data.id}/submit`).expect(200);
+    const afterReceipt = await base();
+    expect(afterReceipt).toBe(before + 5);
+    const linked = await post('/api/purchase-invoices', {
+      supplierId, purchaseReceiptId: pr.body.data.id, billNo: 'DIR/2', billDate: '2026-12-18',
+      postingDate: '2026-12-18', applyTds: false,
+      items: [{ itemId, poItemId, prItemId: pr.body.data.items[0].id, uomId, qty: 5, rate: 250 }],
+    }).expect(201);
+    await post(`/api/purchase-invoices/${linked.body.data.id}/submit`).expect(200);
+    expect(await base()).toBe(afterReceipt);
+  });
+
+  it('an older bill with no stock entry is listed and can have its goods added to stock once', async () => {
+    const stockNow = async () =>
+      (await get(`/api/stock/balance?itemId=${itemId}&warehouseId=${warehouseId}`).expect(200)).body.data.reduce(
+        (n: number, r: { qty: number }) => n + r.qty,
+        0,
+      );
+    const bill = await post('/api/purchase-invoices', {
+      warehouseId, supplierId, billNo: 'OLD/1', billDate: '2026-12-18', postingDate: '2026-12-18', applyTds: false,
+      items: [{ itemId, uomId, qty: 3, rate: 250 }],
+    }).expect(201);
+    await post(`/api/purchase-invoices/${bill.body.data.id}/submit`).expect(200);
+    // make it look like a bill made before stock moved on direct bills
+    await db.stockLedgerEntry.deleteMany({ where: { voucherId: bill.body.data.id } });
+    await db.purchaseInvoice.update({ where: { id: bill.body.data.id }, data: { warehouseId: null } });
+    const before = await stockNow();
+    const list = (await get('/api/purchase-invoices/without-stock').expect(200)).body.data;
+    expect(list.map((x: { id: string }) => x.id)).toContain(bill.body.data.id);
+    await post(`/api/purchase-invoices/${bill.body.data.id}/add-stock`, {}).expect(400); // warehouse needed
+    await post(`/api/purchase-invoices/${bill.body.data.id}/add-stock`, { warehouseId }).expect(200);
+    expect(await stockNow()).toBe(before + 3);
+    await post(`/api/purchase-invoices/${bill.body.data.id}/add-stock`, { warehouseId }).expect(409); // only once
+    const after = (await get('/api/purchase-invoices/without-stock').expect(200)).body.data;
+    expect(after.map((x: { id: string }) => x.id)).not.toContain(bill.body.data.id);
+  });
+
   it('a debit note can say the goods went back: stock goes down once, a return cannot take the same goods, cancelling puts it back', async () => {
     const stockNow = async () =>
       (await get(`/api/stock/balance?itemId=${itemId}&warehouseId=${warehouseId}`).expect(200)).body.data.reduce(
@@ -536,7 +729,7 @@ describe.skipIf(!DB)('Purchase (e2e, real database)', () => {
     await post(`/api/purchase-receipts/${pr.body.data.id}/submit`).expect(200);
     const afterReceipt = await stockNow();
 
-    const bill = await post('/api/purchase-invoices', {
+    const bill = await post('/api/purchase-invoices', { warehouseId,
       supplierId, purchaseReceiptId: pr.body.data.id, billNo: 'GB/1', billDate: '2026-12-18',
       postingDate: '2026-12-18', applyTds: false,
       items: [{ itemId, poItemId, prItemId, uomId, qty: 100, rate: 250 }],
@@ -583,18 +776,37 @@ describe.skipIf(!DB)('Purchase (e2e, real database)', () => {
     expect(Number(line2.returnedQty)).toBe(0);
   });
 
-  it('goods cannot go back on a note for a bill that has no receipt behind it', async () => {
-    const bill = await post('/api/purchase-invoices', {
+  it('goods can go back on a direct bill (no receipt): stock leaves its own warehouse, cancelling the note puts it back; a bill that never put its goods in cannot', async () => {
+    const stockNow = async () =>
+      (await get(`/api/stock/balance?itemId=${itemId}&warehouseId=${warehouseId}`).expect(200)).body.data.reduce(
+        (n: number, r: { qty: number }) => n + r.qty,
+        0,
+      );
+    const bill = await post('/api/purchase-invoices', { warehouseId,
       supplierId, billNo: 'GB/2', billDate: '2026-12-18', postingDate: '2026-12-18', applyTds: false,
       items: [{ itemId, uomId, qty: 10, rate: 250 }],
     }).expect(201);
     await post(`/api/purchase-invoices/${bill.body.data.id}/submit`).expect(200);
     await worker.drain();
-    const res = await post('/api/debit-notes', {
-      purchaseInvoiceId: bill.body.data.id, postingDate: '2026-12-18',
-      items: [{ piItemId: bill.body.data.items[0].id, qty: 5, goodsBackQty: 5 }],
-    }).expect(400);
-    expect(res.body.error.message).toMatch(/made from a receipt/);
+    const afterBill = await stockNow();
+    const piItemId = bill.body.data.items[0].id;
+    const note = (qty: number, back: number) =>
+      post('/api/debit-notes', {
+        purchaseInvoiceId: bill.body.data.id, postingDate: '2026-12-18', reason: 'Goods back',
+        items: [{ piItemId, qty, goodsBackQty: back }],
+      });
+    await note(5, 6).expect(400); // more goods back than the note quantity
+    const dn = await note(5, 5).expect(201);
+    expect(await stockNow()).toBe(afterBill); // a draft moves nothing
+    await post(`/api/debit-notes/${dn.body.data.id}/submit`).expect(200);
+    expect(await stockNow()).toBe(afterBill - 5);
+    await post(`/api/debit-notes/${dn.body.data.id}/cancel`, { reason: 'Kept them' }).expect(200);
+    expect(await stockNow()).toBe(afterBill);
+
+    // An older bill that never put its goods into stock: nothing to send back until its stock is recorded.
+    await db.stockLedgerEntry.deleteMany({ where: { voucherId: bill.body.data.id } });
+    const res = await note(2, 2).expect(400);
+    expect(res.body.error.message).toMatch(/never put its goods into stock/);
   });
 
   it('gives every document its own number, even when saved at the same moment or after a delete', async () => {
@@ -663,32 +875,43 @@ describe.skipIf(!DB)('Purchase (e2e, real database)', () => {
     // Quantity is free again, and a receipt that has been billed cannot be cancelled.
     const r2 = await receive(100);
     expect((await get(`/api/purchase-orders/${poId}`)).body.data.status).toBe('RECEIVED');
-    await post('/api/purchase-invoices', {
+    await post('/api/purchase-invoices', { warehouseId,
       supplierId, purchaseReceiptId: r2.id, billNo: 'CX/1', billDate: '2026-12-17', postingDate: '2026-12-17',
       applyTds: false, items: [{ itemId, prItemId: r2.items[0].id, uomId, qty: 100, rate: 250 }],
     }).expect(201);
     await post(`/api/purchase-receipts/${r2.id}/cancel`, { reason: 'Wrong entry' }).expect(409);
 
     // Books lock: nothing dated on or before the lock date can be added or cancelled.
-    await put('/api/masters/settings', { booksLockedUntil: '2026-12-31' }).expect(200);
+    await put('/api/masters/settings', { booksLockedUntil: '2026-12-19' }).expect(200);
     await post('/api/purchase-orders', {
-      supplierId, orderDate: '2026-12-20', items: [{ itemId, uomId, qty: 1, rate: 100 }],
+      supplierId, orderDate: '2026-12-18', items: [{ itemId, uomId, qty: 1, rate: 100 }],
     }).expect(409);
     await post('/api/purchase-orders', {
-      supplierId, orderDate: '2027-01-02', items: [{ itemId, uomId, qty: 1, rate: 100 }],
+      supplierId, orderDate: '2026-12-20', items: [{ itemId, uomId, qty: 1, rate: 100 }],
     }).expect(201);
     const draft = await post('/api/purchase-orders', {
-      supplierId, orderDate: '2027-01-03', items: [{ itemId, uomId, qty: 1, rate: 100 }],
+      supplierId, orderDate: '2026-12-21', items: [{ itemId, uomId, qty: 1, rate: 100 }],
     }).expect(201);
-    await put('/api/masters/settings', { booksLockedUntil: '2027-01-31' }).expect(200);
+    await put('/api/masters/settings', { booksLockedUntil: '2026-12-22' }).expect(200);
     await post(`/api/purchase-orders/${draft.body.data.id}/cancel`, { reason: 'Locked period' }).expect(409);
     await put('/api/masters/settings', { booksLockedUntil: null }).expect(200);
     await post(`/api/purchase-orders/${draft.body.data.id}/cancel`, { reason: 'Not needed' }).expect(200);
   });
 
+  it('refuses a document dated in the future', async () => {
+    const res = await post('/api/purchase-orders', {
+      supplierId, orderDate: '2099-01-01', items: [{ itemId, uomId, qty: 1, rate: 100 }],
+    }).expect(400);
+    expect(res.body.error.message).toMatch(/in the future/);
+    await post('/api/purchase-invoices', { warehouseId,
+      supplierId, billNo: 'FUT/1', billDate: '2099-01-01', postingDate: '2026-12-18', applyTds: false,
+      items: [{ itemId, uomId, qty: 1, rate: 100 }],
+    }).expect(400);
+  });
+
   it('cancels invoices (same day only), debit notes and payments, and blocks a payment cancel once TDS is due', async () => {
     const bill = async (billNo: string, postingDate = '2026-12-16') => {
-      const r = await post('/api/purchase-invoices', {
+      const r = await post('/api/purchase-invoices', { warehouseId,
         supplierId, billNo, billDate: postingDate, postingDate, applyTds: false,
         items: [{ itemId, uomId, qty: 10, rate: 100 }],
       }).expect(201);
@@ -771,7 +994,7 @@ describe.skipIf(!DB)('Purchase (e2e, real database)', () => {
     };
     const a = await receive(40);
     const b = await receive(60);
-    const bill = await post('/api/purchase-invoices', {
+    const bill = await post('/api/purchase-invoices', { warehouseId,
       supplierId, billNo: 'MULTI-1', billDate: '2026-12-17', postingDate: '2026-12-17',
       items: [
         { itemId, uomId, qty: 40, rate: 250, prItemId: a.lineId, poItemId },
@@ -782,7 +1005,7 @@ describe.skipIf(!DB)('Purchase (e2e, real database)', () => {
     await post(`/api/purchase-receipts/${a.id}/cancel`, { reason: 'try' }).expect(409);
     await post(`/api/purchase-receipts/${b.id}/cancel`, { reason: 'try' }).expect(409);
     // billing the same goods again is refused
-    await post('/api/purchase-invoices', {
+    await post('/api/purchase-invoices', { warehouseId,
       supplierId, billNo: 'MULTI-2', billDate: '2026-12-17', postingDate: '2026-12-17',
       items: [{ itemId, uomId, qty: 1, rate: 250, prItemId: a.lineId }],
     }).expect(400);
@@ -829,6 +1052,7 @@ describe.skipIf(!DB)('Purchase (e2e, real database)', () => {
       billNo: 'DEL/2026/001',
       billDate: '2026-12-18',
       postingDate: '2026-12-18',
+      warehouseId,
       items: [{ itemId, uomId, qty: 1, rate: 100 }],
     };
     const draft = await post('/api/purchase-invoices', body).expect(201);
@@ -873,7 +1097,7 @@ describe.skipIf(!DB)('Purchase (e2e, real database)', () => {
     const prItemId = pr.body.data.items[0].id as string;
     await post(`/api/purchase-receipts/${pr.body.data.id}/submit`).expect(200);
     const bill = (items: object[], no: string) =>
-      post('/api/purchase-invoices', {
+      post('/api/purchase-invoices', { warehouseId,
         supplierId, billNo: no, billDate: '2026-12-16', postingDate: '2026-12-16', applyTds: false, items,
       });
 
@@ -881,8 +1105,10 @@ describe.skipIf(!DB)('Purchase (e2e, real database)', () => {
     const viaReceipt = await bill([{ itemId, prItemId, uomId, qty: 60, rate: 250 }], 'LNK/1').expect(201);
     // Billing the order directly for more than what is left (40) is refused.
     await bill([{ itemId, poItemId, uomId, qty: 50, rate: 250 }], 'LNK/2').expect(400);
-    // Billing the remaining 40 through the order passes ...
-    const viaOrder = await bill([{ itemId, poItemId, uomId, qty: 40, rate: 250 }], 'LNK/3').expect(201);
+    // Billing the remaining 40 straight from the order is refused too: the goods were received on a receipt, so that would count them twice.
+    await bill([{ itemId, poItemId, uomId, qty: 40, rate: 250 }], 'LNK/3x').expect(400);
+    // The remaining 40 pass when billed from the receipt (the order line counts them too) ...
+    const viaOrder = await bill([{ itemId, prItemId, uomId, qty: 40, rate: 250 }], 'LNK/3').expect(201);
     // ... and now the receipt cannot be billed for more than what the order has left (nothing).
     await bill([{ itemId, prItemId, uomId, qty: 1, rate: 250 }], 'LNK/4').expect(400);
 

@@ -5,7 +5,7 @@ import {
   msmePaymentWarning,
   payableToSupplier,
 } from '../common/tax/tax-rules.js';
-import { assertNotBefore } from '../common/date-order.js';
+import { assertNotBefore, assertNotFuture } from '../common/date-order.js';
 import type { FixPaymentDetailsDto } from '../common/dto/payment-details.dto.js';
 import { pageWhere, pageWindow, type DocPage, type DocPageQuery } from '../common/doc-page.js';
 import { HttpStatus, Injectable, Logger } from '@nestjs/common';
@@ -40,6 +40,7 @@ import {
 import { selectedCompany } from '../common/company-context.js';
 import { reverseStock } from '../common/stock-reversal.js';
 import { lockStock } from '../common/stock-lock.js';
+import { directlyBilledQty, directStockLines, postInvoiceStock, requireInvoiceWarehouse } from '../common/invoice-stock.js';
 
 type Tx = Prisma.TransactionClient;
 
@@ -49,7 +50,7 @@ const PI_INCLUDE = {
   tdsCategory: { select: { id: true, name: true } },
   items: {
     include: {
-      item: { select: { id: true, itemCode: true, itemName: true } },
+      item: { select: { id: true, itemCode: true, itemName: true, itemType: true } },
       uom: { select: { id: true, name: true } },
     },
   },
@@ -235,7 +236,27 @@ export class PurchaseAccountingService {
           igstAmount,
           // s.17(5): credit is blocked when the item master says so, unless the user overrides on the bill.
           itcEligible: l.itcEligible ?? !item.itcBlocked,
+          lotNumber: l.prItemId ? null : (l.lotNumber ?? null),
         });
+      }
+      // Goods with no receipt behind them: this bill puts them into stock, so it needs a warehouse.
+      const direct = await directStockLines(tx, lines, (x) => Boolean(x.prItemId));
+      if (direct.length) await requireInvoiceWarehouse(tx, dto.warehouseId);
+      for (const d of direct) {
+        if (!d.poItemId) continue;
+        // Already received (or in a draft receipt) on this order line: the bill must come from that receipt.
+        const po = await tx.purchaseOrderItem.findUnique({ where: { id: d.poItemId } });
+        if (!po) continue;
+        const drafts = await tx.purchaseReceiptItem.aggregate({
+          _sum: { qty: true },
+          where: { poItemId: d.poItemId, purchaseReceipt: { status: 'DRAFT' } },
+        });
+        const taken = Number(po.receivedQty) + Number(drafts._sum.qty ?? 0);
+        const others = await directlyBilledQty(tx, 'purchase', d.poItemId);
+        if (taken + others + d.qty > Number(po.qty) + 1e-9 && taken > 0)
+          throw invalid(
+            `${taken} of this order line was already received on a receipt. Make the bill from that receipt, so the goods are not counted twice`,
+          );
       }
       await this.reserveBilledQty(tx, lines, Number(settings?.billQtyTolerancePercent ?? 0));
       if (lines.some((x) => !x.itcEligible && x.cgstAmount + x.sgstAmount + x.igstAmount > 0)) {
@@ -284,6 +305,8 @@ export class PurchaseAccountingService {
       }
 
       await assertBooksOpen(tx, co.id, dto.postingDate, 'Purchase invoice');
+      assertNotFuture(dto.postingDate, 'Purchase invoice');
+      assertNotFuture(dto.billDate, 'Supplier bill');
       const code = await nextDocCode(tx, co.id, 'PINV');
       return tx.purchaseInvoice.create({
         data: {
@@ -292,6 +315,7 @@ export class PurchaseAccountingService {
           supplierId: dto.supplierId,
           purchaseOrderId: dto.purchaseOrderId ?? null,
           purchaseReceiptId: dto.purchaseReceiptId ?? null,
+          warehouseId: direct.length ? (dto.warehouseId ?? null) : null,
           billNo: dto.billNo,
           billDate: new Date(dto.billDate),
           postingDate,
@@ -464,6 +488,7 @@ export class PurchaseAccountingService {
       for (const l of inv.items) {
         await tx.item.update({ where: { id: l.itemId }, data: { isUsed: true } });
       }
+      await this.putDirectGoodsIn(tx, inv);
       const res = await tx.purchaseInvoice.update({
         where: { id },
         data: { status: 'SUBMITTED', syncStatus: 'PENDING', syncError: null },
@@ -475,6 +500,76 @@ export class PurchaseAccountingService {
     this.worker.nudge();
     this.logger.log(`PI_SUBMITTED id=${updated.id} code=${updated.code}`);
     return serPi(updated);
+  }
+
+  /** Submitted supplier documents made before stock moved on a direct document: goods lines with no prItemId and no stock entry. */
+  async listBillsWithoutStock() {
+    const rows = await this.prisma.purchaseInvoice.findMany({
+      where: { status: 'SUBMITTED', items: { some: { prItemId: null } } },
+      include: {
+        items: { include: { item: { select: { itemCode: true, itemName: true, itemType: true } }, uom: { select: { name: true } } } },
+        supplier: { select: { name: true } },
+      },
+      orderBy: { postingDate: 'desc' },
+    });
+    if (!rows.length) return [];
+    const done = await this.prisma.stockLedgerEntry.findMany({
+      where: { voucherType: 'PURCHASE_INVOICE', voucherId: { in: rows.map((r) => r.id) } },
+      select: { voucherId: true },
+    });
+    const has = new Set(done.map((d) => d.voucherId));
+    return rows
+      .filter((r) => !has.has(r.id))
+      .map((r) => ({
+        id: r.id,
+        code: r.code,
+        postingDate: r.postingDate,
+        party: r.supplier.name,
+        lines: r.items
+          .filter((l) => !l.prItemId && l.item.itemType === 'GOODS')
+          .map((l) => ({ itemCode: l.item.itemCode, itemName: l.item.itemName, qty: Number(l.qty), uom: l.uom.name })),
+      }))
+      .filter((r) => r.lines.length > 0);
+  }
+
+  /** For an older document: records its goods in stock now, in the warehouse the owner picks. */
+  async addStockToBill(id: string, warehouseId: string) {
+    await this.prisma.$transaction(async (tx) => {
+      const inv = await tx.purchaseInvoice.findUnique({ where: { id }, include: { items: true } });
+      if (!inv) throw notFound('Purchase invoice');
+      if (inv.status !== 'SUBMITTED') throw conflict('Only a submitted document can be added to stock');
+      const done = await tx.stockLedgerEntry.count({ where: { voucherType: 'PURCHASE_INVOICE', voucherId: id } });
+      if (done > 0) throw conflict('Its stock was already recorded');
+      await requireInvoiceWarehouse(tx, warehouseId);
+      const updated = await tx.purchaseInvoice.update({
+        where: { id },
+        data: { warehouseId },
+        include: { items: true },
+      });
+      await this.putDirectGoodsIn(tx, updated);
+    });
+    return this.getInvoice(id);
+  }
+
+  /** A submitted bill puts the goods of its no-receipt lines into stock (once). */
+  private async putDirectGoodsIn(
+    tx: Tx,
+    inv: Prisma.PurchaseInvoiceGetPayload<{ include: { items: true } }>,
+  ) {
+    const direct = await directStockLines(tx, inv.items, (x) => Boolean(x.prItemId));
+    if (!direct.length) return;
+    const wh = await requireInvoiceWarehouse(tx, inv.warehouseId);
+    const settings = await tx.companySettings.findUnique({ where: { companyId: inv.companyId } });
+    await postInvoiceStock(tx, {
+      companyId: inv.companyId,
+      voucherType: 'PURCHASE_INVOICE',
+      voucherId: inv.id,
+      warehouseId: wh.id,
+      postingDate: inv.postingDate,
+      direction: 1,
+      lines: direct,
+      negativeStockAllowed: Boolean(settings?.negativeStockAllowed),
+    });
   }
 
   async retryInvoiceSync(id: string) {
@@ -554,18 +649,19 @@ export class PurchaseAccountingService {
         if (goodsBack > 0) {
           if (goodsBack > reqLine.qty)
             throw invalid('Goods sent back cannot be more than the quantity on the note');
-          if (!piItem.prItemId)
-            throw invalid(
-              'Goods can go back only on a bill made from a receipt (the receipt says which warehouse). Make a purchase return instead.',
-            );
-          const open =
-            (await this.receiptLineOpenToReturn(tx, piItem.prItemId)) -
-            (takenBack.get(piItem.prItemId) ?? 0);
-          if (goodsBack > open)
-            throw invalid(
-              `Only ${Math.max(0, open)} of this receipt line can still go back (the rest was already returned or is on another draft)`,
-            );
-          takenBack.set(piItem.prItemId, (takenBack.get(piItem.prItemId) ?? 0) + goodsBack);
+          if (!piItem.prItemId) {
+            // A direct bill (no receipt): the goods went into stock with the bill itself, so they leave the same way.
+            await this.assertDirectGoodsCanGoBack(tx, pi, piItem.itemId);
+          } else {
+            const open =
+              (await this.receiptLineOpenToReturn(tx, piItem.prItemId)) -
+              (takenBack.get(piItem.prItemId) ?? 0);
+            if (goodsBack > open)
+              throw invalid(
+                `Only ${Math.max(0, open)} of this receipt line can still go back (the rest was already returned or is on another draft)`,
+              );
+            takenBack.set(piItem.prItemId, (takenBack.get(piItem.prItemId) ?? 0) + goodsBack);
+          }
         }
         const rate = Number(piItem.rate);
         const amount = round2(reqLine.qty * rate);
@@ -594,6 +690,7 @@ export class PurchaseAccountingService {
         : round2(subtotal + cgstAmount + sgstAmount + igstAmount);
 
       await assertBooksOpen(tx, co.id, dto.postingDate, 'Debit note');
+      assertNotFuture(dto.postingDate, 'Debit note');
       const code = await nextDocCode(tx, co.id, 'DN');
       return tx.debitNote.create({
         data: {
@@ -853,6 +950,7 @@ export class PurchaseAccountingService {
       }
 
       await assertBooksOpen(tx, co.id, dto.postingDate, 'Supplier payment');
+      assertNotFuture(dto.postingDate, 'Supplier payment');
       const code = await nextDocCode(tx, co.id, 'PAY');
       return tx.supplierPayment.create({
         data: {
@@ -1044,6 +1142,25 @@ export class PurchaseAccountingService {
   }
 
   /** Gives the quantity back when a debit note is removed (the accounting engine refused it). */
+  /** A direct bill's goods can go back only if the bill really put them into stock (a warehouse and a stock entry). */
+  private async assertDirectGoodsCanGoBack(
+    tx: Tx,
+    pi: { id: string; warehouseId: string | null },
+    itemId: string,
+  ) {
+    const item = await tx.item.findUniqueOrThrow({ where: { id: itemId } });
+    if (item.itemType !== 'GOODS') throw invalid('Only goods can go back, not a service');
+    const put = pi.warehouseId
+      ? await tx.stockLedgerEntry.count({
+          where: { voucherType: 'PURCHASE_INVOICE', voucherId: pi.id, isReversal: false },
+        })
+      : 0;
+    if (!put)
+      throw invalid(
+        'This bill never put its goods into stock, so none can go back. Add its stock first (Inventory, older documents)',
+      );
+  }
+
   /** What can still go back on a receipt line: received, less returned, less other drafts (returns and notes). */
   private async receiptLineOpenToReturn(tx: Tx, prItemId: string): Promise<number> {
     const row = await tx.purchaseReceiptItem.findUniqueOrThrow({ where: { id: prItemId } });
@@ -1067,21 +1184,29 @@ export class PurchaseAccountingService {
   private async takeGoodsOut(tx: Tx, dn: { id: string; companyId: string; postingDate: Date }) {
     const lines = await tx.debitNoteItem.findMany({
       where: { debitNoteId: dn.id, goodsBackQty: { gt: 0 } },
-      include: { piItem: { include: { prItem: { include: { purchaseReceipt: true } } } } },
+      include: {
+        piItem: { include: { prItem: { include: { purchaseReceipt: true } }, purchaseInvoice: true } },
+      },
     });
     if (lines.length === 0) return;
     const settings = await tx.companySettings.findUnique({ where: { companyId: dn.companyId } });
+    const lotOf = (l: (typeof lines)[number]) => l.piItem.prItem?.lotNumber ?? l.piItem.lotNumber;
     for (const l of lines) {
       const prItem = l.piItem.prItem;
-      if (!prItem) continue;
-      const warehouseId = prItem.purchaseReceipt.warehouseId;
+      // A direct bill (no receipt) put its goods into the bill's own warehouse, so they leave from there.
+      const warehouseId = prItem
+        ? prItem.purchaseReceipt.warehouseId
+        : l.piItem.purchaseInvoice.warehouseId;
+      if (!warehouseId) throw conflict('This bill has no warehouse recorded, so its goods cannot be sent back');
       await lockStock(tx, dn.companyId, l.itemId, warehouseId);
-      const after = await tx.purchaseReceiptItem.update({
-        where: { id: prItem.id },
-        data: { returnedQty: { increment: l.goodsBackQty } },
-      });
-      if (Number(after.returnedQty) > Number(after.qty)) {
-        throw conflict('More goods are sent back than were received on that receipt line');
+      if (prItem) {
+        const after = await tx.purchaseReceiptItem.update({
+          where: { id: prItem.id },
+          data: { returnedQty: { increment: l.goodsBackQty } },
+        });
+        if (Number(after.returnedQty) > Number(after.qty)) {
+          throw conflict('More goods are sent back than were received on that receipt line');
+        }
       }
       const stock = await tx.stockLedgerEntry.aggregate({
         where: {
@@ -1089,7 +1214,7 @@ export class PurchaseAccountingService {
           itemId: l.itemId,
           warehouseId,
           uomId: l.uomId,
-          ...(prItem.lotNumber ? { lotNumber: prItem.lotNumber } : {}),
+          ...(lotOf(l) ? { lotNumber: lotOf(l) as string } : {}),
         },
         _sum: { qtyDelta: true },
       });
@@ -1105,7 +1230,7 @@ export class PurchaseAccountingService {
           itemId: l.itemId,
           warehouseId,
           uomId: l.uomId,
-          lotNumber: prItem.lotNumber ?? '',
+          lotNumber: lotOf(l) ?? '',
           voucherType: 'DEBIT_NOTE',
           voucherId: dn.id,
           qtyDelta: -Number(l.goodsBackQty),
@@ -1175,6 +1300,11 @@ export class PurchaseAccountingService {
       }
       // Give the quantity back to the receipt/delivery (or order) lines it was billed against.
       for (const l of inv.items) await this.giveBackBilledQty(tx, l);
+      if (inv.status === 'SUBMITTED') {
+        // Goods this bill put into stock leave again (refused if they were already sold or sent back).
+        const settings = await tx.companySettings.findUnique({ where: { companyId: inv.companyId } });
+        await reverseStock(tx, 'PURCHASE_INVOICE', inv.id, Boolean(settings?.negativeStockAllowed));
+      }
       const res = await tx.purchaseInvoice.update({
         where: { id },
         data: {

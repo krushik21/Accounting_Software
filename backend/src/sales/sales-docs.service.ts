@@ -1,8 +1,9 @@
 import { reverseStock } from '../common/stock-reversal.js';
-import { assertNotBefore } from '../common/date-order.js';
+import { assertNotBefore, assertNotFuture } from '../common/date-order.js';
 import { pageWhere, pageWindow, type DocPage, type DocPageQuery } from '../common/doc-page.js';
 import { lockStock } from '../common/stock-lock.js';
 import { firstStockShortage, shortageMessage } from '../common/stock-check.js';
+import { alreadyCountedMessage, directlyBilledQty } from '../common/invoice-stock.js';
 import { receiptQtyProblem } from '../common/tax/receipt-quantity.js';
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { AppError, ErrorCode } from '../common/error-codes.js';
@@ -58,6 +59,46 @@ export class SalesDocsService {
 
   // ---- Sales Orders ----
 
+  /**
+   * Order lines do not store what was sent back (the receipt / delivery line does). Add it to each line so
+   * the screen can tell "all billed" from "some still to bill" when part of the order went back.
+   */
+  private async withReturned<T extends { items: { id: string }[] }>(
+    orders: T[],
+  ): Promise<(T & { items: { id: string; returnedQty: number }[] })[]> {
+    const ids = orders.flatMap((o) => o.items.map((l) => l.id));
+    const sums = ids.length
+      ? await this.prisma.deliveryNoteItem.groupBy({
+          by: ['soItemId'],
+          where: { soItemId: { in: ids }, deliveryNote: { status: 'SUBMITTED' } },
+          _sum: { returnedQty: true },
+        })
+      : [];
+    const byLine = new Map(sums.map((r) => [r.soItemId as string, Number(r._sum.returnedQty ?? 0)]));
+    // Goods a bill / invoice made straight from the order already moved in stock: no receipt / delivery is needed for them.
+    const direct = ids.length
+      ? await this.prisma.salesInvoiceItem.groupBy({
+          by: ['soItemId'],
+          where: {
+            soItemId: { in: ids },
+            dlnItemId: null,
+            item: { itemType: 'GOODS' },
+            salesInvoice: { status: { notIn: ['CANCELLED', 'DELETED'] } },
+          },
+          _sum: { qty: true },
+        })
+      : [];
+    const directBy = new Map(direct.map((r) => [r.soItemId as string, Number(r._sum.qty ?? 0)]));
+    return orders.map((o) => ({
+      ...o,
+      items: o.items.map((l) => ({
+        ...l,
+        returnedQty: byLine.get(l.id) ?? 0,
+        directBilledQty: directBy.get(l.id) ?? 0,
+      })),
+    })) as never;
+  }
+
   /** One page of this list (the full list above stays for pick-lists). */
   async listPageOrders(q: DocPageQuery): Promise<DocPage<ReturnType<typeof serDoc>>> {
     const { page, pageSize, skip, take } = pageWindow(q);
@@ -72,7 +113,7 @@ export class SalesDocsService {
       }),
       this.prisma.salesOrder.count({ where }),
     ]);
-    return { docs: rows.map(serDoc), total, page, pageSize };
+    return { docs: (await this.withReturned(rows)).map(serDoc), total, page, pageSize };
   }
 
   async listOrders(partyId?: string) {
@@ -81,24 +122,34 @@ export class SalesDocsService {
       include: SO_INCLUDE,
       orderBy: { createdAt: 'desc' },
     });
-    return rows.map(serDoc);
+    return (await this.withReturned(rows)).map(serDoc);
   }
 
   async getOrder(id: string) {
     const row = await this.prisma.salesOrder.findUnique({ where: { id }, include: SO_INCLUDE });
     if (!row) throw notFound('Sales order');
-    return serDoc(row);
+    return serDoc((await this.withReturned([row]))[0]);
   }
 
-  async createOrder(actorId: string, dto: CreateSalesOrderDto) {
+  async createOrder(actorId: string, dto: CreateSalesOrderDto, editId?: string) {
     const co = await this.readyCompany();
     const created = await this.prisma.$transaction(async (tx) => {
+      if (editId) {
+        // Editing a draft: take its old lines away first, so the checks below do not count them twice.
+        const cur = await tx.salesOrder.findUnique({ where: { id: editId } });
+        if (!cur) throw notFound('Sales order');
+        if (cur.status !== 'DRAFT') throw conflict('Only a draft can be edited');
+        await tx.salesOrderItem.deleteMany({ where: { salesOrderId: editId } });
+      }
       await this.requireActiveCustomer(tx, dto.customerId);
       const lines = await this.buildLines(tx, dto.items);
       const totalAmount = lines.reduce((s, l) => s + l.amount, 0);
       await assertBooksOpen(tx, co.id, dto.orderDate, 'Sales order');
-      const code = await nextDocCode(tx, co.id, 'SO');
-      return tx.salesOrder.create({
+      assertNotFuture(dto.orderDate, 'Sales order');
+      const code = editId
+        ? (await tx.salesOrder.findUniqueOrThrow({ where: { id: editId } })).code
+        : await nextDocCode(tx, co.id, 'SO');
+      const args = {
         data: {
           companyId: co.id,
           code,
@@ -108,13 +159,20 @@ export class SalesDocsService {
           paymentTermsId: dto.paymentTermsId ?? null,
           totalAmount,
           notes: dto.notes ?? null,
-          createdById: actorId,
+          ...(editId ? {} : { createdById: actorId }),
           items: { create: lines },
         },
         include: SO_INCLUDE,
-      });
+      };
+      return editId
+        ? tx.salesOrder.update({ where: { id: editId }, ...args })
+        : tx.salesOrder.create(args);
     });
     return serDoc(created);
+  }
+  /** Saves a draft again with new values (same number). Only a draft can be edited. */
+  async updateOrder(actorId: string, id: string, dto: CreateSalesOrderDto) {
+    return this.createOrder(actorId, dto, id);
   }
 
   async submitOrder(id: string) {
@@ -206,9 +264,16 @@ export class SalesDocsService {
     return serDoc(row);
   }
 
-  async createDelivery(actorId: string, dto: CreateDeliveryNoteDto) {
+  async createDelivery(actorId: string, dto: CreateDeliveryNoteDto, editId?: string) {
     const co = await this.readyCompany();
     const created = await this.prisma.$transaction(async (tx) => {
+      if (editId) {
+        // Editing a draft: take its old lines away first, so the checks below do not count them twice.
+        const cur = await tx.deliveryNote.findUnique({ where: { id: editId } });
+        if (!cur) throw notFound('Delivery note');
+        if (cur.status !== 'DRAFT') throw conflict('Only a draft can be edited');
+        await tx.deliveryNoteItem.deleteMany({ where: { deliveryNoteId: editId } });
+      }
       await this.requireActiveCustomer(tx, dto.customerId);
       await this.requireActiveWarehouse(tx, dto.warehouseId);
       if (dto.salesOrderId) {
@@ -235,8 +300,11 @@ export class SalesDocsService {
         if (short) throw conflict(short);
       }
       await assertBooksOpen(tx, co.id, dto.deliveryDate, 'Delivery note');
-      const code = await nextDocCode(tx, co.id, 'DLN');
-      return tx.deliveryNote.create({
+      assertNotFuture(dto.deliveryDate, 'Delivery note');
+      const code = editId
+        ? (await tx.deliveryNote.findUniqueOrThrow({ where: { id: editId } })).code
+        : await nextDocCode(tx, co.id, 'DLN');
+      const args = {
         data: {
           companyId: co.id,
           code,
@@ -246,7 +314,7 @@ export class SalesDocsService {
           deliveryDate: new Date(dto.deliveryDate),
           totalAmount,
           notes: dto.notes ?? null,
-          createdById: actorId,
+          ...(editId ? {} : { createdById: actorId }),
           items: {
             create: lines.map((l, i) => ({
               ...l,
@@ -256,9 +324,16 @@ export class SalesDocsService {
           },
         },
         include: DLN_INCLUDE,
-      });
+      };
+      return editId
+        ? tx.deliveryNote.update({ where: { id: editId }, ...args })
+        : tx.deliveryNote.create(args);
     });
     return serDoc(created);
+  }
+  /** Saves a draft again with new values (same number). Only a draft can be edited. */
+  async updateDelivery(actorId: string, id: string, dto: CreateDeliveryNoteDto) {
+    return this.createDelivery(actorId, dto, id);
   }
 
   async submitDelivery(id: string) {
@@ -307,14 +382,20 @@ export class SalesDocsService {
             where: { id: line.soItemId },
             data: { deliveredQty: { increment: line.qty } },
           });
+          const byInvoice = await directlyBilledQty(tx, 'sales', line.soItemId);
           const problem = receiptQtyProblem({
             requested: Number(line.qty),
             ordered: Number(soLine.qty),
-            alreadyTaken: Number(soLine.deliveredQty) - Number(line.qty),
+            alreadyTaken: Number(soLine.deliveredQty) - Number(line.qty) + byInvoice,
             tolerancePercent: tolerance,
             verb: 'Delivering',
           });
-          if (problem) throw invalid(problem);
+          if (problem)
+            throw invalid(
+              byInvoice > 0
+                ? alreadyCountedMessage('sales', byInvoice, Number(soLine.qty) - (Number(soLine.deliveredQty) - Number(line.qty)) - byInvoice)
+                : problem,
+            );
         }
       }
       // a delivery may cover lines of several orders: refresh every order it touched
@@ -431,9 +512,16 @@ export class SalesDocsService {
     return serDoc(row);
   }
 
-  async createReturn(actorId: string, dto: CreateSalesReturnDto) {
+  async createReturn(actorId: string, dto: CreateSalesReturnDto, editId?: string) {
     const co = await this.readyCompany();
     const created = await this.prisma.$transaction(async (tx) => {
+      if (editId) {
+        // Editing a draft: take its old lines away first, so the checks below do not count them twice.
+        const cur = await tx.salesReturn.findUnique({ where: { id: editId } });
+        if (!cur) throw notFound('Sales return');
+        if (cur.status !== 'DRAFT') throw conflict('Only a draft can be edited');
+        await tx.salesReturnItem.deleteMany({ where: { salesReturnId: editId } });
+      }
       const dln = await tx.deliveryNote.findUnique({
         where: { id: dto.deliveryNoteId },
         include: { items: true },
@@ -494,8 +582,11 @@ export class SalesDocsService {
       }
       const totalAmount = lines.reduce((s, l) => s + l.amount, 0);
       await assertBooksOpen(tx, co.id, dto.returnDate, 'Sales return');
-      const code = await nextDocCode(tx, co.id, 'SRET');
-      return tx.salesReturn.create({
+      assertNotFuture(dto.returnDate, 'Sales return');
+      const code = editId
+        ? (await tx.salesReturn.findUniqueOrThrow({ where: { id: editId } })).code
+        : await nextDocCode(tx, co.id, 'SRET');
+      const args = {
         data: {
           companyId: co.id,
           code,
@@ -504,13 +595,20 @@ export class SalesDocsService {
           returnDate: new Date(dto.returnDate),
           reason: dto.reason ?? null,
           totalAmount,
-          createdById: actorId,
+          ...(editId ? {} : { createdById: actorId }),
           items: { create: lines },
         },
         include: SRET_INCLUDE,
-      });
+      };
+      return editId
+        ? tx.salesReturn.update({ where: { id: editId }, ...args })
+        : tx.salesReturn.create(args);
     });
     return serDoc(created);
+  }
+  /** Saves a draft again with new values (same number). Only a draft can be edited. */
+  async updateReturn(actorId: string, id: string, dto: CreateSalesReturnDto) {
+    return this.createReturn(actorId, dto, id);
   }
 
   async submitReturn(id: string) {
@@ -692,14 +790,25 @@ export class SalesDocsService {
         where: { soItemId: l.soItemId, deliveryNote: { status: 'DRAFT' } },
       });
       const sameRequest = taken.get(l.soItemId) ?? 0;
+      const byInvoice = await directlyBilledQty(tx, 'sales', l.soItemId);
       const problem = receiptQtyProblem({
         requested: l.qty,
         ordered: Number(soLine.qty),
-        alreadyTaken: Number(soLine.deliveredQty) + Number(drafts._sum.qty ?? 0) + sameRequest,
+        alreadyTaken:
+          Number(soLine.deliveredQty) + Number(drafts._sum.qty ?? 0) + sameRequest + byInvoice,
         tolerancePercent,
         verb: 'Delivering',
       });
-      if (problem) throw invalid(problem);
+      if (problem)
+        throw invalid(
+          byInvoice > 0
+            ? alreadyCountedMessage(
+                'sales',
+                byInvoice,
+                Number(soLine.qty) - Number(soLine.deliveredQty) - Number(drafts._sum.qty ?? 0) - sameRequest - byInvoice,
+              )
+            : problem,
+        );
       taken.set(l.soItemId, sameRequest + l.qty);
     }
   }

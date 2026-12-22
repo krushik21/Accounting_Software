@@ -1259,7 +1259,8 @@ export interface paths {
     };
     /** Get one purchase order by id */
     get: operations['PurchaseOrdersController_get'];
-    put?: never;
+    /** Edit a draft purchase order: send the whole document again; it keeps its number. Only a draft can be edited */
+    put: operations['PurchaseOrdersController_update'];
     post?: never;
     /** Delete a draft purchase order (the number is not reused) */
     delete: operations['PurchaseOrdersController_delete'];
@@ -1346,7 +1347,8 @@ export interface paths {
     };
     /** Get one purchase receipt by id */
     get: operations['PurchaseReceiptsController_get'];
-    put?: never;
+    /** Edit a draft purchase receipt: send the whole document again; it keeps its number. Only a draft can be edited */
+    put: operations['PurchaseReceiptsController_update'];
     post?: never;
     /** Delete a draft purchase receipt (the number is not reused) */
     delete: operations['PurchaseReceiptsController_delete'];
@@ -1433,7 +1435,8 @@ export interface paths {
     };
     /** Get one purchase return by id */
     get: operations['PurchaseReturnsController_get'];
-    put?: never;
+    /** Edit a draft purchase return: send the whole document again; it keeps its number. Only a draft can be edited */
+    put: operations['PurchaseReturnsController_update'];
     post?: never;
     /** Delete a draft purchase return (the number is not reused) */
     delete: operations['PurchaseReturnsController_delete'];
@@ -1539,6 +1542,40 @@ export interface paths {
     get: operations['PurchaseInvoicesController_listPageOf'];
     put?: never;
     post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/purchase-invoices/without-stock': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Older bills with goods but no receipt and no stock entry: they never added their goods to stock */
+    get: operations['PurchaseInvoicesController_withoutStock'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/purchase-invoices/{id}/add-stock': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Record the goods of an older bill in stock now, in the chosen warehouse (once) */
+    post: operations['PurchaseInvoicesController_addStock'];
     delete?: never;
     options?: never;
     head?: never;
@@ -1882,7 +1919,8 @@ export interface paths {
     };
     /** Get one sales order by id */
     get: operations['SalesOrdersController_get'];
-    put?: never;
+    /** Edit a draft sales order: send the whole document again; it keeps its number. Only a draft can be edited */
+    put: operations['SalesOrdersController_update'];
     post?: never;
     /** Delete a draft sales order (the number is not reused) */
     delete: operations['SalesOrdersController_delete'];
@@ -1969,7 +2007,8 @@ export interface paths {
     };
     /** Get one delivery note by id */
     get: operations['DeliveryNotesController_get'];
-    put?: never;
+    /** Edit a draft delivery note: send the whole document again; it keeps its number. Only a draft can be edited */
+    put: operations['DeliveryNotesController_update'];
     post?: never;
     /** Delete a draft delivery note (the number is not reused) */
     delete: operations['DeliveryNotesController_delete'];
@@ -2056,7 +2095,8 @@ export interface paths {
     };
     /** Get one sales return by id */
     get: operations['SalesReturnsController_get'];
-    put?: never;
+    /** Edit a draft sales return: send the whole document again; it keeps its number. Only a draft can be edited */
+    put: operations['SalesReturnsController_update'];
     post?: never;
     /** Delete a draft sales return (the number is not reused) */
     delete: operations['SalesReturnsController_delete'];
@@ -2128,6 +2168,40 @@ export interface paths {
     get: operations['SalesInvoicesController_listPageOf'];
     put?: never;
     post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/sales-invoices/without-stock': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Older invoices with goods but no delivery note and no stock entry: they never took their goods out of stock */
+    get: operations['SalesInvoicesController_withoutStock'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/sales-invoices/{id}/take-stock': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Take the goods of an older invoice out of stock now, from the chosen warehouse (once) */
+    post: operations['SalesInvoicesController_takeStock'];
     delete?: never;
     options?: never;
     head?: never;
@@ -3595,6 +3669,10 @@ export interface components {
       reason?: string | null;
       items: components['schemas']['PurchaseReturnLineDto'][];
     };
+    PostInvoiceStockDto: {
+      /** @description The warehouse the goods went into / came out of */
+      warehouseId: string;
+    };
     PurchaseInvoiceLineDto: {
       itemId: string;
       uomId: string;
@@ -3606,9 +3684,16 @@ export interface components {
       prItemId?: string | null;
       /** @description false = input tax credit not claimed on this line. Default: from the item (s.17(5) flag). */
       itcEligible?: boolean;
+      /**
+       * @description Only for a line with no receipt / delivery: the lot that goes into / out of stock
+       * @example LOT-001
+       */
+      lotNumber?: string | null;
     };
     CreatePurchaseInvoiceDto: {
       supplierId: string;
+      /** @description Required when some goods lines have no receipt / delivery note: the document moves their stock itself */
+      warehouseId?: string | null;
       purchaseOrderId?: string | null;
       purchaseReceiptId?: string | null;
       /** @example RT/2026/001 */
@@ -3743,9 +3828,16 @@ export interface components {
       rate: number;
       soItemId?: string | null;
       dlnItemId?: string | null;
+      /**
+       * @description Only for a line with no receipt / delivery: the lot that goes into / out of stock
+       * @example LOT-001
+       */
+      lotNumber?: string | null;
     };
     CreateSalesInvoiceDto: {
       customerId: string;
+      /** @description Required when some goods lines have no receipt / delivery note: the document moves their stock itself */
+      warehouseId?: string | null;
       salesOrderId?: string | null;
       deliveryNoteId?: string | null;
       /** @example 2026-12-16 */
@@ -9270,6 +9362,73 @@ export interface operations {
       };
     };
   };
+  PurchaseOrdersController_update: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CreatePurchaseOrderDto'];
+      };
+    };
+    responses: {
+      /** @description Draft purchase order saved */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @example true */
+            success?: boolean;
+            data?: unknown;
+            meta?: components['schemas']['MetaDoc'];
+          };
+        };
+      };
+      /** @description The request body or a parameter is not valid */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Not logged in, or the access token has expired or was revoked */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Purchase order not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Only a draft can be edited */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+    };
+  };
   PurchaseOrdersController_delete: {
     parameters: {
       query?: never;
@@ -9663,6 +9822,73 @@ export interface operations {
       };
     };
   };
+  PurchaseReceiptsController_update: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CreatePurchaseReceiptDto'];
+      };
+    };
+    responses: {
+      /** @description Draft purchase receipt saved */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @example true */
+            success?: boolean;
+            data?: unknown;
+            meta?: components['schemas']['MetaDoc'];
+          };
+        };
+      };
+      /** @description The request body or a parameter is not valid */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Not logged in, or the access token has expired or was revoked */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Purchase receipt not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Only a draft can be edited */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+    };
+  };
   PurchaseReceiptsController_delete: {
     parameters: {
       query?: never;
@@ -10038,6 +10264,73 @@ export interface operations {
       };
       /** @description Purchase return not found */
       404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+    };
+  };
+  PurchaseReturnsController_update: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CreatePurchaseReturnDto'];
+      };
+    };
+    responses: {
+      /** @description Draft purchase return saved */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @example true */
+            success?: boolean;
+            data?: unknown;
+            meta?: components['schemas']['MetaDoc'];
+          };
+        };
+      };
+      /** @description The request body or a parameter is not valid */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Not logged in, or the access token has expired or was revoked */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Purchase return not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Only a draft can be edited */
+      409: {
         headers: {
           [name: string]: unknown;
         };
@@ -10465,6 +10758,107 @@ export interface operations {
       };
       /** @description Not logged in, or the access token has expired or was revoked */
       401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+    };
+  };
+  PurchaseInvoicesController_withoutStock: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Bills that need their stock recorded */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @example true */
+            success?: boolean;
+            data?: unknown;
+            meta?: components['schemas']['MetaDoc'];
+          };
+        };
+      };
+      /** @description Not logged in, or the access token has expired or was revoked */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+    };
+  };
+  PurchaseInvoicesController_addStock: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PostInvoiceStockDto'];
+      };
+    };
+    responses: {
+      /** @description Purchase invoice */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @example true */
+            success?: boolean;
+            data?: unknown;
+            meta?: components['schemas']['MetaDoc'];
+          };
+        };
+      };
+      /** @description The request body or a parameter is not valid */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Not logged in, or the access token has expired or was revoked */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Purchase invoice not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Not submitted, or its stock was already recorded */
+      409: {
         headers: {
           [name: string]: unknown;
         };
@@ -11885,6 +12279,73 @@ export interface operations {
       };
     };
   };
+  SalesOrdersController_update: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CreateSalesOrderDto'];
+      };
+    };
+    responses: {
+      /** @description Draft sales order saved */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @example true */
+            success?: boolean;
+            data?: unknown;
+            meta?: components['schemas']['MetaDoc'];
+          };
+        };
+      };
+      /** @description The request body or a parameter is not valid */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Not logged in, or the access token has expired or was revoked */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Sales order not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Only a draft can be edited */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+    };
+  };
   SalesOrdersController_delete: {
     parameters: {
       query?: never;
@@ -12263,6 +12724,73 @@ export interface operations {
       };
       /** @description Delivery note not found */
       404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+    };
+  };
+  DeliveryNotesController_update: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CreateDeliveryNoteDto'];
+      };
+    };
+    responses: {
+      /** @description Draft delivery note saved */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @example true */
+            success?: boolean;
+            data?: unknown;
+            meta?: components['schemas']['MetaDoc'];
+          };
+        };
+      };
+      /** @description The request body or a parameter is not valid */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Not logged in, or the access token has expired or was revoked */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Delivery note not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Only a draft can be edited */
+      409: {
         headers: {
           [name: string]: unknown;
         };
@@ -12656,6 +13184,73 @@ export interface operations {
       };
     };
   };
+  SalesReturnsController_update: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CreateSalesReturnDto'];
+      };
+    };
+    responses: {
+      /** @description Draft sales return saved */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @example true */
+            success?: boolean;
+            data?: unknown;
+            meta?: components['schemas']['MetaDoc'];
+          };
+        };
+      };
+      /** @description The request body or a parameter is not valid */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Not logged in, or the access token has expired or was revoked */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Sales return not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Only a draft can be edited */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+    };
+  };
   SalesReturnsController_delete: {
     parameters: {
       query?: never;
@@ -12980,6 +13575,107 @@ export interface operations {
       };
       /** @description Not logged in, or the access token has expired or was revoked */
       401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+    };
+  };
+  SalesInvoicesController_withoutStock: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Invoices that need their stock recorded */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @example true */
+            success?: boolean;
+            data?: unknown;
+            meta?: components['schemas']['MetaDoc'];
+          };
+        };
+      };
+      /** @description Not logged in, or the access token has expired or was revoked */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+    };
+  };
+  SalesInvoicesController_takeStock: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PostInvoiceStockDto'];
+      };
+    };
+    responses: {
+      /** @description Sales invoice */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @example true */
+            success?: boolean;
+            data?: unknown;
+            meta?: components['schemas']['MetaDoc'];
+          };
+        };
+      };
+      /** @description The request body or a parameter is not valid */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Not logged in, or the access token has expired or was revoked */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Sales invoice not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Not submitted, its stock was already recorded, or not enough stock */
+      409: {
         headers: {
           [name: string]: unknown;
         };

@@ -30,6 +30,10 @@ export const tradeApi = {
   create(kind: Pick<DocKind, 'path'>, body: Record<string, unknown>) {
     return unwrapApiResponse<TradeDoc>(browserApiClient.post(base(kind), body));
   },
+  /** Save a draft again with new values (same number). */
+  update(kind: Pick<DocKind, 'path'>, id: string, body: Record<string, unknown>) {
+    return unwrapApiResponse<TradeDoc>(browserApiClient.put(`${base(kind)}/${id}`, body));
+  },
   submit(kind: Pick<DocKind, 'path'>, id: string) {
     return unwrapApiResponse<TradeDoc>(browserApiClient.post(`${base(kind)}/${id}/submit`));
   },

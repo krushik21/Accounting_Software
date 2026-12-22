@@ -50,6 +50,11 @@ export function pendingQty(line: DocLine, field: keyof DocLine): number {
   return qtyRound(num(line.qty) - num(line[field] as number | string | undefined));
 }
 
+/** What a receipt / delivery can still take from an order line: not received yet, and not already moved by a direct bill / invoice. */
+export function receivableQty(line: DocLine, field: keyof DocLine): number {
+  return Math.max(0, qtyRound(pendingQty(line, field) - num(line.directBilledQty)));
+}
+
 export function isPositiveQty(text: string): boolean {
   return /^\d{1,11}(\.\d{1,3})?$/.test(text.trim()) && Number(text) > 0;
 }
@@ -148,4 +153,12 @@ export function returnableQty(line: DocLine): number {
 /** True when a receipt / delivery still has goods that a return can take (unbilled and not yet returned). */
 export function hasReturnable(d: TradeDoc): boolean {
   return (d.items ?? []).some((l) => returnableQty(l) > 0);
+}
+
+/** How much of a receipt / delivery went back by returns or by notes with goods ticked. */
+export function returnState(d: TradeDoc): 'none' | 'partly' | 'returned' {
+  const lines = d.items ?? [];
+  const returned = lines.reduce((n, l) => n + num(l.returnedQty), 0);
+  if (returned <= 0) return 'none';
+  return lines.every((l) => num(l.returnedQty) >= num(l.qty)) ? 'returned' : 'partly';
 }
