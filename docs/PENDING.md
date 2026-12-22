@@ -9,9 +9,11 @@ Newest first. Move an item out when it is built and merged.
    GST / TDS figures); step 3 payments (bank and TDS details).
 2. ~~Direct bill / invoice moves stock~~ — built 2026-12-22 (section 1). The double-count gap (receiving the same order after a direct bill) is blocked too.
 3. **Per-company HSN/SAC list.** Today one shared list for all companies (ADR-018). Decide: keep shared (recommended) or per company.
-4. **Create the company's ERPNext site automatically** (Option A: operations run `bench new-site` and make the key; Option B: a provisioning helper on the ERPNext host).
-   Also: second "connection" page after create, with a "Waiting for ERPNext connection" state, a "Finish setup" action in the picker and a progress screen that
-   ends on the dashboard. See `docs/DEVELOPMENT/PLAN_COMPANY_OWN_ERPNEXT_SITE.md` section 8.
+4. **Company setup flow: save first, connect after** (owner confirmed 2026-12-22; build started). The admin fills the company details and the ERPNext site name, the company is saved
+   as "Waiting for ERPNext connection", then a connection page has the ERPNext address, an "Open ERPNext" button and fields for the key and secret (with Test connection). A "Finish setup"
+   action shows in the company picker, and a progress screen runs the setup and ends on the dashboard. Setup starts only after the key is saved. **Still undecided: who makes the ERPNext site
+   itself.** Option A (building now): operations run the existing script. Option B (later): a helper on the ERPNext server makes the site, and could make the key too.
+   See `docs/DEVELOPMENT/PLAN_COMPANY_OWN_ERPNEXT_SITE.md` section 8.
 5. **Who runs per-company ERPNext backups and upgrades** (operations question, still open).
 6. **Advance payments** (section 0).
 7. **Using credit with a party** against the next bill or payment (needs a matching ERPNext payment entry).
@@ -20,7 +22,17 @@ Newest first. Move an item out when it is built and merged.
 10. **Not yet seen in a browser:** Change Key card on the company page, adding an item in a new company (HSN code and item created on that company's own site), the Unpaid / Partially paid / Paid badge.
 11. **Old company TST** (test) still has its ERPNext company on the shared site; can be dropped and recreated.
 12. **Dependabot PRs** #96 to #105, #22 waiting; #21 and #23 are blocked for an unknown reason.
-13. Other: roles, e-invoice, data import, stock valuation, Playwright tests, frontend CI, stale `docs/HANDOVER.md`.
+13. Other: roles (a client's staff logins with limited rights; to be defined), e-invoice, stock valuation, Playwright tests, frontend CI, stale `docs/HANDOVER.md`.
+14. **"Finish business setup" step in the company wizard** (owner said "ok add", 2026-12-22; build started). After the connection finishes, ask only what cannot be guessed: the bank account
+    (name, number, IFSC), default payment terms (Net 30 pre-filled) and the default customer group (pre-selected). Then do the rest by itself: import ERPNext's default groups, territories and
+    units, link the payment modes to the bank ledger, run the readiness check and mark the company ready, so the Accounting Readiness card is green on arrival. Why: a new company starts with
+    several readiness items missing, and some actions fail until Default Masters is filled (for example, creating a customer is refused when no default customer group is set).
+    Not checked yet: which items a brand-new company starts green.
+15. **Opening balances and data import for clients who are not starting fresh** (raised 2026-12-22; options discussed, nothing decided or built). The 14 Dec decision "every company starts fresh"
+    (Q-018, REQ-COM-005) does not fit software given to many clients, so Q-018 is reopened. Options for how much of the old books comes over: A dues only; B open items (dues bill by bill, stock,
+    bank and cash, one balancing entry), recommended; C full trial balance when the client's CA supplies one; D full history, not recommended. Also how data goes in (typed screens, spreadsheet
+    upload with a preview, recommended; Tally file import later) and advice to start on 1 April. Idea for dues: an "opening bill / opening invoice" with no items, GST, TDS or stock, shown in
+    Money to receive / to pay and paid on the normal payment screen. See `docs/ACCOUNTING_INFO/11-opening-balances.md`; CA questions 28 to 31.
 
 ## 0. Advance payments (discussed 2026-12-22, to be designed as its own piece)
 

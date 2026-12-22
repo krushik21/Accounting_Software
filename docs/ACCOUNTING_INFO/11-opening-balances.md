@@ -1,0 +1,39 @@
+# Opening balances: bringing a client over from other software
+
+## What it is, in everyday words
+The day a business starts using the app it is not starting from zero. Customers already owe it money, it already owes suppliers, there is cloth on the shelves and money in the bank. Those amounts on day one are the **opening balances**. If they are not entered, every customer and supplier shows zero in the app and the app's books do not match the old ones.
+
+Two words you will meet:
+- **Bill-wise** means the dues are entered one unpaid bill at a time (number, date, amount), not as one total per party. Bill-wise is what lets the app age the dues, match a payment to the right bill and apply the 45-day MSME rule.
+- **Trial balance** is a list of every ledger (bank, capital, loans, GST, customers, suppliers...) with its balance on one date. Its debits and credits are equal. A client's CA can print it from the old software.
+
+## Why a business cares
+- To collect from the right customers and pay the right suppliers from day one.
+- The "Money to receive / to pay" report and the party balances are wrong without them.
+- The balance sheet and the audit have to continue from the old books.
+- Some limits run over a whole financial year, for example TDS on purchases of goods (section 194Q, see [04-tds.md](04-tds.md)). A client who starts mid-year has already bought from suppliers earlier in the year. Starting on **1 April** avoids this, and it also means there is no "profit so far" to carry over.
+
+## What the app does today
+**Nothing.** Owner decision of 14 Dec 2026 (Q-018, REQ-COM-005): the books start fresh from a chosen date and there are no opening balances. The only related setting is the books start date, fixed when the company is created. Stock also starts at zero: only a receipt, or a bill / invoice made straight from an order, puts goods in.
+
+On 22 Dec 2026 the owner said the software goes to many clients and not all of them start fresh, so Q-018 is reopened. Nothing is decided or built yet.
+
+## How much of the old books could come over (options, not decided)
+| Level | What comes over | Catch |
+|---|---|---|
+| A. Dues only | Who owes the client and who the client owes | No proper balance sheet; stock and bank are typed in by hand |
+| B. Open items (recommended) | Dues bill by bill, stock, bank and cash, and one balancing entry so the books tally | Old history stays in the old software |
+| C. Full trial balance | B plus every other ledger (capital, loans, GST, TDS), and the profit so far if the client starts mid-year | Needs the client's CA to supply a trial balance; the most work |
+| D. Full history | Every old invoice and payment | Huge effort and easy to get wrong; not recommended |
+
+How the data could go in: typed on screens (fine for a few dozen parties), a spreadsheet upload with a preview that shows errors before anything is saved (recommended), or reading a Tally file (the most work; later, only if many clients use Tally).
+
+## Idea for the dues: an opening bill / opening invoice
+Each old unpaid item becomes one document with party, number, date, due date and amount, and **no items, no GST, no TDS and no stock**. It shows in Money to receive / to pay and is settled on the normal payment screen. In ERPNext it would go in as an opening entry, not as a normal invoice, so GST and TDS are not worked out again. A party can be on either side (for example a customer we owe an advance to).
+
+**Why not just enter old bills as normal bills?** GST and TDS would be worked out again on documents the old software already reported, and the app's GST summaries are built from submitted documents, so they would count them a second time (not tested).
+
+ERPNext has its own tools for opening entries (an opening-invoice tool and a journal entry marked "is opening"). That is general knowledge of ERPNext and **has not been tried through our wrapper**: test on a real ERPNext before building on it.
+
+## Confirm with your CA
+See [CA_QUESTIONS.md](CA_QUESTIONS.md) questions 28 to 31: yearly TDS limits for a client who switches mid-year, old bills entered as normal documents, the value of opening stock while stock is kept out of the accounts, and opening GST credit and TDS balances. Everything on this page about tax limits comes from secondary sources and is unconfirmed.

@@ -91,7 +91,7 @@ Automatic site creation (we run `bench new-site` ourselves) is **not** in this P
 - Handling secrets: must follow section 3.1 exactly (encrypted, wrapper only, never logged).
 - Per-site cost: each site adds its own database and takes minutes for first-time setup.
 
-## 8. PENDING DECISION (recorded 2026-12-22, owner has not decided yet): how the site and its key come to exist
+## 8. How the site and its key come to exist (flow confirmed 2026-12-22 in section 8.1; who makes the site is still open)
 
 **Fact (web search, not tested on our server):** self-hosted ERPNext has no web call that creates a site. A site is made by a server command (`bench new-site`). The setup wizard *is* a web call and the wrapper already runs it, but only on an existing site with a key. So the chain is: site (server command) → key → wizard (web call) → company.
 
@@ -104,3 +104,20 @@ Automatic site creation (we run `bench new-site` ourselves) is **not** in this P
 - **Option B, automatic:** a small provisioning helper on the ERPNext server (the only thing allowed to run `bench new-site`, install ERPNext + India Compliance and generate the key; holds the database root password; reachable only by the wrapper with its signed service token) returns the key to the wrapper, which stores it encrypted and runs the wizard. The admin fills one form and sees a progress screen; no key page. Keep an "I already have a site" paste path. Needs a production hosting design; in development it would drive the Docker setup. A site takes a minute or two to create, first-time setup a few more.
 
 **Not decided:** A or B; whether the connection moves out of the create form into a second page (flow above); where the helper runs in production; who runs backups and upgrades per site.
+
+### 8.1 Flow the owner confirmed in discussion (2026-12-22): save first, connect after
+
+1. **Create company** (admin): the company details and the ERPNext site name. The company is saved at once as "Waiting for ERPNext connection"; nothing is sent to ERPNext yet.
+2. **The ERPNext site is made** by operations with the existing script (Option A, built first), using that site name. Later a helper (Option B) can do this step and could also make the key; the paste path
+   would then stay only for clients who bring their own ERPNext.
+3. **Connection page** (admin): the ERPNext address, an "Open ERPNext" button (opens the site; to check whether it can open the page with Generate Keys directly), fields for the key and secret, and Test
+   connection. The company picker shows "Finish setup" until this is done.
+4. **Setup runs by itself** once the key is saved: key stored encrypted in the wrapper, ERPNext first-time setup, the company with the India chart of accounts, the April–March year, the address with
+   GSTIN and the TDS Receivable ledger. A progress screen ends on the dashboard.
+5. **Finish business setup** (admin, `docs/PENDING.md` item 14): bank account, default payment terms, default customer group. The rest of Default Masters (import defaults, payment modes, readiness) runs by
+   itself so the Accounting Readiness card is green on arrival.
+
+**Built before this change:** the key stored encrypted, Test connection, Change Key, the background ERPNext company setup. **Changed by this flow:** the company can be saved before the connection exists (until now
+nothing was saved unless the test passed), the waiting state, the connection page, "Finish setup" in the picker, the progress screen, the business-setup step.
+
+**Still undecided:** who makes the site (Option A by hand, or B a helper); where the helper would run in production; who runs backups and upgrades per site (`docs/PENDING.md` item 5).
