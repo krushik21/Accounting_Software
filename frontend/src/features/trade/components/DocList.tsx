@@ -19,11 +19,13 @@ import { ApiClientError } from '@/services/api/api-error';
 import type { DocKind } from '../config';
 import { useCancelDoc, useDeleteDoc, useDocPage, useRetryDoc, useSubmitDoc } from '../hooks';
 import {
+  billingState,
   canDeleteDraft,
   docAmount,
   docDate,
   draftIsInAccounting,
   draftNeedsAccounting,
+  isLive,
   partyOf,
 } from '../lib';
 import type { TradeDoc } from '../types';
@@ -105,6 +107,20 @@ export function DocList({ kind }: { kind: DocKind }) {
           <StatusBadge status={row.original.status} />
           {kind.syncs && row.original.syncStatus && row.original.status !== 'DRAFT' ? (
             <StatusBadge status={row.original.syncStatus} />
+          ) : null}
+          {(kind.key === 'order' || kind.key === 'movement') &&
+          isLive(row.original) &&
+          row.original.status !== 'DRAFT' &&
+          billingState(row.original) !== 'none' ? (
+            <span
+              className={`rounded-full border px-2 py-0.5 text-xs font-medium whitespace-nowrap ${
+                billingState(row.original) === 'billed'
+                  ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                  : 'border-amber-200 bg-amber-50 text-amber-700'
+              }`}
+            >
+              {billingState(row.original) === 'billed' ? 'Billed' : 'Partly billed'}
+            </span>
           ) : null}
         </div>
       ),

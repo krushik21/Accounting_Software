@@ -728,4 +728,34 @@ describe.skipIf(!DB)('Sales (e2e, real database)', () => {
     await get('/api/sales-orders/page?pageSize=500').expect(400);
     await get('/api/sales-orders/page?status=DELETED').expect(400);
   });
+
+  it('counts an invoice on the delivery and on its sales order together, so the same goods cannot be invoiced twice', async () => {
+    const so = await post('/api/sales-orders', {
+      customerId, orderDate: '2026-12-16', items: [{ itemId, uomId, qty: 10, rate: 400 }],
+    }).expect(201);
+    const soId = so.body.data.id as string;
+    const soItemId = so.body.data.items[0].id as string;
+    await post(`/api/sales-orders/${soId}/submit`).expect(200);
+    const dln = await post('/api/delivery-notes', {
+      customerId, salesOrderId: soId, warehouseId, deliveryDate: '2026-12-16',
+      items: [{ itemId, soItemId, uomId, qty: 10, rate: 400 }],
+    }).expect(201);
+    const dlnItemId = dln.body.data.items[0].id as string;
+    await post(`/api/delivery-notes/${dln.body.data.id}/submit`).expect(200);
+    const invoice = (items: object[]) =>
+      post('/api/sales-invoices', { customerId, postingDate: '2026-12-16', items });
+    const remove = (id: string) =>
+      http().delete(`/api/sales-invoices/${id}`).set('Authorization', auth);
+
+    const viaDelivery = await invoice([{ itemId, dlnItemId, uomId, qty: 6, rate: 400 }]).expect(201);
+    await invoice([{ itemId, soItemId, uomId, qty: 5, rate: 400 }]).expect(400);
+    const viaOrder = await invoice([{ itemId, soItemId, uomId, qty: 4, rate: 400 }]).expect(201);
+    await invoice([{ itemId, dlnItemId, uomId, qty: 1, rate: 400 }]).expect(400);
+    // an order with an invoice (even a draft) cannot be cancelled
+    await post(`/api/sales-orders/${soId}/cancel`, { reason: 'Changed my mind' }).expect(409);
+
+    await remove(viaDelivery.body.data.id).expect(200);
+    await invoice([{ itemId, dlnItemId, uomId, qty: 6, rate: 400 }]).expect(201);
+    await remove(viaOrder.body.data.id).expect(200);
+  });
 });

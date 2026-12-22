@@ -58,6 +58,15 @@ export function isRate(text: string): boolean {
   return /^\d{1,11}(\.\d{1,2})?$/.test(text.trim());
 }
 
+/** How far an order / receipt / delivery has been billed: nothing yet, some of it, or all of it. */
+export function billingState(d: TradeDoc): 'none' | 'partly' | 'billed' {
+  const lines = d.items ?? [];
+  if (!lines.length) return 'none';
+  const billed = lines.reduce((s, l) => s + num(l.billedQty), 0);
+  if (billed <= 0) return 'none';
+  return lines.every((l) => pendingQty(l, 'billedQty') <= 0) ? 'billed' : 'partly';
+}
+
 /** True when some line still has quantity that no bill / invoice (even a draft) has taken. */
 export function hasUnbilled(d: TradeDoc): boolean {
   return (d.items ?? []).some((l) => pendingQty(l, 'billedQty') > 0);
