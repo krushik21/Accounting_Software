@@ -15,7 +15,7 @@ import { scrollToFirstProblem } from '@/lib/form-errors';
 import { toast } from '@/lib/toast';
 import { ApiClientError } from '@/services/api/api-error';
 import { KINDS, type DocKind } from '../config';
-import { useCreateDoc } from '../hooks';
+import { useSaveDoc } from '../hooks';
 import { billableQty, docDate, hasUnbilled, isLive, num, pendingQty, todayIso } from '../lib';
 import { stockOf, useLookups, useSourceDocs, useStockBalance } from '../lookups';
 import type { DocLine, TradeDoc } from '../types';
@@ -34,10 +34,13 @@ export function BasicDocForm({
   kind,
   open,
   onClose,
+  editing,
 }: {
   kind: DocKind;
   open: boolean;
   onClose: () => void;
+  /** A draft being corrected: the form starts with its values and saves over it. */
+  editing?: TradeDoc;
 }) {
   const side = kind.side;
   const purchase = side === 'purchase';
@@ -48,7 +51,7 @@ export function BasicDocForm({
   const moveKind = KINDS[side].find((k) => k.key === 'movement')!;
   const orderKind = KINDS[side].find((k) => k.key === 'order')!;
   const lk = useLookups(side, purchase && isInvoice);
-  const create = useCreateDoc(kind);
+  const create = useSaveDoc(kind, editing?.id);
   // Sales orders show stock as a hint; deliveries must not ask for more than the warehouse holds.
   const showStock = !purchase && (isOrder || isMove);
   const stockRows = useStockBalance(showStock).data ?? [];
@@ -56,23 +59,43 @@ export function BasicDocForm({
   const [dirty, setDirty] = useState(false);
   const [err, setErr] = useState<Record<string, string>>({});
   const [serverError, setServerError] = useState<ApiClientError | null>(null);
+  const e0 = editing as (TradeDoc & Record<string, unknown>) | undefined;
   const [f, setF] = useState({
-    partyId: '',
-    date: todayIso(),
-    expectedDate: '',
+    partyId: (e0?.supplier ?? e0?.customer)?.id ?? '',
+    date: e0 ? String(docDate(e0, kind) ?? todayIso()).slice(0, 10) : todayIso(),
+    expectedDate: e0 ? String(e0.expectedDate ?? '').slice(0, 10) : '',
     billNo: '',
     billDate: todayIso(),
-    termsId: '',
-    warehouseId: '',
-    challan: '',
-    notes: '',
-    orderIds: [] as string[],
+    termsId: e0?.paymentTerms?.id ?? '',
+    warehouseId: e0?.warehouse?.id ?? '',
+    challan: e0 ? String(e0.supplierChallanNo ?? '') : '',
+    notes: e0?.notes ?? '',
+    orderIds: e0
+      ? ([purchase ? e0.purchaseOrderId : e0.salesOrderId].filter(Boolean) as string[])
+      : [],
     moveIds: [] as string[],
     applyTds: false,
     tdsCategoryId: '',
     reverseCharge: false,
   });
-  const [lines, setLines] = useState<FormLine[]>([blankLine()]);
+  const [lines, setLines] = useState<FormLine[]>(
+    editing?.items?.length
+      ? editing.items.map((l): FormLine => {
+          const r = l as unknown as Record<string, string | null | undefined>;
+          const links: Record<string, string> = {};
+          for (const k of ['poItemId', 'soItemId']) if (r[k]) links[k] = r[k] as string;
+          return {
+            key: newKey(),
+            itemId: l.itemId,
+            uomId: l.uomId,
+            qty: String(num(l.qty)),
+            rate: String(num(l.rate)),
+            lotNumber: l.lotNumber ?? '',
+            links,
+          };
+        })
+      : [blankLine()],
+  );
   // Orders and receipts / deliveries load only once a party is chosen, and show only that party's.
   const orders = useSourceDocs(side, 'order', !isOrder && Boolean(f.partyId), f.partyId);
   const moves = useSourceDocs(side, 'movement', isInvoice && Boolean(f.partyId), f.partyId);
@@ -102,7 +125,13 @@ export function BasicDocForm({
         },
       }
     : undefined;
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState(
+    Boolean(
+      editing?.items?.some(
+        (l) => (l as unknown as Record<string, unknown>)[purchase ? 'poItemId' : 'soItemId'],
+      ),
+    ),
+  );
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => {
     setDirty(true);
     setF((p) => ({ ...p, [k]: v }));
@@ -375,7 +404,11 @@ export function BasicDocForm({
       onClose={onClose}
       isDirty={dirty}
       size="xl"
-      title={`New ${kind.label.toLowerCase()}`}
+      title={
+        editing
+          ? `Edit ${kind.label.toLowerCase()} ${editing.code}`
+          : `New ${kind.label.toLowerCase()}`
+      }
       description={kind.help}
     >
       <DrawerForm

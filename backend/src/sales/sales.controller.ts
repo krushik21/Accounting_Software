@@ -76,6 +76,18 @@ export class SalesOrdersController {
     return this.docs.createOrder(u.id, dto);
   }
 
+  @ApiOperation({
+    summary: 'Edit a draft sales order: send the whole document again; it keeps its number. Only a draft can be edited',
+  })
+  @ApiSuccess(200, 'Draft sales order saved', EX_SO)
+  @ApiValidationError()
+  @ApiNotFound('Sales order')
+  @ApiError(409, 'Only a draft can be edited', 'CONFLICT_STATE')
+  @Put(':id')
+  update(@CurrentUser() u: AuthUser, @Param('id', uuid) id: string, @Body() dto: CreateSalesOrderDto) {
+    return this.docs.updateOrder(u.id, id, dto);
+  }
+
   @ApiOperation({ summary: 'Submit a draft sales order' })
   @ApiSuccess(200, 'Sales order submitted', { ...EX_SO, status: 'SUBMITTED' })
   @ApiValidationError()
@@ -150,6 +162,18 @@ export class DeliveryNotesController {
   @Post()
   create(@CurrentUser() u: AuthUser, @Body() dto: CreateDeliveryNoteDto) {
     return this.docs.createDelivery(u.id, dto);
+  }
+
+  @ApiOperation({
+    summary: 'Edit a draft delivery note: send the whole document again; it keeps its number. Only a draft can be edited',
+  })
+  @ApiSuccess(200, 'Draft delivery note saved', EX_DLN)
+  @ApiValidationError()
+  @ApiNotFound('Delivery note')
+  @ApiError(409, 'Only a draft can be edited', 'CONFLICT_STATE')
+  @Put(':id')
+  update(@CurrentUser() u: AuthUser, @Param('id', uuid) id: string, @Body() dto: CreateDeliveryNoteDto) {
+    return this.docs.updateDelivery(u.id, id, dto);
   }
 
   @ApiOperation({
@@ -235,6 +259,18 @@ export class SalesReturnsController {
   @Post()
   create(@CurrentUser() u: AuthUser, @Body() dto: CreateSalesReturnDto) {
     return this.docs.createReturn(u.id, dto);
+  }
+
+  @ApiOperation({
+    summary: 'Edit a draft sales return: send the whole document again; it keeps its number. Only a draft can be edited',
+  })
+  @ApiSuccess(200, 'Draft sales return saved', EX_SRET)
+  @ApiValidationError()
+  @ApiNotFound('Sales return')
+  @ApiError(409, 'Only a draft can be edited', 'CONFLICT_STATE')
+  @Put(':id')
+  update(@CurrentUser() u: AuthUser, @Param('id', uuid) id: string, @Body() dto: CreateSalesReturnDto) {
+    return this.docs.updateReturn(u.id, id, dto);
   }
 
   @ApiOperation({ summary: 'Submit a draft sales return (adds local stock back)' })

@@ -112,15 +112,24 @@ export class SalesDocsService {
     return serDoc((await this.withReturned([row]))[0]);
   }
 
-  async createOrder(actorId: string, dto: CreateSalesOrderDto) {
+  async createOrder(actorId: string, dto: CreateSalesOrderDto, editId?: string) {
     const co = await this.readyCompany();
     const created = await this.prisma.$transaction(async (tx) => {
+      if (editId) {
+        // Editing a draft: take its old lines away first, so the checks below do not count them twice.
+        const cur = await tx.salesOrder.findUnique({ where: { id: editId } });
+        if (!cur) throw notFound('Sales order');
+        if (cur.status !== 'DRAFT') throw conflict('Only a draft can be edited');
+        await tx.salesOrderItem.deleteMany({ where: { salesOrderId: editId } });
+      }
       await this.requireActiveCustomer(tx, dto.customerId);
       const lines = await this.buildLines(tx, dto.items);
       const totalAmount = lines.reduce((s, l) => s + l.amount, 0);
       await assertBooksOpen(tx, co.id, dto.orderDate, 'Sales order');
-      const code = await nextDocCode(tx, co.id, 'SO');
-      return tx.salesOrder.create({
+      const code = editId
+        ? (await tx.salesOrder.findUniqueOrThrow({ where: { id: editId } })).code
+        : await nextDocCode(tx, co.id, 'SO');
+      const args = {
         data: {
           companyId: co.id,
           code,
@@ -130,13 +139,20 @@ export class SalesDocsService {
           paymentTermsId: dto.paymentTermsId ?? null,
           totalAmount,
           notes: dto.notes ?? null,
-          createdById: actorId,
+          ...(editId ? {} : { createdById: actorId }),
           items: { create: lines },
         },
         include: SO_INCLUDE,
-      });
+      };
+      return editId
+        ? tx.salesOrder.update({ where: { id: editId }, ...args })
+        : tx.salesOrder.create(args);
     });
     return serDoc(created);
+  }
+  /** Saves a draft again with new values (same number). Only a draft can be edited. */
+  async updateOrder(actorId: string, id: string, dto: CreateSalesOrderDto) {
+    return this.createOrder(actorId, dto, id);
   }
 
   async submitOrder(id: string) {
@@ -228,9 +244,16 @@ export class SalesDocsService {
     return serDoc(row);
   }
 
-  async createDelivery(actorId: string, dto: CreateDeliveryNoteDto) {
+  async createDelivery(actorId: string, dto: CreateDeliveryNoteDto, editId?: string) {
     const co = await this.readyCompany();
     const created = await this.prisma.$transaction(async (tx) => {
+      if (editId) {
+        // Editing a draft: take its old lines away first, so the checks below do not count them twice.
+        const cur = await tx.deliveryNote.findUnique({ where: { id: editId } });
+        if (!cur) throw notFound('Delivery note');
+        if (cur.status !== 'DRAFT') throw conflict('Only a draft can be edited');
+        await tx.deliveryNoteItem.deleteMany({ where: { deliveryNoteId: editId } });
+      }
       await this.requireActiveCustomer(tx, dto.customerId);
       await this.requireActiveWarehouse(tx, dto.warehouseId);
       if (dto.salesOrderId) {
@@ -257,8 +280,10 @@ export class SalesDocsService {
         if (short) throw conflict(short);
       }
       await assertBooksOpen(tx, co.id, dto.deliveryDate, 'Delivery note');
-      const code = await nextDocCode(tx, co.id, 'DLN');
-      return tx.deliveryNote.create({
+      const code = editId
+        ? (await tx.deliveryNote.findUniqueOrThrow({ where: { id: editId } })).code
+        : await nextDocCode(tx, co.id, 'DLN');
+      const args = {
         data: {
           companyId: co.id,
           code,
@@ -268,7 +293,7 @@ export class SalesDocsService {
           deliveryDate: new Date(dto.deliveryDate),
           totalAmount,
           notes: dto.notes ?? null,
-          createdById: actorId,
+          ...(editId ? {} : { createdById: actorId }),
           items: {
             create: lines.map((l, i) => ({
               ...l,
@@ -278,9 +303,16 @@ export class SalesDocsService {
           },
         },
         include: DLN_INCLUDE,
-      });
+      };
+      return editId
+        ? tx.deliveryNote.update({ where: { id: editId }, ...args })
+        : tx.deliveryNote.create(args);
     });
     return serDoc(created);
+  }
+  /** Saves a draft again with new values (same number). Only a draft can be edited. */
+  async updateDelivery(actorId: string, id: string, dto: CreateDeliveryNoteDto) {
+    return this.createDelivery(actorId, dto, id);
   }
 
   async submitDelivery(id: string) {
@@ -453,9 +485,16 @@ export class SalesDocsService {
     return serDoc(row);
   }
 
-  async createReturn(actorId: string, dto: CreateSalesReturnDto) {
+  async createReturn(actorId: string, dto: CreateSalesReturnDto, editId?: string) {
     const co = await this.readyCompany();
     const created = await this.prisma.$transaction(async (tx) => {
+      if (editId) {
+        // Editing a draft: take its old lines away first, so the checks below do not count them twice.
+        const cur = await tx.salesReturn.findUnique({ where: { id: editId } });
+        if (!cur) throw notFound('Sales return');
+        if (cur.status !== 'DRAFT') throw conflict('Only a draft can be edited');
+        await tx.salesReturnItem.deleteMany({ where: { salesReturnId: editId } });
+      }
       const dln = await tx.deliveryNote.findUnique({
         where: { id: dto.deliveryNoteId },
         include: { items: true },
@@ -516,8 +555,10 @@ export class SalesDocsService {
       }
       const totalAmount = lines.reduce((s, l) => s + l.amount, 0);
       await assertBooksOpen(tx, co.id, dto.returnDate, 'Sales return');
-      const code = await nextDocCode(tx, co.id, 'SRET');
-      return tx.salesReturn.create({
+      const code = editId
+        ? (await tx.salesReturn.findUniqueOrThrow({ where: { id: editId } })).code
+        : await nextDocCode(tx, co.id, 'SRET');
+      const args = {
         data: {
           companyId: co.id,
           code,
@@ -526,13 +567,20 @@ export class SalesDocsService {
           returnDate: new Date(dto.returnDate),
           reason: dto.reason ?? null,
           totalAmount,
-          createdById: actorId,
+          ...(editId ? {} : { createdById: actorId }),
           items: { create: lines },
         },
         include: SRET_INCLUDE,
-      });
+      };
+      return editId
+        ? tx.salesReturn.update({ where: { id: editId }, ...args })
+        : tx.salesReturn.create(args);
     });
     return serDoc(created);
+  }
+  /** Saves a draft again with new values (same number). Only a draft can be edited. */
+  async updateReturn(actorId: string, id: string, dto: CreateSalesReturnDto) {
+    return this.createReturn(actorId, dto, id);
   }
 
   async submitReturn(id: string) {

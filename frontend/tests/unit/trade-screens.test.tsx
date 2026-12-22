@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const calls = vi.hoisted(() => ({
@@ -243,7 +243,12 @@ vi.mock('@/services/api/client/browser-api-client', () => ({
       const rows = key ? DATA[key] : [];
       // The lists ask for one page at a time: `/page?page=1&pageSize=20`.
       if (url.includes('/page?'))
-        return Promise.resolve({ docs: rows, total: (rows as unknown[]).length, page: 1, pageSize: 20 });
+        return Promise.resolve({
+          docs: rows,
+          total: (rows as unknown[]).length,
+          page: 1,
+          pageSize: 20,
+        });
       return Promise.resolve(rows);
     },
     post: (url: string, body: unknown) => {
@@ -292,6 +297,16 @@ describe('Purchases screen', () => {
     expect(row).toHaveTextContent('Partly returned');
     expect(row).toHaveTextContent('Billed');
     expect(row).not.toHaveTextContent('Partly billed');
+  });
+
+  it('offers Edit on a draft order and opens the form with its number', async () => {
+    renderModule('purchase');
+    const row = (await screen.findByText('PO-0001')).closest('tr') as HTMLElement;
+    fireEvent.click(within(row).getByRole('button', { name: 'Edit' }));
+    expect(await screen.findByText('Edit purchase order PO-0001')).toBeInTheDocument();
+    // a submitted order has no Edit button
+    const sent = (await screen.findByText('PO-OPEN')).closest('tr') as HTMLElement;
+    expect(within(sent).queryByRole('button', { name: 'Edit' })).toBeNull();
   });
 
   it('asks the server for one page at a time and searches on the server', async () => {
@@ -557,7 +572,9 @@ describe('Receipt and bill from several orders', () => {
     await open('Bills', /New purchase bill/i);
     const rate = document.querySelector('input[aria-label="Rate"]') as HTMLInputElement;
     fireEvent.change(rate, { target: { value: '999' } });
-    expect(await screen.findByText(/Rate is 999 but the order \/ receipt said 100/)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/Rate is 999 but the order \/ receipt said 100/),
+    ).toBeInTheDocument();
   });
 
   it('one bill can take lines from two orders', async () => {

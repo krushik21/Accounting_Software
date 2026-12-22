@@ -540,6 +540,54 @@ describe.skipIf(!DB)('Purchase (e2e, real database)', () => {
     expect(Number(row.items[0].returnedQty)).toBe(3);
   });
 
+  it('a draft order, receipt and return can be edited (same number); a submitted one cannot; a bad edit changes nothing', async () => {
+    const po = await post('/api/purchase-orders', {
+      supplierId, orderDate: '2026-12-18', items: [{ itemId, uomId, qty: 10, rate: 250 }],
+    }).expect(201);
+    const edited = await put(`/api/purchase-orders/${po.body.data.id}`, {
+      supplierId, orderDate: '2026-12-18', items: [{ itemId, uomId, qty: 12, rate: 300 }],
+    }).expect(200);
+    expect(edited.body.data.code).toBe(po.body.data.code);
+    expect(edited.body.data.totalAmount).toBe(3600);
+    expect(edited.body.data.items).toHaveLength(1);
+    await post(`/api/purchase-orders/${po.body.data.id}/submit`).expect(200);
+    await put(`/api/purchase-orders/${po.body.data.id}`, {
+      supplierId, orderDate: '2026-12-18', items: [{ itemId, uomId, qty: 1, rate: 1 }],
+    }).expect(409);
+
+    // A draft receipt: editing it does not count its own old quantity twice; too much is refused and the draft stays as it was.
+    const poItemId = (await get(`/api/purchase-orders/${po.body.data.id}`).expect(200)).body.data.items[0].id;
+    const pr = await post('/api/purchase-receipts', {
+      supplierId, purchaseOrderId: po.body.data.id, warehouseId, receiptDate: '2026-12-18',
+      items: [{ itemId, poItemId, uomId, qty: 12, rate: 300 }],
+    }).expect(201);
+    const body = (qty: number) => ({
+      supplierId, purchaseOrderId: po.body.data.id, warehouseId, receiptDate: '2026-12-18',
+      items: [{ itemId, poItemId, uomId, qty, rate: 300 }],
+    });
+    await put(`/api/purchase-receipts/${pr.body.data.id}`, body(12)).expect(200);
+    await put(`/api/purchase-receipts/${pr.body.data.id}`, body(40)).expect(400);
+    const kept = await get(`/api/purchase-receipts/${pr.body.data.id}`).expect(200);
+    expect(Number(kept.body.data.items[0].qty)).toBe(12);
+    await put(`/api/purchase-receipts/${pr.body.data.id}`, body(8)).expect(200);
+    await post(`/api/purchase-receipts/${pr.body.data.id}/submit`).expect(200);
+    await put(`/api/purchase-receipts/${pr.body.data.id}`, body(8)).expect(409);
+
+    // A draft return can be edited too.
+    const prItemId = (await get(`/api/purchase-receipts/${pr.body.data.id}`).expect(200)).body.data.items[0].id;
+    const ret = await post('/api/purchase-returns', {
+      purchaseReceiptId: pr.body.data.id, returnDate: '2026-12-18', items: [{ prItemId, qty: 3 }],
+    }).expect(201);
+    const ret2 = await put(`/api/purchase-returns/${ret.body.data.id}`, {
+      purchaseReceiptId: pr.body.data.id, returnDate: '2026-12-18', reason: 'Torn', items: [{ prItemId, qty: 8 }],
+    }).expect(200);
+    expect(ret2.body.data.code).toBe(ret.body.data.code);
+    expect(Number(ret2.body.data.items[0].qty)).toBe(8);
+    await put(`/api/purchase-returns/${ret.body.data.id}`, {
+      purchaseReceiptId: pr.body.data.id, returnDate: '2026-12-18', items: [{ prItemId, qty: 9 }],
+    }).expect(400); // only 8 were received
+  });
+
   it('a bill with no receipt puts the goods into stock itself: needs a warehouse, cancel takes them out, a bill from a receipt adds nothing', async () => {
     const stockNow = async () =>
       (await get(`/api/stock/balance?itemId=${itemId}&warehouseId=${warehouseId}`).expect(200)).body.data.reduce(

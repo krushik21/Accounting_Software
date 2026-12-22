@@ -4,8 +4,9 @@ Newest first. Move an item out when it is built and merged.
 
 ## A. Open items to discuss one by one (listed 2026-12-22, none built)
 
-1. **Edit a draft** (orders, receipts, returns, bills, invoices, notes). Today a draft can only be submitted or deleted. Needs an update call per
-   document type on the backend (drafts only, same checks as save) and an Edit button on draft rows. Drafts already sent to accounting need care.
+1. **Edit a draft.** Step 1 built 2026-12-22: orders, receipts / delivery notes and returns (purchase and sales) have an **Edit** button on draft rows; the draft keeps its number
+   and is checked again as on save (a bad edit changes nothing). Still open: step 2 bills, invoices and debit / credit notes (also update the draft in accounting and wait for its
+   GST / TDS figures); step 3 payments (bank and TDS details).
 2. ~~Direct bill / invoice moves stock~~ — built 2026-12-22 (section 1). Still open: receiving the same order again after a direct bill.
 3. **Per-company HSN/SAC list.** Today one shared list for all companies (ADR-018). Decide: keep shared (recommended) or per company.
 4. **Create the company's ERPNext site automatically** (Option A: operations run `bench new-site` and make the key; Option B: a provisioning helper on the ERPNext host).

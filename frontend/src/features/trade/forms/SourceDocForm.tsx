@@ -11,7 +11,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { scrollToFirstProblem } from '@/lib/form-errors';
 import { ApiClientError } from '@/services/api/api-error';
 import type { DocKind } from '../config';
-import { useCreateDoc } from '../hooks';
+import { useSaveDoc } from '../hooks';
 import {
   closedLabel,
   hasReturnable,
@@ -24,23 +24,26 @@ import {
   todayIso,
 } from '../lib';
 import { useSourceDocs } from '../lookups';
-import type { DocLine } from '../types';
+import type { DocLine, TradeDoc } from '../types';
 
 /** Returns and debit / credit notes: pick the document being corrected, then say how much of each line. */
 export function SourceDocForm({
   kind,
   open,
   onClose,
+  editing,
 }: {
   kind: DocKind;
   open: boolean;
   onClose: () => void;
+  /** A draft return being corrected: the form starts with its values and saves over it. */
+  editing?: TradeDoc;
 }) {
   const side = kind.side;
   const purchase = side === 'purchase';
   const isReturn = kind.key === 'return';
   const sources = useSourceDocs(side, isReturn ? 'movement' : 'invoice');
-  const create = useCreateDoc(kind);
+  const create = useSaveDoc(kind, editing?.id);
   const invoices = useSourceDocs(side, 'invoice', isReturn);
   const [goodsBack, setGoodsBack] = useState<Record<string, string>>({});
 
@@ -72,10 +75,22 @@ export function SourceDocForm({
       : 'creditedQty';
   const dateKey = isReturn ? 'returnDate' : 'postingDate';
 
-  const [sourceId, setSourceId] = useState('');
-  const [date, setDate] = useState(todayIso());
-  const [reason, setReason] = useState('');
-  const [qtys, setQtys] = useState<Record<string, string>>({});
+  const e0 = editing as (TradeDoc & Record<string, unknown>) | undefined;
+  const [sourceId, setSourceId] = useState(
+    e0 ? (((e0.purchaseReceipt ?? e0.deliveryNote) as { id: string } | undefined)?.id ?? '') : '',
+  );
+  const [date, setDate] = useState(e0 ? (e0.returnDate ?? todayIso()).slice(0, 10) : todayIso());
+  const [reason, setReason] = useState(e0?.reason ?? '');
+  const [qtys, setQtys] = useState<Record<string, string>>(
+    e0
+      ? Object.fromEntries(
+          (e0.items ?? []).map((l) => [
+            String((l as unknown as Record<string, string>)[lineKey]),
+            String(num(l.qty)),
+          ]),
+        )
+      : {},
+  );
   const [errs, setErrs] = useState<Record<string, string>>({});
   const [dirty, setDirty] = useState(false);
   const [serverError, setServerError] = useState<ApiClientError | null>(null);
@@ -144,7 +159,11 @@ export function SourceDocForm({
       onClose={onClose}
       isDirty={dirty}
       size="xl"
-      title={`New ${kind.label.toLowerCase()}`}
+      title={
+        editing
+          ? `Edit ${kind.label.toLowerCase()} ${editing.code}`
+          : `New ${kind.label.toLowerCase()}`
+      }
       description={kind.help}
     >
       <DrawerForm
