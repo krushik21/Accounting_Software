@@ -12,7 +12,17 @@ import { scrollToFirstProblem } from '@/lib/form-errors';
 import { ApiClientError } from '@/services/api/api-error';
 import type { DocKind } from '../config';
 import { useCreateDoc } from '../hooks';
-import { closedLabel, isLive, isPositiveQty, num, partyOf, pendingQty, todayIso } from '../lib';
+import {
+  closedLabel,
+  hasReturnable,
+  isLive,
+  isPositiveQty,
+  num,
+  partyOf,
+  pendingQty,
+  returnableQty,
+  todayIso,
+} from '../lib';
 import { useSourceDocs } from '../lookups';
 import type { DocLine } from '../types';
 
@@ -70,7 +80,15 @@ export function SourceDocForm({
   const [dirty, setDirty] = useState(false);
   const [serverError, setServerError] = useState<ApiClientError | null>(null);
 
-  const list = useMemo(() => (sources.data ?? []).filter(isLive), [sources.data]);
+  // A return takes back goods that are not billed yet; billed goods go back through a note (goods ticked on it).
+  const list = useMemo(
+    () => (sources.data ?? []).filter((d) => isLive(d) && (!isReturn || hasReturnable(d))),
+    [sources.data, isReturn],
+  );
+  const hiddenBilled = isReturn
+    ? (sources.data ?? []).filter((d) => isLive(d) && !hasReturnable(d)).length
+    : 0;
+  const pendingOf = (l: DocLine) => (isReturn ? returnableQty(l) : pendingQty(l, doneField));
   const source = list.find((s) => s.id === sourceId);
   const lines = source?.items ?? [];
 
@@ -84,7 +102,7 @@ export function SourceDocForm({
     for (const l of lines) {
       const text = (qtys[l.id] ?? '').trim();
       if (!text) continue;
-      const pend = pendingQty(l, doneField);
+      const pend = pendingOf(l);
       if (!isPositiveQty(text)) errors[l.id] = 'Enter a quantity above 0 (up to 3 decimals)';
       else if (Number(text) > pend)
         errors[l.id] = `Only ${pend} can still be ${isReturn ? 'returned' : 'adjusted'}`;
@@ -153,8 +171,8 @@ export function SourceDocForm({
                     return (
                       <option key={s.id} value={s.id}>
                         {s.code}
-                        {s.billNo ? ` (${s.billNo})` : ''} · {partyOf(s)}
-                        {tag ? ` · ${tag}` : ''}
+                        {s.billNo ? ` (${s.billNo})` : ''}
+                        {tag ? ` · ${tag}` : ''} · {partyOf(s)}
                       </option>
                     );
                   })}
@@ -173,14 +191,20 @@ export function SourceDocForm({
                 />
               </FormField>
             </div>
+            {isReturn && hiddenBilled > 0 ? (
+              <p className="text-xs text-slate-500">
+                {hiddenBilled} {purchase ? 'receipt' : 'delivery note'}
+                {hiddenBilled > 1 ? 's are' : ' is'} not listed because{' '}
+                {hiddenBilled > 1 ? 'they are' : 'it is'} fully {purchase ? 'billed' : 'invoiced'}.
+                If goods went back on {hiddenBilled > 1 ? 'those' : 'that one'}, raise a{' '}
+                {purchase ? 'debit' : 'credit'} note and tick the goods on it.
+              </p>
+            ) : null}
             {isReturn && source && lines.some((l) => num(l.billedQty) > 0) ? (
               <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
-                {source.code} is already {purchase ? 'billed' : 'invoiced'}. If only the money is
-                wrong (rate, discount), raise a {purchase ? 'debit' : 'credit'} note and no return.
-                Make a return only when goods are going{' '}
-                {purchase ? 'back to the supplier' : 'back from the customer'}: it changes stock
-                only, so also raise a {purchase ? 'debit' : 'credit'} note for the amount. Or raise
-                just the note and tick the goods on it.
+                Part of {source.code} is already {purchase ? 'billed' : 'invoiced'}: only the
+                unbilled quantity can be returned here. For the billed part, raise a{' '}
+                {purchase ? 'debit' : 'credit'} note and tick the goods on it.
               </p>
             ) : null}
             <FormField label="Reason" htmlFor="reason">
@@ -203,7 +227,7 @@ export function SourceDocForm({
                 </h3>
                 {errs.lines ? <p className="text-xs text-red-600">{errs.lines}</p> : null}
                 {lines.map((l) => {
-                  const pend = pendingQty(l, doneField);
+                  const pend = pendingOf(l);
                   return (
                     <div
                       key={l.id}

@@ -139,3 +139,13 @@ export function closedLabel(doc: TradeDoc, invoices: TradeDoc[], sales: boolean)
   const word = sales ? 'invoiced' : 'billed';
   return paid ? `${word} and ${sales ? 'received' : 'paid'}` : word;
 }
+
+/** What can still go back by a return: received (delivered) less returned, less what is already billed (that goes back by a note). */
+export function returnableQty(line: DocLine): number {
+  return Math.max(0, qtyRound(num(line.qty) - num(line.returnedQty) - num(line.billedQty)));
+}
+
+/** True when a receipt / delivery still has goods that a return can take (unbilled and not yet returned). */
+export function hasReturnable(d: TradeDoc): boolean {
+  return (d.items ?? []).some((l) => returnableQty(l) > 0);
+}

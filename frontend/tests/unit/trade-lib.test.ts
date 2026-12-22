@@ -1,7 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { KINDS } from '@/features/trade/config';
 import { blankLine, checkLines } from '@/features/trade/forms/LinesEditor';
-import { cancelBlockReason, closedLabel, isLive, pendingQty, qtyRound } from '@/features/trade/lib';
+import {
+  cancelBlockReason,
+  closedLabel,
+  hasReturnable,
+  isLive,
+  pendingQty,
+  qtyRound,
+  returnableQty,
+} from '@/features/trade/lib';
 import type { DocLine, TradeDoc } from '@/features/trade/types';
 
 const line = (qty: string, done: string): DocLine =>
@@ -159,5 +167,32 @@ describe('closedLabel', () => {
 
   it('uses invoiced / received words for a delivery', () => {
     expect(closedLabel(receipt(10), [], true)).toBe('invoiced');
+  });
+});
+
+describe('returnable goods', () => {
+  const rl = (over: Record<string, unknown>) =>
+    ({
+      id: 'l',
+      itemId: 'i',
+      uomId: 'u',
+      qty: 10,
+      item: { id: 'i', itemCode: 'A', itemName: 'A' },
+      uom: { id: 'u', name: 'm' },
+      ...over,
+    }) as never;
+  const d = (...lines: never[]) =>
+    ({ id: 'd', code: 'X', status: 'SUBMITTED', items: lines }) as never;
+
+  it('a receipt that is fully billed is not offered for a return', () => {
+    expect(hasReturnable(d(rl({ billedQty: 10 })))).toBe(false);
+    expect(hasReturnable(d(rl({ billedQty: 6, returnedQty: 4 })))).toBe(false);
+    expect(hasReturnable(d(rl({ billedQty: 4 })))).toBe(true);
+    expect(hasReturnable(d(rl({})))).toBe(true);
+  });
+
+  it('only the unbilled, unreturned part can be returned', () => {
+    expect(returnableQty(rl({ billedQty: 4, returnedQty: 2 }))).toBe(4);
+    expect(returnableQty(rl({ billedQty: 10 }))).toBe(0);
   });
 });
