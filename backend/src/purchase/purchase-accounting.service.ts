@@ -5,7 +5,7 @@ import {
   msmePaymentWarning,
   payableToSupplier,
 } from '../common/tax/tax-rules.js';
-import { assertNotBefore } from '../common/date-order.js';
+import { assertNotBefore, assertNotFuture } from '../common/date-order.js';
 import type { FixPaymentDetailsDto } from '../common/dto/payment-details.dto.js';
 import { pageWhere, pageWindow, type DocPage, type DocPageQuery } from '../common/doc-page.js';
 import { HttpStatus, Injectable, Logger } from '@nestjs/common';
@@ -305,6 +305,8 @@ export class PurchaseAccountingService {
       }
 
       await assertBooksOpen(tx, co.id, dto.postingDate, 'Purchase invoice');
+      assertNotFuture(dto.postingDate, 'Purchase invoice');
+      assertNotFuture(dto.billDate, 'Supplier bill');
       const code = await nextDocCode(tx, co.id, 'PINV');
       return tx.purchaseInvoice.create({
         data: {
@@ -688,6 +690,7 @@ export class PurchaseAccountingService {
         : round2(subtotal + cgstAmount + sgstAmount + igstAmount);
 
       await assertBooksOpen(tx, co.id, dto.postingDate, 'Debit note');
+      assertNotFuture(dto.postingDate, 'Debit note');
       const code = await nextDocCode(tx, co.id, 'DN');
       return tx.debitNote.create({
         data: {
@@ -947,6 +950,7 @@ export class PurchaseAccountingService {
       }
 
       await assertBooksOpen(tx, co.id, dto.postingDate, 'Supplier payment');
+      assertNotFuture(dto.postingDate, 'Supplier payment');
       const code = await nextDocCode(tx, co.id, 'PAY');
       return tx.supplierPayment.create({
         data: {

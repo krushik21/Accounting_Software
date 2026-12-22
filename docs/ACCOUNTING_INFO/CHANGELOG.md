@@ -2,6 +2,7 @@
 | Date | Change |
 |---|---|
 | 2026-12-22 | Debit / credit notes can tick "goods went back / came back": the same step fixes the money and moves stock (counted with returns, so goods are never taken out twice). Return form says when only a note is needed. No tax rule changed |
+| 2026-12-22 | Documents dated after today are refused by the server. Dates only; no tax rule changed |
 | 2026-12-22 | A receipt / delivery note is refused for order goods a direct bill / invoice already moved in stock, and the reverse, so stock is never counted twice. Stock only; no tax rule changed |
 | 2026-12-22 | Goods can go back (come back) on a debit (credit) note for a direct bill (invoice) too, from the warehouse it used. Stock only; no tax rule changed |
 | 2026-12-22 | A purchase bill / sales invoice with goods but no receipt / delivery note now moves stock itself (warehouse required). Older ones are listed in Inventory to be recorded once. Stock only; no tax rule changed |

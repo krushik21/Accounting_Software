@@ -1,5 +1,5 @@
 import { reverseStock } from '../common/stock-reversal.js';
-import { assertNotBefore } from '../common/date-order.js';
+import { assertNotBefore, assertNotFuture } from '../common/date-order.js';
 import { pageWhere, pageWindow, type DocPage, type DocPageQuery } from '../common/doc-page.js';
 import { lockStock } from '../common/stock-lock.js';
 import { firstStockShortage, shortageMessage } from '../common/stock-check.js';
@@ -145,6 +145,7 @@ export class SalesDocsService {
       const lines = await this.buildLines(tx, dto.items);
       const totalAmount = lines.reduce((s, l) => s + l.amount, 0);
       await assertBooksOpen(tx, co.id, dto.orderDate, 'Sales order');
+      assertNotFuture(dto.orderDate, 'Sales order');
       const code = editId
         ? (await tx.salesOrder.findUniqueOrThrow({ where: { id: editId } })).code
         : await nextDocCode(tx, co.id, 'SO');
@@ -299,6 +300,7 @@ export class SalesDocsService {
         if (short) throw conflict(short);
       }
       await assertBooksOpen(tx, co.id, dto.deliveryDate, 'Delivery note');
+      assertNotFuture(dto.deliveryDate, 'Delivery note');
       const code = editId
         ? (await tx.deliveryNote.findUniqueOrThrow({ where: { id: editId } })).code
         : await nextDocCode(tx, co.id, 'DLN');
@@ -580,6 +582,7 @@ export class SalesDocsService {
       }
       const totalAmount = lines.reduce((s, l) => s + l.amount, 0);
       await assertBooksOpen(tx, co.id, dto.returnDate, 'Sales return');
+      assertNotFuture(dto.returnDate, 'Sales return');
       const code = editId
         ? (await tx.salesReturn.findUniqueOrThrow({ where: { id: editId } })).code
         : await nextDocCode(tx, co.id, 'SRET');

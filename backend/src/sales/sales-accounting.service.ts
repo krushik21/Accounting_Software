@@ -1,5 +1,5 @@
 import { customerTdsProblem, decideSalesGst, salesPartyTaxWarnings } from '../common/tax/tax-rules.js';
-import { assertNotBefore } from '../common/date-order.js';
+import { assertNotBefore, assertNotFuture } from '../common/date-order.js';
 import type { FixPaymentDetailsDto } from '../common/dto/payment-details.dto.js';
 import { pageWhere, pageWindow, type DocPage, type DocPageQuery } from '../common/doc-page.js';
 import { HttpStatus, Injectable, Logger } from '@nestjs/common';
@@ -263,6 +263,7 @@ export class SalesAccountingService {
       await this.assertWithinCreditLimit(tx, cust, totalAmount);
 
       await assertBooksOpen(tx, co.id, dto.postingDate, 'Sales invoice');
+      assertNotFuture(dto.postingDate, 'Sales invoice');
       const code = await nextDocCode(tx, co.id, 'SINV');
       return tx.salesInvoice.create({
         data: {
@@ -625,6 +626,7 @@ export class SalesAccountingService {
       const totalAmount = round2(subtotal + cgstAmount + sgstAmount + igstAmount);
 
       await assertBooksOpen(tx, co.id, dto.postingDate, 'Credit note');
+      assertNotFuture(dto.postingDate, 'Credit note');
       const code = await nextDocCode(tx, co.id, 'CN');
       return tx.creditNote.create({
         data: {
@@ -881,6 +883,7 @@ export class SalesAccountingService {
       const totalTds = round2(dto.allocations.reduce((s, a) => s + (a.tdsAmount ?? 0), 0));
 
       await assertBooksOpen(tx, co.id, dto.postingDate, 'Customer receipt');
+      assertNotFuture(dto.postingDate, 'Customer receipt');
       const code = await nextDocCode(tx, co.id, 'REC');
       return tx.customerPayment.create({
         data: {

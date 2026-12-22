@@ -51,6 +51,9 @@ Stock is never deleted: a cancel writes opposite lines in the stock ledger, so t
 
 **Confirm with your CA:** that direct same-day cancel of an invoice is acceptable (e-invoice rules may differ if you are required to issue e-invoices: an IRN can only be cancelled within 24 hours on the portal), and the TDS rule above. These come from secondary sources.
 
+## Dates
+A document (order, receipt, delivery, return, bill, invoice, note, payment) cannot be dated after **today** (India date); the server refuses it. Reason: a future-dated entry lands in a period that has not happened yet, so today's reports and GST month miss it. A supplier's bill date follows the same rule. Order delivery dates and payment due dates are meant for the future and stay free. Confirm with your CA if you ever need to record a post-dated cheque: it would be noted on the payment, not by dating the payment ahead.
+
 ## Money rules in code
 - Use whole paise for arithmetic (`frontend/src/lib/money.ts`). Never add rupee floats.
 - Round GST **per line to 2 decimals**; totals are the sum of the rounded lines.

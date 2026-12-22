@@ -1,5 +1,5 @@
 import { reverseStock } from '../common/stock-reversal.js';
-import { assertNotBefore } from '../common/date-order.js';
+import { assertNotBefore, assertNotFuture } from '../common/date-order.js';
 import { pageWhere, pageWindow, type DocPage, type DocPageQuery } from '../common/doc-page.js';
 import { lockStock } from '../common/stock-lock.js';
 import { HttpStatus, Injectable } from '@nestjs/common';
@@ -156,6 +156,7 @@ export class PurchaseDocsService {
       const lines = await this.buildLines(tx, dto.items);
       const totalAmount = lines.reduce((s, l) => s + l.amount, 0);
       await assertBooksOpen(tx, co.id, dto.orderDate, 'Purchase order');
+      assertNotFuture(dto.orderDate, 'Purchase order');
       const code = editId
         ? (await tx.purchaseOrder.findUniqueOrThrow({ where: { id: editId } })).code
         : await nextDocCode(tx, co.id, 'PO');
@@ -308,6 +309,7 @@ export class PurchaseDocsService {
       const lines = await this.buildLines(tx, dto.items);
       const totalAmount = lines.reduce((s, l) => s + l.amount, 0);
       await assertBooksOpen(tx, co.id, dto.receiptDate, 'Purchase receipt');
+      assertNotFuture(dto.receiptDate, 'Purchase receipt');
       const code = editId
         ? (await tx.purchaseReceipt.findUniqueOrThrow({ where: { id: editId } })).code
         : await nextDocCode(tx, co.id, 'PR');
@@ -582,6 +584,7 @@ export class PurchaseDocsService {
       }
       const totalAmount = lines.reduce((s, l) => s + l.amount, 0);
       await assertBooksOpen(tx, co.id, dto.returnDate, 'Purchase return');
+      assertNotFuture(dto.returnDate, 'Purchase return');
       const code = editId
         ? (await tx.purchaseReturn.findUniqueOrThrow({ where: { id: editId } })).code
         : await nextDocCode(tx, co.id, 'PRET');

@@ -882,20 +882,31 @@ describe.skipIf(!DB)('Purchase (e2e, real database)', () => {
     await post(`/api/purchase-receipts/${r2.id}/cancel`, { reason: 'Wrong entry' }).expect(409);
 
     // Books lock: nothing dated on or before the lock date can be added or cancelled.
-    await put('/api/masters/settings', { booksLockedUntil: '2026-12-31' }).expect(200);
+    await put('/api/masters/settings', { booksLockedUntil: '2026-12-19' }).expect(200);
     await post('/api/purchase-orders', {
-      supplierId, orderDate: '2026-12-20', items: [{ itemId, uomId, qty: 1, rate: 100 }],
+      supplierId, orderDate: '2026-12-18', items: [{ itemId, uomId, qty: 1, rate: 100 }],
     }).expect(409);
     await post('/api/purchase-orders', {
-      supplierId, orderDate: '2027-01-02', items: [{ itemId, uomId, qty: 1, rate: 100 }],
+      supplierId, orderDate: '2026-12-20', items: [{ itemId, uomId, qty: 1, rate: 100 }],
     }).expect(201);
     const draft = await post('/api/purchase-orders', {
-      supplierId, orderDate: '2027-01-03', items: [{ itemId, uomId, qty: 1, rate: 100 }],
+      supplierId, orderDate: '2026-12-21', items: [{ itemId, uomId, qty: 1, rate: 100 }],
     }).expect(201);
-    await put('/api/masters/settings', { booksLockedUntil: '2027-01-31' }).expect(200);
+    await put('/api/masters/settings', { booksLockedUntil: '2026-12-22' }).expect(200);
     await post(`/api/purchase-orders/${draft.body.data.id}/cancel`, { reason: 'Locked period' }).expect(409);
     await put('/api/masters/settings', { booksLockedUntil: null }).expect(200);
     await post(`/api/purchase-orders/${draft.body.data.id}/cancel`, { reason: 'Not needed' }).expect(200);
+  });
+
+  it('refuses a document dated in the future', async () => {
+    const res = await post('/api/purchase-orders', {
+      supplierId, orderDate: '2099-01-01', items: [{ itemId, uomId, qty: 1, rate: 100 }],
+    }).expect(400);
+    expect(res.body.error.message).toMatch(/in the future/);
+    await post('/api/purchase-invoices', { warehouseId,
+      supplierId, billNo: 'FUT/1', billDate: '2099-01-01', postingDate: '2026-12-18', applyTds: false,
+      items: [{ itemId, uomId, qty: 1, rate: 100 }],
+    }).expect(400);
   });
 
   it('cancels invoices (same day only), debit notes and payments, and blocks a payment cancel once TDS is due', async () => {

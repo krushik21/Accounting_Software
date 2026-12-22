@@ -16,7 +16,7 @@ Newest first. Move an item out when it is built and merged.
 6. **Advance payments** (section 0).
 7. **Using credit with a party** against the next bill or payment (needs a matching ERPNext payment entry).
 8. **Reopen an order quantity after a return** (optional "will replace" tick on the return form). Owner decided to leave as is for now.
-9. **Lot number** is enforced only in the form, not by the backend. **Future-date rule**: should documents dated after today be refused?
+9. **Lot number** is enforced only in the form, not by the backend (a lot-tracked item with no lot, or a delivery naming a lot the warehouse does not hold, is accepted if sent straight to the server). Planned: refuse both on the server, for lot-tracked items only. ~~Future-date rule~~ built 2026-12-22 (documents dated after today are refused).
 10. **Not yet seen in a browser:** Change Key card on the company page, adding an item in a new company (HSN code and item created on that company's own site), the Unpaid / Partially paid / Paid badge.
 11. **Old company TST** (test) still has its ERPNext company on the shared site; can be dropped and recreated.
 12. **Dependabot PRs** #96 to #105, #22 waiting; #21 and #23 are blocked for an unknown reason.
@@ -62,4 +62,4 @@ or sales invoice with no receipt / delivery behind it moved no stock.
   Still pending: USING that credit against the next bill / payment (needs a matching ERPNext payment entry).
 - Credit limit: DONE 2026-12-22 (drafts counted, rechecked on submit, locked per customer).
 - Payment / note against an invoice not yet sent: DONE 2026-12-22 (waits, then goes through). Two draft returns over the
-  line: DONE 2026-12-22 (refused at save). Still pending: lot number enforced only in the form; no future-date rule decided (owner to say whether documents dated after today are refused). DONE 2026-12-22: date-order checks, pick-lists ask the server for one party, rate warning already covers receipts.
+  line: DONE 2026-12-22 (refused at save). Still pending: lot number enforced only in the form; future-date rule DONE 2026-12-22. DONE 2026-12-22: date-order checks, pick-lists ask the server for one party, rate warning already covers receipts.
