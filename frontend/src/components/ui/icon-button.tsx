@@ -5,9 +5,9 @@ import { buttonVariants } from './button';
 
 const SIZE = {
   /** Dense table rows. Still a 32px target. */
-  sm: { box: 'h-8 w-8', icon: 'h-4 w-4' },
+  sm: { box: 'h-8 w-8 p-0', icon: 'h-4 w-4' },
   /** Forms and headers: a 36px target, same height as an input. */
-  md: { box: 'h-9 w-9', icon: 'h-[18px] w-[18px]' },
+  md: { box: 'h-9 w-9 p-0', icon: 'h-[18px] w-[18px]' },
 } as const;
 
 const TONE = {
