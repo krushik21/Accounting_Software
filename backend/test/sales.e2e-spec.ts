@@ -937,6 +937,8 @@ describe.skipIf(!DB)('Sales (e2e, real database)', () => {
     const other = await get('/api/sales-orders?partyId=3f2b6c1e-9d44-4c0e-8a55-0e2b1f6f7a10').expect(200);
     expect(other.body.data).toHaveLength(0);
     await get('/api/sales-orders?partyId=not-a-uuid').expect(400);
+  });
+
   it('refuses a bank, cheque or UPI receipt without a reference number and date; cash needs none', async () => {
     const base = {
       customerId, postingDate: '2026-12-16', amount: 100,
