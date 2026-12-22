@@ -20,6 +20,14 @@ export interface Company {
   syncError: string | null;
   accountingReady: boolean;
   accountingReadyAt: string | null;
+  /** The company's own ERPNext site. `own: false` = the shared site used before every company got its own. */
+  connection: {
+    own: boolean;
+    baseUrl: string | null;
+    siteName: string | null;
+    keyHint: string | null;
+    checkedAt: string | null;
+  };
   createdAt: string;
   updatedAt: string;
 }
@@ -33,7 +41,28 @@ export interface UpdateCompanyContactInput {
   email?: string;
 }
 
+/** The ERPNext site and key pasted by the admin. Sent once, never shown again. */
+export interface ErpConnectionInput {
+  baseUrl: string;
+  siteName: string;
+  apiKey: string;
+  apiSecret: string;
+}
+
+export interface ConnectionCheck {
+  id: 'address' | 'key' | 'permission' | 'apps' | 'site';
+  label: string;
+  ok: boolean;
+  message: string;
+}
+
+export interface ConnectionTestResult {
+  ok: boolean;
+  checks: ConnectionCheck[];
+}
+
 export interface CreateCompanyInput extends UpdateCompanyContactInput {
+  connection: ErpConnectionInput;
   name: string;
   abbreviation: string;
   legalName: string;

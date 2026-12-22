@@ -1,5 +1,8 @@
 import { reverseStock } from '../common/stock-reversal.js';
+import { assertNotBefore } from '../common/date-order.js';
+import { pageWhere, pageWindow, type DocPage, type DocPageQuery } from '../common/doc-page.js';
 import { lockStock } from '../common/stock-lock.js';
+import { firstStockShortage, shortageMessage } from '../common/stock-check.js';
 import { receiptQtyProblem } from '../common/tax/receipt-quantity.js';
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { AppError, ErrorCode } from '../common/error-codes.js';
@@ -12,6 +15,7 @@ import type {
   CreateSalesOrderDto,
   CreateSalesReturnDto,
 } from './dto/sales.dto.js';
+import { selectedCompany } from '../common/company-context.js';
 
 type Tx = Prisma.TransactionClient;
 
@@ -54,8 +58,26 @@ export class SalesDocsService {
 
   // ---- Sales Orders ----
 
-  async listOrders() {
+  /** One page of this list (the full list above stays for pick-lists). */
+  async listPageOrders(q: DocPageQuery): Promise<DocPage<ReturnType<typeof serDoc>>> {
+    const { page, pageSize, skip, take } = pageWindow(q);
+    const where = pageWhere<Prisma.SalesOrderWhereInput>(q, 'customer', { kind: 'salesOrder' });
+    const [rows, total] = await this.prisma.$transaction([
+      this.prisma.salesOrder.findMany({
+        where,
+        include: SO_INCLUDE,
+        orderBy: { createdAt: 'desc' },
+        skip,
+        take,
+      }),
+      this.prisma.salesOrder.count({ where }),
+    ]);
+    return { docs: rows.map(serDoc), total, page, pageSize };
+  }
+
+  async listOrders(partyId?: string) {
     const rows = await this.prisma.salesOrder.findMany({
+      where: { status: { not: 'DELETED' }, ...(partyId ? { customerId: partyId } : {}) },
       include: SO_INCLUDE,
       orderBy: { createdAt: 'desc' },
     });
@@ -107,6 +129,22 @@ export class SalesDocsService {
     return serDoc(updated);
   }
 
+  /**
+   * Deletes a sales order draft. It lives only in this system and a draft holds no stock or quantity, so
+   * the row is kept as DELETED (number and who/when stay) and hidden from lists.
+   */
+  async deleteOrder(actorId: string, id: string) {
+    const row = await this.prisma.salesOrder.findUnique({ where: { id } });
+    if (!row) throw notFound('Sales order');
+    if (row.status !== 'DRAFT')
+      throw conflict('Only a draft can be deleted. Cancel a submitted sales order instead.');
+    await this.prisma.salesOrder.update({
+      where: { id },
+      data: { status: 'DELETED', deletedAt: new Date(), deletedById: actorId },
+    });
+    return { id, code: row.code, status: 'DELETED' as const };
+  }
+
   async cancelOrder(actorId: string, id: string, reason: string) {
     const updated = await this.prisma.$transaction(async (tx) => {
       const row = await tx.salesOrder.findUnique({ where: { id } });
@@ -115,9 +153,14 @@ export class SalesDocsService {
       if (row.status === 'DELIVERED' || row.status === 'PARTIALLY_DELIVERED') {
         throw conflict('Cannot cancel a sales order that already has deliveries');
       }
+      const billed = await tx.salesOrderItem.count({
+        where: { salesOrderId: id, billedQty: { gt: 0 } },
+      });
+      if (billed > 0)
+        throw conflict('Cannot cancel: a sales invoice (even a draft) is raised against this order. Cancel the invoice first.');
       await assertBooksOpen(tx, row.companyId, row.orderDate, 'Sales order');
       const open = await tx.deliveryNote.count({
-        where: { ...(await this.deliveriesOfOrder(tx, id)), status: { not: 'CANCELLED' } },
+        where: { ...(await this.deliveriesOfOrder(tx, id)), status: { notIn: ['CANCELLED', 'DELETED'] } },
       });
       if (open > 0) throw conflict('Cancel its draft delivery notes first');
       return tx.salesOrder.update({
@@ -131,8 +174,26 @@ export class SalesDocsService {
 
   // ---- Delivery Notes ----
 
-  async listDeliveries() {
+  /** One page of this list (the full list above stays for pick-lists). */
+  async listPageDeliveries(q: DocPageQuery): Promise<DocPage<ReturnType<typeof serDoc>>> {
+    const { page, pageSize, skip, take } = pageWindow(q);
+    const where = pageWhere<Prisma.DeliveryNoteWhereInput>(q, 'customer');
+    const [rows, total] = await this.prisma.$transaction([
+      this.prisma.deliveryNote.findMany({
+        where,
+        include: DLN_INCLUDE,
+        orderBy: { createdAt: 'desc' },
+        skip,
+        take,
+      }),
+      this.prisma.deliveryNote.count({ where }),
+    ]);
+    return { docs: rows.map(serDoc), total, page, pageSize };
+  }
+
+  async listDeliveries(partyId?: string) {
     const rows = await this.prisma.deliveryNote.findMany({
+      where: { status: { not: 'DELETED' }, ...(partyId ? { customerId: partyId } : {}) },
       include: DLN_INCLUDE,
       orderBy: { createdAt: 'desc' },
     });
@@ -163,6 +224,16 @@ export class SalesDocsService {
       await this.checkAgainstOrder(tx, dto, Number(settings?.deliveryQtyTolerancePercent ?? 0));
       const lines = await this.buildLines(tx, dto.items);
       const totalAmount = lines.reduce((s, l) => s + l.amount, 0);
+      if (!settings?.negativeStockAllowed) {
+        // Catch it now, not at Submit: a delivery is the real dispatch of goods.
+        const short = await firstStockShortage(
+          tx,
+          co.id,
+          dto.warehouseId,
+          lines.map((l, i) => ({ ...l, lotNumber: dto.items[i].lotNumber ?? null })),
+        );
+        if (short) throw conflict(short);
+      }
       await assertBooksOpen(tx, co.id, dto.deliveryDate, 'Delivery note');
       const code = await nextDocCode(tx, co.id, 'DLN');
       return tx.deliveryNote.create({
@@ -213,7 +284,7 @@ export class SalesDocsService {
         const avail = Number(stock._sum.qtyDelta ?? 0);
         if (Number(line.qty) > avail && !settings?.negativeStockAllowed) {
           throw conflict(
-            `Insufficient stock for delivery (available: ${avail}, requested: ${line.qty})`,
+            await shortageMessage(tx, line.itemId, dln.warehouseId, avail, Number(line.qty)),
           );
         }
         await tx.stockLedgerEntry.create({
@@ -264,6 +335,22 @@ export class SalesDocsService {
     return serDoc(updated);
   }
 
+  /**
+   * Deletes a delivery note draft. It lives only in this system and a draft holds no stock or quantity, so
+   * the row is kept as DELETED (number and who/when stay) and hidden from lists.
+   */
+  async deleteDelivery(actorId: string, id: string) {
+    const row = await this.prisma.deliveryNote.findUnique({ where: { id } });
+    if (!row) throw notFound('Delivery note');
+    if (row.status !== 'DRAFT')
+      throw conflict('Only a draft can be deleted. Cancel a submitted delivery note instead.');
+    await this.prisma.deliveryNote.update({
+      where: { id },
+      data: { status: 'DELETED', deletedAt: new Date(), deletedById: actorId },
+    });
+    return { id, code: row.code, status: 'DELETED' as const };
+  }
+
   /** Cancels a delivery note: goods come back into stock. Blocked once returned or invoiced. */
   async cancelDelivery(actorId: string, id: string, reason: string) {
     const updated = await this.prisma.$transaction(async (tx) => {
@@ -273,7 +360,7 @@ export class SalesDocsService {
       if (dln.status === 'SUBMITTED') {
         await assertBooksOpen(tx, dln.companyId, dln.deliveryDate, 'Delivery note');
         const returns = await tx.salesReturn.count({
-          where: { deliveryNoteId: id, status: { not: 'CANCELLED' } },
+          where: { deliveryNoteId: id, status: { notIn: ['CANCELLED', 'DELETED'] } },
         });
         if (returns > 0) throw conflict('Cancel its sales returns first');
         if (dln.items.some((l) => Number(l.billedQty) > 0)) {
@@ -312,8 +399,26 @@ export class SalesDocsService {
 
   // ---- Sales Returns ----
 
+  /** One page of this list (the full list above stays for pick-lists). */
+  async listPageReturns(q: DocPageQuery): Promise<DocPage<ReturnType<typeof serDoc>>> {
+    const { page, pageSize, skip, take } = pageWindow(q);
+    const where = pageWhere<Prisma.SalesReturnWhereInput>(q, 'customer');
+    const [rows, total] = await this.prisma.$transaction([
+      this.prisma.salesReturn.findMany({
+        where,
+        include: SRET_INCLUDE,
+        orderBy: { createdAt: 'desc' },
+        skip,
+        take,
+      }),
+      this.prisma.salesReturn.count({ where }),
+    ]);
+    return { docs: rows.map(serDoc), total, page, pageSize };
+  }
+
   async listReturns() {
     const rows = await this.prisma.salesReturn.findMany({
+      where: { status: { not: 'DELETED' } },
       include: SRET_INCLUDE,
       orderBy: { createdAt: 'desc' },
     });
@@ -336,16 +441,42 @@ export class SalesDocsService {
       if (!dln) throw notFound('Delivery note');
       if (dln.status !== 'SUBMITTED')
         throw conflict('Delivery note must be SUBMITTED before returning');
+      assertNotBefore(
+        dto.returnDate,
+        dln.deliveryDate,
+        `Return date ${dto.returnDate} is before the delivery date ${dln.deliveryDate.toISOString().slice(0, 10)}`,
+      );
 
-      const lines = dto.items.map((reqLine) => {
+      const lines = [];
+      const takenNow = new Map<string, number>();
+      for (const reqLine of dto.items) {
         const dlnItem = dln.items.find((x) => x.id === reqLine.dlnItemId);
         if (!dlnItem) throw notFound('Delivery note line');
-        const avail = Number(dlnItem.qty) - Number(dlnItem.returnedQty);
+        // Other draft returns on this line will take their share when submitted: count them now,
+        // so a second draft that cannot be submitted is refused at save.
+        const drafts = await tx.salesReturnItem.aggregate({
+          _sum: { qty: true },
+          where: { dlnItemId: dlnItem.id, salesReturn: { status: 'DRAFT' } },
+        });
+        const draftNotes = await tx.creditNoteItem.aggregate({
+          _sum: { goodsBackQty: true },
+          where: { siItem: { dlnItemId: dlnItem.id }, creditNote: { status: 'DRAFT' } },
+        });
+        const draftQty =
+          Number(drafts._sum.qty ?? 0) +
+          Number(draftNotes._sum.goodsBackQty ?? 0) +
+          (takenNow.get(dlnItem.id) ?? 0);
+        const avail = Number(dlnItem.qty) - Number(dlnItem.returnedQty) - draftQty;
         if (reqLine.qty > avail) {
-          throw invalid(`Return qty (${reqLine.qty}) exceeds available delivered qty (${avail})`);
+          throw invalid(
+            draftQty > 0
+              ? `Return qty (${reqLine.qty}) exceeds what is left to return (${Math.max(0, avail)}); other draft returns already cover ${draftQty}`
+              : `Return qty (${reqLine.qty}) exceeds available delivered qty (${avail})`,
+          );
         }
+        takenNow.set(dlnItem.id, (takenNow.get(dlnItem.id) ?? 0) + reqLine.qty);
         const rate = Number(dlnItem.rate);
-        return {
+        lines.push({
           dlnItemId: dlnItem.id,
           itemId: dlnItem.itemId,
           uomId: dlnItem.uomId,
@@ -353,8 +484,8 @@ export class SalesDocsService {
           rate,
           amount: round2(reqLine.qty * rate),
           lotNumber: dlnItem.lotNumber,
-        };
-      });
+        });
+      }
       const totalAmount = lines.reduce((s, l) => s + l.amount, 0);
       await assertBooksOpen(tx, co.id, dto.returnDate, 'Sales return');
       const code = await nextDocCode(tx, co.id, 'SRET');
@@ -418,6 +549,22 @@ export class SalesDocsService {
     return serDoc(updated);
   }
 
+  /**
+   * Deletes a sales return draft. It lives only in this system and a draft holds no stock or quantity, so
+   * the row is kept as DELETED (number and who/when stay) and hidden from lists.
+   */
+  async deleteReturn(actorId: string, id: string) {
+    const row = await this.prisma.salesReturn.findUnique({ where: { id } });
+    if (!row) throw notFound('Sales return');
+    if (row.status !== 'DRAFT')
+      throw conflict('Only a draft can be deleted. Cancel a submitted sales return instead.');
+    await this.prisma.salesReturn.update({
+      where: { id },
+      data: { status: 'DELETED', deletedAt: new Date(), deletedById: actorId },
+    });
+    return { id, code: row.code, status: 'DELETED' as const };
+  }
+
   /** Cancels a sales return: the returned goods leave stock again (they must still be there). */
   async cancelReturn(actorId: string, id: string, reason: string) {
     const updated = await this.prisma.$transaction(async (tx) => {
@@ -449,7 +596,7 @@ export class SalesDocsService {
   // ---- Helpers ----
 
   private async readyCompany(): Promise<Company> {
-    const company = await this.prisma.company.findFirst();
+    const company = await selectedCompany(this.prisma);
     if (!company) throw notFound('Company (none set up yet)');
     if (!company.accountingReadyAt) {
       throw conflict('The company is not ready in accounting yet: wait for its sync to succeed');
@@ -520,6 +667,11 @@ export class SalesDocsService {
       }
       const lineOrder = await tx.salesOrder.findUnique({ where: { id: soLine.salesOrderId } });
       if (!lineOrder) throw notFound('Sales order');
+      assertNotBefore(
+        dto.deliveryDate,
+        lineOrder.orderDate,
+        `Delivery date ${dto.deliveryDate} is before the date of sales order ${lineOrder.code} (${lineOrder.orderDate.toISOString().slice(0, 10)})`,
+      );
       if (lineOrder.customerId !== dto.customerId)
         throw invalid('Sales order belongs to a different customer');
       if (lineOrder.status !== 'SUBMITTED' && lineOrder.status !== 'PARTIALLY_DELIVERED') {

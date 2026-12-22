@@ -1,11 +1,13 @@
 'use client';
 
+import { plainSyncError } from '@/lib/sync-error';
 import { StatusBadge } from '@/components/common/StatusBadge';
 import { Drawer } from '@/components/ui/drawer';
 import { formatINR } from '@/lib/currency';
 import { formatDate } from '@/lib/date';
+import { stateNameFromCode } from '@/lib/validators/india';
 import type { DocKind } from '../config';
-import { docAmount, docDate, num, partyOf } from '../lib';
+import { docAmount, docDate, draftNeedsAccounting, num, partyOf } from '../lib';
 import type { TradeDoc } from '../types';
 
 function Row({ label, value }: { label: string; value: React.ReactNode }) {
@@ -14,6 +16,45 @@ function Row({ label, value }: { label: string; value: React.ReactNode }) {
       <span className="text-slate-500">{label}</span>
       <span className="text-right font-medium text-slate-800">{value}</span>
     </div>
+  );
+}
+
+/** Tax worked out by accounting (ERPNext): amount before tax, each GST part, and the final total. */
+function GstBreakdown({ doc }: { doc: TradeDoc }) {
+  const cgst = num(doc.cgstAmount);
+  const sgst = num(doc.sgstAmount);
+  const igst = num(doc.igstAmount);
+  const noGst = cgst + sgst + igst === 0;
+  const place = doc.placeOfSupply
+    ? `${stateNameFromCode(doc.placeOfSupply) ?? doc.placeOfSupply} (${doc.placeOfSupply})`
+    : doc.isExport
+      ? 'Export (outside India)'
+      : null;
+  return (
+    <section>
+      <h3 className="mb-2 text-sm font-semibold text-slate-800">GST and total</h3>
+      <Row label="Amount before GST" value={formatINR(num(doc.subtotal))} />
+      {cgst > 0 ? <Row label="CGST" value={formatINR(cgst)} /> : null}
+      {sgst > 0 ? <Row label="SGST" value={formatINR(sgst)} /> : null}
+      {igst > 0 ? <Row label="IGST" value={formatINR(igst)} /> : null}
+      {noGst ? <Row label="GST" value="No GST on this document" /> : null}
+      {doc.isReverseCharge ? (
+        <Row
+          label="Reverse charge"
+          value="Yes: you pay the GST to the government, not the supplier"
+        />
+      ) : null}
+      {place ? <Row label="Place of supply" value={place} /> : null}
+      <div className="flex justify-between gap-4 py-2 text-sm font-semibold text-slate-900">
+        <span>Total</span>
+        <span>{formatINR(docAmount(doc))}</span>
+      </div>
+      {doc.status === 'DRAFT' ? (
+        <p className="text-xs text-slate-500">
+          This is a draft. Check the GST above, then submit to post it to the books.
+        </p>
+      ) : null}
+    </section>
   );
 }
 
@@ -44,7 +85,7 @@ export function DocViewDrawer({
             {doc.syncError ? (
               <Row
                 label="Sync problem"
-                value={<span className="text-red-600">{doc.syncError}</span>}
+                value={<span className="text-red-600">{plainSyncError(doc.syncError)}</span>}
               />
             ) : null}
             <Row label={doc.supplier ? 'Supplier' : 'Customer'} value={partyOf(doc)} />
@@ -68,7 +109,7 @@ export function DocViewDrawer({
               />
             ) : null}
             {doc.modeOfPayment ? <Row label="Mode" value={doc.modeOfPayment} /> : null}
-            <Row label="Amount" value={formatINR(docAmount(doc))} />
+            {doc.subtotal == null ? <Row label="Amount" value={formatINR(docAmount(doc))} /> : null}
             {doc.outstandingAmount != null && kind.key === 'invoice' ? (
               <>
                 <Row label="Paid" value={formatINR(num(doc.paidAmount))} />
@@ -85,6 +126,14 @@ export function DocViewDrawer({
             ) : null}
           </div>
 
+          {draftNeedsAccounting(kind.key, doc) ? (
+            <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+              Accounting has not confirmed this draft, so the GST is not final and it cannot be
+              submitted.
+            </p>
+          ) : null}
+          {doc.subtotal != null ? <GstBreakdown doc={doc} /> : null}
+
           {doc.items?.length ? (
             <section>
               <h3 className="mb-2 text-sm font-semibold text-slate-800">Items</h3>
@@ -93,7 +142,7 @@ export function DocViewDrawer({
                   <thead className="bg-slate-50 text-left text-xs text-slate-500">
                     <tr>
                       <th className="px-3 py-2">Item</th>
-                      <th className="px-3 py-2 text-right">Qty</th>
+                      <th className="px-3 py-2 text-right">Quantity</th>
                       <th className="px-3 py-2 text-right">Rate</th>
                     </tr>
                   </thead>

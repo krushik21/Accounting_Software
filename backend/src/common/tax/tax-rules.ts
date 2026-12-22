@@ -203,6 +203,127 @@ export function customerTdsProblem(tdsAmount: number, invoiceSubtotal: number): 
   return null;
 }
 
+// ---------------------------------------------------------------------------
+// Party-level tax settings: lower-deduction certificate (s.197), TCS, customer-deducted TDS
+// ---------------------------------------------------------------------------
+
+export interface PartyProblem {
+  field: string;
+  issue: string;
+}
+
+/** TDS sections a customer may deduct from our receipts (free text is not accepted: a typo would hide the section). */
+export const CUSTOMER_TDS_SECTIONS = ['194C', '194Q', '194J', '194H', '194I', '194A', 'OTHER'] as const;
+export type CustomerTdsSection = (typeof CUSTOMER_TDS_SECTIONS)[number];
+
+/** TCS sections that can still apply to a textile seller (s.206C(1H) is gone from 1 Apr 2025). */
+export const TCS_SECTIONS = ['206C(1)', '206C(1F)', 'OTHER'] as const;
+export type TcsSection = (typeof TCS_SECTIONS)[number];
+
+export interface LowerDeductionCert {
+  certNo: string | null;
+  /** Percentage on the certificate (0–100), lower than the normal section rate. */
+  rate: number | null;
+  /** ISO dates (yyyy-mm-dd). */
+  validFrom: string | null;
+  validTo: string | null;
+}
+
+/**
+ * Lower / nil deduction certificate under s.197 (TDS) — the supplier's assessing officer fixes a lower
+ * rate for a financial year. All four parts go together; the rate must be 0–100 and the period must run
+ * forward. The certificate only makes sense when the supplier has a TDS section.
+ */
+export function checkLowerDeductionCert(c: LowerDeductionCert, hasTdsSection: boolean): PartyProblem[] {
+  const parts = [c.certNo, c.rate, c.validFrom, c.validTo];
+  const given = parts.filter((x) => x !== null && x !== undefined && x !== '').length;
+  if (given === 0) return [];
+  const out: PartyProblem[] = [];
+  if (given < 4)
+    out.push({
+      field: 'tdsLowerCertNo',
+      issue: 'lower-deduction certificate needs certificate number, rate, valid-from and valid-to together',
+    });
+  if (!hasTdsSection)
+    out.push({ field: 'tdsLowerCertNo', issue: 'a lower-deduction certificate needs a TDS section on the supplier' });
+  if (c.rate !== null && (c.rate < 0 || c.rate > 100))
+    out.push({ field: 'tdsLowerRate', issue: 'tdsLowerRate must be between 0 and 100' });
+  if (c.validFrom && c.validTo && c.validTo < c.validFrom)
+    out.push({ field: 'tdsLowerValidTo', issue: 'tdsLowerValidTo cannot be before tdsLowerValidFrom' });
+  return out;
+}
+
+export type CertState = 'NONE' | 'VALID' | 'EXPIRED' | 'NOT_STARTED';
+
+/** Is the certificate in force on this date (the bill's posting date)? */
+export function lowerDeductionState(c: LowerDeductionCert, onDate: string): CertState {
+  if (!c.certNo || c.rate === null || !c.validFrom || !c.validTo) return 'NONE';
+  if (onDate < c.validFrom) return 'NOT_STARTED';
+  if (onDate > c.validTo) return 'EXPIRED';
+  return 'VALID';
+}
+
+/** Notes shown on a purchase bill that deducts TDS from a supplier holding a certificate. Never blocks. */
+export function lowerDeductionWarnings(c: LowerDeductionCert, onDate: string): string[] {
+  const st = lowerDeductionState(c, onDate);
+  if (st === 'VALID')
+    return [
+      `Supplier holds lower-deduction certificate ${c.certNo} (${c.rate}% until ${c.validTo}): deduct at that rate, within the amount limit on the certificate. Check the TDS amount before paying`,
+    ];
+  if (st === 'EXPIRED')
+    return [`Lower-deduction certificate ${c.certNo} expired on ${c.validTo}: TDS is deducted at the normal rate`];
+  if (st === 'NOT_STARTED')
+    return [`Lower-deduction certificate ${c.certNo} starts on ${c.validFrom}: TDS is deducted at the normal rate until then`];
+  return [];
+}
+
+/** TCS settings on a customer: section and rate go together, and only when TCS applies. */
+export function checkTcsConfig(c: {
+  applicable: boolean;
+  section: string | null;
+  rate: number | null;
+}): PartyProblem[] {
+  const out: PartyProblem[] = [];
+  if (c.applicable) {
+    if (!c.section) out.push({ field: 'tcsSection', issue: 'tcsSection is required when TCS applies' });
+    if (c.rate === null) out.push({ field: 'tcsRate', issue: 'tcsRate is required when TCS applies' });
+  } else if (c.section || c.rate !== null) {
+    out.push({ field: 'tcsApplicable', issue: 'tcsSection / tcsRate are only allowed when tcsApplicable is true' });
+  }
+  if (c.rate !== null && (c.rate < 0 || c.rate > 20))
+    out.push({ field: 'tcsRate', issue: 'tcsRate must be between 0 and 20 (percent)' });
+  return out;
+}
+
+/** Customer who deducts TDS from our receipts: the section is required when flagged, and only then. */
+export function checkCustomerTdsConfig(deductsTds: boolean, section: string | null): PartyProblem[] {
+  if (deductsTds && !section)
+    return [{ field: 'deductsTdsSection', issue: 'deductsTdsSection is required when the customer deducts TDS' }];
+  if (!deductsTds && section)
+    return [{ field: 'deductsTdsSection', issue: 'deductsTdsSection is only allowed when deductsTds is true' }];
+  return [];
+}
+
+/** Notes on a sales invoice from the customer's tax settings. TCS is not computed by the app (see audit). */
+export function salesPartyTaxWarnings(c: {
+  tcsApplicable: boolean;
+  tcsSection: string | null;
+  tcsRate: number | null;
+  deductsTds: boolean;
+  deductsTdsSection: string | null;
+}): string[] {
+  const out: string[] = [];
+  if (c.tcsApplicable)
+    out.push(
+      `Customer is marked for TCS (${c.tcsSection}, ${c.tcsRate}%): this app does not compute TCS yet — collect and book it as your CA advises`,
+    );
+  if (c.deductsTds)
+    out.push(
+      `Customer deducts TDS (${c.deductsTdsSection}): expect a short payment and record the TDS on the receipt`,
+    );
+  return out;
+}
+
 export function round2(n: number): number {
   return Math.round(n * 100) / 100;
 }

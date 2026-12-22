@@ -3,6 +3,8 @@ import type { NextResponse } from 'next/server';
 
 export const ACCESS_TOKEN_COOKIE = 'tb_access_token';
 export const REFRESH_TOKEN_COOKIE = 'tb_refresh_token';
+/** The company the admin chose after signing in; sent to the backend as X-Company-Id. */
+export const COMPANY_COOKIE = 'tb_company';
 
 const isProd = process.env.NODE_ENV === 'production';
 
@@ -44,7 +46,22 @@ export function setSessionCookies(
   });
 }
 
+export async function getSelectedCompanyId(): Promise<string | undefined> {
+  return (await cookies()).get(COMPANY_COOKIE)?.value;
+}
+
+export function setCompanyCookie(response: NextResponse, companyId: string): void {
+  response.cookies.set(COMPANY_COOKIE, companyId, {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: isProd,
+    path: '/',
+    maxAge: 60 * 60 * 24 * 30,
+  });
+}
+
 export function clearSessionCookies(response: NextResponse): void {
+  response.cookies.delete(COMPANY_COOKIE);
   response.cookies.delete(ACCESS_TOKEN_COOKIE);
   response.cookies.delete(REFRESH_TOKEN_COOKIE);
 }

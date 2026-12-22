@@ -124,6 +124,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/admin-users/{id}/unlock': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Unlock an admin who was locked out by wrong passwords (REQ-AUTH-008) */
+    post: operations['AdminUsersController_unlock'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/admin-users/{id}': {
     parameters: {
       query?: never;
@@ -148,7 +165,8 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    get?: never;
+    /** All companies (for the company picker after sign-in) */
+    get: operations['CompaniesController_list'];
     put?: never;
     /** Set up the company (REQ-COM-001..005). Also creates it in accounting; check setupStatus (READY or FAILED). */
     post: operations['CompaniesController_create'];
@@ -165,7 +183,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** The company, its syncStatus and whether accounting is ready */
+    /** The company being worked in: the one named in the X-Company-Id header (or the only one that exists) */
     get: operations['CompaniesController_current'];
     put?: never;
     post?: never;
@@ -174,6 +192,40 @@ export interface paths {
     head?: never;
     /** Change address, phone, email only (REQ-COM-006). Saved at once; synced in the background. */
     patch: operations['CompaniesController_updateContact'];
+    trace?: never;
+  };
+  '/api/companies/connection/test': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Check a pasted ERPNext site and key before creating a company (REQ-COM-009). Saves nothing; the key is never stored or returned. */
+    post: operations['CompaniesController_testConnection'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/companies/current/connection': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Replace the key of the company's own ERPNext site (REQ-COM-011). Same address and site only; the key is tested first. */
+    put: operations['CompaniesController_replaceConnection'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
     trace?: never;
   };
   '/api/companies/current/retry-sync': {
@@ -1181,6 +1233,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/purchase-orders/page': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List purchase orders - one page, with search and status filter */
+    get: operations['PurchaseOrdersController_listPageOf'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/purchase-orders/{id}': {
     parameters: {
       query?: never;
@@ -1192,7 +1261,8 @@ export interface paths {
     get: operations['PurchaseOrdersController_get'];
     put?: never;
     post?: never;
-    delete?: never;
+    /** Delete a draft purchase order (the number is not reused) */
+    delete: operations['PurchaseOrdersController_delete'];
     options?: never;
     head?: never;
     patch?: never;
@@ -1250,6 +1320,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/purchase-receipts/page': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List purchase receipts - one page, with search and status filter */
+    get: operations['PurchaseReceiptsController_listPageOf'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/purchase-receipts/{id}': {
     parameters: {
       query?: never;
@@ -1261,7 +1348,8 @@ export interface paths {
     get: operations['PurchaseReceiptsController_get'];
     put?: never;
     post?: never;
-    delete?: never;
+    /** Delete a draft purchase receipt (the number is not reused) */
+    delete: operations['PurchaseReceiptsController_delete'];
     options?: never;
     head?: never;
     patch?: never;
@@ -1319,6 +1407,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/purchase-returns/page': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List purchase returns (goods side, app-only, ADR-017) - one page, with search and status filter */
+    get: operations['PurchaseReturnsController_listPageOf'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/purchase-returns/{id}': {
     parameters: {
       query?: never;
@@ -1330,7 +1435,8 @@ export interface paths {
     get: operations['PurchaseReturnsController_get'];
     put?: never;
     post?: never;
-    delete?: never;
+    /** Delete a draft purchase return (the number is not reused) */
+    delete: operations['PurchaseReturnsController_delete'];
     options?: never;
     head?: never;
     patch?: never;
@@ -1422,6 +1528,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/purchase-invoices/page': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List purchase invoices - one page, with search and status filter */
+    get: operations['PurchaseInvoicesController_listPageOf'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/purchase-invoices/{id}': {
     parameters: {
       query?: never;
@@ -1433,7 +1556,8 @@ export interface paths {
     get: operations['PurchaseInvoicesController_get'];
     put?: never;
     post?: never;
-    delete?: never;
+    /** Delete a draft purchase invoice (its draft in accounting is removed too; the number is not reused) */
+    delete: operations['PurchaseInvoicesController_delete'];
     options?: never;
     head?: never;
     patch?: never;
@@ -1508,6 +1632,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/debit-notes/page': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List debit notes - one page, with search and status filter */
+    get: operations['DebitNotesController_listPageOf'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/debit-notes/{id}': {
     parameters: {
       query?: never;
@@ -1519,7 +1660,8 @@ export interface paths {
     get: operations['DebitNotesController_get'];
     put?: never;
     post?: never;
-    delete?: never;
+    /** Delete a draft debit note (its draft in accounting is removed too; the number is not reused) */
+    delete: operations['DebitNotesController_delete'];
     options?: never;
     head?: never;
     patch?: never;
@@ -1594,6 +1736,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/supplier-payments/page': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List supplier payments - one page, with search and status filter */
+    get: operations['SupplierPaymentsController_listPageOf'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/supplier-payments/{id}': {
     parameters: {
       query?: never;
@@ -1662,6 +1821,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/supplier-payments/{id}/details': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Correct the mode, bank account or reference of a payment that accounting did not accept, and send it again */
+    put: operations['SupplierPaymentsController_fixDetails'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/sales-orders': {
     parameters: {
       query?: never;
@@ -1680,6 +1856,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/sales-orders/page': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List sales orders (app-only, ADR-017) - one page, with search and status filter */
+    get: operations['SalesOrdersController_listPageOf'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/sales-orders/{id}': {
     parameters: {
       query?: never;
@@ -1691,7 +1884,8 @@ export interface paths {
     get: operations['SalesOrdersController_get'];
     put?: never;
     post?: never;
-    delete?: never;
+    /** Delete a draft sales order (the number is not reused) */
+    delete: operations['SalesOrdersController_delete'];
     options?: never;
     head?: never;
     patch?: never;
@@ -1749,6 +1943,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/delivery-notes/page': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List delivery notes (app-only, ADR-017) - one page, with search and status filter */
+    get: operations['DeliveryNotesController_listPageOf'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/delivery-notes/{id}': {
     parameters: {
       query?: never;
@@ -1760,7 +1971,8 @@ export interface paths {
     get: operations['DeliveryNotesController_get'];
     put?: never;
     post?: never;
-    delete?: never;
+    /** Delete a draft delivery note (the number is not reused) */
+    delete: operations['DeliveryNotesController_delete'];
     options?: never;
     head?: never;
     patch?: never;
@@ -1818,6 +2030,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/sales-returns/page': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List sales returns (goods side, app-only, ADR-017) - one page, with search and status filter */
+    get: operations['SalesReturnsController_listPageOf'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/sales-returns/{id}': {
     parameters: {
       query?: never;
@@ -1829,7 +2058,8 @@ export interface paths {
     get: operations['SalesReturnsController_get'];
     put?: never;
     post?: never;
-    delete?: never;
+    /** Delete a draft sales return (the number is not reused) */
+    delete: operations['SalesReturnsController_delete'];
     options?: never;
     head?: never;
     patch?: never;
@@ -1887,6 +2117,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/sales-invoices/page': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List sales invoices - one page, with search and status filter */
+    get: operations['SalesInvoicesController_listPageOf'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/sales-invoices/{id}': {
     parameters: {
       query?: never;
@@ -1898,7 +2145,8 @@ export interface paths {
     get: operations['SalesInvoicesController_get'];
     put?: never;
     post?: never;
-    delete?: never;
+    /** Delete a draft sales invoice (its draft in accounting is removed too; the number is not reused) */
+    delete: operations['SalesInvoicesController_delete'];
     options?: never;
     head?: never;
     patch?: never;
@@ -1973,6 +2221,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/credit-notes/page': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List credit notes - one page, with search and status filter */
+    get: operations['CreditNotesController_listPageOf'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/credit-notes/{id}': {
     parameters: {
       query?: never;
@@ -1984,7 +2249,8 @@ export interface paths {
     get: operations['CreditNotesController_get'];
     put?: never;
     post?: never;
-    delete?: never;
+    /** Delete a draft credit note (its draft in accounting is removed too; the number is not reused) */
+    delete: operations['CreditNotesController_delete'];
     options?: never;
     head?: never;
     patch?: never;
@@ -2059,6 +2325,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/customer-payments/page': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List customer payments - one page, with search and status filter */
+    get: operations['CustomerPaymentsController_listPageOf'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/customer-payments/{id}': {
     parameters: {
       query?: never;
@@ -2121,6 +2404,23 @@ export interface paths {
     put?: never;
     /** Retry a failed customer payment sync */
     post: operations['CustomerPaymentsController_retrySync'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/customer-payments/{id}/details': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Correct the mode, bank account or reference of a receipt that accounting did not accept, and send it again */
+    put: operations['CustomerPaymentsController_fixDetails'];
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -2439,6 +2739,22 @@ export interface components {
       /** @description false disables the admin and ends all their sessions; true re-enables */
       isActive: boolean;
     };
+    ErpConnectionDto: {
+      /**
+       * @description Address of the ERPNext server
+       * @example https://erp.example.com
+       */
+      baseUrl: string;
+      /**
+       * @description ERPNext site name
+       * @example acme.localhost
+       */
+      siteName: string;
+      /** @description ERPNext API key (ERPNext: user settings → API Access → Generate Keys) */
+      apiKey: string;
+      /** @description ERPNext API secret, shown once by ERPNext */
+      apiSecret: string;
+    };
     CreateCompanyDto: {
       /** @example Plot 12, Ring Road */
       addressLine1: string;
@@ -2472,6 +2788,8 @@ export interface components {
        * @example 2026-04-01
        */
       booksStartDate: string;
+      /** @description The company's own ERPNext site: every company has a separate site (REQ-COM-008) */
+      connection: components['schemas']['ErpConnectionDto'];
     };
     CompanyContactDto: {
       /** @example Plot 12, Ring Road */
@@ -2942,6 +3260,20 @@ export interface components {
       msmeType?: 'NONE' | 'MICRO' | 'SMALL' | 'MEDIUM';
       /** @example UDYAM-GJ-22-0012345 */
       udyamNo?: string | null;
+      /**
+       * @description s.197 lower-deduction certificate number (needs a TDS section; all four certificate fields go together)
+       * @example 1234567A
+       */
+      tdsLowerCertNo?: string | null;
+      /**
+       * @description Rate on the certificate, percent (0–100)
+       * @example 0.5
+       */
+      tdsLowerRate?: number | null;
+      /** @example 2026-04-01 */
+      tdsLowerValidFrom?: string | null;
+      /** @example 2027-03-31 */
+      tdsLowerValidTo?: string | null;
       notes?: string | null;
       /** @description At least one main BILLING address */
       addresses: components['schemas']['AddressInput'][];
@@ -2979,6 +3311,20 @@ export interface components {
       /** @enum {string} */
       msmeType?: 'NONE' | 'MICRO' | 'SMALL' | 'MEDIUM';
       udyamNo?: string | null;
+      /**
+       * @description s.197 lower-deduction certificate number (needs a TDS section; all four certificate fields go together)
+       * @example 1234567A
+       */
+      tdsLowerCertNo?: string | null;
+      /**
+       * @description Rate on the certificate, percent (0–100)
+       * @example 0.5
+       */
+      tdsLowerRate?: number | null;
+      /** @example 2026-04-01 */
+      tdsLowerValidFrom?: string | null;
+      /** @example 2027-03-31 */
+      tdsLowerValidTo?: string | null;
       notes?: string | null;
     };
     UpdateSupplierAddressDto: {
@@ -3066,6 +3412,31 @@ export interface components {
        * @example 500000
        */
       creditLimit?: number | null;
+      /**
+       * @description We collect TCS from this customer (s.206C). Goods sales TCS s.206C(1H) ended 1 Apr 2025; use only for items like scrap. The app records the setting and warns on invoices; it does not compute TCS yet
+       * @default false
+       */
+      tcsApplicable?: boolean;
+      /**
+       * @description Required when tcsApplicable
+       * @enum {string|null}
+       */
+      tcsSection?: '206C(1)' | '206C(1F)' | 'OTHER' | null;
+      /**
+       * @description TCS rate in percent (0–20); required when tcsApplicable
+       * @example 1
+       */
+      tcsRate?: number | null;
+      /**
+       * @description This customer deducts TDS (e.g. 194Q, 194C) from what they pay us
+       * @default false
+       */
+      deductsTds?: boolean;
+      /**
+       * @description Required when deductsTds
+       * @enum {string|null}
+       */
+      deductsTdsSection?: '194C' | '194Q' | '194J' | '194H' | '194I' | '194A' | 'OTHER' | null;
       notes?: string | null;
       addresses: components['schemas']['AddressInput'][];
       contacts?: components['schemas']['ContactInput'][];
@@ -3090,6 +3461,31 @@ export interface components {
       pan?: string | null;
       paymentTermsId?: string | null;
       creditLimit?: number | null;
+      /**
+       * @description We collect TCS from this customer (s.206C). Goods sales TCS s.206C(1H) ended 1 Apr 2025; use only for items like scrap. The app records the setting and warns on invoices; it does not compute TCS yet
+       * @default false
+       */
+      tcsApplicable?: boolean;
+      /**
+       * @description Required when tcsApplicable
+       * @enum {string|null}
+       */
+      tcsSection?: '206C(1)' | '206C(1F)' | 'OTHER' | null;
+      /**
+       * @description TCS rate in percent (0–20); required when tcsApplicable
+       * @example 1
+       */
+      tcsRate?: number | null;
+      /**
+       * @description This customer deducts TDS (e.g. 194Q, 194C) from what they pay us
+       * @default false
+       */
+      deductsTds?: boolean;
+      /**
+       * @description Required when deductsTds
+       * @enum {string|null}
+       */
+      deductsTdsSection?: '194C' | '194Q' | '194J' | '194H' | '194I' | '194A' | 'OTHER' | null;
       notes?: string | null;
     };
     UpdateCustomerAddressDto: {
@@ -3234,6 +3630,11 @@ export interface components {
       piItemId: string;
       /** @example 10 */
       qty: number;
+      /**
+       * @description How much of qty is goods that physically went back to the supplier. That part leaves your stock when the note is submitted. Only for a bill made from a receipt.
+       * @example 10
+       */
+      goodsBackQty?: number;
     };
     CreateDebitNoteDto: {
       purchaseInvoiceId: string;
@@ -3267,6 +3668,19 @@ export interface components {
       referenceDate?: string | null;
       notes?: string | null;
       allocations: components['schemas']['PaymentAllocationLineDto'][];
+    };
+    FixPaymentDetailsDto: {
+      /**
+       * @example Bank Transfer
+       * @enum {string}
+       */
+      modeOfPayment: 'Cash' | 'Bank Transfer' | 'Cheque' | 'UPI';
+      /** @description Required unless Cash */
+      bankAccountId?: string | null;
+      /** @example UTR654321 */
+      referenceNo?: string | null;
+      /** @example 2026-12-16 */
+      referenceDate?: string | null;
     };
     SalesLineDto: {
       itemId: string;
@@ -3344,6 +3758,11 @@ export interface components {
       siItemId: string;
       /** @example 5 */
       qty: number;
+      /**
+       * @description How much of qty is goods that physically came back from the customer. That part goes back into your stock when the note is submitted. Only for an invoice made from a delivery note.
+       * @example 5
+       */
+      goodsBackQty?: number;
     };
     CreateCreditNoteDto: {
       salesInvoiceId: string;
@@ -3756,6 +4175,51 @@ export interface operations {
       };
     };
   };
+  AdminUsersController_unlock: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The admin can sign in again */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @example true */
+            success?: boolean;
+            data?: unknown;
+            meta?: components['schemas']['MetaDoc'];
+          };
+        };
+      };
+      /** @description Not logged in, or the access token has expired or was revoked */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Admin not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+    };
+  };
   AdminUsersController_update: {
     parameters: {
       query?: never;
@@ -3823,6 +4287,40 @@ export interface operations {
       };
     };
   };
+  CompaniesController_list: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Every company with its sync status */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @example true */
+            success?: boolean;
+            data?: unknown;
+            meta?: components['schemas']['MetaDoc'];
+          };
+        };
+      };
+      /** @description Not logged in, or the access token has expired or was revoked */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+    };
+  };
   CompaniesController_create: {
     parameters: {
       query?: never;
@@ -3868,7 +4366,7 @@ export interface operations {
           'application/json': components['schemas']['ErrorEnvelopeDoc'];
         };
       };
-      /** @description A company is already set up (first release allows one) */
+      /** @description The company name, GSTIN or short code is already used by another company */
       409: {
         headers: {
           [name: string]: unknown;
@@ -3969,6 +4467,100 @@ export interface operations {
       };
       /** @description Company (none set up yet) not found */
       404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+    };
+  };
+  CompaniesController_testConnection: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ErpConnectionDto'];
+      };
+    };
+    responses: {
+      /** @description Result of each check */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @example true */
+            success?: boolean;
+            data?: unknown;
+            meta?: components['schemas']['MetaDoc'];
+          };
+        };
+      };
+      /** @description Not logged in, or the access token has expired or was revoked */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+    };
+  };
+  CompaniesController_replaceConnection: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ErpConnectionDto'];
+      };
+    };
+    responses: {
+      /** @description Key replaced; anything that was waiting on the old key is retried */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @example true */
+            success?: boolean;
+            data?: unknown;
+            meta?: components['schemas']['MetaDoc'];
+          };
+        };
+      };
+      /** @description Not logged in, or the access token has expired or was revoked */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Company (none set up yet) not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Company uses the shared site, or a different site was given */
+      409: {
         headers: {
           [name: string]: unknown;
         };
@@ -8475,6 +9067,8 @@ export interface operations {
       query?: {
         /** @description Only this supplier */
         supplierId?: string;
+        /** @description Same as supplierId (used by pick-lists) */
+        partyId?: string;
         status?: 'DRAFT' | 'SUBMITTED' | 'PARTIALLY_RECEIVED' | 'RECEIVED' | 'CANCELLED';
         /** @description true = only orders that can still receive goods (submitted or partly received) */
         open?: boolean;
@@ -8575,6 +9169,53 @@ export interface operations {
       };
     };
   };
+  PurchaseOrdersController_listPageOf: {
+    parameters: {
+      query?: {
+        page?: number;
+        pageSize?: number;
+        /** @description Part of the number, the bill number or the party name */
+        search?: string;
+        status?:
+          | 'DRAFT'
+          | 'SUBMITTED'
+          | 'PARTIALLY_RECEIVED'
+          | 'PARTIALLY_DELIVERED'
+          | 'RECEIVED'
+          | 'DELIVERED'
+          | 'CANCELLED';
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description A page of documents */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @example true */
+            success?: boolean;
+            data?: unknown;
+            meta?: components['schemas']['MetaDoc'];
+          };
+        };
+      };
+      /** @description Not logged in, or the access token has expired or was revoked */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+    };
+  };
   PurchaseOrdersController_get: {
     parameters: {
       query?: never;
@@ -8620,6 +9261,60 @@ export interface operations {
       };
       /** @description Purchase order not found */
       404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+    };
+  };
+  PurchaseOrdersController_delete: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Deleted: kept as DELETED and hidden from the list */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @example true */
+            success?: boolean;
+            data?: unknown;
+            meta?: components['schemas']['MetaDoc'];
+          };
+        };
+      };
+      /** @description Not logged in, or the access token has expired or was revoked */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Purchase order not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Not a draft */
+      409: {
         headers: {
           [name: string]: unknown;
         };
@@ -8764,6 +9459,8 @@ export interface operations {
       query?: {
         /** @description Only this supplier */
         supplierId?: string;
+        /** @description Same as supplierId (used by pick-lists) */
+        partyId?: string;
         /** @description Only receipts against this purchase order */
         purchaseOrderId?: string;
         /** @description true = only submitted receipts (what a bill can be raised against) */
@@ -8865,6 +9562,53 @@ export interface operations {
       };
     };
   };
+  PurchaseReceiptsController_listPageOf: {
+    parameters: {
+      query?: {
+        page?: number;
+        pageSize?: number;
+        /** @description Part of the number, the bill number or the party name */
+        search?: string;
+        status?:
+          | 'DRAFT'
+          | 'SUBMITTED'
+          | 'PARTIALLY_RECEIVED'
+          | 'PARTIALLY_DELIVERED'
+          | 'RECEIVED'
+          | 'DELIVERED'
+          | 'CANCELLED';
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description A page of documents */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @example true */
+            success?: boolean;
+            data?: unknown;
+            meta?: components['schemas']['MetaDoc'];
+          };
+        };
+      };
+      /** @description Not logged in, or the access token has expired or was revoked */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+    };
+  };
   PurchaseReceiptsController_get: {
     parameters: {
       query?: never;
@@ -8910,6 +9654,60 @@ export interface operations {
       };
       /** @description Purchase receipt not found */
       404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+    };
+  };
+  PurchaseReceiptsController_delete: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Deleted: kept as DELETED and hidden from the list */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @example true */
+            success?: boolean;
+            data?: unknown;
+            meta?: components['schemas']['MetaDoc'];
+          };
+        };
+      };
+      /** @description Not logged in, or the access token has expired or was revoked */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Purchase receipt not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Not a draft */
+      409: {
         headers: {
           [name: string]: unknown;
         };
@@ -9148,6 +9946,53 @@ export interface operations {
       };
     };
   };
+  PurchaseReturnsController_listPageOf: {
+    parameters: {
+      query?: {
+        page?: number;
+        pageSize?: number;
+        /** @description Part of the number, the bill number or the party name */
+        search?: string;
+        status?:
+          | 'DRAFT'
+          | 'SUBMITTED'
+          | 'PARTIALLY_RECEIVED'
+          | 'PARTIALLY_DELIVERED'
+          | 'RECEIVED'
+          | 'DELIVERED'
+          | 'CANCELLED';
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description A page of documents */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @example true */
+            success?: boolean;
+            data?: unknown;
+            meta?: components['schemas']['MetaDoc'];
+          };
+        };
+      };
+      /** @description Not logged in, or the access token has expired or was revoked */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+    };
+  };
   PurchaseReturnsController_get: {
     parameters: {
       query?: never;
@@ -9193,6 +10038,60 @@ export interface operations {
       };
       /** @description Purchase return not found */
       404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+    };
+  };
+  PurchaseReturnsController_delete: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Deleted: kept as DELETED and hidden from the list */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @example true */
+            success?: boolean;
+            data?: unknown;
+            meta?: components['schemas']['MetaDoc'];
+          };
+        };
+      };
+      /** @description Not logged in, or the access token has expired or was revoked */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Purchase return not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Not a draft */
+      409: {
         headers: {
           [name: string]: unknown;
         };
@@ -9428,7 +10327,10 @@ export interface operations {
   };
   PurchaseInvoicesController_list: {
     parameters: {
-      query?: never;
+      query?: {
+        /** @description Only this customer or supplier */
+        partyId?: string;
+      };
       header?: never;
       path?: never;
       cookie?: never;
@@ -9525,6 +10427,53 @@ export interface operations {
       };
     };
   };
+  PurchaseInvoicesController_listPageOf: {
+    parameters: {
+      query?: {
+        page?: number;
+        pageSize?: number;
+        /** @description Part of the number, the bill number or the party name */
+        search?: string;
+        status?:
+          | 'DRAFT'
+          | 'SUBMITTED'
+          | 'PARTIALLY_RECEIVED'
+          | 'PARTIALLY_DELIVERED'
+          | 'RECEIVED'
+          | 'DELIVERED'
+          | 'CANCELLED';
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description A page of documents */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @example true */
+            success?: boolean;
+            data?: unknown;
+            meta?: components['schemas']['MetaDoc'];
+          };
+        };
+      };
+      /** @description Not logged in, or the access token has expired or was revoked */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+    };
+  };
   PurchaseInvoicesController_get: {
     parameters: {
       query?: never;
@@ -9570,6 +10519,60 @@ export interface operations {
       };
       /** @description Purchase invoice not found */
       404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+    };
+  };
+  PurchaseInvoicesController_delete: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Deleted: kept as DELETED and hidden from the list */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @example true */
+            success?: boolean;
+            data?: unknown;
+            meta?: components['schemas']['MetaDoc'];
+          };
+        };
+      };
+      /** @description Not logged in, or the access token has expired or was revoked */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Purchase invoice not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Not a draft, or accounting could not delete its draft */
+      409: {
         headers: {
           [name: string]: unknown;
         };
@@ -9871,6 +10874,53 @@ export interface operations {
       };
     };
   };
+  DebitNotesController_listPageOf: {
+    parameters: {
+      query?: {
+        page?: number;
+        pageSize?: number;
+        /** @description Part of the number, the bill number or the party name */
+        search?: string;
+        status?:
+          | 'DRAFT'
+          | 'SUBMITTED'
+          | 'PARTIALLY_RECEIVED'
+          | 'PARTIALLY_DELIVERED'
+          | 'RECEIVED'
+          | 'DELIVERED'
+          | 'CANCELLED';
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description A page of documents */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @example true */
+            success?: boolean;
+            data?: unknown;
+            meta?: components['schemas']['MetaDoc'];
+          };
+        };
+      };
+      /** @description Not logged in, or the access token has expired or was revoked */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+    };
+  };
   DebitNotesController_get: {
     parameters: {
       query?: never;
@@ -9916,6 +10966,60 @@ export interface operations {
       };
       /** @description Debit note not found */
       404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+    };
+  };
+  DebitNotesController_delete: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Deleted: kept as DELETED and hidden from the list */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @example true */
+            success?: boolean;
+            data?: unknown;
+            meta?: components['schemas']['MetaDoc'];
+          };
+        };
+      };
+      /** @description Not logged in, or the access token has expired or was revoked */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Debit note not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Not a draft, or accounting could not delete its draft */
+      409: {
         headers: {
           [name: string]: unknown;
         };
@@ -10217,6 +11321,53 @@ export interface operations {
       };
     };
   };
+  SupplierPaymentsController_listPageOf: {
+    parameters: {
+      query?: {
+        page?: number;
+        pageSize?: number;
+        /** @description Part of the number, the bill number or the party name */
+        search?: string;
+        status?:
+          | 'DRAFT'
+          | 'SUBMITTED'
+          | 'PARTIALLY_RECEIVED'
+          | 'PARTIALLY_DELIVERED'
+          | 'RECEIVED'
+          | 'DELIVERED'
+          | 'CANCELLED';
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description A page of documents */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @example true */
+            success?: boolean;
+            data?: unknown;
+            meta?: components['schemas']['MetaDoc'];
+          };
+        };
+      };
+      /** @description Not logged in, or the access token has expired or was revoked */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+    };
+  };
   SupplierPaymentsController_get: {
     parameters: {
       query?: never;
@@ -10464,9 +11615,79 @@ export interface operations {
       };
     };
   };
-  SalesOrdersController_list: {
+  SupplierPaymentsController_fixDetails: {
     parameters: {
       query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['FixPaymentDetailsDto'];
+      };
+    };
+    responses: {
+      /** @description The corrected payment, queued to send again */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @example true */
+            success?: boolean;
+            data?: unknown;
+            meta?: components['schemas']['MetaDoc'];
+          };
+        };
+      };
+      /** @description The request body or a parameter is not valid */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Not logged in, or the access token has expired or was revoked */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Supplier payment not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description It is not a submitted payment with a failed sync */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+    };
+  };
+  SalesOrdersController_list: {
+    parameters: {
+      query?: {
+        /** @description Only this customer or supplier */
+        partyId?: string;
+      };
       header?: never;
       path?: never;
       cookie?: never;
@@ -10563,6 +11784,53 @@ export interface operations {
       };
     };
   };
+  SalesOrdersController_listPageOf: {
+    parameters: {
+      query?: {
+        page?: number;
+        pageSize?: number;
+        /** @description Part of the number, the bill number or the party name */
+        search?: string;
+        status?:
+          | 'DRAFT'
+          | 'SUBMITTED'
+          | 'PARTIALLY_RECEIVED'
+          | 'PARTIALLY_DELIVERED'
+          | 'RECEIVED'
+          | 'DELIVERED'
+          | 'CANCELLED';
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description A page of documents */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @example true */
+            success?: boolean;
+            data?: unknown;
+            meta?: components['schemas']['MetaDoc'];
+          };
+        };
+      };
+      /** @description Not logged in, or the access token has expired or was revoked */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+    };
+  };
   SalesOrdersController_get: {
     parameters: {
       query?: never;
@@ -10608,6 +11876,60 @@ export interface operations {
       };
       /** @description Sales order not found */
       404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+    };
+  };
+  SalesOrdersController_delete: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Deleted: kept as DELETED and hidden from the list */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @example true */
+            success?: boolean;
+            data?: unknown;
+            meta?: components['schemas']['MetaDoc'];
+          };
+        };
+      };
+      /** @description Not logged in, or the access token has expired or was revoked */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Sales order not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Not a draft */
+      409: {
         headers: {
           [name: string]: unknown;
         };
@@ -10749,7 +12071,10 @@ export interface operations {
   };
   DeliveryNotesController_list: {
     parameters: {
-      query?: never;
+      query?: {
+        /** @description Only this customer or supplier */
+        partyId?: string;
+      };
       header?: never;
       path?: never;
       cookie?: never;
@@ -10835,8 +12160,55 @@ export interface operations {
           'application/json': components['schemas']['ErrorEnvelopeDoc'];
         };
       };
-      /** @description Company/SO not ready or disabled master reference */
+      /** @description Company/SO not ready, disabled master reference, or not enough stock */
       409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+    };
+  };
+  DeliveryNotesController_listPageOf: {
+    parameters: {
+      query?: {
+        page?: number;
+        pageSize?: number;
+        /** @description Part of the number, the bill number or the party name */
+        search?: string;
+        status?:
+          | 'DRAFT'
+          | 'SUBMITTED'
+          | 'PARTIALLY_RECEIVED'
+          | 'PARTIALLY_DELIVERED'
+          | 'RECEIVED'
+          | 'DELIVERED'
+          | 'CANCELLED';
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description A page of documents */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @example true */
+            success?: boolean;
+            data?: unknown;
+            meta?: components['schemas']['MetaDoc'];
+          };
+        };
+      };
+      /** @description Not logged in, or the access token has expired or was revoked */
+      401: {
         headers: {
           [name: string]: unknown;
         };
@@ -10900,6 +12272,60 @@ export interface operations {
       };
     };
   };
+  DeliveryNotesController_delete: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Deleted: kept as DELETED and hidden from the list */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @example true */
+            success?: boolean;
+            data?: unknown;
+            meta?: components['schemas']['MetaDoc'];
+          };
+        };
+      };
+      /** @description Not logged in, or the access token has expired or was revoked */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Delivery note not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Not a draft */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+    };
+  };
   DeliveryNotesController_submit: {
     parameters: {
       query?: never;
@@ -10952,7 +12378,7 @@ export interface operations {
           'application/json': components['schemas']['ErrorEnvelopeDoc'];
         };
       };
-      /** @description Only DRAFT delivery notes can be submitted or insufficient stock */
+      /** @description Only DRAFT delivery notes can be submitted or not enough stock */
       409: {
         headers: {
           [name: string]: unknown;
@@ -11129,6 +12555,53 @@ export interface operations {
       };
     };
   };
+  SalesReturnsController_listPageOf: {
+    parameters: {
+      query?: {
+        page?: number;
+        pageSize?: number;
+        /** @description Part of the number, the bill number or the party name */
+        search?: string;
+        status?:
+          | 'DRAFT'
+          | 'SUBMITTED'
+          | 'PARTIALLY_RECEIVED'
+          | 'PARTIALLY_DELIVERED'
+          | 'RECEIVED'
+          | 'DELIVERED'
+          | 'CANCELLED';
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description A page of documents */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @example true */
+            success?: boolean;
+            data?: unknown;
+            meta?: components['schemas']['MetaDoc'];
+          };
+        };
+      };
+      /** @description Not logged in, or the access token has expired or was revoked */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+    };
+  };
   SalesReturnsController_get: {
     parameters: {
       query?: never;
@@ -11174,6 +12647,60 @@ export interface operations {
       };
       /** @description Sales return not found */
       404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+    };
+  };
+  SalesReturnsController_delete: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Deleted: kept as DELETED and hidden from the list */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @example true */
+            success?: boolean;
+            data?: unknown;
+            meta?: components['schemas']['MetaDoc'];
+          };
+        };
+      };
+      /** @description Not logged in, or the access token has expired or was revoked */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Sales return not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Not a draft */
+      409: {
         headers: {
           [name: string]: unknown;
         };
@@ -11315,7 +12842,10 @@ export interface operations {
   };
   SalesInvoicesController_list: {
     parameters: {
-      query?: never;
+      query?: {
+        /** @description Only this customer or supplier */
+        partyId?: string;
+      };
       header?: never;
       path?: never;
       cookie?: never;
@@ -11412,6 +12942,53 @@ export interface operations {
       };
     };
   };
+  SalesInvoicesController_listPageOf: {
+    parameters: {
+      query?: {
+        page?: number;
+        pageSize?: number;
+        /** @description Part of the number, the bill number or the party name */
+        search?: string;
+        status?:
+          | 'DRAFT'
+          | 'SUBMITTED'
+          | 'PARTIALLY_RECEIVED'
+          | 'PARTIALLY_DELIVERED'
+          | 'RECEIVED'
+          | 'DELIVERED'
+          | 'CANCELLED';
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description A page of documents */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @example true */
+            success?: boolean;
+            data?: unknown;
+            meta?: components['schemas']['MetaDoc'];
+          };
+        };
+      };
+      /** @description Not logged in, or the access token has expired or was revoked */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+    };
+  };
   SalesInvoicesController_get: {
     parameters: {
       query?: never;
@@ -11457,6 +13034,60 @@ export interface operations {
       };
       /** @description Sales invoice not found */
       404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+    };
+  };
+  SalesInvoicesController_delete: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Deleted: kept as DELETED and hidden from the list */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @example true */
+            success?: boolean;
+            data?: unknown;
+            meta?: components['schemas']['MetaDoc'];
+          };
+        };
+      };
+      /** @description Not logged in, or the access token has expired or was revoked */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Sales invoice not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Not a draft, or accounting could not delete its draft */
+      409: {
         headers: {
           [name: string]: unknown;
         };
@@ -11758,6 +13389,53 @@ export interface operations {
       };
     };
   };
+  CreditNotesController_listPageOf: {
+    parameters: {
+      query?: {
+        page?: number;
+        pageSize?: number;
+        /** @description Part of the number, the bill number or the party name */
+        search?: string;
+        status?:
+          | 'DRAFT'
+          | 'SUBMITTED'
+          | 'PARTIALLY_RECEIVED'
+          | 'PARTIALLY_DELIVERED'
+          | 'RECEIVED'
+          | 'DELIVERED'
+          | 'CANCELLED';
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description A page of documents */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @example true */
+            success?: boolean;
+            data?: unknown;
+            meta?: components['schemas']['MetaDoc'];
+          };
+        };
+      };
+      /** @description Not logged in, or the access token has expired or was revoked */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+    };
+  };
   CreditNotesController_get: {
     parameters: {
       query?: never;
@@ -11803,6 +13481,60 @@ export interface operations {
       };
       /** @description Credit note not found */
       404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+    };
+  };
+  CreditNotesController_delete: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Deleted: kept as DELETED and hidden from the list */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @example true */
+            success?: boolean;
+            data?: unknown;
+            meta?: components['schemas']['MetaDoc'];
+          };
+        };
+      };
+      /** @description Not logged in, or the access token has expired or was revoked */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Credit note not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Not a draft, or accounting could not delete its draft */
+      409: {
         headers: {
           [name: string]: unknown;
         };
@@ -12104,6 +13836,53 @@ export interface operations {
       };
     };
   };
+  CustomerPaymentsController_listPageOf: {
+    parameters: {
+      query?: {
+        page?: number;
+        pageSize?: number;
+        /** @description Part of the number, the bill number or the party name */
+        search?: string;
+        status?:
+          | 'DRAFT'
+          | 'SUBMITTED'
+          | 'PARTIALLY_RECEIVED'
+          | 'PARTIALLY_DELIVERED'
+          | 'RECEIVED'
+          | 'DELIVERED'
+          | 'CANCELLED';
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description A page of documents */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @example true */
+            success?: boolean;
+            data?: unknown;
+            meta?: components['schemas']['MetaDoc'];
+          };
+        };
+      };
+      /** @description Not logged in, or the access token has expired or was revoked */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+    };
+  };
   CustomerPaymentsController_get: {
     parameters: {
       query?: never;
@@ -12351,11 +14130,85 @@ export interface operations {
       };
     };
   };
+  CustomerPaymentsController_fixDetails: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['FixPaymentDetailsDto'];
+      };
+    };
+    responses: {
+      /** @description The corrected receipt, queued to send again */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @example true */
+            success?: boolean;
+            data?: unknown;
+            meta?: components['schemas']['MetaDoc'];
+          };
+        };
+      };
+      /** @description The request body or a parameter is not valid */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Not logged in, or the access token has expired or was revoked */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Customer payment not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description It is not a submitted receipt with a failed sync */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+    };
+  };
   AccountingReportsController_purchaseRegister: {
     parameters: {
       query?: {
         fromDate?: string;
         toDate?: string;
+        /** @description Page of the first table */
+        page?: number;
+        /** @description Page of the second table */
+        page2?: number;
+        pageSize?: number;
+        /** @description true = every row, no paging (for downloads) */
+        all?: boolean;
       };
       header?: never;
       path?: never;
@@ -12402,6 +14255,13 @@ export interface operations {
       query?: {
         fromDate?: string;
         toDate?: string;
+        /** @description Page of the first table */
+        page?: number;
+        /** @description Page of the second table */
+        page2?: number;
+        pageSize?: number;
+        /** @description true = every row, no paging (for downloads) */
+        all?: boolean;
       };
       header?: never;
       path?: never;
@@ -12447,6 +14307,13 @@ export interface operations {
     parameters: {
       query?: {
         partyType?: 'CUSTOMER' | 'SUPPLIER';
+        /** @description Page of the first table */
+        page?: number;
+        /** @description Page of the second table */
+        page2?: number;
+        pageSize?: number;
+        /** @description true = every row, no paging (for downloads) */
+        all?: boolean;
       };
       header?: never;
       path?: never;

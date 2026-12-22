@@ -11,7 +11,7 @@ import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { useMasterList } from '@/features/masters/hooks/useMasters';
-import { onInvalidSubmit } from '@/lib/form-errors';
+import { messagesOf, onInvalidSubmit } from '@/lib/form-errors';
 import { allowAlphanumericUpperOnly } from '@/lib/input-sanitizers';
 import { compareMoney, parseMoney } from '@/lib/money';
 import { ApiClientError } from '@/services/api/api-error';
@@ -92,7 +92,7 @@ export function ItemFormDrawer({
     watch,
     control,
     setValue,
-    formState: { errors, isDirty },
+    formState: { errors, isDirty, isSubmitted },
   } = useForm<ItemFormValues>({
     // react-hook-form drops DISABLED controls from the submitted values; locked fields of an
     // item already used in transactions are therefore filled back in from the saved item.
@@ -452,6 +452,7 @@ export function ItemFormDrawer({
             onCancel={onClose}
             submitLabel={editing ? 'Save Item' : 'Create Item'}
             isSubmitting={createMutation.isPending || updateMutation.isPending}
+            problems={isSubmitted ? messagesOf(errors) : []}
           />
         }
       />

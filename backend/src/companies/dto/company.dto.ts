@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { Transform } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
   IsEmail,
   IsISO8601,
@@ -8,10 +8,34 @@ import {
   Length,
   Matches,
   MaxLength,
+  ValidateNested,
 } from 'class-validator';
 
 const upper = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim().toUpperCase() : value;
+
+/** The company's own ERPNext site, as pasted by the admin. The key and secret are never stored here. */
+export class ErpConnectionDto {
+  @ApiProperty({ example: 'https://erp.example.com', description: 'Address of the ERPNext server' })
+  @IsString()
+  @Length(1, 300)
+  baseUrl!: string;
+
+  @ApiProperty({ example: 'acme.localhost', description: 'ERPNext site name' })
+  @IsString()
+  @Length(1, 140)
+  siteName!: string;
+
+  @ApiProperty({ description: 'ERPNext API key (ERPNext: user settings → API Access → Generate Keys)' })
+  @IsString()
+  @Length(1, 200)
+  apiKey!: string;
+
+  @ApiProperty({ description: 'ERPNext API secret, shown once by ERPNext' })
+  @IsString()
+  @Length(1, 200)
+  apiSecret!: string;
+}
 
 /** REQ-COM-006: the only fields that can change after setup. */
 export class CompanyContactDto {
@@ -63,4 +87,12 @@ export class CreateCompanyDto extends CompanyContactDto {
   @IsISO8601({ strict: true })
   @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'booksStartDate must be YYYY-MM-DD' })
   booksStartDate!: string;
+
+  @ApiProperty({
+    type: ErpConnectionDto,
+    description: "The company's own ERPNext site: every company has a separate site (REQ-COM-008)",
+  })
+  @ValidateNested()
+  @Type(() => ErpConnectionDto)
+  connection!: ErpConnectionDto;
 }

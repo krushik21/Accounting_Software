@@ -40,7 +40,7 @@ describe('DataTable', () => {
       />,
     );
     expect(getByText('Backend unavailable')).toBeInTheDocument();
-    expect(getByText('Ref: cid-999')).toBeInTheDocument();
+    expect(getByText('Reference: cid-999')).toBeInTheDocument();
   });
 });
 

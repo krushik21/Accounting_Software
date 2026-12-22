@@ -1,17 +1,21 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   Param,
   ParseUUIDPipe,
   Post,
+  Put,
   Query,
   Req,
 } from '@nestjs/common';
+import { FixPaymentDetailsDto } from '../common/dto/payment-details.dto.js';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Request } from 'express';
 import { CurrentUser, type AuthUser } from '../auth/auth-user.js';
+import { DocPageQuery, PartyFilterQuery } from '../common/doc-page.js';
 import { CancelDocumentDto } from '../common/dto/cancel.dto.js';
 import { requestContext } from '../auth/request-context.js';
 import {
@@ -61,6 +65,13 @@ export class PurchaseOrdersController {
     return this.docs.listOrders(q);
   }
 
+  @ApiOperation({ summary: 'List purchase orders - one page, with search and status filter' })
+  @ApiSuccess(200, 'A page of documents', { docs: [], total: 0, page: 1, pageSize: 20 })
+  @Get('page')
+  listPageOf(@Query() q: DocPageQuery) {
+    return this.docs.listPageOrders(q);
+  }
+
   @ApiOperation({ summary: 'Get one purchase order by id' })
   @ApiSuccess(200, 'Purchase order', EX_PO)
   @ApiValidationError()
@@ -107,6 +118,15 @@ export class PurchaseOrdersController {
   ) {
     return this.docs.cancelOrder(u.id, id, dto.reason);
   }
+
+  @ApiOperation({ summary: 'Delete a draft purchase order (the number is not reused)' })
+  @ApiSuccess(200, 'Deleted: kept as DELETED and hidden from the list', { id: '00000000-0000-4000-8000-000000000001', code: 'PO-0001', status: 'DELETED' })
+  @ApiNotFound('Purchase order')
+  @ApiError(409, 'Not a draft', 'CONFLICT_STATE')
+  @Delete(':id')
+  delete(@CurrentUser() u: AuthUser, @Param('id', uuid) id: string) {
+    return this.docs.deleteOrder(u.id, id);
+  }
 }
 
 @ApiTags('purchase')
@@ -124,6 +144,13 @@ export class PurchaseReceiptsController {
   @Get()
   list(@Query() q: PurchaseReceiptListQuery) {
     return this.docs.listReceipts(q);
+  }
+
+  @ApiOperation({ summary: 'List purchase receipts - one page, with search and status filter' })
+  @ApiSuccess(200, 'A page of documents', { docs: [], total: 0, page: 1, pageSize: 20 })
+  @Get('page')
+  listPageOf(@Query() q: DocPageQuery) {
+    return this.docs.listPageReceipts(q);
   }
 
   @ApiOperation({ summary: 'Get one purchase receipt by id' })
@@ -179,6 +206,15 @@ export class PurchaseReceiptsController {
   ) {
     return this.docs.cancelReceipt(u.id, id, dto.reason);
   }
+
+  @ApiOperation({ summary: 'Delete a draft purchase receipt (the number is not reused)' })
+  @ApiSuccess(200, 'Deleted: kept as DELETED and hidden from the list', { id: '00000000-0000-4000-8000-000000000001', code: 'PR-0001', status: 'DELETED' })
+  @ApiNotFound('Purchase receipt')
+  @ApiError(409, 'Not a draft', 'CONFLICT_STATE')
+  @Delete(':id')
+  delete(@CurrentUser() u: AuthUser, @Param('id', uuid) id: string) {
+    return this.docs.deleteReceipt(u.id, id);
+  }
 }
 
 @ApiTags('purchase')
@@ -193,6 +229,13 @@ export class PurchaseReturnsController {
   @Get()
   list() {
     return this.docs.listReturns();
+  }
+
+  @ApiOperation({ summary: 'List purchase returns (goods side, app-only, ADR-017) - one page, with search and status filter' })
+  @ApiSuccess(200, 'A page of documents', { docs: [], total: 0, page: 1, pageSize: 20 })
+  @Get('page')
+  listPageOf(@Query() q: DocPageQuery) {
+    return this.docs.listPageReturns(q);
   }
 
   @ApiOperation({ summary: 'Get one purchase return by id' })
@@ -241,6 +284,15 @@ export class PurchaseReturnsController {
   ) {
     return this.docs.cancelReturn(u.id, id, dto.reason);
   }
+
+  @ApiOperation({ summary: 'Delete a draft purchase return (the number is not reused)' })
+  @ApiSuccess(200, 'Deleted: kept as DELETED and hidden from the list', { id: '00000000-0000-4000-8000-000000000001', code: 'PRET-0001', status: 'DELETED' })
+  @ApiNotFound('Purchase return')
+  @ApiError(409, 'Not a draft', 'CONFLICT_STATE')
+  @Delete(':id')
+  delete(@CurrentUser() u: AuthUser, @Param('id', uuid) id: string) {
+    return this.docs.deleteReturn(u.id, id);
+  }
 }
 
 @ApiTags('purchase')
@@ -280,8 +332,15 @@ export class PurchaseInvoicesController {
   @ApiOperation({ summary: 'List purchase invoices' })
   @ApiSuccess(200, 'Purchase invoices', [EX_PI])
   @Get()
-  list() {
-    return this.acc.listInvoices();
+  list(@Query() q: PartyFilterQuery) {
+    return this.acc.listInvoices(q.partyId);
+  }
+
+  @ApiOperation({ summary: 'List purchase invoices - one page, with search and status filter' })
+  @ApiSuccess(200, 'A page of documents', { docs: [], total: 0, page: 1, pageSize: 20 })
+  @Get('page')
+  listPageOf(@Query() q: DocPageQuery) {
+    return this.acc.listPageInvoices(q);
   }
 
   @ApiOperation({ summary: 'Get one purchase invoice by id' })
@@ -337,6 +396,17 @@ export class PurchaseInvoicesController {
     return this.acc.cancelInvoice(u.id, id, dto.reason, requestContext(req));
   }
 
+  @ApiOperation({
+    summary: 'Delete a draft purchase invoice (its draft in accounting is removed too; the number is not reused)',
+  })
+  @ApiSuccess(200, 'Deleted: kept as DELETED and hidden from the list', { id: '00000000-0000-4000-8000-000000000001', code: 'PINV-0002', status: 'DELETED' })
+  @ApiNotFound('Purchase invoice')
+  @ApiError(409, 'Not a draft, or accounting could not delete its draft', 'CONFLICT_STATE')
+  @Delete(':id')
+  delete(@CurrentUser() u: AuthUser, @Param('id', uuid) id: string, @Req() req: Request) {
+    return this.acc.deleteInvoice(u.id, id, requestContext(req));
+  }
+
   @ApiOperation({ summary: 'Retry a failed purchase invoice sync' })
   @ApiSuccess(200, 'Retry queued', EX_PI)
   @ApiValidationError()
@@ -361,6 +431,13 @@ export class DebitNotesController {
   @Get()
   list() {
     return this.acc.listDebitNotes();
+  }
+
+  @ApiOperation({ summary: 'List debit notes - one page, with search and status filter' })
+  @ApiSuccess(200, 'A page of documents', { docs: [], total: 0, page: 1, pageSize: 20 })
+  @Get('page')
+  listPageOf(@Query() q: DocPageQuery) {
+    return this.acc.listPageDebitNotes(q);
   }
 
   @ApiOperation({ summary: 'Get one debit note by id' })
@@ -416,6 +493,17 @@ export class DebitNotesController {
     return this.acc.cancelNote(u.id, id, dto.reason, requestContext(req));
   }
 
+  @ApiOperation({
+    summary: 'Delete a draft debit note (its draft in accounting is removed too; the number is not reused)',
+  })
+  @ApiSuccess(200, 'Deleted: kept as DELETED and hidden from the list', { id: '00000000-0000-4000-8000-000000000001', code: 'DN-0001', status: 'DELETED' })
+  @ApiNotFound('Debit note')
+  @ApiError(409, 'Not a draft, or accounting could not delete its draft', 'CONFLICT_STATE')
+  @Delete(':id')
+  delete(@CurrentUser() u: AuthUser, @Param('id', uuid) id: string, @Req() req: Request) {
+    return this.acc.deleteDebitNote(u.id, id, requestContext(req));
+  }
+
   @ApiOperation({ summary: 'Retry a failed debit note sync' })
   @ApiSuccess(200, 'Retry queued', EX_DN)
   @ApiValidationError()
@@ -440,6 +528,13 @@ export class SupplierPaymentsController {
   @Get()
   list() {
     return this.acc.listPayments();
+  }
+
+  @ApiOperation({ summary: 'List supplier payments - one page, with search and status filter' })
+  @ApiSuccess(200, 'A page of documents', { docs: [], total: 0, page: 1, pageSize: 20 })
+  @Get('page')
+  listPageOf(@Query() q: DocPageQuery) {
+    return this.acc.listPagePayments(q);
   }
 
   @ApiOperation({ summary: 'Get one supplier payment by id' })
@@ -507,5 +602,18 @@ export class SupplierPaymentsController {
   @HttpCode(200)
   retrySync(@Param('id', uuid) id: string) {
     return this.acc.retryPaymentSync(id);
+  }
+
+  @ApiOperation({
+    summary:
+      'Correct the mode, bank account or reference of a payment that accounting did not accept, and send it again',
+  })
+  @ApiSuccess(200, 'The corrected payment, queued to send again', {})
+  @ApiValidationError()
+  @ApiNotFound('Supplier payment')
+  @ApiError(409, 'It is not a submitted payment with a failed sync', 'CONFLICT_STATE')
+  @Put(':id/details')
+  fixDetails(@Param('id', uuid) id: string, @Body() dto: FixPaymentDetailsDto) {
+    return this.acc.fixPaymentDetails(id, dto);
   }
 }

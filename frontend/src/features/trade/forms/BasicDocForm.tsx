@@ -1,5 +1,6 @@
 'use client';
 
+import { statusLabel } from '@/components/common/StatusBadge';
 import { useMemo, useState } from 'react';
 import { ErrorBanner } from '@/components/forms/ErrorBanner';
 import { FormActions } from '@/components/forms/FormActions';
@@ -10,14 +11,23 @@ import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { formatDate } from '@/lib/date';
+import { scrollToFirstProblem } from '@/lib/form-errors';
 import { toast } from '@/lib/toast';
 import { ApiClientError } from '@/services/api/api-error';
 import { KINDS, type DocKind } from '../config';
 import { useCreateDoc } from '../hooks';
-import { docDate, hasUnbilled, isLive, num, pendingQty, todayIso } from '../lib';
-import { useLookups, useSourceDocs } from '../lookups';
+import { billableQty, docDate, hasUnbilled, isLive, num, pendingQty, todayIso } from '../lib';
+import { stockOf, useLookups, useSourceDocs, useStockBalance } from '../lookups';
 import type { DocLine, TradeDoc } from '../types';
-import { blankLine, checkLines, LinesEditor, newKey, type FormLine } from './LinesEditor';
+import {
+  blankLine,
+  checkLines,
+  LinesEditor,
+  newKey,
+  type FormLine,
+  stockShortText,
+  type StockHint,
+} from './LinesEditor';
 
 /** Order, goods receipt / delivery, and bill / invoice: a party, dates, optional source, and item lines. */
 export function BasicDocForm({
@@ -38,9 +48,10 @@ export function BasicDocForm({
   const moveKind = KINDS[side].find((k) => k.key === 'movement')!;
   const orderKind = KINDS[side].find((k) => k.key === 'order')!;
   const lk = useLookups(side, purchase && isInvoice);
-  const orders = useSourceDocs(side, 'order', !isOrder);
-  const moves = useSourceDocs(side, 'movement', isInvoice);
   const create = useCreateDoc(kind);
+  // Sales orders show stock as a hint; deliveries must not ask for more than the warehouse holds.
+  const showStock = !purchase && (isOrder || isMove);
+  const stockRows = useStockBalance(showStock).data ?? [];
 
   const [dirty, setDirty] = useState(false);
   const [err, setErr] = useState<Record<string, string>>({});
@@ -62,6 +73,27 @@ export function BasicDocForm({
     reverseCharge: false,
   });
   const [lines, setLines] = useState<FormLine[]>([blankLine()]);
+  // Orders and receipts / deliveries load only once a party is chosen, and show only that party's.
+  const orders = useSourceDocs(side, 'order', !isOrder && Boolean(f.partyId), f.partyId);
+  const moves = useSourceDocs(side, 'movement', isInvoice && Boolean(f.partyId), f.partyId);
+  const warehouseName = lk.warehouses.find((w) => w.id === f.warehouseId)?.name ?? '';
+  const stockHint: StockHint | undefined = showStock
+    ? {
+        strict: isMove && !lk.settings?.negativeStockAllowed,
+        where: isMove ? warehouseName : 'all warehouses',
+        available: (l) => {
+          if (!l.itemId || !l.uomId) return null;
+          if (isMove && !f.warehouseId) return null;
+          return stockOf(
+            stockRows,
+            l.itemId,
+            l.uomId,
+            isMove ? f.warehouseId : undefined,
+            isMove ? l.lotNumber.trim() || undefined : undefined,
+          );
+        },
+      }
+    : undefined;
   const [copied, setCopied] = useState(false);
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => {
     setDirty(true);
@@ -69,11 +101,37 @@ export function BasicDocForm({
     setErr((e) => ({ ...e, [k]: '' }));
   };
 
+  // What stops the save, in words. Stock is known live, so it blocks the button before any click.
+  const lineName = (l: FormLine, i: number) => {
+    const code = lk.items.find((x) => x.id === l.itemId)?.itemCode;
+    return `Line ${i + 1}${code ? ` (${code})` : ''}`;
+  };
+  const overStock = stockHint?.strict
+    ? lines.flatMap((l, i) => {
+        const have = stockHint.available(l);
+        if (have == null || l.qty.trim() === '' || !(Number(l.qty) > have)) return [];
+        return [
+          { key: l.key, text: `${lineName(l, i)}: ${stockShortText(have, stockHint.where)}` },
+        ];
+      })
+    : [];
+  const overKeys = new Set(overStock.map((o) => o.key));
+  const problems = [
+    ...new Set([
+      ...Object.values(err).filter(Boolean),
+      ...lines.flatMap((l, i) =>
+        l.error && !overKeys.has(l.key) ? [`${lineName(l, i)}: ${l.error}`] : [],
+      ),
+      ...overStock.map((o) => o.text),
+    ]),
+  ];
+
   const partyLabel = purchase ? 'Supplier' : 'Customer';
   const openOrders = useMemo(
     () =>
       (orders.data ?? []).filter(
         (o) =>
+          Boolean(f.partyId) &&
           isLive(o) &&
           // a receipt / delivery only makes sense while goods are still pending; a bill can follow a fully received order
           (isInvoice || o.status === 'SUBMITTED' || o.status.startsWith('PARTIALLY_')) &&
@@ -87,8 +145,9 @@ export function BasicDocForm({
     () =>
       (moves.data ?? []).filter(
         (m) =>
+          Boolean(f.partyId) &&
           isLive(m) &&
-          hasUnbilled(m) &&
+          hasUnbilled(m, !purchase) &&
           (!f.partyId || (m.supplier ?? m.customer)?.id === f.partyId),
       ),
     [moves.data, f.partyId],
@@ -102,7 +161,10 @@ export function BasicDocForm({
       .map((l): FormLine => {
         // an order line is "pending" for a receipt by what was received; for a bill, by what was billed
         const pend =
-          srcKey === 'order' ? pendingQty(l, isInvoice ? billed : done) : pendingQty(l, billed);
+          srcKey === 'order'
+            ? pendingQty(l, isInvoice ? billed : done)
+            : // a sales invoice cannot take goods the customer sent back; a purchase bill may (the supplier's paper decides)
+              billableQty(l, !purchase);
         const links: Record<string, string> = {};
         if (srcKey === 'order') links[purchase ? 'poItemId' : 'soItemId'] = l.id;
         else {
@@ -112,15 +174,31 @@ export function BasicDocForm({
           ];
           if (orderLink) links[purchase ? 'poItemId' : 'soItemId'] = orderLink;
         }
+        // A bill / invoice line copied from a receipt / delivery is also counted on its order line,
+        // so it cannot take more than the order has left.
+        let max = pend;
+        // Purchase: the form starts at what was kept (received - returned - billed), but allows up to
+        // what was received, because the supplier's own bill may still show the full quantity.
+        const kept = srcKey === 'move' ? billableQty(l, true) : pend;
+        const soft = purchase && srcKey === 'move' && kept < pend ? kept : undefined;
+        const orderLineId = links[purchase ? 'poItemId' : 'soItemId'];
+        if (srcKey === 'move' && isInvoice && orderLineId) {
+          const orderLine = (orders.data ?? [])
+            .flatMap((o) => o.items ?? [])
+            .find((x) => x.id === orderLineId);
+          if (orderLine) max = Math.min(max, pendingQty(orderLine, billed));
+        }
         return {
           key: newKey(),
           itemId: l.itemId,
           uomId: l.uomId,
-          qty: pend > 0 ? String(pend) : '',
+          qty: (soft ?? max) > 0 ? String(Math.min(soft ?? max, max)) : '',
           rate: l.rate != null ? String(l.rate) : '',
+          srcRate: l.rate != null ? String(l.rate) : undefined,
+          soft,
           lotNumber: l.lotNumber ?? '',
           links,
-          max: pend,
+          max,
         };
       })
       .filter((l) => (l.max ?? 0) > 0);
@@ -134,9 +212,22 @@ export function BasicDocForm({
     const chosenOrders = orderIds
       .map((id) => openOrders.find((x) => x.id === id))
       .filter((o): o is TradeDoc => Boolean(o));
-    const next = picked.length
-      ? picked.flatMap((m) => linesFrom(m, 'move'))
-      : chosenOrders.flatMap((o) => linesFrom(o, 'order'));
+    // Ticked receipts / deliveries bring their own lines. A ticked order none of them came from
+    // brings its pending lines too, so no ticked order is left out.
+    const covered = new Set(
+      picked.flatMap((m) =>
+        (m.items ?? []).map(
+          (l) =>
+            (l as unknown as Record<string, string | null>)[purchase ? 'poItemId' : 'soItemId'],
+        ),
+      ),
+    );
+    const next = [
+      ...picked.flatMap((m) => linesFrom(m, 'move')),
+      ...chosenOrders
+        .filter((o) => !(o.items ?? []).some((l) => covered.has(l.id)))
+        .flatMap((o) => linesFrom(o, 'order')),
+    ];
     setLines(next.length ? next : [blankLine()]);
     setCopied(next.length > 0);
     if (!next.length && (picked.length || chosenOrders.length))
@@ -194,11 +285,14 @@ export function BasicDocForm({
     const chk = checkLines(lines, {
       needRate: true,
       needLot: (id) => Boolean(isMove && lk.items.find((i) => i.id === id)?.trackLots),
+      maxStock: stockHint?.strict
+        ? (l) => ({ have: stockHint.available(l), where: stockHint.where })
+        : undefined,
     });
     setLines(chk.lines);
     setErr(errors);
     if (Object.keys(errors).length || !chk.ok) {
-      toast.error('The form is not saved yet: please fix the highlighted fields');
+      scrollToFirstProblem();
       return;
     }
 
@@ -372,9 +466,7 @@ export function BasicDocForm({
                         />
                         <span className="font-mono text-xs">{o.code}</span>
                         <span className="text-slate-500">{formatDate(docDate(o, orderKind))}</span>
-                        <span className="text-slate-500">
-                          · {o.status.replace(/_/g, ' ').toLowerCase()}
-                        </span>
+                        <span className="text-slate-500">· {statusLabel(o.status)}</span>
                       </label>
                     ))}
                   </div>
@@ -526,6 +618,7 @@ export function BasicDocForm({
                 side={side}
                 showLot={isMove}
                 lockedItems={copied}
+                stock={stockHint}
               />
               <p className="text-right text-sm text-slate-600">
                 Items total before GST:{' '}
@@ -554,6 +647,8 @@ export function BasicDocForm({
             onCancel={onClose}
             submitLabel="Save as draft"
             isSubmitting={create.isPending}
+            disabled={overStock.length > 0}
+            problems={problems}
           />
         }
       />

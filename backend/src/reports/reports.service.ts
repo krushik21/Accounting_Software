@@ -3,14 +3,22 @@ import { AccountingEngineClient } from '../accounting-engine/accounting-engine.c
 import type { RequestContext } from '../auth/auth.service.js';
 import { AppError, ErrorCode } from '../common/error-codes.js';
 import { ageBucket, tdsDepositDueDate, type AgeBucket } from '../common/cancel-rules.js';
+import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type {
   DateRangeQuery,
   GeneralLedgerQuery,
   AgeingQuery,
-  PartyOutstandingQuery,
+  OutstandingPageQuery,
+  RegisterQuery,
   StockSummaryQuery,
 } from './dto/reports.dto.js';
+import { selectedCompany, selectedCompanyId } from '../common/company-context.js';
+
+/** `skip`/`take` for page `page` of `pageSize`, or nothing when every row is wanted. */
+function window(all: boolean | undefined, page = 1, pageSize = 20): { skip?: number; take?: number } {
+  return all ? {} : { skip: (page - 1) * pageSize, take: pageSize };
+}
 
 @Injectable()
 export class ReportsService {
@@ -19,27 +27,41 @@ export class ReportsService {
     private readonly engine: AccountingEngineClient,
   ) {}
 
-  async purchaseRegister(q: DateRangeQuery) {
+  async purchaseRegister(q: RegisterQuery) {
     const dateFilter = dateRange(q.fromDate, q.toDate);
-    const [invoices, debitNotes] = await Promise.all([
+    const sum = {
+      where: { status: 'SUBMITTED' as const, ...(dateFilter ? { postingDate: dateFilter } : {}) },
+      _sum: { totalAmount: true },
+      _count: true,
+    } as const;
+    const [invoices, debitNotes, invAgg, dnAgg] = await Promise.all([
       this.prisma.purchaseInvoice.findMany({
         where: { status: 'SUBMITTED', ...(dateFilter ? { postingDate: dateFilter } : {}) },
         include: { supplier: { select: { id: true, code: true, name: true, gstin: true } } },
         orderBy: [{ postingDate: 'desc' }, { code: 'desc' }],
+        ...window(q.all, q.page, q.pageSize),
       }),
       this.prisma.debitNote.findMany({
         where: { status: 'SUBMITTED', ...(dateFilter ? { postingDate: dateFilter } : {}) },
         include: { supplier: { select: { id: true, code: true, name: true, gstin: true } } },
         orderBy: [{ postingDate: 'desc' }, { code: 'desc' }],
+        ...window(q.all, q.page2, q.pageSize),
       }),
+      this.prisma.purchaseInvoice.aggregate(sum),
+      this.prisma.debitNote.aggregate(sum),
     ]);
 
-    const invTotal = round2(invoices.reduce((s, x) => s + Number(x.totalAmount), 0));
-    const dnTotal = round2(debitNotes.reduce((s, x) => s + Number(x.totalAmount), 0));
+    const invTotal = round2(Number(invAgg._sum.totalAmount ?? 0));
+    const dnTotal = round2(Number(dnAgg._sum.totalAmount ?? 0));
     return {
+      page: q.page ?? 1,
+      page2: q.page2 ?? 1,
+      pageSize: q.pageSize ?? 20,
+      invoicesTotal: invAgg._count,
+      notesTotal: dnAgg._count,
       summary: {
-        invoiceCount: invoices.length,
-        debitNoteCount: debitNotes.length,
+        invoiceCount: invAgg._count,
+        debitNoteCount: dnAgg._count,
         grossPurchases: invTotal,
         debitNotesTotal: dnTotal,
         netPurchases: round2(invTotal - dnTotal),
@@ -72,27 +94,41 @@ export class ReportsService {
     };
   }
 
-  async salesRegister(q: DateRangeQuery) {
+  async salesRegister(q: RegisterQuery) {
     const dateFilter = dateRange(q.fromDate, q.toDate);
-    const [invoices, creditNotes] = await Promise.all([
+    const sum = {
+      where: { status: 'SUBMITTED' as const, ...(dateFilter ? { postingDate: dateFilter } : {}) },
+      _sum: { totalAmount: true },
+      _count: true,
+    } as const;
+    const [invoices, creditNotes, invAgg, cnAgg] = await Promise.all([
       this.prisma.salesInvoice.findMany({
         where: { status: 'SUBMITTED', ...(dateFilter ? { postingDate: dateFilter } : {}) },
         include: { customer: { select: { id: true, code: true, name: true, gstin: true } } },
         orderBy: [{ postingDate: 'desc' }, { code: 'desc' }],
+        ...window(q.all, q.page, q.pageSize),
       }),
       this.prisma.creditNote.findMany({
         where: { status: 'SUBMITTED', ...(dateFilter ? { postingDate: dateFilter } : {}) },
         include: { customer: { select: { id: true, code: true, name: true, gstin: true } } },
         orderBy: [{ postingDate: 'desc' }, { code: 'desc' }],
+        ...window(q.all, q.page2, q.pageSize),
       }),
+      this.prisma.salesInvoice.aggregate(sum),
+      this.prisma.creditNote.aggregate(sum),
     ]);
 
-    const invTotal = round2(invoices.reduce((s, x) => s + Number(x.totalAmount), 0));
-    const cnTotal = round2(creditNotes.reduce((s, x) => s + Number(x.totalAmount), 0));
+    const invTotal = round2(Number(invAgg._sum.totalAmount ?? 0));
+    const cnTotal = round2(Number(cnAgg._sum.totalAmount ?? 0));
     return {
+      page: q.page ?? 1,
+      page2: q.page2 ?? 1,
+      pageSize: q.pageSize ?? 20,
+      invoicesTotal: invAgg._count,
+      notesTotal: cnAgg._count,
       summary: {
-        invoiceCount: invoices.length,
-        creditNoteCount: creditNotes.length,
+        invoiceCount: invAgg._count,
+        creditNoteCount: cnAgg._count,
         grossSales: invTotal,
         creditNotesTotal: cnTotal,
         netSales: round2(invTotal - cnTotal),
@@ -123,14 +159,15 @@ export class ReportsService {
     };
   }
 
-  async partyOutstanding(q: PartyOutstandingQuery) {
+  async partyOutstanding(q: OutstandingPageQuery) {
     const receivables =
       q.partyType === 'SUPPLIER'
         ? []
         : await this.prisma.salesInvoice.findMany({
             where: { status: 'SUBMITTED', outstandingAmount: { gt: 0 } },
             include: { customer: { select: { id: true, code: true, name: true } } },
-            orderBy: { postingDate: 'asc' },
+            orderBy: [{ postingDate: 'asc' }, { code: 'asc' }],
+            ...window(q.all, q.page, q.pageSize),
           });
 
     const payables =
@@ -139,12 +176,31 @@ export class ReportsService {
         : await this.prisma.purchaseInvoice.findMany({
             where: { status: 'SUBMITTED', outstandingAmount: { gt: 0 } },
             include: { supplier: { select: { id: true, code: true, name: true } } },
-            orderBy: { postingDate: 'asc' },
+            orderBy: [{ postingDate: 'asc' }, { code: 'asc' }],
+            ...window(q.all, q.page2, q.pageSize),
           });
 
+    const open = { status: 'SUBMITTED' as const, outstandingAmount: { gt: 0 } };
+    const [recvAgg, payAgg] = await Promise.all([
+      q.partyType === 'SUPPLIER'
+        ? null
+        : this.prisma.salesInvoice.aggregate({ where: open, _sum: { outstandingAmount: true as const }, _count: true as const }),
+      q.partyType === 'CUSTOMER'
+        ? null
+        : this.prisma.purchaseInvoice.aggregate({ where: open, _sum: { outstandingAmount: true as const }, _count: true as const }),
+    ]);
+
+    const credits = await this.partyCredits(q.partyType);
+
     return {
-      totalReceivable: round2(receivables.reduce((s, x) => s + Number(x.outstandingAmount), 0)),
-      totalPayable: round2(payables.reduce((s, x) => s + Number(x.outstandingAmount), 0)),
+      page: q.page ?? 1,
+      page2: q.page2 ?? 1,
+      pageSize: q.pageSize ?? 20,
+      ...credits,
+      receivablesCount: recvAgg?._count ?? 0,
+      payablesCount: payAgg?._count ?? 0,
+      totalReceivable: round2(Number(recvAgg?._sum.outstandingAmount ?? 0)),
+      totalPayable: round2(Number(payAgg?._sum.outstandingAmount ?? 0)),
       receivables: receivables.map((r) => ({
         invoiceId: r.id,
         code: r.code,
@@ -164,6 +220,70 @@ export class ReportsService {
         paidAmount: Number(p.paidAmount),
         outstandingAmount: Number(p.outstandingAmount),
       })),
+    };
+  }
+
+  /**
+   * Money a party has in credit with us (a customer we owe a refund) or we have with a supplier: a
+   * submitted debit / credit note, or a payment, that is more than what the invoice still owed.
+   * Worked out from the invoice (paid + notes - what was payable), so it is always current and a
+   * cancelled note or payment takes it away again.
+   */
+  private async partyCredits(partyType?: string) {
+    const companyId = selectedCompanyId();
+    type Row = { party_id: string; credit: Prisma.Decimal; invoices: bigint };
+    const customerRows: Row[] =
+      partyType === 'SUPPLIER'
+        ? []
+        : await this.prisma.$queryRaw<Row[]>`
+            SELECT i.customer_id AS party_id,
+                   SUM(GREATEST(0, i.paid_amount + COALESCE(n.t, 0) - i.total_amount)) AS credit,
+                   COUNT(*) FILTER (WHERE i.paid_amount + COALESCE(n.t, 0) > i.total_amount) AS invoices
+            FROM sales_invoices i
+            LEFT JOIN (SELECT sales_invoice_id, SUM(total_amount) AS t FROM credit_notes
+                       WHERE status::text = 'SUBMITTED' GROUP BY 1) n ON n.sales_invoice_id = i.id
+            WHERE i.status::text = 'SUBMITTED' AND (${companyId}::uuid IS NULL OR i.company_id = ${companyId}::uuid)
+            GROUP BY i.customer_id
+            HAVING SUM(GREATEST(0, i.paid_amount + COALESCE(n.t, 0) - i.total_amount)) > 0`;
+    const supplierRows: Row[] =
+      partyType === 'CUSTOMER'
+        ? []
+        : await this.prisma.$queryRaw<Row[]>`
+            SELECT i.supplier_id AS party_id,
+                   SUM(GREATEST(0, i.paid_amount + COALESCE(n.t, 0) - (i.total_amount - i.tds_amount))) AS credit,
+                   COUNT(*) FILTER (WHERE i.paid_amount + COALESCE(n.t, 0) > i.total_amount - i.tds_amount) AS invoices
+            FROM purchase_invoices i
+            LEFT JOIN (SELECT purchase_invoice_id, SUM(total_amount) AS t FROM debit_notes
+                       WHERE status::text = 'SUBMITTED' GROUP BY 1) n ON n.purchase_invoice_id = i.id
+            WHERE i.status::text = 'SUBMITTED' AND (${companyId}::uuid IS NULL OR i.company_id = ${companyId}::uuid)
+            GROUP BY i.supplier_id
+            HAVING SUM(GREATEST(0, i.paid_amount + COALESCE(n.t, 0) - (i.total_amount - i.tds_amount))) > 0`;
+    const [customers, suppliers] = await Promise.all([
+      this.prisma.customer.findMany({
+        where: { id: { in: customerRows.map((r) => r.party_id) } },
+        select: { id: true, code: true, name: true },
+      }),
+      this.prisma.supplier.findMany({
+        where: { id: { in: supplierRows.map((r) => r.party_id) } },
+        select: { id: true, code: true, name: true },
+      }),
+    ]);
+    const shape = (rows: Row[], parties: { id: string; code: string; name: string }[]) =>
+      rows
+        .map((r) => ({
+          party: parties.find((p) => p.id === r.party_id) ?? null,
+          creditAmount: round2(Number(r.credit)),
+          invoices: Number(r.invoices),
+        }))
+        .filter((r) => r.party)
+        .sort((a, b) => b.creditAmount - a.creditAmount);
+    const customerCredits = shape(customerRows, customers);
+    const supplierCredits = shape(supplierRows, suppliers);
+    return {
+      customerCredits,
+      supplierCredits,
+      totalCustomerCredit: round2(customerCredits.reduce((s, r) => s + r.creditAmount, 0)),
+      totalSupplierCredit: round2(supplierCredits.reduce((s, r) => s + r.creditAmount, 0)),
     };
   }
 
@@ -585,7 +705,7 @@ export class ReportsService {
   }
 
   private async readyCompany() {
-    const company = await this.prisma.company.findFirst();
+    const company = await selectedCompany(this.prisma);
     if (!company)
       throw new AppError(
         ErrorCode.NOT_FOUND,

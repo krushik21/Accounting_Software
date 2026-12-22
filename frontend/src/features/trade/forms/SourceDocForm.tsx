@@ -8,11 +8,11 @@ import { Drawer, DrawerForm } from '@/components/ui/drawer';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
-import { toast } from '@/lib/toast';
+import { scrollToFirstProblem } from '@/lib/form-errors';
 import { ApiClientError } from '@/services/api/api-error';
 import type { DocKind } from '../config';
 import { useCreateDoc } from '../hooks';
-import { isLive, isPositiveQty, partyOf, pendingQty, todayIso } from '../lib';
+import { closedLabel, isLive, isPositiveQty, num, partyOf, pendingQty, todayIso } from '../lib';
 import { useSourceDocs } from '../lookups';
 import type { DocLine } from '../types';
 
@@ -31,6 +31,8 @@ export function SourceDocForm({
   const isReturn = kind.key === 'return';
   const sources = useSourceDocs(side, isReturn ? 'movement' : 'invoice');
   const create = useCreateDoc(kind);
+  const invoices = useSourceDocs(side, 'invoice', isReturn);
+  const [goodsBack, setGoodsBack] = useState<Record<string, string>>({});
 
   const sourceLabel = isReturn
     ? purchase
@@ -86,13 +88,27 @@ export function SourceDocForm({
       if (!isPositiveQty(text)) errors[l.id] = 'Enter a quantity above 0 (up to 3 decimals)';
       else if (Number(text) > pend)
         errors[l.id] = `Only ${pend} can still be ${isReturn ? 'returned' : 'adjusted'}`;
-      else items.push({ [lineKey]: l.id, qty: Number(text) });
+      else {
+        const back = (goodsBack[l.id] ?? '').trim();
+        if (back && !isPositiveQty(back))
+          errors[l.id] =
+            'Goods sent back: enter a quantity above 0 (up to 3 decimals), or leave it empty';
+        else if (back && Number(back) > Number(text))
+          errors[l.id] =
+            `Goods ${purchase ? 'sent back' : 'that came back'} cannot be more than the note quantity (${text})`;
+        else
+          items.push({
+            [lineKey]: l.id,
+            qty: Number(text),
+            ...(back ? { goodsBackQty: Number(back) } : {}),
+          });
+      }
     }
     if (sourceId && items.length === 0 && Object.keys(errors).length === 0)
       errors.lines = 'Enter a quantity for at least one line';
     setErrs(errors);
     if (Object.keys(errors).length) {
-      toast.error('The form is not saved yet: please fix the highlighted fields');
+      scrollToFirstProblem();
       return;
     }
     create.mutate(
@@ -126,16 +142,22 @@ export function SourceDocForm({
                   onChange={(e) => {
                     setSourceId(e.target.value);
                     setQtys({});
+                    setGoodsBack({});
+                    setErrs({});
                     setDirty(true);
                   }}
                 >
                   <option value="">Select {sourceLabel.toLowerCase()}</option>
-                  {list.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.code}
-                      {s.billNo ? ` (${s.billNo})` : ''} · {partyOf(s)}
-                    </option>
-                  ))}
+                  {list.map((s) => {
+                    const tag = isReturn ? closedLabel(s, invoices.data ?? [], !purchase) : '';
+                    return (
+                      <option key={s.id} value={s.id}>
+                        {s.code}
+                        {s.billNo ? ` (${s.billNo})` : ''} · {partyOf(s)}
+                        {tag ? ` · ${tag}` : ''}
+                      </option>
+                    );
+                  })}
                 </Select>
               </FormField>
               <FormField label="Date" htmlFor="date" required error={errs.date}>
@@ -145,11 +167,22 @@ export function SourceDocForm({
                   value={date}
                   onChange={(e) => {
                     setDate(e.target.value);
+                    setErrs((p) => ({ ...p, date: '' }));
                     setDirty(true);
                   }}
                 />
               </FormField>
             </div>
+            {isReturn && source && lines.some((l) => num(l.billedQty) > 0) ? (
+              <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+                {source.code} is already {purchase ? 'billed' : 'invoiced'}. If only the money is
+                wrong (rate, discount), raise a {purchase ? 'debit' : 'credit'} note and no return.
+                Make a return only when goods are going{' '}
+                {purchase ? 'back to the supplier' : 'back from the customer'}: it changes stock
+                only, so also raise a {purchase ? 'debit' : 'credit'} note for the amount. Or raise
+                just the note and tick the goods on it.
+              </p>
+            ) : null}
             <FormField label="Reason" htmlFor="reason">
               <Textarea
                 id="reason"
@@ -186,17 +219,40 @@ export function SourceDocForm({
                         </p>
                         {errs[l.id] ? <p className="text-xs text-red-600">{errs[l.id]}</p> : null}
                       </div>
-                      <Input
-                        aria-label={`Quantity for ${l.item.itemName}`}
-                        inputMode="decimal"
-                        disabled={pend <= 0}
-                        placeholder={pend <= 0 ? 'Nothing left' : `up to ${pend}`}
-                        value={qtys[l.id] ?? ''}
-                        onChange={(e) => {
-                          setQtys((p) => ({ ...p, [l.id]: e.target.value }));
-                          setDirty(true);
-                        }}
-                      />
+                      <div className="space-y-2">
+                        <Input
+                          aria-label={`Quantity for ${l.item.itemName}`}
+                          inputMode="decimal"
+                          disabled={pend <= 0}
+                          placeholder={pend <= 0 ? 'Nothing left' : `up to ${pend}`}
+                          value={qtys[l.id] ?? ''}
+                          onChange={(e) => {
+                            setQtys((p) => ({ ...p, [l.id]: e.target.value }));
+                            setErrs((p) => ({ ...p, [l.id]: '', lines: '' }));
+                            setDirty(true);
+                          }}
+                        />
+                        {!isReturn && (purchase ? l.prItemId : l.dlnItemId) ? (
+                          <Input
+                            aria-label={`Goods ${purchase ? 'sent back' : 'that came back'} for ${l.item.itemName}`}
+                            inputMode="decimal"
+                            placeholder={
+                              purchase ? 'Goods sent back (optional)' : 'Goods came back (optional)'
+                            }
+                            title={
+                              purchase
+                                ? 'Of the quantity above, how much physically went back to the supplier. It leaves your stock when the note is submitted.'
+                                : 'Of the quantity above, how much physically came back from the customer. It goes back into your stock when the note is submitted.'
+                            }
+                            value={goodsBack[l.id] ?? ''}
+                            onChange={(e) => {
+                              setGoodsBack((p) => ({ ...p, [l.id]: e.target.value }));
+                              setErrs((p) => ({ ...p, [l.id]: '', lines: '' }));
+                              setDirty(true);
+                            }}
+                          />
+                        ) : null}
+                      </div>
                     </div>
                   );
                 })}
@@ -209,6 +265,7 @@ export function SourceDocForm({
             onCancel={onClose}
             submitLabel="Save as draft"
             isSubmitting={create.isPending}
+            problems={[...new Set(Object.values(errs).filter(Boolean))]}
           />
         }
       />

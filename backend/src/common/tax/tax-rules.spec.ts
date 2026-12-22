@@ -4,6 +4,12 @@ import {
   decideSalesGst,
   decideTds,
   customerTdsProblem,
+  checkCustomerTdsConfig,
+  checkLowerDeductionCert,
+  checkTcsConfig,
+  lowerDeductionState,
+  lowerDeductionWarnings,
+  salesPartyTaxWarnings,
   msmePaymentWarning,
   payableToSupplier,
 } from './tax-rules.js';
@@ -104,5 +110,58 @@ describe('customer TDS on receipts', () => {
     expect(customerTdsProblem(20, 1000)).toBeNull();
     expect(customerTdsProblem(200, 1000)).toBeNull();
     expect(customerTdsProblem(200.01, 1000)).toMatch(/20%/);
+  });
+});
+
+describe('lower-deduction certificate (s.197)', () => {
+  const cert = { certNo: 'ABC/123', rate: 0.5, validFrom: '2026-04-01', validTo: '2027-03-31' };
+  const none = { certNo: null, rate: null, validFrom: null, validTo: null };
+
+  it('accepts no certificate and a complete one with a TDS section', () => {
+    expect(checkLowerDeductionCert(none, false)).toEqual([]);
+    expect(checkLowerDeductionCert(cert, true)).toEqual([]);
+  });
+  it('rejects a partial certificate, a missing TDS section, a bad rate and backwards dates', () => {
+    expect(checkLowerDeductionCert({ ...none, certNo: 'X1Y' }, true)[0]!.issue).toMatch(/together/);
+    expect(checkLowerDeductionCert(cert, false).map((p) => p.issue).join()).toMatch(/TDS section/);
+    expect(checkLowerDeductionCert({ ...cert, rate: 101 }, true)[0]!.field).toBe('tdsLowerRate');
+    expect(checkLowerDeductionCert({ ...cert, validTo: '2026-03-31' }, true)[0]!.field).toBe('tdsLowerValidTo');
+  });
+  it('knows if the certificate is in force on the bill date (both end dates inclusive)', () => {
+    expect(lowerDeductionState(cert, '2026-04-01')).toBe('VALID');
+    expect(lowerDeductionState(cert, '2027-03-31')).toBe('VALID');
+    expect(lowerDeductionState(cert, '2027-04-01')).toBe('EXPIRED');
+    expect(lowerDeductionState(cert, '2026-03-31')).toBe('NOT_STARTED');
+    expect(lowerDeductionState(none, '2026-06-01')).toBe('NONE');
+  });
+  it('words the bill note for each state', () => {
+    expect(lowerDeductionWarnings(cert, '2026-06-01')[0]).toMatch(/0.5%/);
+    expect(lowerDeductionWarnings(cert, '2028-01-01')[0]).toMatch(/expired/);
+    expect(lowerDeductionWarnings(cert, '2026-01-01')[0]).toMatch(/starts on/);
+    expect(lowerDeductionWarnings(none, '2026-06-01')).toEqual([]);
+  });
+});
+
+describe('customer TCS / TDS settings', () => {
+  it('TCS needs section and rate together, and only when applicable', () => {
+    expect(checkTcsConfig({ applicable: false, section: null, rate: null })).toEqual([]);
+    expect(checkTcsConfig({ applicable: true, section: '206C(1)', rate: 1 })).toEqual([]);
+    expect(checkTcsConfig({ applicable: true, section: null, rate: null })).toHaveLength(2);
+    expect(checkTcsConfig({ applicable: false, section: '206C(1)', rate: null })[0]!.field).toBe('tcsApplicable');
+    expect(checkTcsConfig({ applicable: true, section: 'OTHER', rate: 25 })[0]!.field).toBe('tcsRate');
+  });
+  it('customer-deducted TDS needs a section exactly when flagged', () => {
+    expect(checkCustomerTdsConfig(false, null)).toEqual([]);
+    expect(checkCustomerTdsConfig(true, '194Q')).toEqual([]);
+    expect(checkCustomerTdsConfig(true, null)).toHaveLength(1);
+    expect(checkCustomerTdsConfig(false, '194C')).toHaveLength(1);
+  });
+  it('invoice notes for TCS and customer TDS', () => {
+    const none = { tcsApplicable: false, tcsSection: null, tcsRate: null, deductsTds: false, deductsTdsSection: null };
+    expect(salesPartyTaxWarnings(none)).toEqual([]);
+    const w = salesPartyTaxWarnings({ ...none, tcsApplicable: true, tcsSection: '206C(1)', tcsRate: 1, deductsTds: true, deductsTdsSection: '194Q' });
+    expect(w).toHaveLength(2);
+    expect(w[0]).toMatch(/TCS/);
+    expect(w[1]).toMatch(/194Q/);
   });
 });

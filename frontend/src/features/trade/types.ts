@@ -20,6 +20,11 @@ export interface DocLine {
   returnedQty?: number | string;
   debitedQty?: number | string;
   creditedQty?: number | string;
+  /** On a bill / invoice line: the receipt / delivery line it came from. */
+  prItemId?: string | null;
+  dlnItemId?: string | null;
+  /** On a debit / credit note line: how much of the quantity is goods that went back / came back. */
+  goodsBackQty?: number | string;
   item: { id: string; itemCode: string; itemName: string; trackLots?: boolean };
   uom: { id: string; name: string };
 }
@@ -37,10 +42,18 @@ export interface TradeDoc {
   id: string;
   code: string;
   status: string;
+  createdAt?: string;
   syncStatus?: string;
   syncError?: string | null;
   cancelReason?: string | null;
   totalAmount?: number;
+  subtotal?: number;
+  cgstAmount?: number;
+  sgstAmount?: number;
+  igstAmount?: number;
+  placeOfSupply?: string | null;
+  isExport?: boolean;
+  isReverseCharge?: boolean;
   amount?: number | string;
   paidAmount?: number;
   outstandingAmount?: number;
@@ -49,6 +62,11 @@ export interface TradeDoc {
   reason?: string | null;
   notes?: string | null;
   modeOfPayment?: string;
+  /** Draft debit / credit note: the part more than what its invoice still owes (kept as credit). */
+  excessOverOwed?: number;
+  bankAccountId?: string | null;
+  referenceNo?: string | null;
+  referenceDate?: string | null;
   paymentTerms?: Ref | null;
   supplier?: Ref;
   customer?: Ref;
@@ -66,4 +84,12 @@ export interface TradeDoc {
   postingDate?: string;
   items?: DocLine[];
   allocations?: DocAllocation[];
+}
+
+/** One page of a document list, as the server sends it. */
+export interface DocPage {
+  docs: TradeDoc[];
+  total: number;
+  page: number;
+  pageSize: number;
 }

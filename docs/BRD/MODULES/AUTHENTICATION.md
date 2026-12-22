@@ -22,8 +22,8 @@ An admin logs in with email and password. The backend checks them against our us
 | REQ-AUTH-004 | First admin | The first admin is created once with a server-side setup command. No public sign-up endpoint. | APPROVED |
 | REQ-AUTH-005 | Admin management | A logged-in admin can create, disable and re-enable other admins through the API. An admin cannot disable themselves or the last active admin. | APPROVED |
 | REQ-AUTH-006 | Audit log | ~~Logins, logouts and admin changes recorded in an audit table.~~ Owner 2026-12-14: no audit table. These events are written to the application log only (`[Security]` lines with correlation ID). | DEPRECATED |
-| REQ-AUTH-007 | Forgotten password | How a forgotten password is reset. | DRAFT (open: Q-019) |
-| REQ-AUTH-008 | Repeated wrong passwords | What happens after repeated failed logins (lock, delay). | DRAFT (open: Q-020) |
+| REQ-AUTH-007 | Forgotten password | Not needed (owner, 2026-12-21). |  NOT NEEDED |
+| REQ-AUTH-008 | Repeated wrong passwords | After 5 wrong passwords for an email the account cannot sign in for 15 minutes (the message says how long). The count resets on a good sign-in. Another admin can unlock it earlier (`POST /admin-users/{id}/unlock`). Numbers are constants in `backend/src/auth/lockout.ts`. | APPROVED (default numbers, owner to confirm: Q-020) |
 
 ## Technical design (proposed, follows the approved requirements)
 - Passwords hashed with Argon2id; never stored or logged in plain text. Emails stored lower-case and unique.

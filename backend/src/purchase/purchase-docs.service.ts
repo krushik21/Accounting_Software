@@ -1,4 +1,6 @@
 import { reverseStock } from '../common/stock-reversal.js';
+import { assertNotBefore } from '../common/date-order.js';
+import { pageWhere, pageWindow, type DocPage, type DocPageQuery } from '../common/doc-page.js';
 import { lockStock } from '../common/stock-lock.js';
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { AppError, ErrorCode } from '../common/error-codes.js';
@@ -17,6 +19,7 @@ import type {
   StockBalanceQuery,
   StockLedgerQuery,
 } from './dto/purchase.dto.js';
+import { selectedCompany } from '../common/company-context.js';
 
 type Tx = Prisma.TransactionClient;
 
@@ -59,10 +62,28 @@ export class PurchaseDocsService {
 
   // ---- Purchase Orders ----
 
+  /** One page of this list (the full list above stays for pick-lists). */
+  async listPageOrders(q: DocPageQuery): Promise<DocPage<ReturnType<typeof serDoc>>> {
+    const { page, pageSize, skip, take } = pageWindow(q);
+    const where = pageWhere<Prisma.PurchaseOrderWhereInput>(q, 'supplier', { kind: 'purchaseOrder' });
+    const [rows, total] = await this.prisma.$transaction([
+      this.prisma.purchaseOrder.findMany({
+        where,
+        include: PO_INCLUDE,
+        orderBy: { createdAt: 'desc' },
+        skip,
+        take,
+      }),
+      this.prisma.purchaseOrder.count({ where }),
+    ]);
+    return { docs: rows.map(serDoc), total, page, pageSize };
+  }
+
   async listOrders(q: PurchaseOrderListQuery = {}) {
     const rows = await this.prisma.purchaseOrder.findMany({
       where: {
-        ...(q.supplierId ? { supplierId: q.supplierId } : {}),
+        NOT: { status: 'DELETED' },
+        ...(q.supplierId || q.partyId ? { supplierId: (q.supplierId ?? q.partyId)! } : {}),
         ...(q.status ? { status: q.status as PurchaseOrderStatus } : {}),
         ...(q.open
           ? { status: { in: ['SUBMITTED', 'PARTIALLY_RECEIVED'] as PurchaseOrderStatus[] } }
@@ -119,6 +140,22 @@ export class PurchaseDocsService {
     return serDoc(updated);
   }
 
+  /**
+   * Deletes a purchase order draft. It lives only in this system and a draft holds no stock or quantity, so
+   * the row is kept as DELETED (number and who/when stay) and hidden from lists.
+   */
+  async deleteOrder(actorId: string, id: string) {
+    const row = await this.prisma.purchaseOrder.findUnique({ where: { id } });
+    if (!row) throw notFound('Purchase order');
+    if (row.status !== 'DRAFT')
+      throw conflict('Only a draft can be deleted. Cancel a submitted purchase order instead.');
+    await this.prisma.purchaseOrder.update({
+      where: { id },
+      data: { status: 'DELETED', deletedAt: new Date(), deletedById: actorId },
+    });
+    return { id, code: row.code, status: 'DELETED' as const };
+  }
+
   async cancelOrder(actorId: string, id: string, reason: string) {
     const updated = await this.prisma.$transaction(async (tx) => {
       const row = await tx.purchaseOrder.findUnique({ where: { id } });
@@ -127,9 +164,14 @@ export class PurchaseDocsService {
       if (row.status === 'RECEIVED' || row.status === 'PARTIALLY_RECEIVED') {
         throw conflict('Cannot cancel a purchase order that already has receipts');
       }
+      const billed = await tx.purchaseOrderItem.count({
+        where: { purchaseOrderId: id, billedQty: { gt: 0 } },
+      });
+      if (billed > 0)
+        throw conflict('Cannot cancel: a purchase bill (even a draft) is raised against this order. Cancel the bill first.');
       await assertBooksOpen(tx, row.companyId, row.orderDate, 'Purchase order');
       const open = await tx.purchaseReceipt.count({
-        where: { ...(await this.receiptsOfOrder(tx, id)), status: { not: 'CANCELLED' } },
+        where: { ...(await this.receiptsOfOrder(tx, id)), status: { notIn: ['CANCELLED', 'DELETED'] } },
       });
       if (open > 0) throw conflict('Cancel its draft purchase receipts first');
       return tx.purchaseOrder.update({
@@ -143,10 +185,28 @@ export class PurchaseDocsService {
 
   // ---- Purchase Receipts ----
 
+  /** One page of this list (the full list above stays for pick-lists). */
+  async listPageReceipts(q: DocPageQuery): Promise<DocPage<ReturnType<typeof serDoc>>> {
+    const { page, pageSize, skip, take } = pageWindow(q);
+    const where = pageWhere<Prisma.PurchaseReceiptWhereInput>(q, 'supplier');
+    const [rows, total] = await this.prisma.$transaction([
+      this.prisma.purchaseReceipt.findMany({
+        where,
+        include: PR_INCLUDE,
+        orderBy: { createdAt: 'desc' },
+        skip,
+        take,
+      }),
+      this.prisma.purchaseReceipt.count({ where }),
+    ]);
+    return { docs: rows.map(serDoc), total, page, pageSize };
+  }
+
   async listReceipts(q: PurchaseReceiptListQuery = {}) {
     const rows = await this.prisma.purchaseReceipt.findMany({
       where: {
-        ...(q.supplierId ? { supplierId: q.supplierId } : {}),
+        NOT: { status: 'DELETED' },
+        ...(q.supplierId || q.partyId ? { supplierId: (q.supplierId ?? q.partyId)! } : {}),
         ...(q.purchaseOrderId ? await this.receiptsOfOrder(this.prisma, q.purchaseOrderId) : {}),
         ...(q.submitted ? { status: 'SUBMITTED' as const } : {}),
       },
@@ -273,6 +333,22 @@ export class PurchaseDocsService {
    * Cancels a receipt. A submitted receipt takes its goods back out of stock, so it cannot be
    * cancelled once the goods were returned, billed, or already sold.
    */
+  /**
+   * Deletes a purchase receipt draft. It lives only in this system and a draft holds no stock or quantity, so
+   * the row is kept as DELETED (number and who/when stay) and hidden from lists.
+   */
+  async deleteReceipt(actorId: string, id: string) {
+    const row = await this.prisma.purchaseReceipt.findUnique({ where: { id } });
+    if (!row) throw notFound('Purchase receipt');
+    if (row.status !== 'DRAFT')
+      throw conflict('Only a draft can be deleted. Cancel a submitted purchase receipt instead.');
+    await this.prisma.purchaseReceipt.update({
+      where: { id },
+      data: { status: 'DELETED', deletedAt: new Date(), deletedById: actorId },
+    });
+    return { id, code: row.code, status: 'DELETED' as const };
+  }
+
   async cancelReceipt(actorId: string, id: string, reason: string) {
     const updated = await this.prisma.$transaction(async (tx) => {
       const pr = await tx.purchaseReceipt.findUnique({ where: { id }, include: { items: true } });
@@ -281,7 +357,7 @@ export class PurchaseDocsService {
       if (pr.status === 'SUBMITTED') {
         await assertBooksOpen(tx, pr.companyId, pr.receiptDate, 'Purchase receipt');
         const returns = await tx.purchaseReturn.count({
-          where: { purchaseReceiptId: id, status: { not: 'CANCELLED' } },
+          where: { purchaseReceiptId: id, status: { notIn: ['CANCELLED', 'DELETED'] } },
         });
         if (returns > 0) throw conflict('Cancel its purchase returns first');
         if (pr.items.some((l) => Number(l.billedQty) > 0)) {
@@ -322,8 +398,26 @@ export class PurchaseDocsService {
 
   // ---- Purchase Returns ----
 
+  /** One page of this list (the full list above stays for pick-lists). */
+  async listPageReturns(q: DocPageQuery): Promise<DocPage<ReturnType<typeof serDoc>>> {
+    const { page, pageSize, skip, take } = pageWindow(q);
+    const where = pageWhere<Prisma.PurchaseReturnWhereInput>(q, 'supplier');
+    const [rows, total] = await this.prisma.$transaction([
+      this.prisma.purchaseReturn.findMany({
+        where,
+        include: PRET_INCLUDE,
+        orderBy: { createdAt: 'desc' },
+        skip,
+        take,
+      }),
+      this.prisma.purchaseReturn.count({ where }),
+    ]);
+    return { docs: rows.map(serDoc), total, page, pageSize };
+  }
+
   async listReturns() {
     const rows = await this.prisma.purchaseReturn.findMany({
+      where: { status: { not: 'DELETED' } },
       include: PRET_INCLUDE,
       orderBy: { createdAt: 'desc' },
     });
@@ -349,16 +443,42 @@ export class PurchaseDocsService {
       if (!pr) throw notFound('Purchase receipt');
       if (pr.status !== 'SUBMITTED')
         throw conflict('Purchase receipt must be SUBMITTED before returning');
+      assertNotBefore(
+        dto.returnDate,
+        pr.receiptDate,
+        `Return date ${dto.returnDate} is before the receipt date ${pr.receiptDate.toISOString().slice(0, 10)}`,
+      );
 
-      const lines = dto.items.map((reqLine) => {
+      const lines = [];
+      const takenNow = new Map<string, number>();
+      for (const reqLine of dto.items) {
         const prItem = pr.items.find((x) => x.id === reqLine.prItemId);
         if (!prItem) throw notFound('Purchase receipt line');
-        const avail = Number(prItem.qty) - Number(prItem.returnedQty);
+        // Other draft returns on this line will take their share when submitted: count them now,
+        // so a second draft that cannot be submitted is refused at save.
+        const drafts = await tx.purchaseReturnItem.aggregate({
+          _sum: { qty: true },
+          where: { prItemId: prItem.id, purchaseReturn: { status: 'DRAFT' } },
+        });
+        const draftNotes = await tx.debitNoteItem.aggregate({
+          _sum: { goodsBackQty: true },
+          where: { piItem: { prItemId: prItem.id }, debitNote: { status: 'DRAFT' } },
+        });
+        const draftQty =
+          Number(drafts._sum.qty ?? 0) +
+          Number(draftNotes._sum.goodsBackQty ?? 0) +
+          (takenNow.get(prItem.id) ?? 0);
+        const avail = Number(prItem.qty) - Number(prItem.returnedQty) - draftQty;
         if (reqLine.qty > avail) {
-          throw invalid(`Return qty (${reqLine.qty}) exceeds available received qty (${avail})`);
+          throw invalid(
+            draftQty > 0
+              ? `Return qty (${reqLine.qty}) exceeds what is left to return (${Math.max(0, avail)}); other draft returns already cover ${draftQty}`
+              : `Return qty (${reqLine.qty}) exceeds available received qty (${avail})`,
+          );
         }
+        takenNow.set(prItem.id, (takenNow.get(prItem.id) ?? 0) + reqLine.qty);
         const rate = Number(prItem.rate);
-        return {
+        lines.push({
           prItemId: prItem.id,
           itemId: prItem.itemId,
           uomId: prItem.uomId,
@@ -366,8 +486,8 @@ export class PurchaseDocsService {
           rate,
           amount: round2(reqLine.qty * rate),
           lotNumber: prItem.lotNumber,
-        };
-      });
+        });
+      }
       const totalAmount = lines.reduce((s, l) => s + l.amount, 0);
       await assertBooksOpen(tx, co.id, dto.returnDate, 'Purchase return');
       const code = await nextDocCode(tx, co.id, 'PRET');
@@ -451,6 +571,22 @@ export class PurchaseDocsService {
     return serDoc(updated);
   }
 
+  /**
+   * Deletes a purchase return draft. It lives only in this system and a draft holds no stock or quantity, so
+   * the row is kept as DELETED (number and who/when stay) and hidden from lists.
+   */
+  async deleteReturn(actorId: string, id: string) {
+    const row = await this.prisma.purchaseReturn.findUnique({ where: { id } });
+    if (!row) throw notFound('Purchase return');
+    if (row.status !== 'DRAFT')
+      throw conflict('Only a draft can be deleted. Cancel a submitted purchase return instead.');
+    await this.prisma.purchaseReturn.update({
+      where: { id },
+      data: { status: 'DELETED', deletedAt: new Date(), deletedById: actorId },
+    });
+    return { id, code: row.code, status: 'DELETED' as const };
+  }
+
   /** Cancels a purchase return: the goods come back into stock and the receipt line can be returned again. */
   async cancelReturn(actorId: string, id: string, reason: string) {
     const updated = await this.prisma.$transaction(async (tx) => {
@@ -532,7 +668,7 @@ export class PurchaseDocsService {
   // ---- Helpers ----
 
   private async readyCompany(): Promise<Company> {
-    const company = await this.prisma.company.findFirst();
+    const company = await selectedCompany(this.prisma);
     if (!company) throw notFound('Company (none set up yet)');
     if (!company.accountingReadyAt) {
       throw conflict('The company is not ready in accounting yet: wait for its sync to succeed');
@@ -607,6 +743,11 @@ export class PurchaseDocsService {
       if (!lineOrder) throw notFound('Purchase order');
       if (lineOrder.supplierId !== dto.supplierId)
         throw invalid('Purchase order belongs to a different supplier');
+      assertNotBefore(
+        dto.receiptDate,
+        lineOrder.orderDate,
+        `Receipt date ${dto.receiptDate} is before the date of purchase order ${lineOrder.code} (${lineOrder.orderDate.toISOString().slice(0, 10)})`,
+      );
       if (lineOrder.status !== 'SUBMITTED' && lineOrder.status !== 'PARTIALLY_RECEIVED') {
         throw conflict(`Purchase order ${lineOrder.code} must be SUBMITTED before receiving`);
       }

@@ -31,6 +31,12 @@ const COMPANY = {
   phone: '+91 98250 00000',
   email: 'Accounts@Example.com',
   booksStartDate: '2026-12-01',
+  connection: {
+    baseUrl: 'http://erp.test',
+    siteName: 'skt.localhost',
+    apiKey: 'key-ABCD1234',
+    apiSecret: 'secret-XYZ-987',
+  },
 };
 
 interface Call {
@@ -46,6 +52,9 @@ describe.skipIf(!DB)('Company setup + background sync (e2e, real database)', () 
   let worker: SyncWorkerService;
   let auth: string;
   const calls: Call[] = [];
+  /** Calls about the company's ERPNext connection (kept apart from setup calls). */
+  const connectionCalls: Call[] = [];
+  let connectionOk = true;
   /** What the engine does next: 'ok', 'down' (temporary) or 'reject' (permanent). */
   let mode: 'ok' | 'down' | 'reject' = 'ok';
 
@@ -57,6 +66,13 @@ describe.skipIf(!DB)('Company setup + background sync (e2e, real database)', () 
       ctx: CallContext,
       body: Record<string, unknown>,
     ) => {
+      if (path.startsWith('/connection')) {
+        connectionCalls.push({ method, path, ctx, body });
+        if (!connectionOk)
+          throw new AppError(ErrorCode.VALIDATION_FAILED, 'Could not reach ERPNext at this address and site name', 400);
+        if (path === '/connection/test') return { ok: true, checks: [] };
+        return { baseUrl: 'http://erp.test', siteName: 'skt.localhost', keyHint: '…1234' };
+      }
       calls.push({ method, path, ctx, body });
       if (mode === 'down')
         throw new AppError(
@@ -112,6 +128,9 @@ describe.skipIf(!DB)('Company setup + background sync (e2e, real database)', () 
 
   beforeEach(async () => {
     await db.syncJob.deleteMany();
+    await db.paymentTermsTemplate.deleteMany();
+    await db.companySettings.deleteMany();
+    await db.masterListEntry.deleteMany();
     await db.company.deleteMany();
     await db.refreshSession.deleteMany();
     await db.user.deleteMany();
@@ -121,6 +140,8 @@ describe.skipIf(!DB)('Company setup + background sync (e2e, real database)', () 
       .send({ email: ADMIN.email, password: ADMIN.password });
     auth = `Bearer ${res.body.data.accessToken}`;
     calls.length = 0;
+    connectionCalls.length = 0;
+    connectionOk = true;
     mode = 'ok';
   });
 
@@ -184,12 +205,80 @@ describe.skipIf(!DB)('Company setup + background sync (e2e, real database)', () 
     });
   });
 
-  it('REQ-COM-002: a second company is refused', async () => {
-    await create().expect(201);
-    const res = await create({ ...COMPANY, name: 'Another', gstin: '24AAPFU0939F2Z0' }).expect(409);
-    expect(res.body.error.code).toBe('CONFLICT_STATE');
-    expect(await db.company.count()).toBe(1);
-    expect(await db.syncJob.count()).toBe(1);
+  it('REQ-COM-002: more than one company can be set up, each with its own short code, name and GSTIN', async () => {
+    const first = await create().expect(201);
+    const second = { ...COMPANY, name: 'Another', abbreviation: 'ano', gstin: '24AAPFU0939F2Z0' };
+    const made = await create(second).expect(201);
+    expect(await db.company.count()).toBe(2);
+    expect(await db.syncJob.count()).toBe(2);
+    // the same short code, GSTIN or name is refused
+    const sameCode = await create({
+      ...second,
+      name: 'Third',
+      gstin: '24AAPFU0939F2Z0',
+      abbreviation: 'SKT',
+    }).expect(409);
+    expect(sameCode.body.error.code).toBe('DUPLICATE');
+    expect(sameCode.body.error.message).toMatch(/short code/);
+    await create({ ...second, abbreviation: 'xyz' }).expect(409);
+    const list = await http().get('/api/companies').set('Authorization', auth).expect(200);
+    expect(list.body.data.map((c: { id: string }) => c.id)).toEqual([
+      first.body.data.id,
+      made.body.data.id,
+    ]);
+  });
+
+  it('the company named in X-Company-Id is the one used; with several and none named it must be chosen', async () => {
+    const first = await create().expect(201);
+    const made = await create({
+      ...COMPANY,
+      name: 'Another',
+      abbreviation: 'ano',
+      gstin: '24AAPFU0939F2Z0',
+    }).expect(201);
+    const cur = (id?: string) => {
+      const r = http().get('/api/companies/current').set('Authorization', auth);
+      return id ? r.set('X-Company-Id', id) : r;
+    };
+    expect((await cur(made.body.data.id).expect(200)).body.data.name).toBe('Another');
+    expect((await cur(first.body.data.id).expect(200)).body.data.name).toBe(
+      'Shree Krishna Textiles',
+    );
+    await cur('00000000-0000-4000-8000-000000000000').expect(404);
+    const none = await cur().expect(400);
+    expect(none.body.error.message).toMatch(/Choose a company first/);
+  });
+
+  it('data stays inside its company: a list, a lookup by id and a name check never cross over', async () => {
+    const first = (await create().expect(201)).body.data.id as string;
+    const second = (
+      await create({
+        ...COMPANY,
+        name: 'Another',
+        abbreviation: 'ano',
+        gstin: '24AAPFU0939F2Z0',
+      }).expect(201)
+    ).body.data.id as string;
+    await db.company.updateMany({ data: { accountingReadyAt: new Date() } });
+    const as = (id: string) => ({
+      get: (url: string) => http().get(url).set('Authorization', auth).set('X-Company-Id', id),
+      post: (url: string, body: object) =>
+        http().post(url).set('Authorization', auth).set('X-Company-Id', id).send(body),
+    });
+    const a1 = as(first);
+    const b1 = as(second);
+    const net30 = (
+      await a1
+        .post('/api/masters/payment-terms', { name: 'Net 30 Days', creditDays: 30 })
+        .expect(201)
+    ).body.data;
+    // the other company sees nothing, and may use the same name
+    expect((await b1.get('/api/masters/payment-terms').expect(200)).body.data).toHaveLength(0);
+    await b1
+      .post('/api/masters/payment-terms', { name: 'Net 30 Days', creditDays: 30 })
+      .expect(201);
+    expect((await a1.get('/api/masters/payment-terms').expect(200)).body.data).toHaveLength(1);
+    expect((await a1.get('/api/masters/payment-terms').expect(200)).body.data[0].id).toBe(net30.id);
   });
 
   describe('REQ-COM-003 GSTIN required and checked', () => {
@@ -395,5 +484,98 @@ describe.skipIf(!DB)('Company setup + background sync (e2e, real database)', () 
 
   it('GET /companies/current is 404 before setup', async () => {
     await http().get('/api/companies/current').set('Authorization', auth).expect(404);
+  });
+
+  describe('REQ-COM-008..011: every company has its own ERPNext site', () => {
+    it('saves the pasted key with the accounting service first, then creates the company; the key is stored nowhere here', async () => {
+      const made = await create().expect(201);
+      expect(connectionCalls.map((c) => `${c.method} ${c.path}`)).toEqual(['PUT /connection']);
+      // the key was saved for the company's own id
+      expect(connectionCalls[0].ctx.tenantId).toBe(made.body.data.id);
+      expect(connectionCalls[0].body).toMatchObject({ apiKey: 'key-ABCD1234', apiSecret: 'secret-XYZ-987' });
+      expect(made.body.data.connection).toMatchObject({
+        own: true,
+        baseUrl: 'http://erp.test',
+        siteName: 'skt.localhost',
+        keyHint: '…1234',
+      });
+      // neither the answer, the company row, the sync queue nor the setup request holds the key or secret
+      const everywhere = JSON.stringify([
+        made.body,
+        await db.company.findMany(),
+        await db.syncJob.findMany(),
+        calls.map((c) => c.body),
+      ]);
+      expect(everywhere).not.toContain('key-ABCD1234');
+      expect(everywhere).not.toContain('secret-XYZ-987');
+    });
+
+    it('creates nothing when the connection fails its checks', async () => {
+      connectionOk = false;
+      const r = await create().expect(400);
+      expect(r.body.error.message).toMatch(/Could not reach ERPNext/);
+      expect(await db.company.count()).toBe(0);
+      expect(await db.syncJob.count()).toBe(0);
+    });
+
+    it('forgets the saved key when the company then cannot be created', async () => {
+      await create().expect(201);
+      connectionCalls.length = 0;
+      // same GSTIN, different name and short code: refused when saving the company
+      await create({ ...COMPANY, name: 'Other', abbreviation: 'oth' }).expect(409);
+      expect(connectionCalls.map((c) => c.method)).toEqual(['PUT', 'DELETE']);
+      expect(await db.company.count()).toBe(1);
+    });
+
+    it('a duplicate short code is refused before anything is sent to accounting', async () => {
+      await create().expect(201);
+      connectionCalls.length = 0;
+      await create({ ...COMPANY, name: 'Other', gstin: '24AAPFU0939F2Z0' }).expect(409);
+      expect(connectionCalls).toHaveLength(0);
+    });
+
+    it('tests a pasted connection without saving anything', async () => {
+      const r = await http()
+        .post('/api/companies/connection/test')
+        .set('Authorization', auth)
+        .send(COMPANY.connection)
+        .expect(200);
+      expect(r.body.data.ok).toBe(true);
+      expect(connectionCalls.map((c) => c.path)).toEqual(['/connection/test']);
+      expect(await db.company.count()).toBe(0);
+    });
+
+    it('changes the key of the same site, and retries what was waiting on the old key', async () => {
+      const made = await create().expect(201);
+      await worker.drain();
+      await db.syncJob.updateMany({ data: { status: 'FAILED', lastError: 'ERPNext no longer accepts the key' } });
+      connectionCalls.length = 0;
+      const r = await http()
+        .put('/api/companies/current/connection')
+        .set('Authorization', auth)
+        .send({ ...COMPANY.connection, apiKey: 'new-key-9999', apiSecret: 'new-secret' })
+        .expect(200);
+      expect(r.body.data.connection.keyHint).toBe('…1234');
+      expect(connectionCalls.map((c) => c.method)).toEqual(['PUT']);
+      expect((await db.syncJob.findMany()).every((j) => j.status !== 'FAILED')).toBe(true);
+      expect(made.body.data.id).toBeTruthy();
+    });
+
+    it('does not move a company to a different site, and a company on the shared site cannot change its key here', async () => {
+      await create().expect(201);
+      const other = await http()
+        .put('/api/companies/current/connection')
+        .set('Authorization', auth)
+        .send({ ...COMPANY.connection, siteName: 'another.localhost' })
+        .expect(409);
+      expect(other.body.error.message).toMatch(/Only the key can be changed/);
+      await db.company.updateMany({ data: { erpBaseUrl: null, erpSiteName: null } });
+      const shared = await http()
+        .put('/api/companies/current/connection')
+        .set('Authorization', auth)
+        .send(COMPANY.connection)
+        .expect(409);
+      expect(shared.body.error.message).toMatch(/shared accounting site/);
+    });
   });
 });

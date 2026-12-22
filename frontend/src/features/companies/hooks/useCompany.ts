@@ -4,12 +4,14 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { companyApi } from '../services/company-api';
 import type {
   CreateBankAccountInput,
+  ErpConnectionInput,
   CreateCompanyInput,
   UpdateBankAccountInput,
   UpdateCompanyContactInput,
 } from '../types/company.types';
 
 export const COMPANY_QUERY_KEY = ['company', 'current'] as const;
+export const COMPANIES_QUERY_KEY = ['companies'] as const;
 export const COMPANY_BANKS_QUERY_KEY = ['company', 'bank-accounts'] as const;
 
 export function useCurrentCompany(enabled = true) {
@@ -24,12 +26,50 @@ export function useCurrentCompany(enabled = true) {
   });
 }
 
+/** Every company, for the picker shown after sign-in. */
+export function useCompanies() {
+  return useQuery({
+    queryKey: COMPANIES_QUERY_KEY,
+    queryFn: () => companyApi.list(),
+    refetchInterval: (query) =>
+      query.state.data?.some((c) => c.syncStatus === 'PENDING') ? 3000 : false,
+  });
+}
+
+export function useSelectedCompanyId() {
+  return useQuery({
+    queryKey: ['company', 'selected'],
+    queryFn: () => companyApi.selectedId(),
+    staleTime: Infinity,
+  });
+}
+
 export function useCreateCompany() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (input: CreateCompanyInput) => companyApi.create(input),
+    meta: { successMessage: 'Company created. It is being set up in accounting.' },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: COMPANIES_QUERY_KEY });
+    },
+  });
+}
+
+/** Tries a pasted ERPNext site and key. Saves nothing. */
+export function useTestConnection() {
+  return useMutation({
+    mutationFn: (input: ErpConnectionInput) => companyApi.testConnection(input),
+  });
+}
+
+export function useReplaceConnection() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: ErpConnectionInput) => companyApi.replaceConnection(input),
+    meta: { successMessage: 'Key changed. Anything that was waiting is being sent again.' },
     onSuccess: (company) => {
       queryClient.setQueryData(COMPANY_QUERY_KEY, company);
+      void queryClient.invalidateQueries({ queryKey: COMPANIES_QUERY_KEY });
     },
   });
 }

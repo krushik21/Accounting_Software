@@ -1,5 +1,6 @@
 'use client';
 
+import { IconButton } from './icon-button';
 import { X } from 'lucide-react';
 import * as React from 'react';
 import { DiscardBar } from '@/components/ui/discard-bar';
@@ -69,15 +70,14 @@ export function Dialog({
         )}
       >
         <div className="flex-1 overflow-y-auto p-6">
-          <button
-            type="button"
+          <IconButton
+            size="sm"
+            label="Close dialog"
+            icon={X}
             onClick={requestClose}
-            aria-label="Close dialog"
-            className="absolute top-4 right-4 rounded-md p-1 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600"
-          >
-            <X className="h-4 w-4" />
-          </button>
-          <div className="mb-4 pr-6">
+            className="absolute top-3 right-3 text-slate-500"
+          />
+          <div className="mb-4 pr-8">
             <h2 id={titleId} className="text-base font-semibold text-slate-900">
               {title}
             </h2>

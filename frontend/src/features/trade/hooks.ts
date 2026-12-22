@@ -26,6 +26,21 @@ export function useDocs(
   });
 }
 
+export function useDocPage(
+  kind: Pick<DocKind, 'path'>,
+  params: { page: number; pageSize: number; search?: string; status?: string },
+) {
+  return useQuery({
+    queryKey: TRADE_KEYS.list(kind.path, { page: params }),
+    queryFn: () => tradeApi.listPage(kind, params),
+    placeholderData: keepPreviousData,
+    refetchInterval: (q) =>
+      q.state.data?.docs.some((d) => d.syncStatus === 'PENDING' || d.syncStatus === 'IN_PROGRESS')
+        ? 3000
+        : false,
+  });
+}
+
 /** Any document change can alter stock, balances and other lists, so refresh the whole trade cache. */
 function useRefresh() {
   const qc = useQueryClient();
@@ -60,6 +75,25 @@ export function useCancelDoc(kind: DocKind) {
     mutationFn: ({ id, reason }: { id: string; reason: string }) =>
       tradeApi.cancel(kind, id, reason),
     meta: { successMessage: `${kind.label} cancelled` },
+    onSuccess: () => void done(),
+  });
+}
+
+export function useDeleteDoc(kind: DocKind) {
+  const done = useRefresh();
+  return useMutation({
+    mutationFn: (id: string) => tradeApi.remove(kind, id),
+    meta: { successMessage: `${kind.label} draft deleted` },
+    onSuccess: () => void done(),
+  });
+}
+
+export function useFixPaymentDetails(kind: DocKind) {
+  const done = useRefresh();
+  return useMutation({
+    mutationFn: ({ id, ...body }: Parameters<typeof tradeApi.fixDetails>[2] & { id: string }) =>
+      tradeApi.fixDetails(kind, id, body),
+    meta: { successMessage: 'Corrected and sent again' },
     onSuccess: () => void done(),
   });
 }

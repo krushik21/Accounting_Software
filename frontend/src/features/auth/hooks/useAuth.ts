@@ -17,7 +17,8 @@ export function useCurrentUser() {
   });
 }
 
-export function useLogin(redirectTo: string = APP_ROUTES.DASHBOARD) {
+/** After signing in the admin first chooses the company to work in. */
+export function useLogin(redirectTo: string = APP_ROUTES.COMPANIES) {
   const router = useRouter();
   const queryClient = useQueryClient();
 

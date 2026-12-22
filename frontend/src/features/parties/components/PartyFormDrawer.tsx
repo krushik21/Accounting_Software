@@ -19,8 +19,12 @@ import {
   useMasterSettings,
   usePaymentTerms,
 } from '@/features/masters/hooks/useMasters';
-import { applyServerFieldErrors, onInvalidSubmit } from '@/lib/form-errors';
-import { toast } from '@/lib/toast';
+import {
+  applyServerFieldErrors,
+  messagesOf,
+  onInvalidSubmit,
+  scrollToFirstProblem,
+} from '@/lib/form-errors';
 import { parseMoney } from '@/lib/money';
 import { allowAlphanumericUpperOnly, allowDigitsOnly } from '@/lib/input-sanitizers';
 import { GST_STATES, gstinProblem, panFromGstin } from '@/lib/validators/india';
@@ -144,7 +148,7 @@ export function PartyFormDrawer({
     watch,
     setValue,
     setError,
-    formState: { errors, isDirty },
+    formState: { errors, isDirty, isSubmitted },
   } = useForm<PartyFormValues>({
     resolver: zodResolver(schema),
     defaultValues: editing ? fromParty(kind, editing) : blank(),
@@ -217,7 +221,7 @@ export function PartyFormDrawer({
       missing = true;
     }
     if (missing) {
-      toast.error('The form is not saved yet: please fix the highlighted fields');
+      scrollToFirstProblem();
       return;
     }
     const gstin = needsGstin ? v.gstin.trim().toUpperCase() : '';
@@ -715,6 +719,7 @@ export function PartyFormDrawer({
             onCancel={onClose}
             isSubmitting={pending}
             submitLabel={editing ? 'Save Changes' : `Create ${LABEL[kind]}`}
+            problems={isSubmitted ? messagesOf(errors) : []}
           />
         }
       />

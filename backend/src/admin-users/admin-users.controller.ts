@@ -1,4 +1,14 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Req } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Req,
+} from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Request } from 'express';
 import { CurrentUser, type AuthUser } from '../auth/auth-user.js';
@@ -29,6 +39,19 @@ export class AdminUsersController {
   @Post()
   create(@CurrentUser() user: AuthUser, @Body() dto: CreateAdminUserDto, @Req() req: Request) {
     return this.admins.create(user.id, dto, requestContext(req));
+  }
+
+  @ApiOperation({ summary: 'Unlock an admin who was locked out by wrong passwords (REQ-AUTH-008)' })
+  @ApiSuccess(200, 'The admin can sign in again', EX_USER)
+  @ApiNotFound('Admin')
+  @Post(':id/unlock')
+  @HttpCode(200)
+  unlock(
+    @CurrentUser() user: AuthUser,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Req() req: Request,
+  ) {
+    return this.admins.unlock(user.id, id, requestContext(req));
   }
 
   @ApiOperation({

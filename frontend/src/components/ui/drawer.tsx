@@ -1,5 +1,6 @@
 'use client';
 
+import { IconButton } from './icon-button';
 import { X } from 'lucide-react';
 import * as React from 'react';
 import { DiscardBar } from '@/components/ui/discard-bar';
@@ -82,14 +83,12 @@ export function Drawer({
             </h2>
             {description ? <p className="mt-1 text-sm text-slate-500">{description}</p> : null}
           </div>
-          <button
-            type="button"
+          <IconButton
+            label="Close panel"
+            icon={X}
             onClick={requestClose}
-            aria-label="Close panel"
-            className="rounded-md p-1 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600"
-          >
-            <X className="h-4 w-4" />
-          </button>
+            className="-mr-2 text-slate-500"
+          />
         </header>
         {children}
         {confirming ? <DiscardBar onKeep={() => setConfirming(false)} onDiscard={onClose} /> : null}

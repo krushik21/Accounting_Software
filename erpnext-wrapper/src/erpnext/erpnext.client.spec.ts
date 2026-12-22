@@ -1,6 +1,7 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { ConfigService } from '@nestjs/config';
 import { ErrorCode, WrapperError } from '../common/error-codes.js';
+import { callContext } from '../connections/connection.context.js';
 import { ErpNextClient, mapErpNextError, summariseErpNextError } from './erpnext.client.js';
 
 const config = (over: Record<string, unknown> = {}) => {
@@ -134,5 +135,41 @@ describe('summariseErpNextError', () => {
   });
   it('copes with non-JSON bodies', () => {
     expect(summariseErpNextError('<html>Bad gateway</html>')).toContain('Bad gateway');
+  });
+
+  it('sends each company to its own site and key; a company with none is refused', async () => {
+    const own = {
+      baseUrl: 'http://own.test',
+      siteName: 'own.localhost',
+      apiKey: 'ok',
+      apiSecret: 'os',
+    };
+    const store = {
+      forTenant: async (t: string) => (t === 'a' ? own : null),
+      usesSharedDefault: async (t: string) => t === 'old',
+    };
+    const client = new ErpNextClient(config() as never, store as never);
+    const fetchMock = vi
+      .fn()
+      .mockImplementation(
+        async () => new Response(JSON.stringify({ message: 'u' }), { status: 200 }),
+      );
+    global.fetch = fetchMock;
+    await callContext.run({ tenantId: 'a' }, () => client.getLoggedUser());
+    expect(fetchMock.mock.calls[0][0]).toBe(
+      'http://own.test/api/method/frappe.auth.get_logged_user',
+    );
+    expect(fetchMock.mock.calls[0][1].headers['X-Frappe-Site-Name']).toBe('own.localhost');
+    expect(fetchMock.mock.calls[0][1].headers.Authorization).toBe('token ok:os');
+    // a company registered before own sites existed still uses the default site
+    await callContext.run({ tenantId: 'old' }, () => client.getLoggedUser());
+    expect(fetchMock.mock.calls[1][0]).toBe(
+      'http://erp.test/api/method/frappe.auth.get_logged_user',
+    );
+    // a new company with no connection never falls back to the shared site
+    await expect(
+      callContext.run({ tenantId: 'new' }, () => client.getLoggedUser()),
+    ).rejects.toThrow(/no accounting connection/);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 });

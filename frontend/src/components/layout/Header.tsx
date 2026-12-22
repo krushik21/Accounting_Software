@@ -1,5 +1,6 @@
 'use client';
 
+import { IconButton } from '@/components/ui/icon-button';
 import { LogOut, Menu, ShieldCheck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useLogout } from '@/features/auth/hooks/useAuth';
@@ -23,14 +24,13 @@ export function Header({ onOpenMobileNav }: HeaderProps) {
   return (
     <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-slate-200 bg-white/95 px-4 backdrop-blur-xs sm:px-6">
       <div className="flex items-center gap-3">
-        <button
-          type="button"
+        <IconButton
+          variant="outline"
+          label="Open navigation menu"
+          icon={Menu}
           onClick={onOpenMobileNav}
-          aria-label="Open navigation menu"
-          className="rounded-lg border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-50 lg:hidden"
-        >
-          <Menu className="h-4 w-4" />
-        </button>
+          className="lg:hidden"
+        />
         <Breadcrumbs />
       </div>
 

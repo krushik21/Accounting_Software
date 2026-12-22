@@ -1,5 +1,6 @@
 'use client';
 
+import { IconButton } from '@/components/ui/icon-button';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
@@ -180,14 +181,13 @@ export function HsnCreateDrawer({
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-semibold text-slate-500">Row {index + 1}</span>
                     {fields.length > 1 ? (
-                      <button
-                        type="button"
-                        aria-label={`Remove row ${index + 1}`}
+                      <IconButton
+                        variant="danger"
+                        size="sm"
+                        label={`Remove row ${index + 1}`}
+                        icon={Trash2}
                         onClick={() => remove(index)}
-                        className="rounded p-1 text-slate-400 hover:bg-red-50 hover:text-red-600"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
+                      />
                     ) : null}
                   </div>
                   <RateRowWatcher control={control} index={index}>

@@ -14,7 +14,8 @@ import {
   AgeingQuery,
   DateRangeQuery,
   GeneralLedgerQuery,
-  PartyOutstandingQuery,
+  OutstandingPageQuery,
+  RegisterQuery,
   StockSummaryQuery,
 } from './dto/reports.dto.js';
 import { ReportsService } from './reports.service.js';
@@ -34,7 +35,7 @@ export class AccountingReportsController {
   })
   @ApiValidationError()
   @Get('purchase-register')
-  purchaseRegister(@Query() q: DateRangeQuery) {
+  purchaseRegister(@Query() q: RegisterQuery) {
     return this.reports.purchaseRegister(q);
   }
 
@@ -46,7 +47,7 @@ export class AccountingReportsController {
   })
   @ApiValidationError()
   @Get('sales-register')
-  salesRegister(@Query() q: DateRangeQuery) {
+  salesRegister(@Query() q: RegisterQuery) {
     return this.reports.salesRegister(q);
   }
 
@@ -54,7 +55,7 @@ export class AccountingReportsController {
   @ApiSuccess(200, 'Party Outstanding', EX_OUTSTANDING)
   @ApiValidationError()
   @Get('party-outstanding')
-  partyOutstanding(@Query() q: PartyOutstandingQuery) {
+  partyOutstanding(@Query() q: OutstandingPageQuery) {
     return this.reports.partyOutstanding(q);
   }
 

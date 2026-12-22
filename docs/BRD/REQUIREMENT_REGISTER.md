@@ -9,7 +9,7 @@ Tracks every requirement through business approval, development and testing. BRD
 | Module code | Module | Status |
 |---|---|---|
 | AUTH | Authentication | FIRST RELEASE, requirements recorded 2026-12-14 |
-| COM | Company management | FIRST RELEASE, requirements approved 2026-12-14 (REQ-COM-001..007) |
+| COM | Company management | FIRST RELEASE, requirements approved 2026-12-14 (REQ-COM-001..012) |
 | MST | Default masters | FIRST RELEASE, scope approved 2026-12-14 (REQ-MST-001..009) |
 | CUS | Customer management | FIRST RELEASE, REQ-CUS-001..008 CODE_COMPLETED & PASSED 2026-12-16 |
 | SUP | Supplier management | FIRST RELEASE, REQ-SUP-001..011 CODE_COMPLETED & PASSED 2026-12-16 |
@@ -51,12 +51,17 @@ Tracks every requirement through business approval, development and testing. BRD
 | REQ-INF-001 | Infrastructure | ERPNext v16 + India Compliance installed **fresh** via frappe_docker; old setup removed without backup (owner choice) after owner confirms the deletion list; Docker config kept separate from Wrapper | DRAFT (v3) | NOT_STARTED | PENDING | Guide §6; ADR-001; owner 2026-12-14 (fresh start) |
 | REQ-INF-002 | Infrastructure | ERPNext v16 includes the India Compliance app for Indian GST | APPROVED | NOT_STARTED | PENDING | Owner 2026-12-14 (ADR-005, was ADR-004) |
 | REQ-COM-001 | Company | Admin creates the company via our API; saved at once, set up in ERPNext in the background (outbox, REQ-ARC-014) | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-14) | Owner decision cards 2026-12-14 |
-| REQ-COM-002 | Company | First release: exactly one company | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-14) | Owner decision cards 2026-12-14 |
+| REQ-COM-002 | Company | Several companies; after sign-in the admin picks one (or adds one) and works inside it; data never mixes between companies | APPROVED (changed 2026-12-21 from "exactly one") | CODE_COMPLETED | Automated tests pass; not yet tried on real ERPNext with two companies | Owner 2026-12-21 |
 | REQ-COM-003 | Company | GSTIN required; format, check digit and state code checked; PAN taken from GSTIN | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-14) | Owner decision cards 2026-12-14 |
 | REQ-COM-004 | Company | ERPNext: INR, standard India chart of accounts, April–March financial year, default warehouses | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-14) | Owner decision cards 2026-12-14 |
 | REQ-COM-005 | Company | Books start fresh from a chosen date; no opening balances | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-14) | Owner decision cards 2026-12-14 |
 | REQ-COM-006 | Company | After setup only address, phone, email change; saved at once and synced to ERPNext in the background; other fields locked | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Owner decision cards 2026-12-14 |
 | REQ-COM-007 | Company | Temporary accounting failures retried automatically with backoff; permanent ones (or retries used up) FAILED with reason; admin can retry; never duplicated | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-14) | Owner decision cards 2026-12-14 |
+| REQ-COM-008 | Company | Every company has its own ERPNext site, so items, units, customers, suppliers, banks and TDS categories are never shared between companies | APPROVED | CODE_COMPLETED | Automated tests pass; not yet tried on a real second site | Owner 2026-12-22 |
+| REQ-COM-009 | Company | Create company asks for the company's ERPNext address, site name, API key and secret; "Test connection" shows plain pass/fail checks (address, key, permission, ERPNext 16 + India Compliance, site free); nothing is saved if a check fails | APPROVED | CODE_COMPLETED | Automated tests pass | Owner 2026-12-22 |
+| REQ-COM-010 | Company | The key and secret are kept only by the accounting service, encrypted; never in the main database, sync queue, logs or API answers (only the last 4 characters are shown) | APPROVED | CODE_COMPLETED | Automated tests pass | Owner 2026-12-22 |
+| REQ-COM-011 | Company | The admin can change a company's key later (same address and site only); anything that was waiting on the old key is retried | APPROVED | CODE_COMPLETED | Automated tests pass | Owner 2026-12-22 |
+| REQ-COM-012 | Company | Companies made before this change keep using the shared default site until they are moved (separate step); a new company can never use the shared site | APPROVED | CODE_COMPLETED | Automated tests pass | Owner 2026-12-22 |
 | REQ-MST-001 | Default masters | Read-only readiness check of what must exist before transactions | APPROVED | COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Owner decision card 2026-12-14 |
 | REQ-MST-002 | Default masters | Company bank accounts (bank, account no, IFSC, own ledger, one default) | APPROVED | COMPLETED | PENDING | Owner decision card 2026-12-14 |
 | REQ-MST-003 | Default masters | Payment modes Cash, Bank Transfer, Cheque, UPI linked to ledgers | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Owner decision card 2026-12-14 |
@@ -131,8 +136,9 @@ Tracks every requirement through business approval, development and testing. BRD
 | REQ-AUTH-004 | Authentication | First admin created by a server setup command; no public sign-up | APPROVED | COMPLETED | PASSED | Owner decision cards 2026-12-14 |
 | REQ-AUTH-005 | Authentication | Admin can create, disable, re-enable other admins via API (not self, not last admin) | APPROVED | COMPLETED | PASSED | Owner decision cards 2026-12-14 |
 | REQ-AUTH-006 | Authentication | DEPRECATED: audit table dropped by owner; logins, logouts and admin changes go to the application log only | DEPRECATED | NOT_STARTED | PENDING | Owner 2026-12-14 |
-| REQ-AUTH-007 | Authentication | Forgotten password reset (open, Q-019) | DRAFT | NOT_STARTED | PENDING | Open question |
-| REQ-AUTH-008 | Authentication | Behaviour after repeated wrong passwords (open, Q-020) | DRAFT | NOT_STARTED | PENDING | Open question |
+| REQ-AUTH-007 | Authentication | Forgotten password reset | NOT NEEDED | NOT_STARTED | NOT_APPLICABLE | Owner 2026-12-21: not needed |
+| REQ-AUTH-008 | Authentication | After 5 wrong passwords the account is locked for 15 minutes; another admin can unlock it | APPROVED (defaults chosen by Claude 2026-12-21, owner to confirm numbers) | CODE_COMPLETED | Automated tests pass | Q-020 |
+| REQ-DOC-001 | Documents | Delete a draft: invoice/credit/debit note (accounting's draft removed first) and order/receipt/delivery/return (our system only); row kept as DELETED and hidden, number not reused | APPROVED | CODE_COMPLETED | Automated tests (sales + purchase invoice, sales order, delivery note, purchase order); credit/debit note, receipts, returns and the wrapper route not tested on their own | Owner 2026-12-21 |
 
 ## Requirement change history
 
@@ -175,3 +181,4 @@ Note: REQ-GEN-001 and REQ-GEN-002 restate what the owner already said; they stay
 | 2026-12-14 | REQ-COM-001 | Backend saves the company, then calls the Wrapper in the same request | Saved at once; accounting setup by the background sync worker | Owner: production standard (outbox) | Owner 2026-12-14 |
 | 2026-12-14 | REQ-COM-006 | Contact change sent to ERPNext first, then saved | Saved at once; synced in the background | Owner: production standard (outbox) | Owner 2026-12-14 |
 | 2026-12-14 | REQ-COM-007 | FAILED status + manual retry | Automatic retries with backoff (RETRY_REQUIRED), FAILED only when permanent or retries used up; admin retry | Owner: production standard (outbox) | Owner 2026-12-14 |
+| 2026-12-21 | REQ-DOC-001 | Delete a draft invoice or note (accounting's draft removed, ours kept as DELETED) | Owner request |

@@ -11,10 +11,11 @@ const STATUS_STYLE_MAP: Record<string, { label: string; variant: StatusVariant }
   PENDING: { label: 'Pending', variant: 'warning' },
   RECEIVED: { label: 'Received', variant: 'success' },
   DELIVERED: { label: 'Delivered', variant: 'success' },
-  PARTIALLY_RECEIVED: { label: 'Part received', variant: 'warning' },
-  PARTIALLY_DELIVERED: { label: 'Part delivered', variant: 'warning' },
-  PARTIALLY_PAID: { label: 'Part paid', variant: 'warning' },
-  PARTIAL: { label: 'Partial', variant: 'warning' },
+  PARTIALLY_RECEIVED: { label: 'Partially received', variant: 'warning' },
+  PARTIALLY_DELIVERED: { label: 'Partially delivered', variant: 'warning' },
+  PARTIALLY_PAID: { label: 'Partially paid', variant: 'warning' },
+  UNPAID: { label: 'Unpaid', variant: 'warning' },
+  PARTIAL: { label: 'Partially paid', variant: 'warning' },
   DRAFT: { label: 'Draft', variant: 'neutral' },
   INACTIVE: { label: 'Inactive', variant: 'neutral' },
   FAILED: { label: 'Failed', variant: 'danger' },
@@ -31,10 +32,17 @@ export interface StatusBadgeProps {
   className?: string;
 }
 
+/** The words for a status everywhere it is written out (badges, filters, pick-lists): never abbreviated. */
+export function statusLabel(status: string): string {
+  return (
+    STATUS_STYLE_MAP[status.toUpperCase()]?.label ??
+    status.charAt(0).toUpperCase() + status.slice(1).toLowerCase().replace(/_/g, ' ')
+  );
+}
+
 export function StatusBadge({ status, label, className }: StatusBadgeProps) {
-  const normalized = status.toUpperCase();
-  const mapped = STATUS_STYLE_MAP[normalized] ?? {
-    label: status.charAt(0).toUpperCase() + status.slice(1).toLowerCase().replace(/_/g, ' '),
+  const mapped = STATUS_STYLE_MAP[status.toUpperCase()] ?? {
+    label: statusLabel(status),
     variant: 'neutral' as StatusVariant,
   };
 

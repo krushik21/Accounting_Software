@@ -1,6 +1,6 @@
 import { browserApiClient, unwrapApiResponse } from '@/services/api/client/browser-api-client';
 import type { DocKind } from './config';
-import type { TradeDoc } from './types';
+import type { DocPage, TradeDoc } from './types';
 
 const base = (kind: Pick<DocKind, 'path'>) => `/proxy/${kind.path}`;
 
@@ -13,6 +13,16 @@ export const tradeApi = {
     return unwrapApiResponse<TradeDoc[]>(
       browserApiClient.get(`${base(kind)}${qs ? `?${qs}` : ''}`),
     );
+  },
+  /** One page of a list, filtered on the server (so a thousand documents are not all fetched). */
+  listPage(
+    kind: Pick<DocKind, 'path'>,
+    params: { page: number; pageSize: number; search?: string; status?: string },
+  ) {
+    const q = new URLSearchParams({ page: String(params.page), pageSize: String(params.pageSize) });
+    if (params.search) q.set('search', params.search);
+    if (params.status) q.set('status', params.status);
+    return unwrapApiResponse<DocPage>(browserApiClient.get(`${base(kind)}/page?${q.toString()}`));
   },
   get(kind: Pick<DocKind, 'path'>, id: string) {
     return unwrapApiResponse<TradeDoc>(browserApiClient.get(`${base(kind)}/${id}`));
@@ -27,6 +37,25 @@ export const tradeApi = {
     return unwrapApiResponse<TradeDoc>(
       browserApiClient.post(`${base(kind)}/${id}/cancel`, { reason }),
     );
+  },
+  /** Delete a draft: accounting's draft is removed, ours is kept as DELETED and hidden. */
+  remove(kind: Pick<DocKind, 'path'>, id: string) {
+    return unwrapApiResponse<{ id: string; code: string; status: string }>(
+      browserApiClient.delete(`${base(kind)}/${id}`),
+    );
+  },
+  /** Correct how a refused receipt / payment was made, and send it again. */
+  fixDetails(
+    kind: Pick<DocKind, 'path'>,
+    id: string,
+    body: {
+      modeOfPayment: string;
+      bankAccountId?: string | null;
+      referenceNo?: string | null;
+      referenceDate?: string | null;
+    },
+  ) {
+    return unwrapApiResponse<TradeDoc>(browserApiClient.put(`${base(kind)}/${id}/details`, body));
   },
   retry(kind: Pick<DocKind, 'path'>, id: string) {
     return unwrapApiResponse<TradeDoc>(browserApiClient.post(`${base(kind)}/${id}/retry-sync`));

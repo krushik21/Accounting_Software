@@ -44,6 +44,12 @@ export class PurchaseService {
     private readonly erp: ErpNextClient,
   ) {}
 
+  /** Removes a Purchase Invoice or Debit Note draft from ERPNext (both are Purchase Invoice documents there). */
+  async discardDraft(erpName: string): Promise<{ deleted: true }> {
+    await this.erp.deleteDraft('Purchase Invoice', erpName);
+    return { deleted: true };
+  }
+
   async syncPurchaseInvoice(
     tenantId: string,
     dto: PurchaseInvoiceDto,

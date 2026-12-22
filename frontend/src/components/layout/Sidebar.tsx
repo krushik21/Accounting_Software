@@ -1,5 +1,6 @@
 'use client';
 
+import { IconButton } from '@/components/ui/icon-button';
 import {
   BarChart3,
   FileSpreadsheet,
@@ -75,7 +76,7 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       {
         label: 'Company Settings',
-        href: APP_ROUTES.COMPANIES,
+        href: APP_ROUTES.COMPANY,
         icon: Settings,
       },
       {
@@ -130,24 +131,14 @@ export function Sidebar({ collapsed, onToggleCollapse, mobileOpen, onCloseMobile
           ) : null}
 
           {isMobileDrawer ? (
-            <button
-              type="button"
-              onClick={onCloseMobile}
-              aria-label="Close navigation"
-              className="rounded-lg p-1.5 text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-800"
-            >
-              <X className="h-4 w-4" />
-            </button>
+            <IconButton label="Close navigation" icon={X} onClick={onCloseMobile} />
           ) : (
-            <button
-              type="button"
+            <IconButton
+              label={isCompact ? 'Expand sidebar' : 'Collapse sidebar'}
+              icon={Menu}
               onClick={onToggleCollapse}
-              aria-label={isCompact ? 'Expand sidebar' : 'Collapse sidebar'}
-              title={isCompact ? 'Expand sidebar' : 'Collapse sidebar'}
-              className="rounded-lg p-1.5 text-slate-500 transition-colors hover:bg-blue-50 hover:text-blue-600"
-            >
-              <Menu className="h-4 w-4" />
-            </button>
+              className="hover:bg-blue-50 hover:text-blue-600"
+            />
           )}
         </div>
 
@@ -220,7 +211,7 @@ export function Sidebar({ collapsed, onToggleCollapse, mobileOpen, onCloseMobile
               className="block rounded-lg border border-blue-100 bg-blue-50/60 px-3 py-2.5 transition-colors hover:bg-blue-50"
             >
               <p className="truncate text-xs font-semibold text-blue-900">
-                {company ? company.name : 'Company Setup Required'}
+                {company ? company.name : 'Choose a company'}
               </p>
               <p className="mt-0.5 flex items-center gap-1.5 text-[11px] text-blue-700">
                 <span
@@ -235,9 +226,9 @@ export function Sidebar({ collapsed, onToggleCollapse, mobileOpen, onCloseMobile
                 />
                 {company
                   ? company.accountingReady
-                    ? 'Accounting Ready'
-                    : `Sync ${company.syncStatus}`
-                  : 'Click to set up company'}
+                    ? 'Accounting ready · Switch company'
+                    : `Sync ${company.syncStatus} · Switch company`
+                  : 'Click to choose'}
               </p>
             </Link>
           )}

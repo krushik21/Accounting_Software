@@ -219,8 +219,11 @@ vi.mock('@/services/api/client/browser-api-client', () => ({
     get: (url: string) => {
       calls.get.push(url);
       const key = Object.keys(DATA).find((k) => url.includes(`/proxy/${k}`));
-      if (key) return Promise.resolve(DATA[key]);
-      return Promise.resolve([]);
+      const rows = key ? DATA[key] : [];
+      // The lists ask for one page at a time: `/page?page=1&pageSize=20`.
+      if (url.includes('/page?'))
+        return Promise.resolve({ docs: rows, total: (rows as unknown[]).length, page: 1, pageSize: 20 });
+      return Promise.resolve(rows);
     },
     post: (url: string, body: unknown) => {
       calls.post.push({ url, body });
@@ -261,12 +264,33 @@ describe('Purchases screen', () => {
     );
   });
 
+  it('asks the server for one page at a time and searches on the server', async () => {
+    renderModule('purchase');
+    await screen.findByText('PO-0001');
+    expect(calls.get).toContain('/proxy/purchase-orders/page?page=1&pageSize=20');
+    fireEvent.change(screen.getByPlaceholderText('Search number or name'), {
+      target: { value: 'rathi' },
+    });
+    await waitFor(() =>
+      expect(calls.get).toContain('/proxy/purchase-orders/page?page=1&pageSize=20&search=rathi'),
+    );
+    fireEvent.change(document.querySelector('select:has(option[value="DRAFT"])')!, {
+      target: { value: 'DRAFT' },
+    });
+    await waitFor(() =>
+      expect(calls.get.some((u) => u.includes('search=rathi&status=DRAFT'))).toBe(true),
+    );
+  });
+
   it('does not save an empty order and shows what is missing', async () => {
     renderModule('purchase');
     await screen.findByText('PO-0001');
     fireEvent.click(screen.getByRole('button', { name: /New purchase order/i }));
     fireEvent.click(await screen.findByRole('button', { name: 'Save as draft' }));
-    expect(await screen.findByText('Select a supplier')).toBeInTheDocument();
+    // The reason shows under the field AND in the list above the buttons; never as a toast.
+    expect((await screen.findAllByText('Select a supplier')).length).toBe(2);
+    expect(screen.getByText(/to fix before saving/)).toBeInTheDocument();
+    expect(screen.queryByText(/The form is not saved yet/)).not.toBeInTheDocument();
     expect(screen.getByText('Select an item')).toBeInTheDocument();
     expect(calls.post).toHaveLength(0);
   });
@@ -342,7 +366,7 @@ describe('Sales screen', () => {
     });
     fireEvent.change(pick('Bank Transfer')!, { target: { value: 'Cash' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save as draft' }));
-    expect(await screen.findByText(/More than the/)).toBeInTheDocument();
+    expect((await screen.findAllByText(/More than the/)).length).toBeGreaterThan(0);
     expect(calls.post).toHaveLength(0);
   });
 
@@ -355,7 +379,7 @@ describe('Sales screen', () => {
     const qty = await screen.findByLabelText('Quantity for Cotton fabric');
     fireEvent.change(qty, { target: { value: '9' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save as draft' }));
-    expect(await screen.findByText('Only 8 can still be adjusted')).toBeInTheDocument();
+    expect((await screen.findAllByText('Only 8 can still be adjusted')).length).toBeGreaterThan(0);
     fireEvent.change(qty, { target: { value: '3' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save as draft' }));
     await waitFor(() => expect(calls.post).toHaveLength(1));
@@ -374,6 +398,15 @@ describe('Purchase bill form', () => {
     renderModule('purchase');
     fireEvent.click(await screen.findByRole('button', { name: 'Bills' }));
     fireEvent.click(await screen.findByRole('button', { name: /New purchase bill/i }));
+    // nothing is listed (or fetched) until a supplier is chosen
+    expect(screen.queryByRole('checkbox', { name: /PO-OPEN/ })).toBeNull();
+    expect(screen.getAllByText('Select the party first.').length).toBeGreaterThan(0);
+    const sel = () =>
+      document.querySelector('select:has(option[value="s1"])') as HTMLSelectElement | null;
+    await vi.waitFor(() => {
+      if (!sel()) throw new Error('suppliers not loaded');
+    });
+    fireEvent.change(sel()!, { target: { value: 's1' } });
     expect(await screen.findByRole('checkbox', { name: /PO-OPEN/ })).toBeInTheDocument();
     expect(screen.queryByRole('checkbox', { name: /PO-BILLED/ })).toBeNull();
   });
@@ -479,6 +512,22 @@ describe('Receipt and bill from several orders', () => {
     const body = calls.post[0]!.body as { items: { poItemId: string }[]; purchaseOrderId?: string };
     expect(body.items.map((l) => l.poItemId)).toEqual(['po-new1-l', 'po-new2-l']);
     expect(body.purchaseOrderId).toBeUndefined();
+  });
+
+  it('ticking a receipt as well does not drop the ticked orders that have no receipt', async () => {
+    await open('Bills', /New purchase bill/i);
+    fireEvent.click(await screen.findByRole('checkbox', { name: /PR-0001/ }));
+    await vi.waitFor(() =>
+      // the receipt's line plus the two ticked orders' lines (none of them came from this receipt)
+      expect(document.querySelectorAll('input[aria-label="Quantity"]')).toHaveLength(3),
+    );
+  });
+
+  it('warns when a copied line is given a different rate', async () => {
+    await open('Bills', /New purchase bill/i);
+    const rate = document.querySelector('input[aria-label="Rate"]') as HTMLInputElement;
+    fireEvent.change(rate, { target: { value: '999' } });
+    expect(await screen.findByText(/Rate is 999 but the order \/ receipt said 100/)).toBeInTheDocument();
   });
 
   it('one bill can take lines from two orders', async () => {

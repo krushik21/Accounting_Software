@@ -1,6 +1,7 @@
 'use client';
 
 import type { ColumnDef } from '@tanstack/react-table';
+import { IconButton } from '@/components/ui/icon-button';
 import { Eye, Pencil, Plus, RefreshCw } from 'lucide-react';
 import { useState } from 'react';
 import { CurrencyDisplay } from '@/components/common/CurrencyDisplay';
@@ -172,34 +173,31 @@ export function PartyModule({ kind }: { kind: PartyKind }) {
         <div className="flex justify-end gap-1.5">
           {canEdit &&
           (row.original.syncStatus === 'FAILED' || row.original.syncStatus === 'RETRY_REQUIRED') ? (
-            <Button
+            <IconButton
               variant="outline"
               size="sm"
-              title="Retry sync"
+              label="Retry sync"
+              icon={RefreshCw}
               onClick={() => retry.mutate(row.original.id)}
               disabled={retry.isPending}
-            >
-              <RefreshCw className="h-3.5 w-3.5" />
-            </Button>
+            />
           ) : null}
-          <Button
+          <IconButton
             variant="outline"
             size="sm"
-            title="Addresses, contacts, bank accounts"
+            label="View addresses, contacts and bank accounts"
+            icon={Eye}
             onClick={() => setDetailsId(row.original.id)}
-          >
-            <Eye className="h-3.5 w-3.5" />
-          </Button>
+          />
           {canEdit ? (
             <>
-              <Button
+              <IconButton
                 variant="outline"
                 size="sm"
-                title="Edit"
+                label="Edit"
+                icon={Pencil}
                 onClick={() => openEdit(row.original)}
-              >
-                <Pencil className="h-3.5 w-3.5" />
-              </Button>
+              />
               <Button
                 variant="outline"
                 size="sm"

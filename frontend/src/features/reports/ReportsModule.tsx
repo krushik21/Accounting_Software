@@ -28,7 +28,7 @@ import type {
 import { AgeingView, TdsView } from './views/AgeingTdsViews';
 import { ErpReportView } from './views/ErpReportView';
 import { Gstr1View, Gstr3bView, HsnView } from './views/GstViews';
-import { OutstandingView, RegisterView } from './views/TradeViews';
+import { OutstandingView, RegisterView, type TwoPager } from './views/TradeViews';
 
 const pill = (on: boolean) =>
   cn(
@@ -37,6 +37,9 @@ const pill = (on: boolean) =>
       ? 'bg-blue-600 text-white shadow-xs'
       : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900',
   );
+
+/** Reports the server cuts into pages (each has two tables). */
+const PAGED = new Set(['sales-register', 'purchase-register', 'party-outstanding']);
 
 type LedgerParty = { type: '' | 'Customer' | 'Supplier'; id: string };
 
@@ -70,14 +73,14 @@ function PartyPicker({
   );
 }
 
-function View({ def, data }: { def: ReportDef; data: unknown }) {
+function View({ def, data, pager }: { def: ReportDef; data: unknown; pager: TwoPager }) {
   switch (def.id) {
     case 'sales-register':
-      return <RegisterView data={data as Register} side="sales" />;
+      return <RegisterView data={data as Register} side="sales" pager={pager} />;
     case 'purchase-register':
-      return <RegisterView data={data as Register} side="purchase" />;
+      return <RegisterView data={data as Register} side="purchase" pager={pager} />;
     case 'party-outstanding':
-      return <OutstandingView data={data as Outstanding} />;
+      return <OutstandingView data={data as Outstanding} pager={pager} />;
     case 'ageing':
       return <AgeingView data={data as Ageing} />;
     case 'tds':
@@ -103,20 +106,49 @@ export function ReportsModule() {
   const def = REPORTS.find((r) => r.id === reportId) ?? inGroup[0]!;
   const rangeOk = !def.dates || (range.from !== '' && range.to !== '' && range.from <= range.to);
 
+  // Registers and dues come from our own database a page at a time (two tables, two pages).
+  const paged = PAGED.has(def.id);
+  const scope = JSON.stringify([def.id, range]);
+  const [pg, setPg] = useState({ scope, page: 1, page2: 1, pageSize: 25 });
+  const page = pg.scope === scope ? pg.page : 1;
+  const page2 = pg.scope === scope ? pg.page2 : 1;
+  const pageSize = pg.pageSize;
+  const baseParams = {
+    ...(def.dates ? { fromDate: range.from, toDate: range.to } : {}),
+    ...(def.id === 'general-ledger' && party.type
+      ? { partyType: party.type, partyId: party.id || undefined }
+      : {}),
+  };
+  const pager: TwoPager = {
+    page,
+    page2,
+    pageSize,
+    setPage: (n) => setPg({ scope, page: n, page2, pageSize }),
+    setPage2: (n) => setPg({ scope, page, page2: n, pageSize }),
+    setPageSize: (n) => setPg({ scope, page: 1, page2: 1, pageSize: n }),
+    loadAll: () => reportsApi.get<unknown>(def.path, { ...baseParams, all: 'true' }),
+  };
+
   const { data, isLoading, isFetching, error, refetch } = useQuery({
     queryKey: [
       'report',
       def.id,
       def.dates ? range : null,
       def.id === 'general-ledger' ? party : null,
+      paged ? [page, page2, pageSize] : null,
     ],
     queryFn: () =>
-      reportsApi.get<unknown>(def.path, {
-        ...(def.dates ? { fromDate: range.from, toDate: range.to } : {}),
-        ...(def.id === 'general-ledger' && party.type
-          ? { partyType: party.type, partyId: party.id || undefined }
-          : {}),
-      }),
+      reportsApi.get<unknown>(
+        def.path,
+        paged
+          ? {
+              ...baseParams,
+              page: String(page),
+              page2: String(page2),
+              pageSize: String(pageSize),
+            }
+          : baseParams,
+      ),
     enabled: rangeOk,
     // keep the old figures on screen while new dates load, but never another report's data
     placeholderData: (prev, prevQuery) => (prevQuery?.queryKey[1] === def.id ? prev : undefined),
@@ -249,7 +281,7 @@ export function ReportsModule() {
           onRetry={() => void refetch()}
         />
       ) : (
-        <View def={def} data={data} />
+        <View def={def} data={data} pager={pager} />
       )}
     </div>
   );

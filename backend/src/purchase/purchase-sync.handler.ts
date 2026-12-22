@@ -22,6 +22,16 @@ function ctxOf(job: SyncJob) {
   };
 }
 
+/** The document it depends on exists in accounting but has not finished sending (e.g. not submitted there yet). */
+function waitingToFinish(what: string): AppError {
+  return new AppError(
+    ErrorCode.ACCOUNTING_ENGINE_ERROR,
+    `Waiting for ${what} to finish sending`,
+    HttpStatus.SERVICE_UNAVAILABLE,
+    true,
+  );
+}
+
 function waiting(what: string): AppError {
   return new AppError(
     ErrorCode.ACCOUNTING_ENGINE_ERROR,
@@ -150,6 +160,8 @@ export class DebitNoteSyncHandler implements SyncHandler, OnModuleInit {
     if (dn.status === 'CANCELLED' && !dn.erpName) return undefined;
     if (!dn.supplier.erpName) throw waiting(`supplier "${dn.supplier.name}"`);
     if (!dn.purchaseInvoice.erpName) throw waiting(`purchase invoice "${dn.purchaseInvoice.code}"`);
+    if (dn.purchaseInvoice.syncStatus !== 'SUCCESS')
+      throw waitingToFinish(`bill ${dn.purchaseInvoice.code}`);
     for (const line of dn.items) {
       if (!line.item.erpName) throw waiting(`item "${line.item.itemCode}"`);
       if (!line.uom.erpName) throw waiting(`unit "${line.uom.name}"`);
@@ -230,6 +242,8 @@ export class SupplierPaymentSyncHandler implements SyncHandler, OnModuleInit {
       throw waiting(`bank account "${pay.bankAccount.accountName}"`);
     for (const a of pay.allocations) {
       if (!a.purchaseInvoice.erpName) throw waiting(`purchase invoice "${a.purchaseInvoice.code}"`);
+      if (a.purchaseInvoice.syncStatus !== 'SUCCESS')
+        throw waitingToFinish(`bill ${a.purchaseInvoice.code}`);
     }
 
     const res = await engine.request<{ erpName: string }>(

@@ -5,7 +5,9 @@ import type {
   Company,
   CompanyBankAccount,
   CreateBankAccountInput,
+  ConnectionTestResult,
   CreateCompanyInput,
+  ErpConnectionInput,
   UpdateBankAccountInput,
   UpdateCompanyContactInput,
 } from '../types/company.types';
@@ -33,6 +35,23 @@ export const companyApi = {
     }
   },
 
+  list(): Promise<Company[]> {
+    return unwrapApiResponse<Company[]>(browserApiClient.get(API_ENDPOINTS.COMPANIES.BASE));
+  },
+
+  /** The company this browser works in, or null before one is chosen. */
+  async selectedId(): Promise<string | null> {
+    const res = await unwrapApiResponse<{ companyId: string | null }>(
+      browserApiClient.get(API_ENDPOINTS.COMPANIES.SELECTED),
+    );
+    return res.companyId;
+  },
+
+  /** Work in this company from now on: later calls carry it to the backend. */
+  async select(companyId: string): Promise<void> {
+    await unwrapApiResponse(browserApiClient.post(API_ENDPOINTS.COMPANIES.SELECTED, { companyId }));
+  },
+
   create(input: CreateCompanyInput): Promise<Company> {
     return unwrapApiResponse<Company>(
       browserApiClient.post(API_ENDPOINTS.COMPANIES.BASE, cleanOptionalFields(input)),
@@ -42,6 +61,18 @@ export const companyApi = {
   updateContact(input: UpdateCompanyContactInput): Promise<Company> {
     return unwrapApiResponse<Company>(
       browserApiClient.patch(API_ENDPOINTS.COMPANIES.CURRENT, cleanOptionalFields(input)),
+    );
+  },
+
+  testConnection(input: ErpConnectionInput): Promise<ConnectionTestResult> {
+    return unwrapApiResponse<ConnectionTestResult>(
+      browserApiClient.post(API_ENDPOINTS.COMPANIES.CONNECTION_TEST, input),
+    );
+  },
+
+  replaceConnection(input: ErpConnectionInput): Promise<Company> {
+    return unwrapApiResponse<Company>(
+      browserApiClient.put(API_ENDPOINTS.COMPANIES.CONNECTION, input),
     );
   },
 

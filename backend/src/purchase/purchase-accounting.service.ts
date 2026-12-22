@@ -1,9 +1,13 @@
 import {
   decidePurchaseGst,
   decideTds,
+  lowerDeductionWarnings,
   msmePaymentWarning,
   payableToSupplier,
 } from '../common/tax/tax-rules.js';
+import { assertNotBefore } from '../common/date-order.js';
+import type { FixPaymentDetailsDto } from '../common/dto/payment-details.dto.js';
+import { pageWhere, pageWindow, type DocPage, type DocPageQuery } from '../common/doc-page.js';
 import { HttpStatus, Injectable, Logger } from '@nestjs/common';
 import { AccountingEngineClient } from '../accounting-engine/accounting-engine.client.js';
 import type { RequestContext } from '../auth/auth.service.js';
@@ -15,6 +19,11 @@ import { nextDocCode } from '../common/doc-number.js';
 import { billQtyProblem } from '../common/tax/bill-quantity.js';
 import { Prisma, type Company } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import {
+  DRAFT_NOT_CONFIRMED,
+  notInAccountingMessage,
+  notInAccountingYet,
+} from '../common/accounting-ready.js';
 import { OutboxService } from '../sync/outbox.service.js';
 import { SyncWorkerService } from '../sync/sync-worker.service.js';
 import type {
@@ -28,6 +37,9 @@ import {
   PURCHASE_UPSERT,
   SUPPLIER_PAYMENT_ENTITY,
 } from './purchase-sync.handler.js';
+import { selectedCompany } from '../common/company-context.js';
+import { reverseStock } from '../common/stock-reversal.js';
+import { lockStock } from '../common/stock-lock.js';
 
 type Tx = Prisma.TransactionClient;
 
@@ -45,7 +57,7 @@ const PI_INCLUDE = {
 
 const DN_INCLUDE = {
   supplier: { select: { id: true, code: true, name: true } },
-  purchaseInvoice: { select: { id: true, code: true, billNo: true } },
+  purchaseInvoice: { select: { id: true, code: true, billNo: true, outstandingAmount: true } },
   items: {
     include: {
       item: { select: { id: true, itemCode: true, itemName: true } },
@@ -73,8 +85,26 @@ export class PurchaseAccountingService {
 
   // ---- Purchase Invoices ----
 
-  async listInvoices() {
+  /** One page of this list (the full list above stays for pick-lists). */
+  async listPageInvoices(q: DocPageQuery): Promise<DocPage<ReturnType<typeof serPi>>> {
+    const { page, pageSize, skip, take } = pageWindow(q);
+    const where = pageWhere<Prisma.PurchaseInvoiceWhereInput>(q, 'supplier', { billNo: true });
+    const [rows, total] = await this.prisma.$transaction([
+      this.prisma.purchaseInvoice.findMany({
+        where,
+        include: PI_INCLUDE,
+        orderBy: { createdAt: 'desc' },
+        skip,
+        take,
+      }),
+      this.prisma.purchaseInvoice.count({ where }),
+    ]);
+    return { docs: rows.map(serPi), total, page, pageSize };
+  }
+
+  async listInvoices(partyId?: string) {
     const rows = await this.prisma.purchaseInvoice.findMany({
+      where: { status: { not: 'DELETED' }, ...(partyId ? { supplierId: partyId } : {}) },
       include: PI_INCLUDE,
       orderBy: { createdAt: 'desc' },
     });
@@ -147,7 +177,7 @@ export class PurchaseAccountingService {
       }
       if (settings?.supplierBillNoUnique) {
         const dup = await tx.purchaseInvoice.findFirst({
-          where: { supplierId: dto.supplierId, billNo: dto.billNo, status: { not: 'CANCELLED' } },
+          where: { supplierId: dto.supplierId, billNo: dto.billNo, status: { notIn: ['CANCELLED', 'DELETED'] } },
         });
         if (dup)
           throw conflict(`Supplier bill number "${dto.billNo}" already exists for "${sup.name}"`);
@@ -227,6 +257,19 @@ export class PurchaseAccountingService {
         supplierPan: sup.pan,
       });
       warnings.push(...tds.warnings);
+      if (tds.apply && sup.tdsLowerCertNo) {
+        warnings.push(
+          ...lowerDeductionWarnings(
+            {
+              certNo: sup.tdsLowerCertNo,
+              rate: sup.tdsLowerRate === null ? null : Number(sup.tdsLowerRate),
+              validFrom: sup.tdsLowerValidFrom?.toISOString().slice(0, 10) ?? null,
+              validTo: sup.tdsLowerValidTo?.toISOString().slice(0, 10) ?? null,
+            },
+            dto.postingDate,
+          ),
+        );
+      }
       const applyTds = tds.apply;
       const tdsCategoryId = applyTds ? (dto.tdsCategoryId ?? sup.tdsCategoryId ?? null) : null;
       if (applyTds && !tdsCategoryId) {
@@ -352,22 +395,61 @@ export class PurchaseAccountingService {
         });
         return { ...serPi(synced), warnings };
       } catch (e) {
-        if (e instanceof AppError && !e.retryable) {
-          await this.releaseBilledQty(full.id);
-          await this.prisma.purchaseInvoice.delete({ where: { id: full.id } });
-          throw e;
-        }
-        const errMsg = e instanceof Error ? e.message : String(e);
-        const marked = await this.prisma.purchaseInvoice.update({
-          where: { id: full.id },
-          data: { syncStatus: 'RETRY_REQUIRED', syncError: errMsg },
-          include: PI_INCLUDE,
-        });
-        return { ...serPi(marked), warnings };
+        // No draft is kept without accounting's numbers: remove it and let the user try again.
+        await this.releaseBilledQty(full.id);
+        await this.prisma.purchaseInvoice.delete({ where: { id: full.id } });
+        throw e;
       }
     }
 
-    return { ...serPi(created), warnings };
+    await this.releaseBilledQty(full.id);
+    await this.prisma.purchaseInvoice.delete({ where: { id: full.id } });
+    throw conflict(
+      notInAccountingMessage(
+        notInAccountingYet([
+          { label: 'Supplier', name: full.supplier.name, erpName: full.supplier.erpName },
+          ...(full.paymentTerms
+            ? [
+                {
+                  label: 'Payment terms',
+                  name: full.paymentTerms.name,
+                  erpName: full.paymentTerms.erpName,
+                },
+              ]
+            : []),
+          ...full.items.flatMap((l) => [
+            { label: 'Item', name: l.item.itemCode, erpName: l.item.erpName },
+            { label: 'Unit', name: l.uom.name, erpName: l.uom.erpName },
+          ]),
+        ]),
+      ),
+    );
+  }
+
+  /**
+   * Deletes a purchase invoice draft: accounting's draft is removed first (if it has one), then ours is kept
+   * with the status DELETED (number and history stay, hidden from lists) and its quantity is given back.
+   */
+  async deleteInvoice(actorId: string, id: string, ctx: RequestContext) {
+    const co = await this.readyCompany();
+    const doc = await this.prisma.purchaseInvoice.findUnique({ where: { id } });
+    if (!doc) throw notFound('Purchase invoice');
+    if (doc.status !== 'DRAFT')
+      throw conflict('Only a draft can be deleted. Cancel a submitted invoice instead.');
+    if (doc.erpName) {
+      await this.engine.request(
+        'POST',
+        `/purchase-invoices/${id}/discard`,
+        { correlationId: ctx.correlationId ?? id, tenantId: co.id, actingUserId: actorId },
+        { erpName: doc.erpName },
+      );
+    }
+    await this.releaseBilledQty(id);
+    await this.prisma.purchaseInvoice.update({
+      where: { id },
+      data: { status: 'DELETED', deletedAt: new Date(), deletedById: actorId },
+    });
+    return { id, code: doc.code, status: 'DELETED' as const };
   }
 
   async submitInvoice(actorId: string, id: string, ctx: RequestContext) {
@@ -376,6 +458,7 @@ export class PurchaseAccountingService {
       const inv = await tx.purchaseInvoice.findUnique({ where: { id }, include: { items: true } });
       if (!inv) throw notFound('Purchase invoice');
       if (inv.status !== 'DRAFT') throw conflict('Only DRAFT purchase invoices can be submitted');
+      if (inv.syncStatus !== 'SUCCESS') throw conflict(DRAFT_NOT_CONFIRMED);
 
       await tx.supplier.update({ where: { id: inv.supplierId }, data: { isUsed: true } });
       for (const l of inv.items) {
@@ -402,8 +485,26 @@ export class PurchaseAccountingService {
 
   // ---- Debit Notes ----
 
+  /** One page of this list (the full list above stays for pick-lists). */
+  async listPageDebitNotes(q: DocPageQuery): Promise<DocPage<ReturnType<typeof serDn>>> {
+    const { page, pageSize, skip, take } = pageWindow(q);
+    const where = pageWhere<Prisma.DebitNoteWhereInput>(q, 'supplier');
+    const [rows, total] = await this.prisma.$transaction([
+      this.prisma.debitNote.findMany({
+        where,
+        include: DN_INCLUDE,
+        orderBy: { createdAt: 'desc' },
+        skip,
+        take,
+      }),
+      this.prisma.debitNote.count({ where }),
+    ]);
+    return { docs: rows.map(serDn), total, page, pageSize };
+  }
+
   async listDebitNotes() {
     const rows = await this.prisma.debitNote.findMany({
+      where: { status: { not: 'DELETED' } },
       include: DN_INCLUDE,
       orderBy: { createdAt: 'desc' },
     });
@@ -426,8 +527,14 @@ export class PurchaseAccountingService {
       if (!pi) throw notFound('Purchase invoice');
       if (pi.status !== 'SUBMITTED')
         throw conflict('Purchase invoice must be SUBMITTED before creating a debit note');
+      assertNotBefore(
+        dto.postingDate,
+        pi.postingDate,
+        `Debit note date ${dto.postingDate} is before the bill date ${pi.postingDate.toISOString().slice(0, 10)}`,
+      );
 
       const lines = [];
+      const takenBack = new Map<string, number>();
       for (const reqLine of dto.items) {
         const piItem = pi.items.find((x) => x.id === reqLine.piItemId);
         if (!piItem) throw notFound('Purchase invoice line');
@@ -443,10 +550,28 @@ export class PurchaseAccountingService {
           noun: 'Debit note',
         });
         if (problem) throw invalid(problem);
+        const goodsBack = reqLine.goodsBackQty ?? 0;
+        if (goodsBack > 0) {
+          if (goodsBack > reqLine.qty)
+            throw invalid('Goods sent back cannot be more than the quantity on the note');
+          if (!piItem.prItemId)
+            throw invalid(
+              'Goods can go back only on a bill made from a receipt (the receipt says which warehouse). Make a purchase return instead.',
+            );
+          const open =
+            (await this.receiptLineOpenToReturn(tx, piItem.prItemId)) -
+            (takenBack.get(piItem.prItemId) ?? 0);
+          if (goodsBack > open)
+            throw invalid(
+              `Only ${Math.max(0, open)} of this receipt line can still go back (the rest was already returned or is on another draft)`,
+            );
+          takenBack.set(piItem.prItemId, (takenBack.get(piItem.prItemId) ?? 0) + goodsBack);
+        }
         const rate = Number(piItem.rate);
         const amount = round2(reqLine.qty * rate);
         const ratio = Number(piItem.qty) > 0 ? reqLine.qty / Number(piItem.qty) : 0;
         lines.push({
+          goodsBackQty: goodsBack,
           piItemId: piItem.id,
           itemId: piItem.itemId,
           uomId: piItem.uomId,
@@ -556,22 +681,57 @@ export class PurchaseAccountingService {
         });
         return serDn(synced);
       } catch (e) {
-        if (e instanceof AppError && !e.retryable) {
-          await this.releaseDebitedQty(full.id);
-          await this.prisma.debitNote.delete({ where: { id: full.id } });
-          throw e;
-        }
-        const errMsg = e instanceof Error ? e.message : String(e);
-        const marked = await this.prisma.debitNote.update({
-          where: { id: full.id },
-          data: { syncStatus: 'RETRY_REQUIRED', syncError: errMsg },
-          include: DN_INCLUDE,
-        });
-        return serDn(marked);
+        // No draft is kept without accounting's numbers: remove it and let the user try again.
+        await this.releaseDebitedQty(full.id);
+        await this.prisma.debitNote.delete({ where: { id: full.id } });
+        throw e;
       }
     }
 
-    return serDn(created);
+    await this.releaseDebitedQty(full.id);
+    await this.prisma.debitNote.delete({ where: { id: full.id } });
+    throw conflict(
+      notInAccountingMessage(
+        notInAccountingYet([
+          { label: 'Supplier', name: full.supplier.name, erpName: full.supplier.erpName },
+          {
+            label: 'Invoice',
+            name: full.purchaseInvoice.code,
+            erpName: full.purchaseInvoice.erpName,
+          },
+          ...full.items.flatMap((l) => [
+            { label: 'Item', name: l.item.itemCode, erpName: l.item.erpName },
+            { label: 'Unit', name: l.uom.name, erpName: l.uom.erpName },
+          ]),
+        ]),
+      ),
+    );
+  }
+
+  /**
+   * Deletes a debit note draft: accounting's draft is removed first (if it has one), then ours is kept
+   * with the status DELETED (number and history stay, hidden from lists) and its quantity is given back.
+   */
+  async deleteDebitNote(actorId: string, id: string, ctx: RequestContext) {
+    const co = await this.readyCompany();
+    const doc = await this.prisma.debitNote.findUnique({ where: { id } });
+    if (!doc) throw notFound('Debit note');
+    if (doc.status !== 'DRAFT')
+      throw conflict('Only a draft can be deleted. Cancel a submitted debit note instead.');
+    if (doc.erpName) {
+      await this.engine.request(
+        'POST',
+        `/debit-notes/${id}/discard`,
+        { correlationId: ctx.correlationId ?? id, tenantId: co.id, actingUserId: actorId },
+        { erpName: doc.erpName },
+      );
+    }
+    await this.releaseDebitedQty(id);
+    await this.prisma.debitNote.update({
+      where: { id },
+      data: { status: 'DELETED', deletedAt: new Date(), deletedById: actorId },
+    });
+    return { id, code: doc.code, status: 'DELETED' as const };
   }
 
   async submitDebitNote(actorId: string, id: string, ctx: RequestContext) {
@@ -580,6 +740,7 @@ export class PurchaseAccountingService {
       const dn = await tx.debitNote.findUnique({ where: { id } });
       if (!dn) throw notFound('Debit note');
       if (dn.status !== 'DRAFT') throw conflict('Only DRAFT debit notes can be submitted');
+      if (dn.syncStatus !== 'SUCCESS') throw conflict(DRAFT_NOT_CONFIRMED);
 
       const pi = await tx.purchaseInvoice.findUniqueOrThrow({
         where: { id: dn.purchaseInvoiceId },
@@ -592,6 +753,8 @@ export class PurchaseAccountingService {
         where: { id: pi.id },
         data: { outstandingAmount: nextOutstanding },
       });
+
+      await this.takeGoodsOut(tx, dn);
 
       const res = await tx.debitNote.update({
         where: { id },
@@ -612,6 +775,23 @@ export class PurchaseAccountingService {
   }
 
   // ---- Supplier Payments ----
+
+  /** One page of this list (the full list above stays for pick-lists). */
+  async listPagePayments(q: DocPageQuery): Promise<DocPage<ReturnType<typeof serPay>>> {
+    const { page, pageSize, skip, take } = pageWindow(q);
+    const where = pageWhere<Prisma.SupplierPaymentWhereInput>(q, 'supplier');
+    const [rows, total] = await this.prisma.$transaction([
+      this.prisma.supplierPayment.findMany({
+        where,
+        include: PAY_INCLUDE,
+        orderBy: { createdAt: 'desc' },
+        skip,
+        take,
+      }),
+      this.prisma.supplierPayment.count({ where }),
+    ]);
+    return { docs: rows.map(serPay), total, page, pageSize };
+  }
 
   async listPayments() {
     const rows = await this.prisma.supplierPayment.findMany({
@@ -639,6 +819,11 @@ export class PurchaseAccountingService {
 
       if (dto.modeOfPayment !== 'Cash') {
         if (!dto.bankAccountId) throw invalid(`bankAccountId is required for ${dto.modeOfPayment}`);
+        // Accounting refuses a bank, cheque or UPI entry without these, so ask for them now.
+        if (!dto.referenceNo?.trim() || !dto.referenceDate)
+          throw invalid(
+            `A ${dto.modeOfPayment} payment needs a reference number (cheque no., UTR or UPI reference) and its date`,
+          );
         const bank = await tx.companyBankAccount.findUnique({ where: { id: dto.bankAccountId } });
         if (!bank) throw notFound('Company bank account');
         if (!bank.isActive) throw conflict(`Bank account "${bank.accountName}" is disabled`);
@@ -655,6 +840,11 @@ export class PurchaseAccountingService {
         if (pi.supplierId !== dto.supplierId)
           throw invalid('Invoice belongs to a different supplier');
         if (pi.status !== 'SUBMITTED') throw conflict(`Invoice ${pi.code} is not SUBMITTED`);
+        assertNotBefore(
+          dto.postingDate,
+          pi.postingDate,
+          `Payment date ${dto.postingDate} is before the date of ${pi.code} (${pi.postingDate.toISOString().slice(0, 10)})`,
+        );
         if (a.allocatedAmount > Number(pi.outstandingAmount)) {
           throw invalid(
             `Allocated amount exceeds outstanding (${pi.outstandingAmount}) on ${pi.code}`,
@@ -721,6 +911,38 @@ export class PurchaseAccountingService {
     return serPay(updated);
   }
 
+  /**
+   * Corrects how a payment was made (mode, bank account, reference) after accounting refused it, then
+   * sends it again. Only a submitted one whose sending failed; the amount and what it settles stay.
+   */
+  async fixPaymentDetails(id: string, dto: FixPaymentDetailsDto) {
+    const pay = await this.prisma.supplierPayment.findUnique({ where: { id } });
+    if (!pay) throw notFound('Supplier payment');
+    if (pay.status !== 'SUBMITTED' || !['FAILED', 'RETRY_REQUIRED'].includes(pay.syncStatus))
+      throw conflict('Only a submitted payment that accounting did not accept can be corrected here');
+    if (dto.modeOfPayment !== 'Cash') {
+      if (!dto.bankAccountId) throw invalid(`bankAccountId is required for ${dto.modeOfPayment}`);
+      const bank = await this.prisma.companyBankAccount.findUnique({ where: { id: dto.bankAccountId } });
+      if (!bank) throw notFound('Company bank account');
+      if (!bank.isActive) throw conflict(`Bank account "${bank.accountName}" is disabled`);
+      if (!dto.referenceNo?.trim() || !dto.referenceDate)
+        throw invalid(
+          `A ${dto.modeOfPayment} payment needs a reference number (cheque no., UTR or UPI reference) and its date`,
+        );
+    }
+    await this.prisma.supplierPayment.update({
+      where: { id },
+      data: {
+        modeOfPayment: dto.modeOfPayment,
+        bankAccountId: dto.modeOfPayment === 'Cash' ? null : dto.bankAccountId,
+        referenceNo: dto.referenceNo?.trim() || null,
+        referenceDate: dto.referenceDate ? new Date(dto.referenceDate) : null,
+      },
+    });
+    await this.retry(SUPPLIER_PAYMENT_ENTITY, id);
+    return this.getPayment(id);
+  }
+
   async retryPaymentSync(id: string) {
     await this.getPayment(id);
     await this.retry(SUPPLIER_PAYMENT_ENTITY, id);
@@ -759,7 +981,10 @@ export class PurchaseAccountingService {
           basis: 'received',
         });
         if (problem) throw invalid(problem);
-      } else if (l.poItemId) {
+        // The order line it came from counts it too, so the order cannot be billed for it again.
+        l.poItemId = l.poItemId ?? row.poItemId;
+      }
+      if (l.poItemId) {
         const row = await tx.purchaseOrderItem.findUnique({ where: { id: l.poItemId } });
         if (!row) throw notFound('Purchase order line');
         if (row.itemId !== l.itemId)
@@ -780,27 +1005,134 @@ export class PurchaseAccountingService {
     }
   }
 
+
+  /**
+   * Takes a bill line's quantity back from the receipt line and from the order line it also counted against
+   * (never below zero).
+   */
+  private async giveBackBilledQty(
+    db: Prisma.TransactionClient,
+    l: { prItemId: string | null; poItemId: string | null; qty: Prisma.Decimal | number },
+  ) {
+    let orderLine = l.poItemId;
+    const back = (billed: Prisma.Decimal) =>
+      Math.max(0, Math.round((Number(billed) - Number(l.qty)) * 1000) / 1000);
+    if (l.prItemId) {
+      const row = await db.purchaseReceiptItem.findUnique({ where: { id: l.prItemId } });
+      if (row) {
+        await db.purchaseReceiptItem.update({
+          where: { id: row.id },
+          data: { billedQty: back(row.billedQty) },
+        });
+        orderLine = orderLine ?? row.poItemId;
+      }
+    }
+    if (orderLine) {
+      const row = await db.purchaseOrderItem.findUnique({ where: { id: orderLine } });
+      if (row) {
+        await db.purchaseOrderItem.update({ where: { id: row.id }, data: { billedQty: back(row.billedQty) } });
+      }
+    }
+  }
+
   /** Gives the quantity back when a bill is removed (the accounting engine refused it). */
   private async releaseBilledQty(invoiceId: string) {
     const items = await this.prisma.purchaseInvoiceItem.findMany({
       where: { purchaseInvoiceId: invoiceId },
     });
-    for (const l of items) {
-      if (l.prItemId) {
-        await this.prisma.purchaseReceiptItem.update({
-          where: { id: l.prItemId },
-          data: { billedQty: { decrement: l.qty } },
-        });
-      } else if (l.poItemId) {
-        await this.prisma.purchaseOrderItem.update({
-          where: { id: l.poItemId },
-          data: { billedQty: { decrement: l.qty } },
+    for (const l of items) await this.giveBackBilledQty(this.prisma, l);
+  }
+
+  /** Gives the quantity back when a debit note is removed (the accounting engine refused it). */
+  /** What can still go back on a receipt line: received, less returned, less other drafts (returns and notes). */
+  private async receiptLineOpenToReturn(tx: Tx, prItemId: string): Promise<number> {
+    const row = await tx.purchaseReceiptItem.findUniqueOrThrow({ where: { id: prItemId } });
+    const draftReturns = await tx.purchaseReturnItem.aggregate({
+      _sum: { qty: true },
+      where: { prItemId, purchaseReturn: { status: 'DRAFT' } },
+    });
+    const draftNotes = await tx.debitNoteItem.aggregate({
+      _sum: { goodsBackQty: true },
+      where: { piItem: { prItemId }, debitNote: { status: 'DRAFT' } },
+    });
+    return (
+      Number(row.qty) -
+      Number(row.returnedQty) -
+      Number(draftReturns._sum.qty ?? 0) -
+      Number(draftNotes._sum.goodsBackQty ?? 0)
+    );
+  }
+
+  /** Submitting a debit note: the goods that went back leave stock and count as returned on the receipt line. */
+  private async takeGoodsOut(tx: Tx, dn: { id: string; companyId: string; postingDate: Date }) {
+    const lines = await tx.debitNoteItem.findMany({
+      where: { debitNoteId: dn.id, goodsBackQty: { gt: 0 } },
+      include: { piItem: { include: { prItem: { include: { purchaseReceipt: true } } } } },
+    });
+    if (lines.length === 0) return;
+    const settings = await tx.companySettings.findUnique({ where: { companyId: dn.companyId } });
+    for (const l of lines) {
+      const prItem = l.piItem.prItem;
+      if (!prItem) continue;
+      const warehouseId = prItem.purchaseReceipt.warehouseId;
+      await lockStock(tx, dn.companyId, l.itemId, warehouseId);
+      const after = await tx.purchaseReceiptItem.update({
+        where: { id: prItem.id },
+        data: { returnedQty: { increment: l.goodsBackQty } },
+      });
+      if (Number(after.returnedQty) > Number(after.qty)) {
+        throw conflict('More goods are sent back than were received on that receipt line');
+      }
+      const stock = await tx.stockLedgerEntry.aggregate({
+        where: {
+          companyId: dn.companyId,
+          itemId: l.itemId,
+          warehouseId,
+          uomId: l.uomId,
+          ...(prItem.lotNumber ? { lotNumber: prItem.lotNumber } : {}),
+        },
+        _sum: { qtyDelta: true },
+      });
+      const avail = Number(stock._sum.qtyDelta ?? 0);
+      if (Number(l.goodsBackQty) > avail && !settings?.negativeStockAllowed) {
+        throw conflict(
+          `Not enough stock to send back (in stock: ${avail}, sending back: ${Number(l.goodsBackQty)})`,
+        );
+      }
+      await tx.stockLedgerEntry.create({
+        data: {
+          companyId: dn.companyId,
+          itemId: l.itemId,
+          warehouseId,
+          uomId: l.uomId,
+          lotNumber: prItem.lotNumber ?? '',
+          voucherType: 'DEBIT_NOTE',
+          voucherId: dn.id,
+          qtyDelta: -Number(l.goodsBackQty),
+          rate: l.rate,
+          postingDate: dn.postingDate,
+        },
+      });
+    }
+  }
+
+  /** Cancelling a submitted debit note: the goods that went back return to stock. */
+  private async putGoodsBack(tx: Tx, note: { id: string; companyId: string; items: { piItemId: string; goodsBackQty: Prisma.Decimal }[] }) {
+    const back = note.items.filter((l) => Number(l.goodsBackQty) > 0);
+    if (back.length === 0) return;
+    const settings = await tx.companySettings.findUnique({ where: { companyId: note.companyId } });
+    await reverseStock(tx, 'DEBIT_NOTE', note.id, Boolean(settings?.negativeStockAllowed));
+    for (const l of back) {
+      const piItem = await tx.purchaseInvoiceItem.findUniqueOrThrow({ where: { id: l.piItemId } });
+      if (piItem.prItemId) {
+        await tx.purchaseReceiptItem.update({
+          where: { id: piItem.prItemId },
+          data: { returnedQty: { decrement: l.goodsBackQty } },
         });
       }
     }
   }
 
-  /** Gives the quantity back when a debit note is removed (the accounting engine refused it). */
   private async releaseDebitedQty(debitNoteId: string) {
     const items = await this.prisma.debitNoteItem.findMany({ where: { debitNoteId } });
     for (const l of items) {
@@ -825,7 +1157,7 @@ export class PurchaseAccountingService {
       if (inv.status === 'SUBMITTED') {
         await assertBooksOpen(tx, inv.companyId, inv.postingDate, 'Purchase invoice');
         const notes = await tx.debitNote.count({
-          where: { purchaseInvoiceId: id, status: { not: 'CANCELLED' } },
+          where: { purchaseInvoiceId: id, status: { notIn: ['CANCELLED', 'DELETED'] } },
         });
         const problem = directInvoiceCancelProblem({
           createdAt: inv.createdAt,
@@ -837,24 +1169,12 @@ export class PurchaseAccountingService {
         if (problem) throw conflict(problem);
       } else {
         const notes = await tx.debitNote.count({
-          where: { purchaseInvoiceId: id, status: { not: 'CANCELLED' } },
+          where: { purchaseInvoiceId: id, status: { notIn: ['CANCELLED', 'DELETED'] } },
         });
         if (notes > 0) throw conflict('Cancel its debit notes first');
       }
       // Give the quantity back to the receipt/delivery (or order) lines it was billed against.
-      for (const l of inv.items) {
-        if (l.prItemId) {
-          await tx.purchaseReceiptItem.update({
-            where: { id: l.prItemId },
-            data: { billedQty: { decrement: l.qty } },
-          });
-        } else if (l.poItemId) {
-          await tx.purchaseOrderItem.update({
-            where: { id: l.poItemId },
-            data: { billedQty: { decrement: l.qty } },
-          });
-        }
-      }
+      for (const l of inv.items) await this.giveBackBilledQty(tx, l);
       const res = await tx.purchaseInvoice.update({
         where: { id },
         data: {
@@ -910,6 +1230,7 @@ export class PurchaseAccountingService {
           data: { outstandingAmount: restored },
         });
       }
+      if (note.status === 'SUBMITTED') await this.putGoodsBack(tx, note);
       for (const l of note.items) {
         await tx.purchaseInvoiceItem.update({
           where: { id: l.piItemId },
@@ -993,7 +1314,7 @@ export class PurchaseAccountingService {
   }
 
   private async readyCompany(): Promise<Company> {
-    const company = await this.prisma.company.findFirst();
+    const company = await selectedCompany(this.prisma);
     if (!company) throw notFound('Company (none set up yet)');
     if (!company.accountingReadyAt) {
       throw conflict('The company is not ready in accounting yet: wait for its sync to succeed');
@@ -1096,6 +1417,7 @@ function serDn<
     sgstAmount: Number(d.sgstAmount),
     igstAmount: Number(d.igstAmount),
     totalAmount: Number(d.totalAmount),
+    ...noteExcess(d, 'purchaseInvoice'),
   };
 }
 
@@ -1113,4 +1435,24 @@ function conflict(message: string): AppError {
 
 function invalid(message: string): AppError {
   return new AppError(ErrorCode.VALIDATION_FAILED, message, HttpStatus.BAD_REQUEST);
+}
+
+/**
+ * For a draft note: how much of it is more than what its invoice still owes. That part cannot reduce
+ * the invoice, so it becomes credit with the party; the screen says so before the note is submitted.
+ */
+function noteExcess(d: object, invoiceKey: string) {
+  const n = d as {
+    status?: string;
+    totalAmount: Prisma.Decimal;
+    [k: string]: unknown;
+  };
+  const inv = n[invoiceKey] as { outstandingAmount?: Prisma.Decimal | number } | null | undefined;
+  if (!inv || inv.outstandingAmount === undefined) return {};
+  const outstanding = Number(inv.outstandingAmount);
+  return {
+    [invoiceKey]: { ...inv, outstandingAmount: outstanding },
+    excessOverOwed:
+      n.status === 'DRAFT' ? Math.max(0, round2(Number(n.totalAmount) - outstanding)) : 0,
+  };
 }

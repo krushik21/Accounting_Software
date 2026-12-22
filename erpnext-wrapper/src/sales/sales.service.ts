@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { ensureTdsReceivable } from '../companies/ledgers.js';
 import { ErpNextClient } from '../erpnext/erpnext.client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { requireActiveTenant } from '../tenants/active-tenant.js';
@@ -42,6 +43,12 @@ export class SalesService {
     private readonly prisma: PrismaService,
     private readonly erp: ErpNextClient,
   ) {}
+
+  /** Removes a Sales Invoice or Credit Note draft from ERPNext (both are Sales Invoice documents there). */
+  async discardDraft(erpName: string): Promise<{ deleted: true }> {
+    await this.erp.deleteDraft('Sales Invoice', erpName);
+    return { deleted: true };
+  }
 
   async syncSalesInvoice(tenantId: string, dto: SalesInvoiceDto): Promise<SyncedSalesInvoice> {
     const co = await this.companyDoc(tenantId);
@@ -192,6 +199,7 @@ export class SalesService {
     }
 
     const tds = dto.tdsAmount ?? 0;
+    if (tds > 0) await ensureTdsReceivable(this.erp, co.name, co.abbr);
     const paidFrom = co.default_receivable_account || `Debtors - ${co.abbr}`;
     const paidTo = dto.bankLedger || co.default_cash_account || `Cash - ${co.abbr}`;
     const doc = await this.erp.insertDoc<{ name: string }>('Payment Entry', {

@@ -12,6 +12,7 @@ import {
   attributePayload,
   itemPayload,
 } from './items-sync.handler.js';
+import { selectedCompany } from '../common/company-context.js';
 
 export type Tx = Prisma.TransactionClient;
 
@@ -47,7 +48,7 @@ export class ItemsSync {
 
   /** Items are sent to the company in accounting, so it must be set up there first. */
   async readyCompany(): Promise<Company> {
-    const company = await this.prisma.company.findFirst();
+    const company = await selectedCompany(this.prisma);
     if (!company) throw notFound('Company (none set up yet)');
     if (!company.accountingReadyAt)
       throw conflict('The company is not ready in accounting yet: wait for its sync to succeed');

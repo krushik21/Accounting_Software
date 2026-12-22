@@ -28,6 +28,12 @@ const COMPANY = {
   city: 'Surat',
   pincode: '395003',
   booksStartDate: '2026-12-01',
+  connection: {
+    baseUrl: 'http://erp.test',
+    siteName: 'e2e.localhost',
+    apiKey: 'e2e-key-1234',
+    apiSecret: 'e2e-secret',
+  },
 };
 
 interface Call {
@@ -56,6 +62,8 @@ describe.skipIf(!DB)('Customers (e2e, real database)', () => {
       ctx: CallContext,
       body: Record<string, unknown>,
     ) => {
+      if (path === '/connection')
+        return { baseUrl: 'http://erp.test', siteName: 'e2e.localhost', keyHint: '…1234' };
       calls.push({ method, path, ctx, body });
       if (downOn && path.startsWith(downOn)) {
         throw new AppError(
@@ -277,6 +285,46 @@ describe.skipIf(!DB)('Customers (e2e, real database)', () => {
       gstCategory: 'UNREGISTERED',
       addresses: [{ addressType: 'SHIPPING', line1: 'Plot 1', city: 'Surat', stateCode: '24', pincode: '395001', isPrimary: true }],
     }).expect(400);
+  });
+
+  it('stores TCS and customer-TDS settings and rejects half-filled ones (party-level tax flags)', async () => {
+    const baseAddr = [{ addressType: 'BILLING', line1: '10 Main Rd', city: 'Surat', stateCode: '24', pincode: '395001', isPrimary: true }];
+    const base = { customerType: 'INDIVIDUAL', gstCategory: 'UNREGISTERED', pan: 'ABCPK1234F', addresses: baseAddr };
+
+    // TCS flagged without section/rate -> 400, naming both fields
+    const bad = await post('/api/customers', { ...base, name: 'Scrap Buyer', tcsApplicable: true }).expect(400);
+    expect(JSON.stringify(bad.body)).toContain('tcsSection');
+    // section given while TCS is off -> 400
+    await post('/api/customers', { ...base, name: 'Scrap Buyer', tcsSection: '206C(1)', tcsRate: 1 }).expect(400);
+    // customer deducts TDS without a section -> 400
+    await post('/api/customers', { ...base, name: 'Big Buyer', deductsTds: true }).expect(400);
+
+    const ok = await post('/api/customers', {
+      ...base,
+      name: 'Scrap Buyer',
+      tcsApplicable: true,
+      tcsSection: '206C(1)',
+      tcsRate: 1,
+      deductsTds: true,
+      deductsTdsSection: '194Q',
+    }).expect(201);
+    expect(ok.body.data).toMatchObject({
+      tcsApplicable: true,
+      tcsSection: '206C(1)',
+      tcsRate: 1,
+      deductsTds: true,
+      deductsTdsSection: '194Q',
+    });
+
+    // switching TCS off clears section and rate
+    const off = await patch(`/api/customers/${ok.body.data.id}`, { tcsApplicable: false }).expect(400);
+    expect(JSON.stringify(off.body)).toContain('tcsSection');
+    const cleared = await patch(`/api/customers/${ok.body.data.id}`, {
+      tcsApplicable: false,
+      tcsSection: null,
+      tcsRate: null,
+    }).expect(200);
+    expect(cleared.body.data).toMatchObject({ tcsApplicable: false, tcsSection: null, tcsRate: null });
   });
 
   it('manages bank accounts default switch, search filters, disable/enable, lock rule, and retry-sync (REQ-CUS-004, 006..008)', async () => {

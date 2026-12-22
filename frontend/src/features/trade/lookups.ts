@@ -9,6 +9,7 @@ import {
 } from '@/features/masters/hooks/useMasters';
 import { useItems } from '@/features/items/hooks/useItems';
 import { useParties, useTdsSections } from '@/features/parties/hooks/useParties';
+import { browserApiClient, unwrapApiResponse } from '@/services/api/client/browser-api-client';
 import { tradeApi } from './api';
 import { KINDS, PARTY_KIND } from './config';
 import type { Side } from './types';
@@ -36,11 +37,53 @@ export function useLookups(side: Side, withTds = false) {
 }
 
 /** Documents of one kind for the same side (e.g. open orders to copy lines from). */
-export function useSourceDocs(side: Side, key: 'order' | 'movement' | 'invoice', enabled = true) {
+/** Pick-list of orders / receipts or deliveries / invoices; with `partyId` the server sends only that party's. */
+export function useSourceDocs(
+  side: Side,
+  key: 'order' | 'movement' | 'invoice',
+  enabled = true,
+  partyId?: string,
+) {
   const kind = KINDS[side].find((k) => k.key === key)!;
   return useQuery({
-    queryKey: ['trade', kind.path, 'source'],
-    queryFn: () => tradeApi.list(kind),
+    queryKey: ['trade', kind.path, 'source', partyId ?? 'all'],
+    queryFn: () => tradeApi.list(kind, partyId ? { partyId } : undefined),
     enabled,
   });
+}
+
+export interface StockRow {
+  itemId: string;
+  warehouseId: string;
+  uomId: string;
+  lotNumber: string | null;
+  qty: number;
+}
+
+/** What is in stock now, per item, unit, warehouse and lot (refreshed after any document changes stock). */
+export function useStockBalance(enabled = true) {
+  return useQuery({
+    queryKey: ['stock', 'balance', 'all'],
+    queryFn: () => unwrapApiResponse<StockRow[]>(browserApiClient.get('/proxy/stock/balance')),
+    enabled,
+  });
+}
+
+/** Stock of one item and unit: in one warehouse (and lot), or in all warehouses together. */
+export function stockOf(
+  rows: StockRow[],
+  itemId: string,
+  uomId: string,
+  warehouseId?: string,
+  lotNumber?: string,
+): number {
+  return rows
+    .filter(
+      (r) =>
+        r.itemId === itemId &&
+        r.uomId === uomId &&
+        (!warehouseId || r.warehouseId === warehouseId) &&
+        (!lotNumber || r.lotNumber === lotNumber),
+    )
+    .reduce((s, r) => s + r.qty, 0);
 }

@@ -22,6 +22,9 @@ export interface RegisterRow {
 }
 
 export interface Register {
+  /** Rows across all pages (the tables hold one page each). */
+  invoicesTotal?: number;
+  notesTotal?: number;
   summary: Record<string, number>;
   invoices: RegisterRow[];
   debitNotes?: RegisterRow[];
@@ -40,9 +43,23 @@ export interface DueRow {
   outstandingAmount: number;
 }
 
+export interface CreditRow {
+  party: { id: string; code: string; name: string } | null;
+  creditAmount: number;
+  invoices: number;
+}
+
 export interface Outstanding {
+  /** Rows across all pages (the tables hold one page each). */
+  receivablesCount?: number;
+  payablesCount?: number;
   totalReceivable: number;
   totalPayable: number;
+  /** Money a party has in credit with us (refund due) or we have with a supplier. */
+  customerCredits?: CreditRow[];
+  supplierCredits?: CreditRow[];
+  totalCustomerCredit?: number;
+  totalSupplierCredit?: number;
   receivables: DueRow[];
   payables: DueRow[];
 }

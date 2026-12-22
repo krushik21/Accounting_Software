@@ -1,6 +1,7 @@
 'use client';
 
 import type { ColumnDef } from '@tanstack/react-table';
+import { IconButton } from '@/components/ui/icon-button';
 import { Pencil, RefreshCw } from 'lucide-react';
 import { CurrencyDisplay } from '@/components/common/CurrencyDisplay';
 import { StatusBadge } from '@/components/common/StatusBadge';
@@ -116,18 +117,22 @@ export function buildItemColumns({
         canEdit ? (
           <div className="flex justify-end gap-1.5">
             {row.original.syncStatus === 'FAILED' ? (
-              <Button
+              <IconButton
                 variant="outline"
                 size="sm"
+                label="Retry sync"
+                icon={RefreshCw}
                 onClick={() => onRetry(row.original.id)}
                 disabled={retryPending}
-              >
-                <RefreshCw className="h-3.5 w-3.5" />
-              </Button>
+              />
             ) : null}
-            <Button variant="outline" size="sm" onClick={() => onEdit(row.original)}>
-              <Pencil className="h-3.5 w-3.5" />
-            </Button>
+            <IconButton
+              variant="outline"
+              size="sm"
+              label="Edit item"
+              icon={Pencil}
+              onClick={() => onEdit(row.original)}
+            />
             <Button
               variant="outline"
               size="sm"

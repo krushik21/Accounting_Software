@@ -41,6 +41,8 @@ const VOUCHER: Record<string, string> = {
   PURCHASE_RETURN: 'Purchase return',
   DELIVERY_NOTE: 'Delivery note',
   SALES_RETURN: 'Sales return',
+  DEBIT_NOTE: 'Debit note (goods sent back)',
+  CREDIT_NOTE: 'Credit note (goods came back)',
 };
 
 const qs = (p: Record<string, string>) => {

@@ -1,7 +1,21 @@
-import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Req } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Put,
+  Query,
+  Req,
+} from '@nestjs/common';
+import { FixPaymentDetailsDto } from '../common/dto/payment-details.dto.js';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Request } from 'express';
 import { CurrentUser, type AuthUser } from '../auth/auth-user.js';
+import { DocPageQuery, PartyFilterQuery } from '../common/doc-page.js';
 import { CancelDocumentDto } from '../common/dto/cancel.dto.js';
 import { requestContext } from '../auth/request-context.js';
 import { EX_CN, EX_DLN, EX_REC, EX_SINV, EX_SO, EX_SRET } from '../common/api-examples.js';
@@ -31,8 +45,15 @@ export class SalesOrdersController {
   @ApiOperation({ summary: 'List sales orders (app-only, ADR-017)' })
   @ApiSuccess(200, 'Sales orders', [EX_SO])
   @Get()
-  list() {
-    return this.docs.listOrders();
+  list(@Query() q: PartyFilterQuery) {
+    return this.docs.listOrders(q.partyId);
+  }
+
+  @ApiOperation({ summary: 'List sales orders (app-only, ADR-017) - one page, with search and status filter' })
+  @ApiSuccess(200, 'A page of documents', { docs: [], total: 0, page: 1, pageSize: 20 })
+  @Get('page')
+  listPageOf(@Query() q: DocPageQuery) {
+    return this.docs.listPageOrders(q);
   }
 
   @ApiOperation({ summary: 'Get one sales order by id' })
@@ -79,6 +100,15 @@ export class SalesOrdersController {
   ) {
     return this.docs.cancelOrder(u.id, id, dto.reason);
   }
+
+  @ApiOperation({ summary: 'Delete a draft sales order (the number is not reused)' })
+  @ApiSuccess(200, 'Deleted: kept as DELETED and hidden from the list', { id: '00000000-0000-4000-8000-000000000001', code: 'SO-0001', status: 'DELETED' })
+  @ApiNotFound('Sales order')
+  @ApiError(409, 'Not a draft', 'CONFLICT_STATE')
+  @Delete(':id')
+  delete(@CurrentUser() u: AuthUser, @Param('id', uuid) id: string) {
+    return this.docs.deleteOrder(u.id, id);
+  }
 }
 
 @ApiTags('sales')
@@ -91,8 +121,15 @@ export class DeliveryNotesController {
   @ApiOperation({ summary: 'List delivery notes (app-only, ADR-017)' })
   @ApiSuccess(200, 'Delivery notes', [EX_DLN])
   @Get()
-  list() {
-    return this.docs.listDeliveries();
+  list(@Query() q: PartyFilterQuery) {
+    return this.docs.listDeliveries(q.partyId);
+  }
+
+  @ApiOperation({ summary: 'List delivery notes (app-only, ADR-017) - one page, with search and status filter' })
+  @ApiSuccess(200, 'A page of documents', { docs: [], total: 0, page: 1, pageSize: 20 })
+  @Get('page')
+  listPageOf(@Query() q: DocPageQuery) {
+    return this.docs.listPageDeliveries(q);
   }
 
   @ApiOperation({ summary: 'Get one delivery note by id' })
@@ -108,7 +145,7 @@ export class DeliveryNotesController {
   @ApiSuccess(201, 'Draft delivery note created', EX_DLN)
   @ApiValidationError()
   @ApiNotFound('Company, customer, warehouse, SO, item, or unit')
-  @ApiError(409, 'Company/SO not ready or disabled master reference', 'CONFLICT_STATE')
+  @ApiError(409, 'Company/SO not ready, disabled master reference, or not enough stock', 'CONFLICT_STATE')
   @Post()
   create(@CurrentUser() u: AuthUser, @Body() dto: CreateDeliveryNoteDto) {
     return this.docs.createDelivery(u.id, dto);
@@ -122,7 +159,7 @@ export class DeliveryNotesController {
   @ApiNotFound('Delivery note')
   @ApiError(
     409,
-    'Only DRAFT delivery notes can be submitted or insufficient stock',
+    'Only DRAFT delivery notes can be submitted or not enough stock',
     'CONFLICT_STATE',
   )
   @Post(':id/submit')
@@ -148,6 +185,15 @@ export class DeliveryNotesController {
   ) {
     return this.docs.cancelDelivery(u.id, id, dto.reason);
   }
+
+  @ApiOperation({ summary: 'Delete a draft delivery note (the number is not reused)' })
+  @ApiSuccess(200, 'Deleted: kept as DELETED and hidden from the list', { id: '00000000-0000-4000-8000-000000000001', code: 'DLN-0001', status: 'DELETED' })
+  @ApiNotFound('Delivery note')
+  @ApiError(409, 'Not a draft', 'CONFLICT_STATE')
+  @Delete(':id')
+  delete(@CurrentUser() u: AuthUser, @Param('id', uuid) id: string) {
+    return this.docs.deleteDelivery(u.id, id);
+  }
 }
 
 @ApiTags('sales')
@@ -162,6 +208,13 @@ export class SalesReturnsController {
   @Get()
   list() {
     return this.docs.listReturns();
+  }
+
+  @ApiOperation({ summary: 'List sales returns (goods side, app-only, ADR-017) - one page, with search and status filter' })
+  @ApiSuccess(200, 'A page of documents', { docs: [], total: 0, page: 1, pageSize: 20 })
+  @Get('page')
+  listPageOf(@Query() q: DocPageQuery) {
+    return this.docs.listPageReturns(q);
   }
 
   @ApiOperation({ summary: 'Get one sales return by id' })
@@ -214,6 +267,15 @@ export class SalesReturnsController {
   ) {
     return this.docs.cancelReturn(u.id, id, dto.reason);
   }
+
+  @ApiOperation({ summary: 'Delete a draft sales return (the number is not reused)' })
+  @ApiSuccess(200, 'Deleted: kept as DELETED and hidden from the list', { id: '00000000-0000-4000-8000-000000000001', code: 'SRET-0001', status: 'DELETED' })
+  @ApiNotFound('Sales return')
+  @ApiError(409, 'Not a draft', 'CONFLICT_STATE')
+  @Delete(':id')
+  delete(@CurrentUser() u: AuthUser, @Param('id', uuid) id: string) {
+    return this.docs.deleteReturn(u.id, id);
+  }
 }
 
 @ApiTags('sales')
@@ -226,8 +288,15 @@ export class SalesInvoicesController {
   @ApiOperation({ summary: 'List sales invoices' })
   @ApiSuccess(200, 'Sales invoices', [EX_SINV])
   @Get()
-  list() {
-    return this.acc.listInvoices();
+  list(@Query() q: PartyFilterQuery) {
+    return this.acc.listInvoices(q.partyId);
+  }
+
+  @ApiOperation({ summary: 'List sales invoices - one page, with search and status filter' })
+  @ApiSuccess(200, 'A page of documents', { docs: [], total: 0, page: 1, pageSize: 20 })
+  @Get('page')
+  listPageOf(@Query() q: DocPageQuery) {
+    return this.acc.listPageInvoices(q);
   }
 
   @ApiOperation({ summary: 'Get one sales invoice by id' })
@@ -283,6 +352,17 @@ export class SalesInvoicesController {
     return this.acc.cancelInvoice(u.id, id, dto.reason, requestContext(req));
   }
 
+  @ApiOperation({
+    summary: 'Delete a draft sales invoice (its draft in accounting is removed too; the number is not reused)',
+  })
+  @ApiSuccess(200, 'Deleted: kept as DELETED and hidden from the list', { id: '00000000-0000-4000-8000-000000000001', code: 'SINV-0002', status: 'DELETED' })
+  @ApiNotFound('Sales invoice')
+  @ApiError(409, 'Not a draft, or accounting could not delete its draft', 'CONFLICT_STATE')
+  @Delete(':id')
+  delete(@CurrentUser() u: AuthUser, @Param('id', uuid) id: string, @Req() req: Request) {
+    return this.acc.deleteInvoice(u.id, id, requestContext(req));
+  }
+
   @ApiOperation({ summary: 'Retry a failed sales invoice sync' })
   @ApiSuccess(200, 'Retry queued', EX_SINV)
   @ApiValidationError()
@@ -307,6 +387,13 @@ export class CreditNotesController {
   @Get()
   list() {
     return this.acc.listCreditNotes();
+  }
+
+  @ApiOperation({ summary: 'List credit notes - one page, with search and status filter' })
+  @ApiSuccess(200, 'A page of documents', { docs: [], total: 0, page: 1, pageSize: 20 })
+  @Get('page')
+  listPageOf(@Query() q: DocPageQuery) {
+    return this.acc.listPageCreditNotes(q);
   }
 
   @ApiOperation({ summary: 'Get one credit note by id' })
@@ -362,6 +449,17 @@ export class CreditNotesController {
     return this.acc.cancelNote(u.id, id, dto.reason, requestContext(req));
   }
 
+  @ApiOperation({
+    summary: 'Delete a draft credit note (its draft in accounting is removed too; the number is not reused)',
+  })
+  @ApiSuccess(200, 'Deleted: kept as DELETED and hidden from the list', { id: '00000000-0000-4000-8000-000000000001', code: 'CN-0001', status: 'DELETED' })
+  @ApiNotFound('Credit note')
+  @ApiError(409, 'Not a draft, or accounting could not delete its draft', 'CONFLICT_STATE')
+  @Delete(':id')
+  delete(@CurrentUser() u: AuthUser, @Param('id', uuid) id: string, @Req() req: Request) {
+    return this.acc.deleteCreditNote(u.id, id, requestContext(req));
+  }
+
   @ApiOperation({ summary: 'Retry a failed credit note sync' })
   @ApiSuccess(200, 'Retry queued', EX_CN)
   @ApiValidationError()
@@ -386,6 +484,13 @@ export class CustomerPaymentsController {
   @Get()
   list() {
     return this.acc.listPayments();
+  }
+
+  @ApiOperation({ summary: 'List customer payments - one page, with search and status filter' })
+  @ApiSuccess(200, 'A page of documents', { docs: [], total: 0, page: 1, pageSize: 20 })
+  @Get('page')
+  listPageOf(@Query() q: DocPageQuery) {
+    return this.acc.listPagePayments(q);
   }
 
   @ApiOperation({ summary: 'Get one customer payment by id' })
@@ -450,5 +555,18 @@ export class CustomerPaymentsController {
   @HttpCode(200)
   retrySync(@Param('id', uuid) id: string) {
     return this.acc.retryPaymentSync(id);
+  }
+
+  @ApiOperation({
+    summary:
+      'Correct the mode, bank account or reference of a receipt that accounting did not accept, and send it again',
+  })
+  @ApiSuccess(200, 'The corrected receipt, queued to send again', {})
+  @ApiValidationError()
+  @ApiNotFound('Customer payment')
+  @ApiError(409, 'It is not a submitted receipt with a failed sync', 'CONFLICT_STATE')
+  @Put(':id/details')
+  fixDetails(@Param('id', uuid) id: string, @Body() dto: FixPaymentDetailsDto) {
+    return this.acc.fixPaymentDetails(id, dto);
   }
 }

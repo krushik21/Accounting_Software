@@ -92,6 +92,42 @@ describe.skipIf(!DB)('Admin login (e2e, real database)', () => {
       expect(a.body.error.code).toBe('UNAUTHENTICATED');
     });
 
+    it('locks the account after 5 wrong passwords, even for the right one, until another admin unlocks it (REQ-AUTH-008)', async () => {
+      const ownerAuthHeader = `Bearer ${(await login(OWNER.email, OWNER.password)).body.data.accessToken}`;
+      await http()
+        .post('/api/admin-users')
+        .set('Authorization', ownerAuthHeader)
+        .send({ email: 'locked@example.com', fullName: 'Locked', password: 'locked-password-1' })
+        .expect(201);
+      for (let i = 0; i < 5; i++) await login('locked@example.com', 'wrong-password').expect(401);
+      const refused = await login('locked@example.com', 'locked-password-1').expect(429);
+      expect(refused.body.error.code).toBe('ACCOUNT_LOCKED');
+      expect(refused.body.error.message).toMatch(/Try again in 15 minutes/);
+      const who = await db.user.findUniqueOrThrow({ where: { email: 'locked@example.com' } });
+      await http()
+        .post(`/api/admin-users/${who.id}/unlock`)
+        .set('Authorization', ownerAuthHeader)
+        .expect(200);
+      await login('locked@example.com', 'locked-password-1').expect(200);
+    });
+
+    it('a good sign-in clears the wrong-password count', async () => {
+      for (let i = 0; i < 4; i++) await login(OWNER.email, 'wrong-password').expect(401);
+      await login(OWNER.email, OWNER.password).expect(200);
+      for (let i = 0; i < 4; i++) await login(OWNER.email, 'wrong-password').expect(401);
+      await login(OWNER.email, OWNER.password).expect(200);
+    });
+
+    it('the lock ends by itself once its time has passed', async () => {
+      for (let i = 0; i < 5; i++) await login(OWNER.email, 'wrong-password').expect(401);
+      await login(OWNER.email, OWNER.password).expect(429);
+      await db.user.update({
+        where: { email: 'owner@example.com' },
+        data: { lockedUntil: new Date(Date.now() - 1000) },
+      });
+      await login(OWNER.email, OWNER.password).expect(200);
+    });
+
     it('rejects a malformed request with 400', async () => {
       await http().post('/api/auth/login').send({ email: 'not-an-email' }).expect(400);
     });
