@@ -68,3 +68,5 @@ Stock is never deleted: a cancel writes opposite lines in the stock ledger, so t
 - **Bill or invoice with no receipt / delivery note (direct):** the bill or invoice itself adds (bill) or removes (invoice) the goods in the warehouse you pick, so you do not need a
   separate receipt or delivery note. Services never move stock. This is stock only: GST, TDS and the accounts work exactly as before. If you receive the same goods again on
   the order, they are counted twice, so use one route per purchase. Confirm with your CA only if you value stock for the books (stock valuation is not built yet).
+- **Goods back on a direct bill / invoice:** the debit (credit) note's "goods went back / came back" tick also works on a direct bill (invoice). The goods leave from (return to) the warehouse the bill itself used, and
+  only if the bill really put them into stock. Stock only; the money side is the same as any debit / credit note.

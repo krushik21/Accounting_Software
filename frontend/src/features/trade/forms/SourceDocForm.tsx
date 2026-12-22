@@ -256,7 +256,9 @@ export function SourceDocForm({
                             setDirty(true);
                           }}
                         />
-                        {!isReturn && (purchase ? l.prItemId : l.dlnItemId) ? (
+                        {!isReturn &&
+                        ((purchase ? l.prItemId : l.dlnItemId) ||
+                          (source?.warehouseId && l.item.itemType === 'GOODS')) ? (
                           <Input
                             aria-label={`Goods ${purchase ? 'sent back' : 'that came back'} for ${l.item.itemName}`}
                             inputMode="decimal"

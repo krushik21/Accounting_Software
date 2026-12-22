@@ -679,18 +679,37 @@ describe.skipIf(!DB)('Purchase (e2e, real database)', () => {
     expect(Number(line2.returnedQty)).toBe(0);
   });
 
-  it('goods cannot go back on a note for a bill that has no receipt behind it', async () => {
+  it('goods can go back on a direct bill (no receipt): stock leaves its own warehouse, cancelling the note puts it back; a bill that never put its goods in cannot', async () => {
+    const stockNow = async () =>
+      (await get(`/api/stock/balance?itemId=${itemId}&warehouseId=${warehouseId}`).expect(200)).body.data.reduce(
+        (n: number, r: { qty: number }) => n + r.qty,
+        0,
+      );
     const bill = await post('/api/purchase-invoices', { warehouseId,
       supplierId, billNo: 'GB/2', billDate: '2026-12-18', postingDate: '2026-12-18', applyTds: false,
       items: [{ itemId, uomId, qty: 10, rate: 250 }],
     }).expect(201);
     await post(`/api/purchase-invoices/${bill.body.data.id}/submit`).expect(200);
     await worker.drain();
-    const res = await post('/api/debit-notes', {
-      purchaseInvoiceId: bill.body.data.id, postingDate: '2026-12-18',
-      items: [{ piItemId: bill.body.data.items[0].id, qty: 5, goodsBackQty: 5 }],
-    }).expect(400);
-    expect(res.body.error.message).toMatch(/made from a receipt/);
+    const afterBill = await stockNow();
+    const piItemId = bill.body.data.items[0].id;
+    const note = (qty: number, back: number) =>
+      post('/api/debit-notes', {
+        purchaseInvoiceId: bill.body.data.id, postingDate: '2026-12-18', reason: 'Goods back',
+        items: [{ piItemId, qty, goodsBackQty: back }],
+      });
+    await note(5, 6).expect(400); // more goods back than the note quantity
+    const dn = await note(5, 5).expect(201);
+    expect(await stockNow()).toBe(afterBill); // a draft moves nothing
+    await post(`/api/debit-notes/${dn.body.data.id}/submit`).expect(200);
+    expect(await stockNow()).toBe(afterBill - 5);
+    await post(`/api/debit-notes/${dn.body.data.id}/cancel`, { reason: 'Kept them' }).expect(200);
+    expect(await stockNow()).toBe(afterBill);
+
+    // An older bill that never put its goods into stock: nothing to send back until its stock is recorded.
+    await db.stockLedgerEntry.deleteMany({ where: { voucherId: bill.body.data.id } });
+    const res = await note(2, 2).expect(400);
+    expect(res.body.error.message).toMatch(/never put its goods into stock/);
   });
 
   it('gives every document its own number, even when saved at the same moment or after a delete', async () => {

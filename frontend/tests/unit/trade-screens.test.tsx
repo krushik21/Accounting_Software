@@ -108,6 +108,27 @@ const DATA: Record<string, unknown> = {
   ],
   'purchase-receipts': [
     {
+      id: 'pr-ret',
+      code: 'PR-RET',
+      status: 'SUBMITTED',
+      receiptDate: '2026-12-12',
+      totalAmount: 1,
+      supplier: { id: 's1', name: 'Rathi Textiles', code: 'SUP-1' },
+      items: [
+        {
+          id: 'pr-ret-l',
+          itemId: 'i1',
+          uomId: 'u1',
+          qty: '500.000',
+          billedQty: '400.000',
+          returnedQty: '100.000',
+          rate: '100',
+          item: { id: 'i1', itemCode: 'FAB-1', itemName: 'Cotton fabric' },
+          uom: { id: 'u1', name: 'Meter' },
+        },
+      ],
+    },
+    {
       id: 'pr1',
       code: 'PR-0001',
       status: 'SUBMITTED',
@@ -262,6 +283,15 @@ describe('Purchases screen', () => {
     await waitFor(() =>
       expect(calls.get.some((u) => u.includes('/proxy/purchase-invoices'))).toBe(true),
     );
+  });
+
+  it('shows Partly returned and Billed on a receipt that had goods sent back', async () => {
+    renderModule('purchase');
+    fireEvent.click(await screen.findByRole('button', { name: 'Receipts' }));
+    const row = (await screen.findByText('PR-RET')).closest('tr') as HTMLElement;
+    expect(row).toHaveTextContent('Partly returned');
+    expect(row).toHaveTextContent('Billed');
+    expect(row).not.toHaveTextContent('Partly billed');
   });
 
   it('asks the server for one page at a time and searches on the server', async () => {

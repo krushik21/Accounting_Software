@@ -2,6 +2,7 @@
 | Date | Change |
 |---|---|
 | 2026-12-22 | Debit / credit notes can tick "goods went back / came back": the same step fixes the money and moves stock (counted with returns, so goods are never taken out twice). Return form says when only a note is needed. No tax rule changed |
+| 2026-12-22 | Goods can go back (come back) on a debit (credit) note for a direct bill (invoice) too, from the warehouse it used. Stock only; no tax rule changed |
 | 2026-12-22 | A purchase bill / sales invoice with goods but no receipt / delivery note now moves stock itself (warehouse required). Older ones are listed in Inventory to be recorded once. Stock only; no tax rule changed |
 | 2026-12-22 | A return can no longer be made on goods that are already billed (invoiced); they go back with a debit (credit) note with the goods ticked. No tax rule changed |
 | 2026-12-22 | The TDS Receivable ledger (where TDS deducted by customers is booked) is now created for every company; it was missing from ERPNext's standard chart. Every company now has its own ERPNext site (no tax rule changed) |

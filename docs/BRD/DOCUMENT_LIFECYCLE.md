@@ -74,7 +74,7 @@ accounting. Documents cannot be dated before the one they follow. Books-lock dat
    its quantity is goods that physically went back / came back. Submitting the note then takes them out of / puts them back into stock, in the
    receipt's (delivery's) warehouse, and counts them as returned on that receipt (delivery) line, so a return and a note together can never
    send back more than was received. Drafts are counted at save (a second draft that could not be submitted is refused). Cancelling the note
-   reverses the stock and the returned quantity (refused if the goods were already sold on). A bill with no receipt behind it cannot tick goods.
+   reverses the stock and the returned quantity (refused if the goods were already sold on). On a direct bill (no receipt) or direct invoice (no delivery) the tick works too: goods leave from / return to the warehouse the bill / invoice itself used; it is refused if that document never moved stock (older documents: record their stock first in Inventory).
 4. **Greyed buttons**: Cancel is greyed out, with the reason as a tooltip, when the table says it is closed (goods already received, a bill
    exists, a return exists, a payment or note exists, bill older than the day it was made).
 

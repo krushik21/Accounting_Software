@@ -845,17 +845,34 @@ describe.skipIf(!DB)('Sales (e2e, real database)', () => {
     expect(Number(line2.returnedQty)).toBe(0);
   });
 
-  it('goods cannot come back on a credit note for an invoice that has no delivery behind it', async () => {
+  it('goods can come back on a direct invoice (no delivery): they return to its own warehouse, cancelling the note takes them out again; an invoice that never took its goods cannot', async () => {
+    const stockNow = async () =>
+      (await get(`/api/stock/balance?itemId=${itemId}&warehouseId=${warehouseId}`).expect(200)).body.data.reduce(
+        (n: number, r: { qty: number }) => n + r.qty,
+        0,
+      );
     const inv = await post('/api/sales-invoices', { warehouseId,
-      customerId, postingDate: '2026-12-18', items: [{ itemId, uomId, qty: 2, rate: 400 }],
+      customerId, postingDate: '2026-12-18', items: [{ itemId, uomId, qty: 4, rate: 400 }],
     }).expect(201);
     await post(`/api/sales-invoices/${inv.body.data.id}/submit`).expect(200);
     await worker.drain();
-    const res = await post('/api/credit-notes', {
-      salesInvoiceId: inv.body.data.id, postingDate: '2026-12-18',
-      items: [{ siItemId: inv.body.data.items[0].id, qty: 1, goodsBackQty: 1 }],
-    }).expect(400);
-    expect(res.body.error.message).toMatch(/made from a delivery note/);
+    const afterInvoice = await stockNow();
+    const siItemId = inv.body.data.items[0].id;
+    const note = (qty: number, back: number) =>
+      post('/api/credit-notes', {
+        salesInvoiceId: inv.body.data.id, postingDate: '2026-12-18',
+        items: [{ siItemId, qty, goodsBackQty: back }],
+      });
+    const cn = await note(3, 3).expect(201);
+    expect(await stockNow()).toBe(afterInvoice);
+    await post(`/api/credit-notes/${cn.body.data.id}/submit`).expect(200);
+    expect(await stockNow()).toBe(afterInvoice + 3);
+    await post(`/api/credit-notes/${cn.body.data.id}/cancel`, { reason: 'Customer kept them' }).expect(200);
+    expect(await stockNow()).toBe(afterInvoice);
+
+    await db.stockLedgerEntry.deleteMany({ where: { voucherId: inv.body.data.id } });
+    const res = await note(1, 1).expect(400);
+    expect(res.body.error.message).toMatch(/never took its goods out of stock/);
   });
 
   it('counts an invoice on the delivery and on its sales order together, so the same goods cannot be invoiced twice', async () => {

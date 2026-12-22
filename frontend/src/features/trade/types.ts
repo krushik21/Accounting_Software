@@ -25,7 +25,7 @@ export interface DocLine {
   dlnItemId?: string | null;
   /** On a debit / credit note line: how much of the quantity is goods that went back / came back. */
   goodsBackQty?: number | string;
-  item: { id: string; itemCode: string; itemName: string; trackLots?: boolean };
+  item: { id: string; itemCode: string; itemName: string; trackLots?: boolean; itemType?: string };
   uom: { id: string; name: string };
 }
 
@@ -43,6 +43,8 @@ export interface TradeDoc {
   code: string;
   status: string;
   createdAt?: string;
+  /** On a bill / invoice with goods but no receipt / delivery: the warehouse its goods went through. */
+  warehouseId?: string | null;
   syncStatus?: string;
   syncError?: string | null;
   cancelReason?: string | null;
