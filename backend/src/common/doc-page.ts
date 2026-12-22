@@ -1,6 +1,14 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
+import { IsIn, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min } from 'class-validator';
+
+/** Pick-lists: only one customer's or supplier's documents. */
+export class PartyFilterQuery {
+  @ApiPropertyOptional({ description: 'Only this customer or supplier' })
+  @IsOptional()
+  @IsUUID('4')
+  partyId?: string;
+}
 
 /** Statuses a list can be filtered on (DELETED is never shown). */
 export const DOC_FILTER_STATUSES = [

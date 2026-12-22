@@ -4,6 +4,7 @@ import {
   msmePaymentWarning,
   payableToSupplier,
 } from '../common/tax/tax-rules.js';
+import { assertNotBefore } from '../common/date-order.js';
 import { pageWhere, pageWindow, type DocPage, type DocPageQuery } from '../common/doc-page.js';
 import { HttpStatus, Injectable, Logger } from '@nestjs/common';
 import { AccountingEngineClient } from '../accounting-engine/accounting-engine.client.js';
@@ -97,9 +98,9 @@ export class PurchaseAccountingService {
     return { docs: rows.map(serPi), total, page, pageSize };
   }
 
-  async listInvoices() {
+  async listInvoices(partyId?: string) {
     const rows = await this.prisma.purchaseInvoice.findMany({
-      where: { status: { not: 'DELETED' } },
+      where: { status: { not: 'DELETED' }, ...(partyId ? { supplierId: partyId } : {}) },
       include: PI_INCLUDE,
       orderBy: { createdAt: 'desc' },
     });
@@ -509,6 +510,11 @@ export class PurchaseAccountingService {
       if (!pi) throw notFound('Purchase invoice');
       if (pi.status !== 'SUBMITTED')
         throw conflict('Purchase invoice must be SUBMITTED before creating a debit note');
+      assertNotBefore(
+        dto.postingDate,
+        pi.postingDate,
+        `Debit note date ${dto.postingDate} is before the bill date ${pi.postingDate.toISOString().slice(0, 10)}`,
+      );
 
       const lines = [];
       for (const reqLine of dto.items) {
@@ -791,6 +797,11 @@ export class PurchaseAccountingService {
         if (pi.supplierId !== dto.supplierId)
           throw invalid('Invoice belongs to a different supplier');
         if (pi.status !== 'SUBMITTED') throw conflict(`Invoice ${pi.code} is not SUBMITTED`);
+        assertNotBefore(
+          dto.postingDate,
+          pi.postingDate,
+          `Payment date ${dto.postingDate} is before the date of ${pi.code} (${pi.postingDate.toISOString().slice(0, 10)})`,
+        );
         if (a.allocatedAmount > Number(pi.outstandingAmount)) {
           throw invalid(
             `Allocated amount exceeds outstanding (${pi.outstandingAmount}) on ${pi.code}`,

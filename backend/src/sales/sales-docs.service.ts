@@ -1,4 +1,5 @@
 import { reverseStock } from '../common/stock-reversal.js';
+import { assertNotBefore } from '../common/date-order.js';
 import { pageWhere, pageWindow, type DocPage, type DocPageQuery } from '../common/doc-page.js';
 import { lockStock } from '../common/stock-lock.js';
 import { firstStockShortage, shortageMessage } from '../common/stock-check.js';
@@ -74,9 +75,9 @@ export class SalesDocsService {
     return { docs: rows.map(serDoc), total, page, pageSize };
   }
 
-  async listOrders() {
+  async listOrders(partyId?: string) {
     const rows = await this.prisma.salesOrder.findMany({
-      where: { status: { not: 'DELETED' } },
+      where: { status: { not: 'DELETED' }, ...(partyId ? { customerId: partyId } : {}) },
       include: SO_INCLUDE,
       orderBy: { createdAt: 'desc' },
     });
@@ -190,9 +191,9 @@ export class SalesDocsService {
     return { docs: rows.map(serDoc), total, page, pageSize };
   }
 
-  async listDeliveries() {
+  async listDeliveries(partyId?: string) {
     const rows = await this.prisma.deliveryNote.findMany({
-      where: { status: { not: 'DELETED' } },
+      where: { status: { not: 'DELETED' }, ...(partyId ? { customerId: partyId } : {}) },
       include: DLN_INCLUDE,
       orderBy: { createdAt: 'desc' },
     });
@@ -440,6 +441,11 @@ export class SalesDocsService {
       if (!dln) throw notFound('Delivery note');
       if (dln.status !== 'SUBMITTED')
         throw conflict('Delivery note must be SUBMITTED before returning');
+      assertNotBefore(
+        dto.returnDate,
+        dln.deliveryDate,
+        `Return date ${dto.returnDate} is before the delivery date ${dln.deliveryDate.toISOString().slice(0, 10)}`,
+      );
 
       const lines = [];
       const takenNow = new Map<string, number>();
@@ -654,6 +660,11 @@ export class SalesDocsService {
       }
       const lineOrder = await tx.salesOrder.findUnique({ where: { id: soLine.salesOrderId } });
       if (!lineOrder) throw notFound('Sales order');
+      assertNotBefore(
+        dto.deliveryDate,
+        lineOrder.orderDate,
+        `Delivery date ${dto.deliveryDate} is before the date of sales order ${lineOrder.code} (${lineOrder.orderDate.toISOString().slice(0, 10)})`,
+      );
       if (lineOrder.customerId !== dto.customerId)
         throw invalid('Sales order belongs to a different customer');
       if (lineOrder.status !== 'SUBMITTED' && lineOrder.status !== 'PARTIALLY_DELIVERED') {

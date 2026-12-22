@@ -74,8 +74,8 @@ export function BasicDocForm({
   });
   const [lines, setLines] = useState<FormLine[]>([blankLine()]);
   // Orders and receipts / deliveries load only once a party is chosen, and show only that party's.
-  const orders = useSourceDocs(side, 'order', !isOrder && Boolean(f.partyId));
-  const moves = useSourceDocs(side, 'movement', isInvoice && Boolean(f.partyId));
+  const orders = useSourceDocs(side, 'order', !isOrder && Boolean(f.partyId), f.partyId);
+  const moves = useSourceDocs(side, 'movement', isInvoice && Boolean(f.partyId), f.partyId);
   const warehouseName = lk.warehouses.find((w) => w.id === f.warehouseId)?.name ?? '';
   const stockHint: StockHint | undefined = showStock
     ? {

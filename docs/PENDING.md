@@ -42,4 +42,4 @@ invoices with no stock entry (read only)? (3) Always on, or a company setting? R
   Still pending: USING that credit against the next bill / payment (needs a matching ERPNext payment entry).
 - Credit limit: DONE 2026-12-22 (drafts counted, rechecked on submit, locked per customer).
 - Payment / note against an invoice not yet sent: DONE 2026-12-22 (waits, then goes through). Two draft returns over the
-  line: DONE 2026-12-22 (refused at save). Still pending: lot number enforced only in the form; no date-order checks found; receipt rate vs order rate; pick-lists load whole lists.
+  line: DONE 2026-12-22 (refused at save). Still pending: lot number enforced only in the form; no future-date rule decided (owner to say whether documents dated after today are refused). DONE 2026-12-22: date-order checks, pick-lists ask the server for one party, rate warning already covers receipts.

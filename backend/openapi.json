@@ -16175,6 +16175,15 @@
             }
           },
           {
+            "name": "partyId",
+            "required": false,
+            "in": "query",
+            "description": "Same as supplierId (used by pick-lists)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "status",
             "required": false,
             "in": "query",
@@ -17176,6 +17185,15 @@
             "required": false,
             "in": "query",
             "description": "Only this supplier",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "partyId",
+            "required": false,
+            "in": "query",
+            "description": "Same as supplierId (used by pick-lists)",
             "schema": {
               "type": "string"
             }
@@ -19400,7 +19418,17 @@
     "/api/purchase-invoices": {
       "get": {
         "operationId": "PurchaseInvoicesController_list",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "partyId",
+            "required": false,
+            "in": "query",
+            "description": "Only this customer or supplier",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Purchase invoices",
@@ -22801,7 +22829,17 @@
     "/api/sales-orders": {
       "get": {
         "operationId": "SalesOrdersController_list",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "partyId",
+            "required": false,
+            "in": "query",
+            "description": "Only this customer or supplier",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Sales orders",
@@ -23773,7 +23811,17 @@
     "/api/delivery-notes": {
       "get": {
         "operationId": "DeliveryNotesController_list",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "partyId",
+            "required": false,
+            "in": "query",
+            "description": "Only this customer or supplier",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Delivery notes",
@@ -25707,7 +25755,17 @@
     "/api/sales-invoices": {
       "get": {
         "operationId": "SalesInvoicesController_list",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "partyId",
+            "required": false,
+            "in": "query",
+            "description": "Only this customer or supplier",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Sales invoices",

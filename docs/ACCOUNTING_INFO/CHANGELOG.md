@@ -16,3 +16,4 @@
 | 2026-12-22 | Credit with a supplier or customer (debit / credit note or payment bigger than what was owed) is shown in the outstanding report and warned about before a note is submitted. No tax rule changed |
 | 2026-12-22 | Customer credit limit now counts other draft invoices, is checked again on submit and locked per customer. No tax rule changed |
 | 2026-12-22 | Payments and notes wait for their invoice to finish sending; a second draft return over what is left is refused at save. No tax rule changed |
+| 2026-12-22 | Documents cannot be dated before the document they follow (order, receipt/delivery, invoice). No tax rule changed |

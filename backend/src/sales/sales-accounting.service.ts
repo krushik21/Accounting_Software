@@ -1,4 +1,5 @@
 import { customerTdsProblem, decideSalesGst } from '../common/tax/tax-rules.js';
+import { assertNotBefore } from '../common/date-order.js';
 import { pageWhere, pageWindow, type DocPage, type DocPageQuery } from '../common/doc-page.js';
 import { HttpStatus, Injectable, Logger } from '@nestjs/common';
 import { AccountingEngineClient } from '../accounting-engine/accounting-engine.client.js';
@@ -91,9 +92,9 @@ export class SalesAccountingService {
     return { docs: rows.map(serSi), total, page, pageSize };
   }
 
-  async listInvoices() {
+  async listInvoices(partyId?: string) {
     const rows = await this.prisma.salesInvoice.findMany({
-      where: { status: { not: 'DELETED' } },
+      where: { status: { not: 'DELETED' }, ...(partyId ? { customerId: partyId } : {}) },
       include: SI_INCLUDE,
       orderBy: { createdAt: 'desc' },
     });
@@ -446,6 +447,11 @@ export class SalesAccountingService {
       if (!si) throw notFound('Sales invoice');
       if (si.status !== 'SUBMITTED')
         throw conflict('Sales invoice must be SUBMITTED before creating a credit note');
+      assertNotBefore(
+        dto.postingDate,
+        si.postingDate,
+        `Credit note date ${dto.postingDate} is before the invoice date ${si.postingDate.toISOString().slice(0, 10)}`,
+      );
 
       const lines = [];
       for (const reqLine of dto.items) {
@@ -717,6 +723,11 @@ export class SalesAccountingService {
         if (si.customerId !== dto.customerId)
           throw invalid('Invoice belongs to a different customer');
         if (si.status !== 'SUBMITTED') throw conflict(`Invoice ${si.code} is not SUBMITTED`);
+        assertNotBefore(
+          dto.postingDate,
+          si.postingDate,
+          `Receipt date ${dto.postingDate} is before the date of ${si.code} (${si.postingDate.toISOString().slice(0, 10)})`,
+        );
         const tds = a.tdsAmount ?? 0;
         // Cash plus the TDS the customer kept both settle the invoice.
         if (round2(a.allocatedAmount + tds) > Number(si.outstandingAmount)) {

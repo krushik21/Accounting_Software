@@ -1,4 +1,5 @@
 import { reverseStock } from '../common/stock-reversal.js';
+import { assertNotBefore } from '../common/date-order.js';
 import { pageWhere, pageWindow, type DocPage, type DocPageQuery } from '../common/doc-page.js';
 import { lockStock } from '../common/stock-lock.js';
 import { HttpStatus, Injectable } from '@nestjs/common';
@@ -82,7 +83,7 @@ export class PurchaseDocsService {
     const rows = await this.prisma.purchaseOrder.findMany({
       where: {
         NOT: { status: 'DELETED' },
-        ...(q.supplierId ? { supplierId: q.supplierId } : {}),
+        ...(q.supplierId || q.partyId ? { supplierId: (q.supplierId ?? q.partyId)! } : {}),
         ...(q.status ? { status: q.status as PurchaseOrderStatus } : {}),
         ...(q.open
           ? { status: { in: ['SUBMITTED', 'PARTIALLY_RECEIVED'] as PurchaseOrderStatus[] } }
@@ -205,7 +206,7 @@ export class PurchaseDocsService {
     const rows = await this.prisma.purchaseReceipt.findMany({
       where: {
         NOT: { status: 'DELETED' },
-        ...(q.supplierId ? { supplierId: q.supplierId } : {}),
+        ...(q.supplierId || q.partyId ? { supplierId: (q.supplierId ?? q.partyId)! } : {}),
         ...(q.purchaseOrderId ? await this.receiptsOfOrder(this.prisma, q.purchaseOrderId) : {}),
         ...(q.submitted ? { status: 'SUBMITTED' as const } : {}),
       },
@@ -442,6 +443,11 @@ export class PurchaseDocsService {
       if (!pr) throw notFound('Purchase receipt');
       if (pr.status !== 'SUBMITTED')
         throw conflict('Purchase receipt must be SUBMITTED before returning');
+      assertNotBefore(
+        dto.returnDate,
+        pr.receiptDate,
+        `Return date ${dto.returnDate} is before the receipt date ${pr.receiptDate.toISOString().slice(0, 10)}`,
+      );
 
       const lines = [];
       const takenNow = new Map<string, number>();
@@ -730,6 +736,11 @@ export class PurchaseDocsService {
       if (!lineOrder) throw notFound('Purchase order');
       if (lineOrder.supplierId !== dto.supplierId)
         throw invalid('Purchase order belongs to a different supplier');
+      assertNotBefore(
+        dto.receiptDate,
+        lineOrder.orderDate,
+        `Receipt date ${dto.receiptDate} is before the date of purchase order ${lineOrder.code} (${lineOrder.orderDate.toISOString().slice(0, 10)})`,
+      );
       if (lineOrder.status !== 'SUBMITTED' && lineOrder.status !== 'PARTIALLY_RECEIVED') {
         throw conflict(`Purchase order ${lineOrder.code} must be SUBMITTED before receiving`);
       }

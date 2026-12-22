@@ -8786,6 +8786,8 @@ export interface operations {
       query?: {
         /** @description Only this supplier */
         supplierId?: string;
+        /** @description Same as supplierId (used by pick-lists) */
+        partyId?: string;
         status?: 'DRAFT' | 'SUBMITTED' | 'PARTIALLY_RECEIVED' | 'RECEIVED' | 'CANCELLED';
         /** @description true = only orders that can still receive goods (submitted or partly received) */
         open?: boolean;
@@ -9176,6 +9178,8 @@ export interface operations {
       query?: {
         /** @description Only this supplier */
         supplierId?: string;
+        /** @description Same as supplierId (used by pick-lists) */
+        partyId?: string;
         /** @description Only receipts against this purchase order */
         purchaseOrderId?: string;
         /** @description true = only submitted receipts (what a bill can be raised against) */
@@ -10042,7 +10046,10 @@ export interface operations {
   };
   PurchaseInvoicesController_list: {
     parameters: {
-      query?: never;
+      query?: {
+        /** @description Only this customer or supplier */
+        partyId?: string;
+      };
       header?: never;
       path?: never;
       cookie?: never;
@@ -11329,7 +11336,10 @@ export interface operations {
   };
   SalesOrdersController_list: {
     parameters: {
-      query?: never;
+      query?: {
+        /** @description Only this customer or supplier */
+        partyId?: string;
+      };
       header?: never;
       path?: never;
       cookie?: never;
@@ -11713,7 +11723,10 @@ export interface operations {
   };
   DeliveryNotesController_list: {
     parameters: {
-      query?: never;
+      query?: {
+        /** @description Only this customer or supplier */
+        partyId?: string;
+      };
       header?: never;
       path?: never;
       cookie?: never;
@@ -12481,7 +12494,10 @@ export interface operations {
   };
   SalesInvoicesController_list: {
     parameters: {
-      query?: never;
+      query?: {
+        /** @description Only this customer or supplier */
+        partyId?: string;
+      };
       header?: never;
       path?: never;
       cookie?: never;

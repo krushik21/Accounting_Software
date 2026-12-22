@@ -876,4 +876,52 @@ describe.skipIf(!DB)('Sales (e2e, real database)', () => {
     await worker.drain();
     expect((await get(`/api/customer-payments/${recId}`).expect(200)).body.data.syncStatus).toBe('SUCCESS');
   });
+
+  it('refuses a delivery, return, credit note or receipt dated before the document it follows', async () => {
+    const so = await post('/api/sales-orders', {
+      customerId, orderDate: '2026-12-16', items: [{ itemId, uomId, qty: 5, rate: 400 }],
+    }).expect(201);
+    const soItemId = so.body.data.items[0].id as string;
+    await post(`/api/sales-orders/${so.body.data.id}/submit`).expect(200);
+    const early = await post('/api/delivery-notes', {
+      customerId, salesOrderId: so.body.data.id, warehouseId, deliveryDate: '2026-12-10',
+      items: [{ itemId, soItemId, uomId, qty: 5, rate: 400 }],
+    }).expect(400);
+    expect(early.body.error.message).toMatch(/Delivery date 2026-12-10 is before the date of sales order/);
+    const dln = await post('/api/delivery-notes', {
+      customerId, salesOrderId: so.body.data.id, warehouseId, deliveryDate: '2026-12-18',
+      items: [{ itemId, soItemId, uomId, qty: 5, rate: 400 }],
+    }).expect(201);
+    const dlnItemId = dln.body.data.items[0].id as string;
+    await post(`/api/delivery-notes/${dln.body.data.id}/submit`).expect(200);
+    await post('/api/sales-returns', {
+      deliveryNoteId: dln.body.data.id, returnDate: '2026-12-17', items: [{ dlnItemId, qty: 1 }],
+    }).expect(400);
+
+    const si = await post('/api/sales-invoices', {
+      customerId, postingDate: '2026-12-18', items: [{ itemId, dlnItemId, uomId, qty: 5, rate: 400 }],
+    }).expect(201);
+    await post(`/api/sales-invoices/${si.body.data.id}/submit`).expect(200);
+    await worker.drain();
+    await post('/api/credit-notes', {
+      salesInvoiceId: si.body.data.id, postingDate: '2026-12-17', reason: 'x',
+      items: [{ siItemId: si.body.data.items[0].id, qty: 1 }],
+    }).expect(400);
+    const rec = await post('/api/customer-payments', {
+      customerId, postingDate: '2026-12-17', modeOfPayment: 'Cash', amount: 100,
+      allocations: [{ salesInvoiceId: si.body.data.id, allocatedAmount: 100 }],
+    }).expect(400);
+    expect(rec.body.error.message).toMatch(/Receipt date 2026-12-17 is before the date of SINV-/);
+  });
+
+  it('pick-lists can ask for one customer only', async () => {
+    await post('/api/sales-orders', {
+      customerId, orderDate: '2026-12-16', items: [{ itemId, uomId, qty: 1, rate: 400 }],
+    }).expect(201);
+    const mine = await get(`/api/sales-orders?partyId=${customerId}`).expect(200);
+    expect(mine.body.data).toHaveLength(1);
+    const other = await get('/api/sales-orders?partyId=3f2b6c1e-9d44-4c0e-8a55-0e2b1f6f7a10').expect(200);
+    expect(other.body.data).toHaveLength(0);
+    await get('/api/sales-orders?partyId=not-a-uuid').expect(400);
+  });
 });

@@ -13,7 +13,7 @@ import {
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Request } from 'express';
 import { CurrentUser, type AuthUser } from '../auth/auth-user.js';
-import { DocPageQuery } from '../common/doc-page.js';
+import { DocPageQuery, PartyFilterQuery } from '../common/doc-page.js';
 import { CancelDocumentDto } from '../common/dto/cancel.dto.js';
 import { requestContext } from '../auth/request-context.js';
 import {
@@ -330,8 +330,8 @@ export class PurchaseInvoicesController {
   @ApiOperation({ summary: 'List purchase invoices' })
   @ApiSuccess(200, 'Purchase invoices', [EX_PI])
   @Get()
-  list() {
-    return this.acc.listInvoices();
+  list(@Query() q: PartyFilterQuery) {
+    return this.acc.listInvoices(q.partyId);
   }
 
   @ApiOperation({ summary: 'List purchase invoices - one page, with search and status filter' })
