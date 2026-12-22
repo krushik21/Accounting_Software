@@ -20,7 +20,12 @@ export interface Company {
   syncError: string | null;
   accountingReady: boolean;
   accountingReadyAt: string | null;
-  /** The company's own ERPNext site. `own: false` = the shared site used before every company got its own. */
+  /** Saved, but its ERPNext address and key are not given yet: setup in accounting has not started. */
+  awaitingConnection: boolean;
+  /**
+   * The company's own ERPNext site. `own: false` with no site name = the shared site used before
+   * every company got its own; while `awaitingConnection`, only the planned site name is known.
+   */
   connection: {
     own: boolean;
     baseUrl: string | null;
@@ -62,7 +67,8 @@ export interface ConnectionTestResult {
 }
 
 export interface CreateCompanyInput extends UpdateCompanyContactInput {
-  connection: ErpConnectionInput;
+  /** The ERPNext site this company will use; its address and key are added on the next screen. */
+  erpSiteName: string;
   name: string;
   abbreviation: string;
   legalName: string;

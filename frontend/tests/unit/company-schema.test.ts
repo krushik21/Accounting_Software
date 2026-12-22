@@ -21,19 +21,39 @@ describe('createCompanySchema', () => {
       pincode: '395003',
       phone: '+91 98250 00000',
       email: 'accounts@example.com',
-      connection: {
-        baseUrl: 'https://erp.example.com',
-        siteName: 'acme.localhost',
-        apiKey: 'k',
-        apiSecret: 's',
-      },
+      erpSiteName: 'skt.example.com',
     });
 
     expect(result.success).toBe(true);
     if (result.success) {
       expect(result.data.abbreviation).toBe('SKT');
       expect(result.data.gstin).toBe('24AAPFU0939F1Z1');
+      expect(result.data.erpSiteName).toBe('skt.example.com');
     }
+  });
+
+  it('needs an ERPNext site name that looks like one, and says so in plain words', () => {
+    const base = {
+      name: 'Test Co',
+      abbreviation: 'TC',
+      legalName: 'Test Co Pvt Ltd',
+      gstin: '24AAPFU0939F1Z1',
+      stateCode: '24',
+      booksStartDate: '2026-04-01',
+      addressLine1: '123 Street',
+      city: 'Surat',
+      pincode: '395003',
+    };
+    const messages = (erpSiteName: string) => {
+      const r = createCompanySchema.safeParse({ ...base, erpSiteName });
+      return r.success ? [] : r.error.issues.map((i) => i.message);
+    };
+    expect(messages('')).toContain('Enter the ERPNext site name');
+    expect(messages('not a site!')).toContain(
+      'The site name can only have letters, digits, dots, hyphens and underscores (for example acme.example.com)',
+    );
+    expect(messages('-bad.example.com')).toHaveLength(1);
+    expect(messages('acme.localhost')).toEqual([]);
   });
 
   it('rejects invalid gstin length and invalid pincode', () => {
@@ -47,6 +67,7 @@ describe('createCompanySchema', () => {
       addressLine1: '123 Street',
       city: 'Surat',
       pincode: '012345',
+      erpSiteName: 'tc.example.com',
     });
 
     expect(result.success).toBe(false);

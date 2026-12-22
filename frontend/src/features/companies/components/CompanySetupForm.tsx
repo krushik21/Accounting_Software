@@ -2,13 +2,12 @@
 
 import { ErrorBanner } from '@/components/forms/ErrorBanner';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Building2, MapPin, PlugZap } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { Building2, MapPin, Server } from 'lucide-react';
+import { useEffect } from 'react';
 import { useForm } from 'react-hook-form';
 import { FormActions } from '@/components/forms/FormActions';
 import { FormField } from '@/components/forms/FormField';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { allowAlphanumericUpperOnly, allowDigitsOnly } from '@/lib/input-sanitizers';
 import { ApiClientError } from '@/services/api/api-error';
@@ -20,31 +19,28 @@ import {
   panHolderType,
   stateNameFromCode,
 } from '@/lib/validators/india';
-import { useCreateCompany, useTestConnection } from '../hooks/useCompany';
-import type { ConnectionTestResult } from '../types/company.types';
-import { ConnectionChecklist } from './ConnectionChecklist';
-import { ConnectionHelp } from './ConnectionHelp';
+import { useCreateCompany } from '../hooks/useCompany';
+import type { Company } from '../types/company.types';
 import { createCompanySchema, type CreateCompanyFormValues } from '../schemas/company.schema';
 
+/**
+ * Saves a new company. Its ERPNext address and key are not asked here: the company is saved first
+ * and connected on the next screen, once the ERPNext site exists.
+ */
 export function CompanySetupForm({
   onCreated,
   onCancel,
 }: {
-  onCreated?: () => void;
+  onCreated?: (company: Company) => void;
   onCancel?: () => void;
 }) {
   const createMutation = useCreateCompany();
-  const testMutation = useTestConnection();
-  // The last test: which values it was for, and how it went. A changed value makes it stale.
-  const [tested, setTested] = useState<{ key: string; result: ConnectionTestResult } | null>(null);
 
   const {
     register,
     handleSubmit,
     watch,
     setValue,
-    trigger,
-    getValues,
     formState: { errors },
   } = useForm<CreateCompanyFormValues>({
     resolver: zodResolver(createCompanySchema),
@@ -61,7 +57,7 @@ export function CompanySetupForm({
       pincode: '',
       phone: '',
       email: '',
-      connection: { baseUrl: '', siteName: '', apiKey: '', apiSecret: '' },
+      erpSiteName: '',
     },
   });
 
@@ -83,25 +79,8 @@ export function CompanySetupForm({
 
   const apiError = createMutation.error instanceof ApiClientError ? createMutation.error : null;
 
-  const connectionKey = JSON.stringify(watch('connection'));
-  const shownTest = tested && tested.key === connectionKey ? tested.result : null;
-
-  const runTest = async (values: CreateCompanyFormValues['connection']) => {
-    const result = await testMutation.mutateAsync(values);
-    setTested({ key: JSON.stringify(values), result });
-    return result;
-  };
-
-  const onTestClick = async () => {
-    const ok = await trigger('connection');
-    if (ok) await runTest(getValues('connection'));
-  };
-
-  const onSubmit = async (values: CreateCompanyFormValues) => {
-    // The connection is checked before anything is saved; a failed check stays on screen.
-    const result = shownTest ?? (await runTest(values.connection));
-    if (!result.ok) return;
-    createMutation.mutate(values, { onSuccess: () => onCreated?.() });
+  const onSubmit = (values: CreateCompanyFormValues) => {
+    createMutation.mutate(values, { onSuccess: (company) => onCreated?.(company) });
   };
 
   return (
@@ -295,101 +274,42 @@ export function CompanySetupForm({
         <CardHeader>
           <div className="flex items-center gap-2">
             <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-50 text-blue-600">
-              <PlugZap className="h-4 w-4" />
+              <Server className="h-4 w-4" />
             </div>
             <div>
-              <CardTitle>Accounting Connection</CardTitle>
+              <CardTitle>ERPNext Site</CardTitle>
               <CardDescription>
-                Every company has its own ERPNext site, so its items, parties and books are never
-                shared with another company.
+                Every company keeps its books in its own ERPNext site, so its items, parties and
+                books are never shared with another company.
               </CardDescription>
             </div>
           </div>
         </CardHeader>
-        <CardContent className="space-y-4">
-          <ConnectionHelp />
-          <div className="grid gap-4 sm:grid-cols-2">
-            <FormField
-              label="ERPNext Address"
-              htmlFor="erpBaseUrl"
-              required
-              error={errors.connection?.baseUrl?.message}
-              description="For example https://erp.example.com"
-            >
-              <Input
-                id="erpBaseUrl"
-                placeholder="https://erp.example.com"
-                autoComplete="off"
-                {...register('connection.baseUrl')}
-              />
-            </FormField>
-            <FormField
-              label="Site Name"
-              htmlFor="erpSiteName"
-              required
-              error={errors.connection?.siteName?.message}
-              description="The ERPNext site this company will use"
-            >
-              <Input
-                id="erpSiteName"
-                placeholder="acme.localhost"
-                autoComplete="off"
-                {...register('connection.siteName')}
-              />
-            </FormField>
-            <FormField
-              label="API Key"
-              htmlFor="erpApiKey"
-              required
-              error={errors.connection?.apiKey?.message}
-            >
-              <Input
-                id="erpApiKey"
-                autoComplete="off"
-                className="font-mono"
-                {...register('connection.apiKey')}
-              />
-            </FormField>
-            <FormField
-              label="API Secret"
-              htmlFor="erpApiSecret"
-              required
-              error={errors.connection?.apiSecret?.message}
-              description="Kept safely by the accounting service; never shown again"
-            >
-              <Input
-                id="erpApiSecret"
-                type="password"
-                autoComplete="new-password"
-                className="font-mono"
-                {...register('connection.apiSecret')}
-              />
-            </FormField>
-          </div>
-          <div className="flex items-center gap-3">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => void onTestClick()}
-              disabled={testMutation.isPending}
-            >
-              {testMutation.isPending ? 'Testing…' : 'Test Connection'}
-            </Button>
-            {shownTest?.ok ? (
-              <span className="text-sm text-emerald-700">Everything checked out.</span>
-            ) : null}
-          </div>
-          {shownTest ? <ConnectionChecklist result={shownTest} /> : null}
+        <CardContent className="space-y-3">
+          <FormField
+            label="ERPNext Site Name"
+            htmlFor="erpSiteName"
+            required
+            error={errors.erpSiteName?.message}
+            description="The name the site will have, for example skt.example.com. Whoever looks after your ERPNext server creates the site with this name."
+          >
+            <Input
+              id="erpSiteName"
+              placeholder="skt.example.com"
+              autoComplete="off"
+              className="sm:max-w-md"
+              {...register('erpSiteName')}
+            />
+          </FormField>
+          <p className="text-sm text-slate-600">
+            After you save, the next screen asks for the ERPNext address and key. You can leave it
+            and come back from the company list at any time.
+          </p>
         </CardContent>
       </Card>
 
       <FormActions
-        problems={
-          shownTest && !shownTest.ok
-            ? ['The accounting connection did not pass its checks (see the list above).']
-            : []
-        }
-        submitLabel="Create Company & Sync to Accounting"
+        submitLabel="Save Company & Continue"
         isSubmitting={createMutation.isPending}
         onCancel={onCancel}
       />

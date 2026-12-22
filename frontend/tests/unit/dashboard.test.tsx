@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DashboardOverview } from '@/features/dashboard/components/DashboardOverview';
+import { ApiClientError } from '@/services/api/api-error';
 
 const get = vi.hoisted(() => vi.fn());
 vi.mock('@/services/api/client/browser-api-client', () => ({
@@ -45,7 +46,16 @@ describe('Dashboard', () => {
           receivables: [],
           payables: [],
         });
-      return Promise.resolve({ netTaxPayable: { cgst: 0, sgst: 0, igst: 0, total: 90 } });
+      // Only the real address answers; any other one is a missing route, as on the server.
+      if (url.includes('/proxy/reports/gst/gstr-3b'))
+        return Promise.resolve({ netTaxPayable: { cgst: 0, sgst: 0, igst: 0, total: 90 } });
+      return Promise.reject(
+        new ApiClientError({
+          message: 'This part of the app needs a newer version of the server.',
+          status: 404,
+          code: 'NOT_FOUND',
+        }),
+      );
     });
   });
   afterEach(() => {
@@ -64,6 +74,9 @@ describe('Dashboard', () => {
     expect(await screen.findByText('SINV-0001')).toBeInTheDocument();
     expect(screen.getByText('Arvind Textiles')).toBeInTheDocument();
     expect(screen.getByText('Customers owe you')).toBeInTheDocument();
+    // The GST box asks for the report at its real address, so the page loads without an error.
+    expect(screen.getByText('GST to pay this month')).toBeInTheDocument();
+    expect(screen.queryByText('Unable to load data')).not.toBeInTheDocument();
     expect(screen.queryByText(/Sample preview/)).not.toBeInTheDocument();
     expect(screen.queryByText(/Surat Yarn Mills/)).not.toBeInTheDocument();
   });

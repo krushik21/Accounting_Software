@@ -18,10 +18,12 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import type { ComponentType } from 'react';
+import { useEffect, useState, type ComponentType } from 'react';
 import { APP_ROUTES } from '@/constants/routes';
 import { publicEnv } from '@/config/environment';
+import { CompanyMenuDrawer } from '@/features/companies/components/CompanyMenuDrawer';
 import { useCurrentCompany } from '@/features/companies/hooks/useCompany';
+import type { Company } from '@/features/companies/types/company.types';
 import { canOpenRoute } from '@/lib/route-access';
 import { cn } from '@/lib/utils';
 import { useAuthContext } from '@/providers/AuthProvider';
@@ -88,6 +90,14 @@ const NAV_GROUPS: NavGroup[] = [
   },
 ];
 
+/** What the company card says about the company's accounting, and the colour of its dot. */
+function companyStatus(company: Company | null | undefined): { label: string; dot: string } {
+  if (company?.accountingReady) return { label: 'Accounting ready', dot: 'bg-emerald-500' };
+  if (company?.awaitingConnection) return { label: 'Waiting for ERPNext', dot: 'bg-amber-500' };
+  if (company?.syncStatus === 'FAILED') return { label: 'Setup failed', dot: 'bg-red-500' };
+  return { label: 'Setting up', dot: 'bg-amber-500' };
+}
+
 export interface SidebarProps {
   collapsed: boolean;
   onToggleCollapse: () => void;
@@ -99,6 +109,13 @@ export function Sidebar({ collapsed, onToggleCollapse, mobileOpen, onCloseMobile
   const pathname = usePathname();
   const { user } = useAuthContext();
   const { data: company } = useCurrentCompany(Boolean(user));
+  const [menuOpen, setMenuOpen] = useState(false);
+  const status = companyStatus(company);
+
+  // A page you leave is kept (hidden) behind the next one, with its panels as they were. Shut the
+  // settings panel as you go, or it is still open when you come back: after Change company, after
+  // Log out and signing in again, or after the browser's Back button.
+  useEffect(() => () => setMenuOpen(false), []);
 
   const visibleGroups = NAV_GROUPS.map((group) => ({
     ...group,
@@ -188,49 +205,59 @@ export function Sidebar({ collapsed, onToggleCollapse, mobileOpen, onCloseMobile
         </nav>
 
         <div className="border-t border-slate-200 p-2.5">
-          {isCompact ? (
-            <div
-              title={company ? `${company.name} (${company.syncStatus})` : 'Company not configured'}
-              className="flex items-center justify-center rounded-lg border border-blue-100 bg-blue-50/60 py-2"
-            >
-              <span
-                className={cn(
-                  'h-2 w-2 rounded-full',
-                  company?.accountingReady
-                    ? 'bg-emerald-500'
-                    : company?.syncStatus === 'FAILED'
-                      ? 'bg-red-500'
-                      : 'bg-amber-500',
-                )}
-              />
-            </div>
-          ) : (
+          {!company ? (
             <Link
               href={APP_ROUTES.COMPANIES}
               onClick={onCloseMobile}
-              className="block rounded-lg border border-blue-100 bg-blue-50/60 px-3 py-2.5 transition-colors hover:bg-blue-50"
+              title={isCompact ? 'Choose a company' : undefined}
+              className={cn(
+                'block rounded-lg border border-blue-100 bg-blue-50/60 transition-colors hover:bg-blue-50',
+                isCompact ? 'flex items-center justify-center py-2' : 'px-3 py-2.5',
+              )}
             >
-              <p className="truncate text-xs font-semibold text-blue-900">
-                {company ? company.name : 'Choose a company'}
-              </p>
-              <p className="mt-0.5 flex items-center gap-1.5 text-[11px] text-blue-700">
-                <span
-                  className={cn(
-                    'h-1.5 w-1.5 rounded-full',
-                    company?.accountingReady
-                      ? 'bg-emerald-500'
-                      : company?.syncStatus === 'FAILED'
-                        ? 'bg-red-500'
-                        : 'bg-amber-500',
-                  )}
-                />
-                {company
-                  ? company.accountingReady
-                    ? 'Accounting ready · Switch company'
-                    : `Sync ${company.syncStatus} · Switch company`
-                  : 'Click to choose'}
-              </p>
+              {isCompact ? (
+                <span className="h-2 w-2 rounded-full bg-amber-500" />
+              ) : (
+                <>
+                  <p className="truncate text-xs font-semibold text-blue-900">Choose a company</p>
+                  <p className="mt-0.5 text-[11px] text-blue-700">Click to choose</p>
+                </>
+              )}
             </Link>
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                onCloseMobile();
+                setMenuOpen(true);
+              }}
+              title={isCompact ? `${company.name}: settings` : undefined}
+              aria-label={`${company.name}: settings`}
+              aria-haspopup="dialog"
+              className={cn(
+                'w-full cursor-pointer rounded-lg border border-blue-100 bg-blue-50/60 text-left transition-colors hover:bg-blue-50 focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:outline-none',
+                isCompact
+                  ? 'flex items-center justify-center py-2'
+                  : 'flex items-center gap-2 px-3 py-2.5',
+              )}
+            >
+              {isCompact ? (
+                <span className={cn('h-2 w-2 rounded-full', status.dot)} />
+              ) : (
+                <>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-xs font-semibold text-blue-900">
+                      {company.name}
+                    </span>
+                    <span className="mt-0.5 flex items-center gap-1.5 text-[11px] text-blue-700">
+                      <span className={cn('h-1.5 w-1.5 shrink-0 rounded-full', status.dot)} />
+                      <span className="truncate">{status.label} · Settings</span>
+                    </span>
+                  </span>
+                  <Settings className="h-4 w-4 shrink-0 text-blue-600" aria-hidden="true" />
+                </>
+              )}
+            </button>
           )}
         </div>
       </div>
@@ -239,6 +266,9 @@ export function Sidebar({ collapsed, onToggleCollapse, mobileOpen, onCloseMobile
 
   return (
     <>
+      {company ? (
+        <CompanyMenuDrawer company={company} open={menuOpen} onClose={() => setMenuOpen(false)} />
+      ) : null}
       <aside
         className={cn(
           'hidden shrink-0 transition-[width] duration-200 ease-in-out lg:block',
