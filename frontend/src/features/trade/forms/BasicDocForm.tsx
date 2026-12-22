@@ -16,7 +16,16 @@ import { toast } from '@/lib/toast';
 import { ApiClientError } from '@/services/api/api-error';
 import { KINDS, type DocKind } from '../config';
 import { useSaveDoc } from '../hooks';
-import { billableQty, docDate, hasUnbilled, isLive, num, pendingQty, todayIso } from '../lib';
+import {
+  billableQty,
+  docDate,
+  hasUnbilled,
+  isLive,
+  num,
+  pendingQty,
+  receivableQty,
+  todayIso,
+} from '../lib';
 import { stockOf, useLookups, useSourceDocs, useStockBalance } from '../lookups';
 import type { DocLine, TradeDoc } from '../types';
 import {
@@ -172,6 +181,11 @@ export function BasicDocForm({
           isLive(o) &&
           // a receipt / delivery only makes sense while goods are still pending; a bill can follow a fully received order
           (isInvoice || o.status === 'SUBMITTED' || o.status.startsWith('PARTIALLY_')) &&
+          // goods already brought in by a bill / invoice made straight from the order need no receipt / delivery
+          (isInvoice ||
+            (o.items ?? []).some(
+              (l) => receivableQty(l, purchase ? 'receivedQty' : 'deliveredQty') > 0,
+            )) &&
           // a bill can follow a received order, but not one that is already billed in full
           (!isInvoice || hasUnbilled(o)) &&
           (!f.partyId || (o.supplier ?? o.customer)?.id === f.partyId),
@@ -199,7 +213,9 @@ export function BasicDocForm({
         // an order line is "pending" for a receipt by what was received; for a bill, by what was billed
         const pend =
           srcKey === 'order'
-            ? pendingQty(l, isInvoice ? billed : done)
+            ? isInvoice
+              ? pendingQty(l, billed)
+              : receivableQty(l, done)
             : // a sales invoice cannot take goods the customer sent back; a purchase bill may (the supplier's paper decides)
               billableQty(l, !purchase);
         const links: Record<string, string> = {};

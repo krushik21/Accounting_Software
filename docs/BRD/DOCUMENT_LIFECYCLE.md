@@ -79,5 +79,5 @@ accounting. Documents cannot be dated before the one they follow. Books-lock dat
    exists, a return exists, a payment or note exists, bill older than the day it was made).
 
 ## 6. Still open
-- ~~Direct bill / invoice with no receipt / delivery does not move stock~~ — built 22 Dec 2026: the document moves stock itself (warehouse required; older ones listed in Inventory). Gap: receiving the same order afterwards counts the goods twice (`docs/PENDING.md` section 1).
+- ~~Direct bill / invoice with no receipt / delivery does not move stock~~ — built 22 Dec 2026: the document moves stock itself (warehouse required; older ones listed in Inventory). Receiving the same order line afterwards (or billing straight from a line already received) is refused, so goods are never counted twice.
 - **Edit a draft:** built for orders, receipts / deliveries and returns (22 Dec 2026). Bills, invoices, notes and payments are still delete-and-retype (`docs/PENDING.md` section A, item 1).

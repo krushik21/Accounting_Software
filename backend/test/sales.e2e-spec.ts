@@ -747,6 +747,43 @@ describe.skipIf(!DB)('Sales (e2e, real database)', () => {
     await get('/api/sales-orders/page?status=DELETED').expect(400);
   });
 
+  it('goods are not counted twice: a delivery after an invoice made straight from the order is refused, and so is that invoice after a delivery', async () => {
+    const order = async (qty: number) => {
+      const so = await post('/api/sales-orders', {
+        customerId, orderDate: '2026-12-18', items: [{ itemId, uomId, qty, rate: 100 }],
+      }).expect(201);
+      await post(`/api/sales-orders/${so.body.data.id}/submit`).expect(200);
+      const full = await get(`/api/sales-orders/${so.body.data.id}`).expect(200);
+      return { id: so.body.data.id as string, lineId: full.body.data.items[0].id as string };
+    };
+    const delivery = (o: { id: string; lineId: string }, qty: number) =>
+      post('/api/delivery-notes', {
+        customerId, salesOrderId: o.id, warehouseId, deliveryDate: '2026-12-18',
+        items: [{ itemId, soItemId: o.lineId, uomId, qty, rate: 100 }],
+      });
+    const invoice = (o: { id: string; lineId: string }, qty: number) =>
+      post('/api/sales-invoices', {
+        customerId, postingDate: '2026-12-18', warehouseId, salesOrderId: o.id,
+        items: [{ itemId, uomId, qty, rate: 100, soItemId: o.lineId }],
+      });
+
+    const a = await order(10);
+    await invoice(a, 10).expect(201);
+    const res = await delivery(a, 10).expect(400);
+    expect(res.body.error.message).toMatch(/through an invoice made straight from the order/);
+
+    const b = await order(10);
+    await invoice(b, 4).expect(201);
+    await delivery(b, 7).expect(400);
+    await delivery(b, 6).expect(201);
+
+    const c = await order(10);
+    const dn = await delivery(c, 10).expect(201);
+    await post(`/api/delivery-notes/${dn.body.data.id}/submit`).expect(200);
+    const res2 = await invoice(c, 10).expect(400);
+    expect(res2.body.error.message).toMatch(/already delivered on a delivery note/);
+  });
+
   it('a draft sales order, delivery note and return can be edited (same number); a submitted one cannot', async () => {
     const so = await post('/api/sales-orders', {
       customerId, orderDate: '2026-12-18', items: [{ itemId, uomId, qty: 5, rate: 400 }],
@@ -935,7 +972,9 @@ describe.skipIf(!DB)('Sales (e2e, real database)', () => {
 
     const viaDelivery = await invoice([{ itemId, dlnItemId, uomId, qty: 6, rate: 400 }]).expect(201);
     await invoice([{ itemId, soItemId, uomId, qty: 5, rate: 400 }]).expect(400);
-    const viaOrder = await invoice([{ itemId, soItemId, uomId, qty: 4, rate: 400 }]).expect(201);
+    // the goods were already delivered: billing them straight from the order would count them twice
+    await invoice([{ itemId, soItemId, uomId, qty: 4, rate: 400 }]).expect(400);
+    const viaOrder = await invoice([{ itemId, dlnItemId, uomId, qty: 4, rate: 400 }]).expect(201);
     await invoice([{ itemId, dlnItemId, uomId, qty: 1, rate: 400 }]).expect(400);
     // an order with an invoice (even a draft) cannot be cancelled
     await post(`/api/sales-orders/${soId}/cancel`, { reason: 'Changed my mind' }).expect(409);

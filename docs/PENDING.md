@@ -7,7 +7,7 @@ Newest first. Move an item out when it is built and merged.
 1. **Edit a draft.** Step 1 built 2026-12-22: orders, receipts / delivery notes and returns (purchase and sales) have an **Edit** button on draft rows; the draft keeps its number
    and is checked again as on save (a bad edit changes nothing). Still open: step 2 bills, invoices and debit / credit notes (also update the draft in accounting and wait for its
    GST / TDS figures); step 3 payments (bank and TDS details).
-2. ~~Direct bill / invoice moves stock~~ — built 2026-12-22 (section 1). Still open: receiving the same order again after a direct bill.
+2. ~~Direct bill / invoice moves stock~~ — built 2026-12-22 (section 1). The double-count gap (receiving the same order after a direct bill) is blocked too.
 3. **Per-company HSN/SAC list.** Today one shared list for all companies (ADR-018). Decide: keep shared (recommended) or per company.
 4. **Create the company's ERPNext site automatically** (Option A: operations run `bench new-site` and make the key; Option B: a provisioning helper on the ERPNext host).
    Also: second "connection" page after create, with a "Waiting for ERPNext connection" state, a "Finish setup" action in the picker and a progress screen that
@@ -51,8 +51,8 @@ or sales invoice with no receipt / delivery behind it moved no stock.
   warehouse and press "Add to stock" / "Take out of stock" (once per document).
 - ERPNext is unchanged (it still does no inventory work).
 
-**Known gap.** A bill made straight from a purchase order (no receipt) adds the stock. If the goods are then also received against the same
-order, they are counted twice. The form warns "Do not also receive them". A block on receiving an already-billed order line is not built.
+**Closed 2026-12-22 (same PR).** A bill made straight from a purchase order (no receipt) adds the stock, so receiving the same order line afterwards is refused
+(and a direct bill on a line already received is refused: bill from the receipt). Same on sales. The receipt / delivery order list hides orders with nothing left.
 
 ## 2. Other findings from the sales/purchase audit (2026-12-22), not decided
 

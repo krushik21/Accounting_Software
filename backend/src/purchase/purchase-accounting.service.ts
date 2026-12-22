@@ -40,7 +40,7 @@ import {
 import { selectedCompany } from '../common/company-context.js';
 import { reverseStock } from '../common/stock-reversal.js';
 import { lockStock } from '../common/stock-lock.js';
-import { directStockLines, postInvoiceStock, requireInvoiceWarehouse } from '../common/invoice-stock.js';
+import { directlyBilledQty, directStockLines, postInvoiceStock, requireInvoiceWarehouse } from '../common/invoice-stock.js';
 
 type Tx = Prisma.TransactionClient;
 
@@ -242,6 +242,22 @@ export class PurchaseAccountingService {
       // Goods with no receipt behind them: this bill puts them into stock, so it needs a warehouse.
       const direct = await directStockLines(tx, lines, (x) => Boolean(x.prItemId));
       if (direct.length) await requireInvoiceWarehouse(tx, dto.warehouseId);
+      for (const d of direct) {
+        if (!d.poItemId) continue;
+        // Already received (or in a draft receipt) on this order line: the bill must come from that receipt.
+        const po = await tx.purchaseOrderItem.findUnique({ where: { id: d.poItemId } });
+        if (!po) continue;
+        const drafts = await tx.purchaseReceiptItem.aggregate({
+          _sum: { qty: true },
+          where: { poItemId: d.poItemId, purchaseReceipt: { status: 'DRAFT' } },
+        });
+        const taken = Number(po.receivedQty) + Number(drafts._sum.qty ?? 0);
+        const others = await directlyBilledQty(tx, 'purchase', d.poItemId);
+        if (taken + others + d.qty > Number(po.qty) + 1e-9 && taken > 0)
+          throw invalid(
+            `${taken} of this order line was already received on a receipt. Make the bill from that receipt, so the goods are not counted twice`,
+          );
+      }
       await this.reserveBilledQty(tx, lines, Number(settings?.billQtyTolerancePercent ?? 0));
       if (lines.some((x) => !x.itcEligible && x.cgstAmount + x.sgstAmount + x.igstAmount > 0)) {
         warnings.push(

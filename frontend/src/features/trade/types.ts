@@ -18,6 +18,8 @@ export interface DocLine {
   deliveredQty?: number | string;
   billedQty?: number | string;
   returnedQty?: number | string;
+  /** On an order line: goods a bill / invoice made straight from the order already moved in stock. */
+  directBilledQty?: number | string;
   debitedQty?: number | string;
   creditedQty?: number | string;
   /** On a bill / invoice line: the receipt / delivery line it came from. */

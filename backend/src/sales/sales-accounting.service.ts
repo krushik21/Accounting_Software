@@ -34,7 +34,7 @@ import {
 import { selectedCompany } from '../common/company-context.js';
 import { reverseStock } from '../common/stock-reversal.js';
 import { lockStock } from '../common/stock-lock.js';
-import { directStockLines, postInvoiceStock, requireInvoiceWarehouse } from '../common/invoice-stock.js';
+import { directlyBilledQty, directStockLines, postInvoiceStock, requireInvoiceWarehouse } from '../common/invoice-stock.js';
 import { firstStockShortage } from '../common/stock-check.js';
 
 type Tx = Prisma.TransactionClient;
@@ -229,6 +229,21 @@ export class SalesAccountingService {
       }
       // Goods with no delivery behind them: this invoice takes them out of stock, so it needs a warehouse.
       const direct = await directStockLines(tx, lines, (x) => Boolean(x.dlnItemId));
+      for (const d of direct) {
+        if (!d.soItemId) continue;
+        const so = await tx.salesOrderItem.findUnique({ where: { id: d.soItemId } });
+        if (!so) continue;
+        const drafts = await tx.deliveryNoteItem.aggregate({
+          _sum: { qty: true },
+          where: { soItemId: d.soItemId, deliveryNote: { status: 'DRAFT' } },
+        });
+        const taken = Number(so.deliveredQty) + Number(drafts._sum.qty ?? 0);
+        const others = await directlyBilledQty(tx, 'sales', d.soItemId);
+        if (taken + others + d.qty > Number(so.qty) + 1e-9 && taken > 0)
+          throw invalid(
+            `${taken} of this order line was already delivered on a delivery note. Make the invoice from that delivery note, so the goods are not counted twice`,
+          );
+      }
       if (direct.length) {
         await requireInvoiceWarehouse(tx, dto.warehouseId);
         if (!settings?.negativeStockAllowed) {

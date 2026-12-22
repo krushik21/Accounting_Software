@@ -540,6 +540,55 @@ describe.skipIf(!DB)('Purchase (e2e, real database)', () => {
     expect(Number(row.items[0].returnedQty)).toBe(3);
   });
 
+  it('goods are not counted twice: a receipt after a bill made straight from the order is refused, and so is that bill after a receipt', async () => {
+    const order = async (qty: number) => {
+      const po = await post('/api/purchase-orders', {
+        supplierId, orderDate: '2026-12-18', items: [{ itemId, uomId, qty, rate: 100 }],
+      }).expect(201);
+      await post(`/api/purchase-orders/${po.body.data.id}/submit`).expect(200);
+      const full = await get(`/api/purchase-orders/${po.body.data.id}`).expect(200);
+      return { id: po.body.data.id as string, lineId: full.body.data.items[0].id as string };
+    };
+    const receipt = (o: { id: string; lineId: string }, qty: number) =>
+      post('/api/purchase-receipts', {
+        supplierId, purchaseOrderId: o.id, warehouseId, receiptDate: '2026-12-18',
+        items: [{ itemId, poItemId: o.lineId, uomId, qty, rate: 100 }],
+      });
+    const bill = (o: { id: string; lineId: string }, qty: number, no: string) =>
+      post('/api/purchase-invoices', {
+        supplierId, billNo: no, billDate: '2026-12-18', postingDate: '2026-12-18', applyTds: false, warehouseId,
+        purchaseOrderId: o.id,
+        items: [{ itemId, uomId, qty, rate: 100, poItemId: o.lineId }],
+      });
+
+    // 1. billed straight from the order first: the order line can no longer be received
+    const a = await order(10);
+    await bill(a, 10, 'DB/1').expect(201);
+    const res = await receipt(a, 10).expect(400);
+    expect(res.body.error.message).toMatch(/through a bill made straight from the order/);
+    const listed = (await get('/api/purchase-orders').expect(200)).body.data.find((o: { id: string }) => o.id === a.id);
+    expect(Number(listed.items[0].directBilledQty)).toBe(10);
+
+    // 2. part billed straight: only the rest can be received
+    const b = await order(10);
+    await bill(b, 4, 'DB/2').expect(201);
+    await receipt(b, 7).expect(400);
+    await receipt(b, 6).expect(201);
+
+    // 3. received first: a bill straight from that order line is refused
+    const c = await order(10);
+    const r = await receipt(c, 10).expect(201);
+    await post(`/api/purchase-receipts/${r.body.data.id}/submit`).expect(200);
+    const res2 = await bill(c, 10, 'DB/3').expect(400);
+    expect(res2.body.error.message).toMatch(/already received on a receipt/);
+
+    // a cancelled direct bill frees the line again
+    const d = await order(10);
+    const pb = await bill(d, 10, 'DB/4').expect(201);
+    await post(`/api/purchase-invoices/${pb.body.data.id}/cancel`, { reason: 'Wrong' }).expect(200);
+    await receipt(d, 10).expect(201);
+  });
+
   it('a draft order, receipt and return can be edited (same number); a submitted one cannot; a bad edit changes nothing', async () => {
     const po = await post('/api/purchase-orders', {
       supplierId, orderDate: '2026-12-18', items: [{ itemId, uomId, qty: 10, rate: 250 }],
@@ -1045,8 +1094,10 @@ describe.skipIf(!DB)('Purchase (e2e, real database)', () => {
     const viaReceipt = await bill([{ itemId, prItemId, uomId, qty: 60, rate: 250 }], 'LNK/1').expect(201);
     // Billing the order directly for more than what is left (40) is refused.
     await bill([{ itemId, poItemId, uomId, qty: 50, rate: 250 }], 'LNK/2').expect(400);
-    // Billing the remaining 40 through the order passes ...
-    const viaOrder = await bill([{ itemId, poItemId, uomId, qty: 40, rate: 250 }], 'LNK/3').expect(201);
+    // Billing the remaining 40 straight from the order is refused too: the goods were received on a receipt, so that would count them twice.
+    await bill([{ itemId, poItemId, uomId, qty: 40, rate: 250 }], 'LNK/3x').expect(400);
+    // The remaining 40 pass when billed from the receipt (the order line counts them too) ...
+    const viaOrder = await bill([{ itemId, prItemId, uomId, qty: 40, rate: 250 }], 'LNK/3').expect(201);
     // ... and now the receipt cannot be billed for more than what the order has left (nothing).
     await bill([{ itemId, prItemId, uomId, qty: 1, rate: 250 }], 'LNK/4').expect(400);
 

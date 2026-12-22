@@ -8,6 +8,7 @@ import { assertBooksOpen } from '../common/books-lock.js';
 import { nextDocCode } from '../common/doc-number.js';
 import { Prisma, type Company } from '../generated/prisma/client.js';
 import type { PurchaseOrderStatus } from '../generated/prisma/enums.js';
+import { alreadyCountedMessage, directlyBilledQty } from '../common/invoice-stock.js';
 import { receiptQtyProblem } from '../common/tax/receipt-quantity.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type {
@@ -78,9 +79,27 @@ export class PurchaseDocsService {
         })
       : [];
     const byLine = new Map(sums.map((r) => [r.poItemId as string, Number(r._sum.returnedQty ?? 0)]));
+    // Goods a bill / invoice made straight from the order already moved in stock: no receipt / delivery is needed for them.
+    const direct = ids.length
+      ? await this.prisma.purchaseInvoiceItem.groupBy({
+          by: ['poItemId'],
+          where: {
+            poItemId: { in: ids },
+            prItemId: null,
+            item: { itemType: 'GOODS' },
+            purchaseInvoice: { status: { notIn: ['CANCELLED', 'DELETED'] } },
+          },
+          _sum: { qty: true },
+        })
+      : [];
+    const directBy = new Map(direct.map((r) => [r.poItemId as string, Number(r._sum.qty ?? 0)]));
     return orders.map((o) => ({
       ...o,
-      items: o.items.map((l) => ({ ...l, returnedQty: byLine.get(l.id) ?? 0 })),
+      items: o.items.map((l) => ({
+        ...l,
+        returnedQty: byLine.get(l.id) ?? 0,
+        directBilledQty: directBy.get(l.id) ?? 0,
+      })),
     })) as never;
   }
 
@@ -354,13 +373,19 @@ export class PurchaseDocsService {
             where: { id: line.poItemId },
             data: { receivedQty: { increment: line.qty } },
           });
+          const byBill = await directlyBilledQty(tx, 'purchase', line.poItemId);
           const problem = receiptQtyProblem({
             requested: Number(line.qty),
             ordered: Number(poLine.qty),
-            alreadyTaken: Number(poLine.receivedQty) - Number(line.qty),
+            alreadyTaken: Number(poLine.receivedQty) - Number(line.qty) + byBill,
             tolerancePercent: tolerance,
           });
-          if (problem) throw invalid(problem);
+          if (problem)
+            throw invalid(
+              byBill > 0
+                ? alreadyCountedMessage('purchase', byBill, Number(poLine.qty) - (Number(poLine.receivedQty) - Number(line.qty)) - byBill)
+                : problem,
+            );
         }
       }
       // a receipt may cover lines of several orders: refresh every order it touched
@@ -836,13 +861,24 @@ export class PurchaseDocsService {
         where: { poItemId: l.poItemId, purchaseReceipt: { status: 'DRAFT' } },
       });
       const sameRequest = taken.get(l.poItemId) ?? 0;
+      const byBill = await directlyBilledQty(tx, 'purchase', l.poItemId);
       const problem = receiptQtyProblem({
         requested: l.qty,
         ordered: Number(poLine.qty),
-        alreadyTaken: Number(poLine.receivedQty) + Number(drafts._sum.qty ?? 0) + sameRequest,
+        alreadyTaken:
+          Number(poLine.receivedQty) + Number(drafts._sum.qty ?? 0) + sameRequest + byBill,
         tolerancePercent,
       });
-      if (problem) throw invalid(problem);
+      if (problem)
+        throw invalid(
+          byBill > 0
+            ? alreadyCountedMessage(
+                'purchase',
+                byBill,
+                Number(poLine.qty) - Number(poLine.receivedQty) - Number(drafts._sum.qty ?? 0) - sameRequest - byBill,
+              )
+            : problem,
+        );
       taken.set(l.poItemId, sameRequest + l.qty);
     }
   }

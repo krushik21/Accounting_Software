@@ -3,6 +3,7 @@ import { assertNotBefore } from '../common/date-order.js';
 import { pageWhere, pageWindow, type DocPage, type DocPageQuery } from '../common/doc-page.js';
 import { lockStock } from '../common/stock-lock.js';
 import { firstStockShortage, shortageMessage } from '../common/stock-check.js';
+import { alreadyCountedMessage, directlyBilledQty } from '../common/invoice-stock.js';
 import { receiptQtyProblem } from '../common/tax/receipt-quantity.js';
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { AppError, ErrorCode } from '../common/error-codes.js';
@@ -74,9 +75,27 @@ export class SalesDocsService {
         })
       : [];
     const byLine = new Map(sums.map((r) => [r.soItemId as string, Number(r._sum.returnedQty ?? 0)]));
+    // Goods a bill / invoice made straight from the order already moved in stock: no receipt / delivery is needed for them.
+    const direct = ids.length
+      ? await this.prisma.salesInvoiceItem.groupBy({
+          by: ['soItemId'],
+          where: {
+            soItemId: { in: ids },
+            dlnItemId: null,
+            item: { itemType: 'GOODS' },
+            salesInvoice: { status: { notIn: ['CANCELLED', 'DELETED'] } },
+          },
+          _sum: { qty: true },
+        })
+      : [];
+    const directBy = new Map(direct.map((r) => [r.soItemId as string, Number(r._sum.qty ?? 0)]));
     return orders.map((o) => ({
       ...o,
-      items: o.items.map((l) => ({ ...l, returnedQty: byLine.get(l.id) ?? 0 })),
+      items: o.items.map((l) => ({
+        ...l,
+        returnedQty: byLine.get(l.id) ?? 0,
+        directBilledQty: directBy.get(l.id) ?? 0,
+      })),
     })) as never;
   }
 
@@ -361,14 +380,20 @@ export class SalesDocsService {
             where: { id: line.soItemId },
             data: { deliveredQty: { increment: line.qty } },
           });
+          const byInvoice = await directlyBilledQty(tx, 'sales', line.soItemId);
           const problem = receiptQtyProblem({
             requested: Number(line.qty),
             ordered: Number(soLine.qty),
-            alreadyTaken: Number(soLine.deliveredQty) - Number(line.qty),
+            alreadyTaken: Number(soLine.deliveredQty) - Number(line.qty) + byInvoice,
             tolerancePercent: tolerance,
             verb: 'Delivering',
           });
-          if (problem) throw invalid(problem);
+          if (problem)
+            throw invalid(
+              byInvoice > 0
+                ? alreadyCountedMessage('sales', byInvoice, Number(soLine.qty) - (Number(soLine.deliveredQty) - Number(line.qty)) - byInvoice)
+                : problem,
+            );
         }
       }
       // a delivery may cover lines of several orders: refresh every order it touched
@@ -762,14 +787,25 @@ export class SalesDocsService {
         where: { soItemId: l.soItemId, deliveryNote: { status: 'DRAFT' } },
       });
       const sameRequest = taken.get(l.soItemId) ?? 0;
+      const byInvoice = await directlyBilledQty(tx, 'sales', l.soItemId);
       const problem = receiptQtyProblem({
         requested: l.qty,
         ordered: Number(soLine.qty),
-        alreadyTaken: Number(soLine.deliveredQty) + Number(drafts._sum.qty ?? 0) + sameRequest,
+        alreadyTaken:
+          Number(soLine.deliveredQty) + Number(drafts._sum.qty ?? 0) + sameRequest + byInvoice,
         tolerancePercent,
         verb: 'Delivering',
       });
-      if (problem) throw invalid(problem);
+      if (problem)
+        throw invalid(
+          byInvoice > 0
+            ? alreadyCountedMessage(
+                'sales',
+                byInvoice,
+                Number(soLine.qty) - Number(soLine.deliveredQty) - Number(drafts._sum.qty ?? 0) - sameRequest - byInvoice,
+              )
+            : problem,
+        );
       taken.set(l.soItemId, sameRequest + l.qty);
     }
   }
