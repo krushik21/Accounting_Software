@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { KINDS } from '@/features/trade/config';
 import { blankLine, checkLines } from '@/features/trade/forms/LinesEditor';
 import {
+  billingState,
   cancelBlockReason,
   closedLabel,
   hasReturnable,
@@ -207,5 +208,20 @@ describe('returnState', () => {
     expect(returnState(d(l(10, 4)))).toBe('partly');
     expect(returnState(d(l(10, 10), l(5, 2)))).toBe('partly');
     expect(returnState(d(l(10, 10), l(5, 5)))).toBe('returned');
+  });
+});
+
+describe('billingState with returns', () => {
+  const doc = (billed: number, returned: number) =>
+    ({
+      id: 'd',
+      code: 'X',
+      status: 'SUBMITTED',
+      items: [{ id: 'l', qty: 500, billedQty: billed, returnedQty: returned }],
+    }) as never;
+  it('is billed when everything that was kept is billed', () => {
+    expect(billingState(doc(400, 100), true)).toBe('billed');
+    expect(billingState(doc(300, 100), true)).toBe('partly');
+    expect(billingState(doc(0, 100), true)).toBe('none');
   });
 });
