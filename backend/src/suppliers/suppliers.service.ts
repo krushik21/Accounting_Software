@@ -32,6 +32,7 @@ import {
   TDS_CATEGORY_ENTITY,
 } from './suppliers-sync.handler.js';
 import { selectedCompany } from '../common/company-context.js';
+import { checkLowerDeductionCert } from '../common/tax/tax-rules.js';
 
 type Tx = Prisma.TransactionClient;
 
@@ -85,11 +86,11 @@ export class SuppliersService {
       }),
       this.prisma.supplier.count({ where }),
     ]);
-    return { suppliers: items, total, page, pageSize };
+    return { suppliers: items.map(serializeSupplier), total, page, pageSize };
   }
 
   async get(id: string) {
-    return this.requireSupplier(this.prisma, id);
+    return serializeSupplier(await this.requireSupplier(this.prisma, id));
   }
 
   async create(actorId: string, dto: CreateSupplierDto, ctx: RequestContext) {
@@ -112,6 +113,17 @@ export class SuppliersService {
       problems.push({ field: 'udyamNo', issue: 'udyamNo is required when msmeType is not NONE' });
     if (msme === 'NONE' && dto.udyamNo)
       problems.push({ field: 'udyamNo', issue: 'udyamNo is only allowed when msmeType is not NONE' });
+    problems.push(
+      ...checkLowerDeductionCert(
+        {
+          certNo: dto.tdsLowerCertNo ?? null,
+          rate: dto.tdsLowerRate ?? null,
+          validFrom: dto.tdsLowerValidFrom ?? null,
+          validTo: dto.tdsLowerValidTo ?? null,
+        },
+        !!dto.tdsCategoryId,
+      ),
+    );
     if (problems.length) throw invalidDetails('Invalid supplier details', problems);
 
     const created = await this.write(async (tx) => {
@@ -136,6 +148,10 @@ export class SuppliersService {
           reverseCharge: !!dto.reverseCharge,
           msmeType: msme,
           udyamNo: dto.udyamNo ?? null,
+          tdsLowerCertNo: dto.tdsLowerCertNo ?? null,
+          tdsLowerRate: dto.tdsLowerRate ?? null,
+          tdsLowerValidFrom: dto.tdsLowerValidFrom ? new Date(dto.tdsLowerValidFrom) : null,
+          tdsLowerValidTo: dto.tdsLowerValidTo ? new Date(dto.tdsLowerValidTo) : null,
           notes: dto.notes ?? null,
           createdById: actorId,
           addresses: {
@@ -166,7 +182,7 @@ export class SuppliersService {
       });
       if (dto.tdsCategoryId) await this.enqueueTds(tx, company.id, dto.tdsCategoryId, actorId, ctx);
       await this.enqueueSupplier(tx, company.id, supplier.id, actorId, ctx);
-      return this.requireSupplier(tx, supplier.id);
+      return serializeSupplier(await this.requireSupplier(tx, supplier.id));
     }, 'A supplier with this name already exists');
 
     this.logger.log(`SUPPLIER_CREATED id=${created.id} code=${created.code} actor=${actorId} correlationId=${ctx.correlationId ?? '-'}`);
@@ -201,6 +217,15 @@ export class SuppliersService {
         problems.push({ field: 'udyamNo', issue: 'udyamNo is required when msmeType is not NONE' });
       if (msme === 'NONE' && udyamNo)
         problems.push({ field: 'udyamNo', issue: 'udyamNo is only allowed when msmeType is not NONE' });
+      const iso = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
+      const pick = <T,>(v: T | undefined, cur: T) => (v !== undefined ? v : cur);
+      const cert = {
+        certNo: pick(dto.tdsLowerCertNo, cur.tdsLowerCertNo),
+        rate: pick(dto.tdsLowerRate, cur.tdsLowerRate === null ? null : Number(cur.tdsLowerRate)),
+        validFrom: pick(dto.tdsLowerValidFrom, iso(cur.tdsLowerValidFrom)),
+        validTo: pick(dto.tdsLowerValidTo, iso(cur.tdsLowerValidTo)),
+      };
+      problems.push(...checkLowerDeductionCert(cert, !!tdsId));
       if (problems.length) throw invalidDetails('Invalid supplier details', problems);
 
       if (dto.supplierGroupId) await this.requireActiveGroup(tx, dto.supplierGroupId);
@@ -223,12 +248,16 @@ export class SuppliersService {
           ...(dto.reverseCharge !== undefined ? { reverseCharge: dto.reverseCharge } : {}),
           msmeType: msme,
           udyamNo: msme === 'NONE' ? null : udyamNo,
+          tdsLowerCertNo: cert.certNo,
+          tdsLowerRate: cert.rate,
+          tdsLowerValidFrom: cert.validFrom ? new Date(cert.validFrom) : null,
+          tdsLowerValidTo: cert.validTo ? new Date(cert.validTo) : null,
           ...(dto.notes !== undefined ? { notes: dto.notes } : {}),
         },
       });
       if (tdsId) await this.enqueueTds(tx, company.id, tdsId, actorId, ctx);
       await this.enqueueSupplier(tx, company.id, id, actorId, ctx);
-      return this.requireSupplier(tx, id);
+      return serializeSupplier(await this.requireSupplier(tx, id));
     }, 'A supplier with this name already exists');
 
     this.logger.log(`SUPPLIER_UPDATED id=${id} actor=${actorId} correlationId=${ctx.correlationId ?? '-'}`);
@@ -679,4 +708,9 @@ function invalid(field: string, issue: string): AppError {
 
 function invalidDetails(message: string, details: ErrorDetail[]): AppError {
   return new AppError(ErrorCode.VALIDATION_FAILED, message, HttpStatus.BAD_REQUEST, false, details);
+}
+
+/** Decimal columns go out as plain numbers. */
+function serializeSupplier<T extends { tdsLowerRate: Prisma.Decimal | null }>(s: T) {
+  return { ...s, tdsLowerRate: s.tdsLowerRate === null ? null : Number(s.tdsLowerRate) };
 }

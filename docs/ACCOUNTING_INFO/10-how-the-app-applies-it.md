@@ -7,6 +7,8 @@
 | TDS default, no-PAN and switched-off warnings | same file → `decideTds` |
 | MSME 45-day warning | same file → `msmePaymentWarning` |
 | Customer TDS cap (20%) | same file → `customerTdsProblem` |
+| Lower-deduction certificate checks and bill notes | same file → `checkLowerDeductionCert`, `lowerDeductionWarnings` |
+| Customer TCS / customer-deducts-TDS settings and invoice notes | same file → `checkTcsConfig`, `checkCustomerTdsConfig`, `salesPartyTaxWarnings` |
 | GST rate slabs and date rules per HSN | `backend/src/items/item-rules.ts`, `frontend/src/lib/validators/india.ts` |
 | PAN / GSTIN / bank / IFSC checks | `backend/src/companies/gstin.ts`, `backend/src/common/party/party-rules.ts`, frontend `lib/validators/india.ts` |
 | Purchase invoice, debit note, supplier payment | `backend/src/purchase/purchase-accounting.service.ts` |
@@ -19,4 +21,4 @@
 | GSTR-1, GSTR-3B and HSN reports | `backend/src/reports/reports.service.ts` → `gstr1`, `gstr3b`, `hsnSummary`; screen `frontend/src/features/reports` |
 
 ## Known gaps (not built)
-E-invoice and e-way bill; lower-deduction certificate (s.197); MSME-only ageing report (the general ageing report exists); TDS deposit tracking (the TDS report shows what is due, not what was paid); imports from overseas suppliers; TDS base excluding GST check; invoice quantity matching against PO / receipt; cancel and amend of submitted documents (ADR-010).
+E-invoice and e-way bill; lower-deduction certificate rate applied automatically (the certificate is stored and shown as a note); TCS calculation and booking; MSME-only ageing report (the general ageing report exists); TDS deposit tracking (the TDS report shows what is due, not what was paid); imports from overseas suppliers; TDS base excluding GST check; invoice quantity matching against PO / receipt; cancel and amend of submitted documents (ADR-010).

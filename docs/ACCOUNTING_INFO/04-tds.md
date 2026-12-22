@@ -39,7 +39,13 @@ Most trading purchases of goods do **not** need TDS unless 194Q applies. Job wor
 ## Confirm with your CA
 - Which section applies to each supplier type you use (job work, transport, commission).
 - Whether 194Q applies to your company (turnover over ₹10 crore) and the exact rate and limits for this year.
-- Lower-deduction certificates (s.197): not built yet.
+- Lower-deduction certificates (s.197): stored on the supplier, but the app only shows a note (see below).
+- From 1 April 2026 the 194-series moved into section 393 of the Income-tax Act 2025; rates were said to be unchanged. Ask your CA which wording the returns need (CA_QUESTIONS row 18).
+
+## Lower-deduction certificate (s.197)
+**What it is:** a supplier whose real tax is lower than the normal TDS can ask the tax officer for a certificate fixing a lower rate (or nil) for a financial year, up to an amount. The buyer must then deduct at that rate.
+**Why a business cares:** cutting the full rate when a certificate exists takes the supplier's cash for nothing; ignoring an expired certificate under-deducts and the company becomes liable.
+**What the app does:** the supplier form stores certificate number, rate, valid-from and valid-to (all four, and only with a TDS section). When a bill deducts TDS, the response carries a note saying the certificate is in force, expired or not yet started. The app does **not** apply the rate or track the amount limit on the certificate; the TDS amount comes from ERPNext's section rate. **Confirm with your CA** (CA_QUESTIONS rows 22).
 
 ## The TDS report (Reports > TDS)
 **What it is:** one page for the monthly chore. It lists, for a date range, (1) every supplier bill where we held back TDS, grouped by section, with the supplier's PAN, the taxable value, the TDS amount and the **date to deposit by**; and (2) the TDS our customers held back from their payments to us, which is credit we claim later.

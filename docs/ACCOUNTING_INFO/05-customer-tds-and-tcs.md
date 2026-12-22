@@ -12,6 +12,11 @@ Invoice ₹1,00,000, customer deducts ₹1,000 TDS, pays ₹99,000. The ₹1,000
 ## TCS (Tax Collected at Source)
 The reverse: the **seller collects** extra tax from the buyer and deposits it. The old rule for sale of goods above ₹50 lakh (s.206C(1H)) was **removed from 1 April 2025**, so the app does not collect TCS on ordinary sales. TCS still exists for a few items (scrap, minerals, some vehicles); add a customer flag only if you sell those. GST also has an unrelated TCS that **e-commerce platforms** collect; that is the platform's duty.
 
+## Customer settings (new)
+A customer can be marked **"deducts TDS"** with the section (194C, 194Q, 194J, 194H, 194I, 194A or other). The sales invoice then returns a reminder: expect a short payment and enter the TDS on the receipt. The amount is still typed on the receipt, because it is only known when the customer pays.
+
+A customer can also be marked **TCS applicable** with section (206C(1), 206C(1F) or other) and rate. This is for goods such as scrap. **The app only reminds on the invoice; it does not calculate or book TCS** (CA_QUESTIONS row 24). The 0.1% TCS on goods above ₹50 lakh (206C(1H)) stopped on 1 April 2025 and the app does not apply it.
+
 ## Confirm with your CA
 - Whether any of your customers deduct TDS and under which section.
 - Whether you sell any TCS-notified goods.

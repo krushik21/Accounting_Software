@@ -224,6 +224,34 @@ describe.skipIf(!DB)('Suppliers (e2e, real database)', () => {
     expect(list.body.data.sections[0].rates).toHaveLength(1);
   });
 
+  it('stores a lower-deduction certificate (s.197) and rejects incomplete or section-less ones', async () => {
+    await post('/api/tds-sections/import').expect(200);
+    await put('/api/tds-sections/ledger', { tdsPayableLedger: 'TDS Payable - SKT' }).expect(200);
+    const tdsId = (await get('/api/tds-sections').expect(200)).body.data.sections[0].id;
+    const addr = [{ addressType: 'BILLING', line1: '1 Mill Rd', city: 'Surat', stateCode: '24', pincode: '395002', isPrimary: true }];
+    const base = { supplierType: 'COMPANY', supplierGroupId, gstCategory: 'REGISTERED_REGULAR', gstin: '24AAACR5055K1ZD', addresses: addr };
+    const cert = { tdsLowerCertNo: 'LDC-2026/77', tdsLowerRate: 0.5, tdsLowerValidFrom: '2026-04-01', tdsLowerValidTo: '2027-03-31' };
+
+    // certificate without a TDS section -> 400
+    await post('/api/suppliers', { ...base, name: 'Cert No Section', ...cert }).expect(400);
+    // partial certificate -> 400
+    await post('/api/suppliers', { ...base, name: 'Cert Partial', tdsCategoryId: tdsId, tdsLowerCertNo: 'LDC-1' }).expect(400);
+    // dates backwards -> 400
+    await post('/api/suppliers', { ...base, name: 'Cert Backwards', tdsCategoryId: tdsId, ...cert, tdsLowerValidTo: '2026-01-01' }).expect(400);
+
+    const ok = await post('/api/suppliers', { ...base, name: 'Cert Supplier', tdsCategoryId: tdsId, ...cert }).expect(201);
+    expect(ok.body.data).toMatchObject({ tdsLowerCertNo: 'LDC-2026/77', tdsLowerRate: 0.5 });
+    expect(ok.body.data.tdsLowerValidTo.slice(0, 10)).toBe('2027-03-31');
+
+    // removing the TDS section while the certificate stays -> 400
+    await patch(`/api/suppliers/${ok.body.data.id}`, { tdsCategoryId: null }).expect(400);
+    // clearing the whole certificate is fine
+    const cleared = await patch(`/api/suppliers/${ok.body.data.id}`, {
+      tdsLowerCertNo: null, tdsLowerRate: null, tdsLowerValidFrom: null, tdsLowerValidTo: null,
+    }).expect(200);
+    expect(cleared.body.data.tdsLowerCertNo).toBeNull();
+  });
+
   it('creates registered supplier with auto-code, PAN extraction, addresses, contacts, bank account, and syncs (REQ-SUP-002..007)', async () => {
     await post('/api/tds-sections/import').expect(200);
     await put('/api/tds-sections/ledger', { tdsPayableLedger: 'TDS Payable - SKT' }).expect(200);

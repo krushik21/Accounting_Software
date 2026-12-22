@@ -563,6 +563,10 @@ model Supplier {
   reverseCharge     Boolean         @default(false) @map("reverse_charge")
   msmeType          MsmeType        @default(NONE) @map("msme_type")
   udyamNo           String?         @map("udyam_no")
+  tdsLowerCertNo    String?         @map("tds_lower_cert_no") /// s.197 lower-deduction certificate
+  tdsLowerRate      Decimal?        @map("tds_lower_rate") @db.Decimal(5, 2)
+  tdsLowerValidFrom DateTime?       @map("tds_lower_valid_from") @db.Date
+  tdsLowerValidTo   DateTime?       @map("tds_lower_valid_to") @db.Date
   notes             String?
   isUsed            Boolean         @default(false) @map("is_used")
   isActive          Boolean         @default(true) @map("is_active")
@@ -677,6 +681,11 @@ model Customer {
   pan               String?
   paymentTermsId    String?        @map("payment_terms_id") @db.Uuid
   creditLimit       Decimal?       @map("credit_limit") @db.Decimal(14, 2)
+  tcsApplicable     Boolean        @default(false) @map("tcs_applicable") /// we collect TCS from this customer (s.206C)
+  tcsSection        String?        @map("tcs_section")
+  tcsRate           Decimal?       @map("tcs_rate") @db.Decimal(5, 2)
+  deductsTds        Boolean        @default(false) @map("deducts_tds") /// customer deducts TDS from our receipts
+  deductsTdsSection String?        @map("deducts_tds_section")
   notes             String?
   isUsed            Boolean        @default(false) @map("is_used")
   isActive          Boolean        @default(true) @map("is_active")

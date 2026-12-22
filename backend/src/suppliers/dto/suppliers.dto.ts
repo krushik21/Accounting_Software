@@ -8,6 +8,7 @@ import {
   IsEmail,
   IsIn,
   IsInt,
+  IsNumber,
   IsOptional,
   IsString,
   IsUUID,
@@ -34,6 +35,7 @@ export type SupplierTypeParam = (typeof SUPPLIER_TYPES)[number];
 export const MSME_TYPES = ['NONE', 'MICRO', 'SMALL', 'MEDIUM'] as const;
 export type MsmeTypeParam = (typeof MSME_TYPES)[number];
 
+const DATE_ONLY = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
 const UDYAM = /^UDYAM-[A-Z]{2}-[0-9]{2}-[0-9]{7}$/;
 const IFSC = /^[A-Z]{4}0[A-Z0-9]{6}$/;
 
@@ -101,6 +103,29 @@ export class CreateSupplierDto {
   @Matches(UDYAM, { message: 'udyamNo must match UDYAM-XX-00-0000000' })
   udyamNo?: string | null;
 
+  @ApiPropertyOptional({ type: String, nullable: true, example: '1234567A', description: 's.197 lower-deduction certificate number (needs a TDS section; all four certificate fields go together)' })
+  @IsOptional()
+  @Transform(trimUpper)
+  @Matches(/^[0-9A-Z\-/]{3,30}$/, { message: 'tdsLowerCertNo must be 3–30 letters, digits, - or /' })
+  tdsLowerCertNo?: string | null;
+
+  @ApiPropertyOptional({ type: Number, nullable: true, example: 0.5, description: 'Rate on the certificate, percent (0–100)' })
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  @Max(100)
+  tdsLowerRate?: number | null;
+
+  @ApiPropertyOptional({ type: String, nullable: true, example: '2026-04-01' })
+  @IsOptional()
+  @Matches(DATE_ONLY, { message: 'tdsLowerValidFrom must be a date like 2026-04-01' })
+  tdsLowerValidFrom?: string | null;
+
+  @ApiPropertyOptional({ type: String, nullable: true, example: '2027-03-31' })
+  @IsOptional()
+  @Matches(DATE_ONLY, { message: 'tdsLowerValidTo must be a date like 2027-03-31' })
+  tdsLowerValidTo?: string | null;
+
   @ApiPropertyOptional({ type: String, nullable: true })
   @IsOptional()
   @Transform(trim)
@@ -166,6 +191,29 @@ export class UpdateSupplierDto {
   @Transform(trimUpper)
   @Matches(UDYAM, { message: 'udyamNo must match UDYAM-XX-00-0000000' })
   udyamNo?: string | null;
+
+  @ApiPropertyOptional({ type: String, nullable: true, example: '1234567A', description: 's.197 lower-deduction certificate number (needs a TDS section; all four certificate fields go together)' })
+  @IsOptional()
+  @Transform(trimUpper)
+  @Matches(/^[0-9A-Z\-/]{3,30}$/, { message: 'tdsLowerCertNo must be 3–30 letters, digits, - or /' })
+  tdsLowerCertNo?: string | null;
+
+  @ApiPropertyOptional({ type: Number, nullable: true, example: 0.5, description: 'Rate on the certificate, percent (0–100)' })
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  @Max(100)
+  tdsLowerRate?: number | null;
+
+  @ApiPropertyOptional({ type: String, nullable: true, example: '2026-04-01' })
+  @IsOptional()
+  @Matches(DATE_ONLY, { message: 'tdsLowerValidFrom must be a date like 2026-04-01' })
+  tdsLowerValidFrom?: string | null;
+
+  @ApiPropertyOptional({ type: String, nullable: true, example: '2027-03-31' })
+  @IsOptional()
+  @Matches(DATE_ONLY, { message: 'tdsLowerValidTo must be a date like 2027-03-31' })
+  tdsLowerValidTo?: string | null;
 
   @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @Transform(trim) @IsString() @MaxLength(2000) notes?: string | null;
 }

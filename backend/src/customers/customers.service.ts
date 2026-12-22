@@ -31,6 +31,7 @@ import {
   CUSTOMER_UPSERT,
 } from './customers-sync.handler.js';
 import { selectedCompany } from '../common/company-context.js';
+import { checkCustomerTdsConfig, checkTcsConfig } from '../common/tax/tax-rules.js';
 
 type Tx = Prisma.TransactionClient;
 
@@ -103,6 +104,14 @@ export class CustomersService {
       ...addrs.flatMap((a, idx) => checkAddress(a, pan, `addresses[${idx}]`)),
       ...checkContactSet(contacts),
     ];
+    problems.push(
+      ...checkTcsConfig({
+        applicable: !!dto.tcsApplicable,
+        section: dto.tcsSection ?? null,
+        rate: dto.tcsRate ?? null,
+      }),
+      ...checkCustomerTdsConfig(!!dto.deductsTds, dto.deductsTdsSection ?? null),
+    );
     if (problems.length) throw invalidDetails('Invalid customer details', problems);
 
     const created = await this.write(async (tx) => {
@@ -130,6 +139,11 @@ export class CustomersService {
           pan,
           paymentTermsId: dto.paymentTermsId ?? null,
           creditLimit: dto.creditLimit ?? null,
+          tcsApplicable: !!dto.tcsApplicable,
+          tcsSection: dto.tcsSection ?? null,
+          tcsRate: dto.tcsRate ?? null,
+          deductsTds: !!dto.deductsTds,
+          deductsTdsSection: dto.deductsTdsSection ?? null,
           notes: dto.notes ?? null,
           createdById: actorId,
           addresses: {
@@ -183,7 +197,21 @@ export class CustomersService {
       const gstin = dto.gstin !== undefined ? dto.gstin : cur.gstin;
       const rawPan = dto.pan !== undefined ? dto.pan : cur.pan;
       const gstProblems = checkPartyGst(category, gstin, rawPan);
-      if (gstProblems.length) throw invalidDetails('Invalid customer details', gstProblems);
+      const tcs = {
+        applicable: dto.tcsApplicable ?? cur.tcsApplicable,
+        section: dto.tcsSection !== undefined ? dto.tcsSection : cur.tcsSection,
+        rate: dto.tcsRate !== undefined ? dto.tcsRate : cur.tcsRate === null ? null : Number(cur.tcsRate),
+      };
+      const deducts = {
+        flag: dto.deductsTds ?? cur.deductsTds,
+        section: dto.deductsTdsSection !== undefined ? dto.deductsTdsSection : cur.deductsTdsSection,
+      };
+      const taxProblems = [
+        ...gstProblems,
+        ...checkTcsConfig(tcs),
+        ...checkCustomerTdsConfig(deducts.flag, deducts.section),
+      ];
+      if (taxProblems.length) throw invalidDetails('Invalid customer details', taxProblems);
       const pan = partyPan(gstin, rawPan);
 
       if (dto.customerGroupId) await this.requireActiveList(tx, dto.customerGroupId, 'CUSTOMER_GROUP', 'Customer group');
@@ -202,6 +230,11 @@ export class CustomersService {
           pan,
           ...(dto.paymentTermsId !== undefined ? { paymentTermsId: dto.paymentTermsId } : {}),
           ...(dto.creditLimit !== undefined ? { creditLimit: dto.creditLimit } : {}),
+          tcsApplicable: tcs.applicable,
+          tcsSection: tcs.applicable ? tcs.section : null,
+          tcsRate: tcs.applicable ? tcs.rate : null,
+          deductsTds: deducts.flag,
+          deductsTdsSection: deducts.flag ? deducts.section : null,
           ...(dto.notes !== undefined ? { notes: dto.notes } : {}),
           syncStatus: 'PENDING',
           syncError: null,
@@ -585,8 +618,12 @@ export class CustomersService {
   }
 }
 
-function serializeCustomer<T extends { creditLimit: Prisma.Decimal | null }>(c: T) {
-  return { ...c, creditLimit: c.creditLimit === null ? null : Number(c.creditLimit) };
+function serializeCustomer<T extends { creditLimit: Prisma.Decimal | null; tcsRate: Prisma.Decimal | null }>(c: T) {
+  return {
+    ...c,
+    creditLimit: c.creditLimit === null ? null : Number(c.creditLimit),
+    tcsRate: c.tcsRate === null ? null : Number(c.tcsRate),
+  };
 }
 
 function notFound(what: string): AppError {

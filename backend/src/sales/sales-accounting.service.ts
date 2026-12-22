@@ -1,4 +1,4 @@
-import { customerTdsProblem, decideSalesGst } from '../common/tax/tax-rules.js';
+import { customerTdsProblem, decideSalesGst, salesPartyTaxWarnings } from '../common/tax/tax-rules.js';
 import { assertNotBefore } from '../common/date-order.js';
 import type { FixPaymentDetailsDto } from '../common/dto/payment-details.dto.js';
 import { pageWhere, pageWindow, type DocPage, type DocPageQuery } from '../common/doc-page.js';
@@ -110,6 +110,8 @@ export class SalesAccountingService {
 
   async createInvoice(actorId: string, dto: CreateSalesInvoiceDto, ctx: RequestContext) {
     const co = await this.readyCompany();
+    /** Non-blocking tax notes returned with the invoice (customer TCS / TDS settings). */
+    const warnings: string[] = [];
     const created = await this.prisma.$transaction(async (tx) => {
       const cust = await tx.customer.findUnique({
         where: { id: dto.customerId },
@@ -117,6 +119,15 @@ export class SalesAccountingService {
       });
       if (!cust) throw notFound('Customer');
       if (!cust.isActive) throw conflict(`Customer "${cust.name}" is disabled`);
+      warnings.push(
+        ...salesPartyTaxWarnings({
+          tcsApplicable: cust.tcsApplicable,
+          tcsSection: cust.tcsSection,
+          tcsRate: cust.tcsRate === null ? null : Number(cust.tcsRate),
+          deductsTds: cust.deductsTds,
+          deductsTdsSection: cust.deductsTdsSection,
+        }),
+      );
 
       const settings = await tx.companySettings.findUnique({ where: { companyId: co.id } });
       if (
@@ -310,7 +321,7 @@ export class SalesAccountingService {
           },
           include: SI_INCLUDE,
         });
-        return serSi(synced);
+        return { ...serSi(synced), warnings };
       } catch (e) {
         // No draft is kept without accounting's numbers: remove it and let the user try again.
         await this.releaseBilledQty(full.id);

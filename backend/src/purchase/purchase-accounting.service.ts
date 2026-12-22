@@ -1,6 +1,7 @@
 import {
   decidePurchaseGst,
   decideTds,
+  lowerDeductionWarnings,
   msmePaymentWarning,
   payableToSupplier,
 } from '../common/tax/tax-rules.js';
@@ -254,6 +255,19 @@ export class PurchaseAccountingService {
         supplierPan: sup.pan,
       });
       warnings.push(...tds.warnings);
+      if (tds.apply && sup.tdsLowerCertNo) {
+        warnings.push(
+          ...lowerDeductionWarnings(
+            {
+              certNo: sup.tdsLowerCertNo,
+              rate: sup.tdsLowerRate === null ? null : Number(sup.tdsLowerRate),
+              validFrom: sup.tdsLowerValidFrom?.toISOString().slice(0, 10) ?? null,
+              validTo: sup.tdsLowerValidTo?.toISOString().slice(0, 10) ?? null,
+            },
+            dto.postingDate,
+          ),
+        );
+      }
       const applyTds = tds.apply;
       const tdsCategoryId = applyTds ? (dto.tdsCategoryId ?? sup.tdsCategoryId ?? null) : null;
       if (applyTds && !tdsCategoryId) {
