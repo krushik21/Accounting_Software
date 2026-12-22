@@ -24,10 +24,9 @@ invoices with no stock entry (read only)? (3) Always on, or a company setting? R
 
 ## 2. Other findings from the sales/purchase audit (2026-12-22), not decided
 
-- Return should give quantity back to the order line (order shows "received 80", replacement can be received).
-  Recommended yes; billing unaffected. ERPNext behaviour is from memory, not verified.
+- Return giving quantity back to the order line: owner decided to LEAVE AS IS (debit/credit note covers the money). Possible later: optional
+  "supplier/we will replace" tick on the return form that reopens the order quantity.
 - Debit/credit note larger than what is owed vanishes (`max(0, ...)`): keep an unused **credit balance** on the party.
 - Credit limit: count other drafts, recheck on submit, lock per customer.
-- Warn on a return of billed goods that a debit/credit note is also needed.
 - Payments against an invoice whose accounting sync failed; two draft returns passing at save; no advance payments;
   lot number enforced only in the form; no date-order checks found; receipt rate vs order rate; pick-lists load whole lists.

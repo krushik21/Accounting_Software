@@ -12,3 +12,4 @@
 | 2026-12-18 | General ledger can be limited to one customer or supplier (no rule changed) |
 | 2026-12-21 | Ageing report and TDS report added to Reports. The TDS deposit date for March is now 30 April, as the notes always said (the code used the 7th); CA_QUESTIONS row 16 |
 | 2026-12-22 | Billing counts on the receipt/delivery and on its order together (no double billing); a billed order cannot be cancelled; bill form combines ticked orders and receipts and warns on a changed rate. No tax rule changed |
+| 2026-12-22 | Sales invoice limit is delivered minus returned; purchase bill defaults to the kept quantity with a note above it; return form warns when the document is already billed. CA question 25 added |

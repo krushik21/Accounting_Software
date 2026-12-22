@@ -111,15 +111,15 @@ export function DocList({ kind }: { kind: DocKind }) {
           {(kind.key === 'order' || kind.key === 'movement') &&
           isLive(row.original) &&
           row.original.status !== 'DRAFT' &&
-          billingState(row.original) !== 'none' ? (
+          billingState(row.original, kind.side === 'sales') !== 'none' ? (
             <span
               className={`rounded-full border px-2 py-0.5 text-xs font-medium whitespace-nowrap ${
-                billingState(row.original) === 'billed'
+                billingState(row.original, kind.side === 'sales') === 'billed'
                   ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
                   : 'border-amber-200 bg-amber-50 text-amber-700'
               }`}
             >
-              {billingState(row.original) === 'billed' ? 'Billed' : 'Partly billed'}
+              {billingState(row.original, kind.side === 'sales') === 'billed' ? 'Billed' : 'Partly billed'}
             </span>
           ) : null}
         </div>

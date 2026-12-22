@@ -16,7 +16,7 @@ import { toast } from '@/lib/toast';
 import { ApiClientError } from '@/services/api/api-error';
 import { KINDS, type DocKind } from '../config';
 import { useCreateDoc } from '../hooks';
-import { docDate, hasUnbilled, isLive, num, pendingQty, todayIso } from '../lib';
+import { billableQty, docDate, hasUnbilled, isLive, num, pendingQty, todayIso } from '../lib';
 import { stockOf, useLookups, useSourceDocs, useStockBalance } from '../lookups';
 import type { DocLine, TradeDoc } from '../types';
 import {
@@ -147,7 +147,7 @@ export function BasicDocForm({
         (m) =>
           Boolean(f.partyId) &&
           isLive(m) &&
-          hasUnbilled(m) &&
+          hasUnbilled(m, !purchase) &&
           (!f.partyId || (m.supplier ?? m.customer)?.id === f.partyId),
       ),
     [moves.data, f.partyId],
@@ -161,7 +161,10 @@ export function BasicDocForm({
       .map((l): FormLine => {
         // an order line is "pending" for a receipt by what was received; for a bill, by what was billed
         const pend =
-          srcKey === 'order' ? pendingQty(l, isInvoice ? billed : done) : pendingQty(l, billed);
+          srcKey === 'order'
+            ? pendingQty(l, isInvoice ? billed : done)
+            : // a sales invoice cannot take goods the customer sent back; a purchase bill may (the supplier's paper decides)
+              billableQty(l, !purchase);
         const links: Record<string, string> = {};
         if (srcKey === 'order') links[purchase ? 'poItemId' : 'soItemId'] = l.id;
         else {
@@ -174,6 +177,10 @@ export function BasicDocForm({
         // A bill / invoice line copied from a receipt / delivery is also counted on its order line,
         // so it cannot take more than the order has left.
         let max = pend;
+        // Purchase: the form starts at what was kept (received - returned - billed), but allows up to
+        // what was received, because the supplier's own bill may still show the full quantity.
+        const kept = srcKey === 'move' ? billableQty(l, true) : pend;
+        const soft = purchase && srcKey === 'move' && kept < pend ? kept : undefined;
         const orderLineId = links[purchase ? 'poItemId' : 'soItemId'];
         if (srcKey === 'move' && isInvoice && orderLineId) {
           const orderLine = (orders.data ?? [])
@@ -185,9 +192,10 @@ export function BasicDocForm({
           key: newKey(),
           itemId: l.itemId,
           uomId: l.uomId,
-          qty: max > 0 ? String(max) : '',
+          qty: (soft ?? max) > 0 ? String(Math.min(soft ?? max, max)) : '',
           rate: l.rate != null ? String(l.rate) : '',
           srcRate: l.rate != null ? String(l.rate) : undefined,
+          soft,
           lotNumber: l.lotNumber ?? '',
           links,
           max,

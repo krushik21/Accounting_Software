@@ -59,6 +59,8 @@ export interface FormLine {
   links: Record<string, string>;
   /** Most that can still be entered, when copied from a source line. */
   max?: number;
+  /** Purchase bill: what was kept after returns; entering more shows a note (the supplier's bill decides). */
+  soft?: number;
   /** The rate on the order / receipt / delivery line this was copied from. */
   srcRate?: string;
   error?: string;
@@ -199,6 +201,13 @@ export function LinesEditor({
             Number(l.rate) !== Number(l.srcRate) ? (
               <p className="mt-1 text-xs text-amber-700">
                 Rate is {l.rate} but the order / receipt said {l.srcRate}. Check it is intended.
+              </p>
+            ) : null}
+            {!l.error && l.soft != null && Number(l.qty) > l.soft ? (
+              <p className="mt-1 text-xs text-amber-700">
+                {Math.round(((l.max ?? 0) - l.soft) * 1000) / 1000} were already returned. Enter
+                more than {l.soft} only if the supplier&apos;s bill says so, then raise a debit
+                note.
               </p>
             ) : null}
             {l.error ? <p className="mt-1 text-xs text-red-600">{l.error}</p> : null}

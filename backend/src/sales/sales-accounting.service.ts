@@ -1052,8 +1052,9 @@ export class SalesAccountingService {
         });
         const problem = billQtyProblem({
           requested: l.qty,
-          // Billed against what was delivered; goods sent back are settled by a credit note.
-          available: Number(row.qty),
+          // Invoiced against what was delivered and kept: goods the customer already sent back cannot
+          // be invoiced (once invoiced, a return is settled by a credit note).
+          available: Math.max(0, Number(row.qty) - Number(row.returnedQty)),
           alreadyBilled: Number(after.billedQty) - l.qty,
           tolerancePercent,
           basis: 'delivered',

@@ -323,19 +323,6 @@ describe.skipIf(!DB)('Sales (e2e, real database)', () => {
     }).expect(409);
     expect(badDln.body.error.message).toMatch(/Not enough stock of .* in .*: 50 available, 60 needed/);
 
-    // 3. Sales Return (adds stock back 50 -> 55)
-    const sret = await post('/api/sales-returns', {
-      deliveryNoteId: dlnId,
-      returnDate: '2026-12-16',
-      reason: 'Shade issue',
-      items: [{ dlnItemId, qty: 5 }],
-    }).expect(201);
-    expect(sret.body.data.code).toBe('SRET-0001');
-    await post(`/api/sales-returns/${sret.body.data.id}/submit`).expect(200);
-
-    const stock2 = await get(`/api/stock/balance?itemId=${itemId}&warehouseId=${warehouseId}`).expect(200);
-    expect(stock2.body.data[0].qty).toBe(55);
-
     // 4. Sales Invoice (Draft-in-ERPNext + Submit + Credit Limit)
     const si = await post('/api/sales-invoices', {
       customerId,
@@ -350,6 +337,21 @@ describe.skipIf(!DB)('Sales (e2e, real database)', () => {
     expect(si.body.data.syncStatus).toBe('SUCCESS');
     expect(si.body.data.totalAmount).toBe(21000);
     const siId = si.body.data.id;
+
+    // (A return after the invoice leaves the invoice as it was; a credit note settles the money.)
+    // 3. Sales Return (adds stock back 50 -> 55)
+    const sret = await post('/api/sales-returns', {
+      deliveryNoteId: dlnId,
+      returnDate: '2026-12-16',
+      reason: 'Shade issue',
+      items: [{ dlnItemId, qty: 5 }],
+    }).expect(201);
+    expect(sret.body.data.code).toBe('SRET-0001');
+    await post(`/api/sales-returns/${sret.body.data.id}/submit`).expect(200);
+
+    const stock2 = await get(`/api/stock/balance?itemId=${itemId}&warehouseId=${warehouseId}`).expect(200);
+    expect(stock2.body.data[0].qty).toBe(55);
+
     const siItemId = si.body.data.items[0].id;
 
     await post(`/api/sales-invoices/${siId}/submit`).expect(200);
@@ -757,5 +759,31 @@ describe.skipIf(!DB)('Sales (e2e, real database)', () => {
     await remove(viaDelivery.body.data.id).expect(200);
     await invoice([{ itemId, dlnItemId, uomId, qty: 6, rate: 400 }]).expect(201);
     await remove(viaOrder.body.data.id).expect(200);
+  });
+
+  it('does not invoice goods the customer already sent back (net of returns)', async () => {
+    const so = await post('/api/sales-orders', {
+      customerId, orderDate: '2026-12-16', items: [{ itemId, uomId, qty: 10, rate: 400 }],
+    }).expect(201);
+    const soId = so.body.data.id as string;
+    const soItemId = so.body.data.items[0].id as string;
+    await post(`/api/sales-orders/${soId}/submit`).expect(200);
+    const dln = await post('/api/delivery-notes', {
+      customerId, salesOrderId: soId, warehouseId, deliveryDate: '2026-12-16',
+      items: [{ itemId, soItemId, uomId, qty: 10, rate: 400 }],
+    }).expect(201);
+    const dlnItemId = dln.body.data.items[0].id as string;
+    await post(`/api/delivery-notes/${dln.body.data.id}/submit`).expect(200);
+    const sret = await post('/api/sales-returns', {
+      deliveryNoteId: dln.body.data.id, returnDate: '2026-12-16', items: [{ dlnItemId, qty: 4 }],
+    }).expect(201);
+    await post(`/api/sales-returns/${sret.body.data.id}/submit`).expect(200);
+    const invoice = (qty: number) =>
+      post('/api/sales-invoices', {
+        customerId, postingDate: '2026-12-16', items: [{ itemId, dlnItemId, uomId, qty, rate: 400 }],
+      });
+    // 10 delivered, 4 returned before invoicing: only 6 can be invoiced.
+    await invoice(7).expect(400);
+    await invoice(6).expect(201);
   });
 });

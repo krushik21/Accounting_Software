@@ -12,7 +12,7 @@ import { scrollToFirstProblem } from '@/lib/form-errors';
 import { ApiClientError } from '@/services/api/api-error';
 import type { DocKind } from '../config';
 import { useCreateDoc } from '../hooks';
-import { isLive, isPositiveQty, partyOf, pendingQty, todayIso } from '../lib';
+import { isLive, isPositiveQty, num, partyOf, pendingQty, todayIso } from '../lib';
 import { useSourceDocs } from '../lookups';
 import type { DocLine } from '../types';
 
@@ -152,6 +152,13 @@ export function SourceDocForm({
                 />
               </FormField>
             </div>
+            {isReturn && source && lines.some((l) => num(l.billedQty) > 0) ? (
+              <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+                {source.code} is already {purchase ? 'billed' : 'invoiced'}. This return changes
+                stock only; also raise a {purchase ? 'debit' : 'credit'} note so the amount{' '}
+                {purchase ? 'you owe' : 'the customer owes'} is corrected.
+              </p>
+            ) : null}
             <FormField label="Reason" htmlFor="reason">
               <Textarea
                 id="reason"
