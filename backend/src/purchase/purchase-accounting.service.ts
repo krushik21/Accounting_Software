@@ -40,6 +40,7 @@ import {
 import { selectedCompany } from '../common/company-context.js';
 import { reverseStock } from '../common/stock-reversal.js';
 import { lockStock } from '../common/stock-lock.js';
+import { directStockLines, postInvoiceStock, requireInvoiceWarehouse } from '../common/invoice-stock.js';
 
 type Tx = Prisma.TransactionClient;
 
@@ -235,8 +236,12 @@ export class PurchaseAccountingService {
           igstAmount,
           // s.17(5): credit is blocked when the item master says so, unless the user overrides on the bill.
           itcEligible: l.itcEligible ?? !item.itcBlocked,
+          lotNumber: l.prItemId ? null : (l.lotNumber ?? null),
         });
       }
+      // Goods with no receipt behind them: this bill puts them into stock, so it needs a warehouse.
+      const direct = await directStockLines(tx, lines, (x) => Boolean(x.prItemId));
+      if (direct.length) await requireInvoiceWarehouse(tx, dto.warehouseId);
       await this.reserveBilledQty(tx, lines, Number(settings?.billQtyTolerancePercent ?? 0));
       if (lines.some((x) => !x.itcEligible && x.cgstAmount + x.sgstAmount + x.igstAmount > 0)) {
         warnings.push(
@@ -292,6 +297,7 @@ export class PurchaseAccountingService {
           supplierId: dto.supplierId,
           purchaseOrderId: dto.purchaseOrderId ?? null,
           purchaseReceiptId: dto.purchaseReceiptId ?? null,
+          warehouseId: direct.length ? (dto.warehouseId ?? null) : null,
           billNo: dto.billNo,
           billDate: new Date(dto.billDate),
           postingDate,
@@ -464,6 +470,7 @@ export class PurchaseAccountingService {
       for (const l of inv.items) {
         await tx.item.update({ where: { id: l.itemId }, data: { isUsed: true } });
       }
+      await this.putDirectGoodsIn(tx, inv);
       const res = await tx.purchaseInvoice.update({
         where: { id },
         data: { status: 'SUBMITTED', syncStatus: 'PENDING', syncError: null },
@@ -475,6 +482,76 @@ export class PurchaseAccountingService {
     this.worker.nudge();
     this.logger.log(`PI_SUBMITTED id=${updated.id} code=${updated.code}`);
     return serPi(updated);
+  }
+
+  /** Submitted supplier documents made before stock moved on a direct document: goods lines with no prItemId and no stock entry. */
+  async listBillsWithoutStock() {
+    const rows = await this.prisma.purchaseInvoice.findMany({
+      where: { status: 'SUBMITTED', items: { some: { prItemId: null } } },
+      include: {
+        items: { include: { item: { select: { itemCode: true, itemName: true, itemType: true } }, uom: { select: { name: true } } } },
+        supplier: { select: { name: true } },
+      },
+      orderBy: { postingDate: 'desc' },
+    });
+    if (!rows.length) return [];
+    const done = await this.prisma.stockLedgerEntry.findMany({
+      where: { voucherType: 'PURCHASE_INVOICE', voucherId: { in: rows.map((r) => r.id) } },
+      select: { voucherId: true },
+    });
+    const has = new Set(done.map((d) => d.voucherId));
+    return rows
+      .filter((r) => !has.has(r.id))
+      .map((r) => ({
+        id: r.id,
+        code: r.code,
+        postingDate: r.postingDate,
+        party: r.supplier.name,
+        lines: r.items
+          .filter((l) => !l.prItemId && l.item.itemType === 'GOODS')
+          .map((l) => ({ itemCode: l.item.itemCode, itemName: l.item.itemName, qty: Number(l.qty), uom: l.uom.name })),
+      }))
+      .filter((r) => r.lines.length > 0);
+  }
+
+  /** For an older document: records its goods in stock now, in the warehouse the owner picks. */
+  async addStockToBill(id: string, warehouseId: string) {
+    await this.prisma.$transaction(async (tx) => {
+      const inv = await tx.purchaseInvoice.findUnique({ where: { id }, include: { items: true } });
+      if (!inv) throw notFound('Purchase invoice');
+      if (inv.status !== 'SUBMITTED') throw conflict('Only a submitted document can be added to stock');
+      const done = await tx.stockLedgerEntry.count({ where: { voucherType: 'PURCHASE_INVOICE', voucherId: id } });
+      if (done > 0) throw conflict('Its stock was already recorded');
+      await requireInvoiceWarehouse(tx, warehouseId);
+      const updated = await tx.purchaseInvoice.update({
+        where: { id },
+        data: { warehouseId },
+        include: { items: true },
+      });
+      await this.putDirectGoodsIn(tx, updated);
+    });
+    return this.getInvoice(id);
+  }
+
+  /** A submitted bill puts the goods of its no-receipt lines into stock (once). */
+  private async putDirectGoodsIn(
+    tx: Tx,
+    inv: Prisma.PurchaseInvoiceGetPayload<{ include: { items: true } }>,
+  ) {
+    const direct = await directStockLines(tx, inv.items, (x) => Boolean(x.prItemId));
+    if (!direct.length) return;
+    const wh = await requireInvoiceWarehouse(tx, inv.warehouseId);
+    const settings = await tx.companySettings.findUnique({ where: { companyId: inv.companyId } });
+    await postInvoiceStock(tx, {
+      companyId: inv.companyId,
+      voucherType: 'PURCHASE_INVOICE',
+      voucherId: inv.id,
+      warehouseId: wh.id,
+      postingDate: inv.postingDate,
+      direction: 1,
+      lines: direct,
+      negativeStockAllowed: Boolean(settings?.negativeStockAllowed),
+    });
   }
 
   async retryInvoiceSync(id: string) {
@@ -1175,6 +1252,11 @@ export class PurchaseAccountingService {
       }
       // Give the quantity back to the receipt/delivery (or order) lines it was billed against.
       for (const l of inv.items) await this.giveBackBilledQty(tx, l);
+      if (inv.status === 'SUBMITTED') {
+        // Goods this bill put into stock leave again (refused if they were already sold or sent back).
+        const settings = await tx.companySettings.findUnique({ where: { companyId: inv.companyId } });
+        await reverseStock(tx, 'PURCHASE_INVOICE', inv.id, Boolean(settings?.negativeStockAllowed));
+      }
       const res = await tx.purchaseInvoice.update({
         where: { id },
         data: {

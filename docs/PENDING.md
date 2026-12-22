@@ -6,7 +6,7 @@ Newest first. Move an item out when it is built and merged.
 
 1. **Edit a draft** (orders, receipts, returns, bills, invoices, notes). Today a draft can only be submitted or deleted. Needs an update call per
    document type on the backend (drafts only, same checks as save) and an Edit button on draft rows. Drafts already sent to accounting need care.
-2. **Direct bill / invoice moves stock** (see section 1). Owner answers still needed: warehouse required? list old documents with no stock entry? always on?
+2. ~~Direct bill / invoice moves stock~~ — built 2026-12-22 (section 1). Still open: receiving the same order again after a direct bill.
 3. **Per-company HSN/SAC list.** Today one shared list for all companies (ADR-018). Decide: keep shared (recommended) or per company.
 4. **Create the company's ERPNext site automatically** (Option A: operations run `bench new-site` and make the key; Option B: a provisioning helper on the ERPNext host).
    Also: second "connection" page after create, with a "Waiting for ERPNext connection" state, a "Finish setup" action in the picker and a progress screen that
@@ -33,25 +33,25 @@ secondary sources only, unconfirmed) and TDS on advances (already an open gap in
 
 **Owner to answer.** Does the business take advances from customers or pay advances to suppliers, and how often?
 
-## 1. Direct bill / invoice moves stock (discussed 2026-12-22, waiting for owner's answers)
+## 1. Direct bill / invoice moves stock (built 2026-12-22)
 
 **Problem.** Stock lives only in our app (ADR-017); ERPNext gets invoices with `update_stock: 0`. A purchase bill
-or sales invoice with no receipt / delivery behind it moves no stock.
+or sales invoice with no receipt / delivery behind it moved no stock.
 
-**Plan.** Stock still moves only through a receipt or delivery note; a direct bill/invoice gets one made for it.
-- A line is "direct" when: stock item, no order, no receipt/delivery. Lines from an order or receipt are untouched.
-- Form: a required **Warehouse** field appears once there is a direct stock line (lot number for lot-tracked items;
-  invoices show stock and block when short). Service-only documents never show it.
-- Draft: saves only the bill/invoice, no stock moves.
-- Submit (one transaction): create + submit the receipt/delivery for the direct lines, link each bill line to it
-  (so billed-quantity counting works), fail everything with a plain message if anything fails (e.g. not enough stock).
-- Cancel: cancelling the bill/invoice cancels the auto document and takes stock back; blocked, with a plain message,
-  if the goods were already sold or returned. The auto document is labelled "Created from PINV-xxxx".
-- Not done: billing an order not yet received adds no stock (the later real receipt does); ERPNext stock unchanged;
-  old bills untouched.
+**Owner's answers (2026-12-22).** Warehouse required: yes. List old documents with no stock entry: yes. Always on: yes.
 
-**Owner to answer.** (1) OK that a direct bill/invoice cannot be submitted without a warehouse? (2) List old bills/
-invoices with no stock entry (read only)? (3) Always on, or a company setting? Recommendation: always on.
+**What was built.** No receipt or delivery note is made behind the scenes: the bill / invoice writes its own stock lines.
+- A line is "direct" when it is a goods item (not a service) and has no receipt (bill) / no delivery (invoice) behind it. A line made from
+  a receipt / delivery moves nothing here, because that document already did.
+- Form: a required **Warehouse** field appears once there is a direct goods line (a lot number for lot-tracked items). Saving without it is refused.
+- Draft moves nothing. **Submit** puts the goods in (bill) / takes them out (invoice, refused when stock is short unless negative stock is allowed).
+- **Cancel** reverses the stock (refused, with a plain message, if the goods were already sold or sent back).
+- **Older documents:** Inventory shows a yellow card listing submitted bills / invoices with direct goods and no stock entry. For each one you pick a
+  warehouse and press "Add to stock" / "Take out of stock" (once per document).
+- ERPNext is unchanged (it still does no inventory work).
+
+**Known gap.** A bill made straight from a purchase order (no receipt) adds the stock. If the goods are then also received against the same
+order, they are counted twice. The form warns "Do not also receive them". A block on receiving an already-billed order line is not built.
 
 ## 2. Other findings from the sales/purchase audit (2026-12-22), not decided
 

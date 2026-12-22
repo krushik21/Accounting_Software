@@ -77,6 +77,14 @@ export function BasicDocForm({
   const orders = useSourceDocs(side, 'order', !isOrder && Boolean(f.partyId), f.partyId);
   const moves = useSourceDocs(side, 'movement', isInvoice && Boolean(f.partyId), f.partyId);
   const warehouseName = lk.warehouses.find((w) => w.id === f.warehouseId)?.name ?? '';
+  // A bill / invoice line with no receipt / delivery behind it moves the stock itself (goods only).
+  const isDirectGoods = (l: FormLine) =>
+    isInvoice &&
+    Boolean(l.itemId) &&
+    lk.items.find((i) => i.id === l.itemId)?.itemType === 'GOODS' &&
+    !l.links.prItemId &&
+    !l.links.dlnItemId;
+  const hasDirectGoods = lines.some(isDirectGoods);
   const stockHint: StockHint | undefined = showStock
     ? {
         strict: isMove && !lk.settings?.negativeStockAllowed,
@@ -260,7 +268,7 @@ export function BasicDocForm({
     const errors: Record<string, string> = {};
     if (!f.partyId) errors.partyId = `Select a ${partyLabel.toLowerCase()}`;
     if (!f.date) errors.date = 'Enter the date';
-    if (isMove && !f.warehouseId) errors.warehouseId = 'Select the warehouse';
+    if ((isMove || hasDirectGoods) && !f.warehouseId) errors.warehouseId = 'Select the warehouse';
     if (purchase && isInvoice) {
       if (!f.billNo.trim()) errors.billNo = "Enter the supplier's bill number";
       if (!f.billDate) errors.billDate = 'Enter the bill date';
@@ -284,7 +292,8 @@ export function BasicDocForm({
     }
     const chk = checkLines(lines, {
       needRate: true,
-      needLot: (id) => Boolean(isMove && lk.items.find((i) => i.id === id)?.trackLots),
+      needLot: (id, l) =>
+        Boolean((isMove || isDirectGoods(l)) && lk.items.find((i) => i.id === id)?.trackLots),
       maxStock: stockHint?.strict
         ? (l) => ({ have: stockHint.available(l), where: stockHint.where })
         : undefined,
@@ -303,7 +312,9 @@ export function BasicDocForm({
       qty: Number(l.qty),
       rate: Number(l.rate),
       ...(isMove || isInvoice ? l.links : {}),
-      ...(isMove && l.lotNumber.trim() ? { lotNumber: l.lotNumber.trim() } : {}),
+      ...((isMove || isDirectGoods(l)) && l.lotNumber.trim()
+        ? { lotNumber: l.lotNumber.trim() }
+        : {}),
     }));
     const orderKey = purchase ? 'purchaseOrderId' : 'salesOrderId';
     const moveKey = purchase ? 'purchaseReceiptId' : 'deliveryNoteId';
@@ -326,6 +337,7 @@ export function BasicDocForm({
       Object.assign(body, {
         postingDate: f.date,
         paymentTermsId: f.termsId || undefined,
+        warehouseId: hasDirectGoods ? f.warehouseId : undefined,
         [orderKey]: f.orderIds.length === 1 && !f.moveIds.length ? f.orderIds[0] : undefined,
         // the header link names one document; with several, every line still points at its own receipt line
         [moveKey]: f.moveIds.length === 1 ? f.moveIds[0] : undefined,
@@ -413,6 +425,33 @@ export function BasicDocForm({
 
               {isMove ? (
                 <FormField label="Warehouse" htmlFor="warehouseId" required error={err.warehouseId}>
+                  <Select
+                    id="warehouseId"
+                    value={f.warehouseId}
+                    onChange={(e) => set('warehouseId', e.target.value)}
+                  >
+                    <option value="">Select warehouse</option>
+                    {lk.warehouses.map((w) => (
+                      <option key={w.id} value={w.id}>
+                        {w.name}
+                      </option>
+                    ))}
+                  </Select>
+                </FormField>
+              ) : null}
+
+              {isInvoice && hasDirectGoods ? (
+                <FormField
+                  label="Warehouse"
+                  htmlFor="warehouseId"
+                  required
+                  error={err.warehouseId}
+                  description={
+                    purchase
+                      ? 'Some goods have no receipt, so this bill adds them to stock in this warehouse. Do not also receive them.'
+                      : 'Some goods have no delivery note, so this invoice takes them out of stock from this warehouse. Do not also deliver them.'
+                  }
+                >
                   <Select
                     id="warehouseId"
                     value={f.warehouseId}
@@ -616,7 +655,7 @@ export function BasicDocForm({
                 items={lk.items}
                 uoms={lk.uoms}
                 side={side}
-                showLot={isMove}
+                showLot={isMove || isInvoice}
                 lockedItems={copied}
                 stock={stockHint}
               />

@@ -166,12 +166,28 @@ export class SalesInvoiceLineDto extends SalesLineDto {
   @IsOptional()
   @IsUUID('4')
   dlnItemId?: string | null;
+
+  @ApiPropertyOptional({ type: String, nullable: true, example: 'LOT-001', description: 'Only for a line with no receipt / delivery: the lot that goes into / out of stock' })
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @MaxLength(80)
+  lotNumber?: string | null;
 }
 
 export class CreateSalesInvoiceDto {
   @ApiProperty()
   @IsUUID('4')
   customerId!: string;
+
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description: 'Required when some goods lines have no receipt / delivery note: the document moves their stock itself',
+  })
+  @IsOptional()
+  @IsUUID('4')
+  warehouseId?: string | null;
 
   @ApiPropertyOptional({ type: String, nullable: true })
   @IsOptional()
@@ -332,4 +348,11 @@ export class CreateCustomerPaymentDto {
   @ValidateNested({ each: true })
   @Type(() => CustomerPaymentAllocationLineDto)
   allocations!: CustomerPaymentAllocationLineDto[];
+}
+
+
+export class PostInvoiceStockDto {
+  @ApiProperty({ description: 'The warehouse the goods went into / came out of' })
+  @IsUUID('4')
+  warehouseId!: string;
 }
