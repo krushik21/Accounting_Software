@@ -630,9 +630,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@nestjs/common@npm:^12.6.3":
-  version: 12.6.3
-  resolution: "@nestjs/common@npm:12.6.3"
+"@nestjs/common@npm:^12.7.3":
+  version: 12.7.3
+  resolution: "@nestjs/common@npm:12.7.3"
   dependencies:
     "@standard-schema/spec": "npm:1.1.0"
     file-type: "npm:22.3.0"
@@ -650,7 +650,7 @@ __metadata:
       optional: true
     class-validator:
       optional: true
-  checksum: 10c0/a114e0b63ff337b70c9492acb00acb585445c905d9b08320f5e71a53f43d865f852e02304ce54598df63ffa046d16adce117839641a7e9ef3805eb14e25d119c
+  checksum: 10c0/49fab1d283bef7b658922a27ad855639b8d135f94a0cf8d6f08b4fcaa393359da0db39067f3158383d9f85a796d081a1cfacc64ac4b309e909050fa2b7c1849c
   languageName: node
   linkType: hard
 
@@ -2883,7 +2883,7 @@ __metadata:
   dependencies:
     "@eslint/js": "npm:^10.0.1"
     "@nestjs/cli": "npm:^12.0.15"
-    "@nestjs/common": "npm:^12.6.3"
+    "@nestjs/common": "npm:^12.7.3"
     "@nestjs/config": "npm:^12.1.1"
     "@nestjs/core": "npm:^12.6.3"
     "@nestjs/platform-express": "npm:^12.7.3"
