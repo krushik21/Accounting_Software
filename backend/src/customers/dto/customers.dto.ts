@@ -22,6 +22,12 @@ import {
 import { ADDRESS_TYPES, AddressInput, type AddressType } from '../../common/party/party-address.dto.js';
 import { ContactInput } from '../../common/party/party-contact.dto.js';
 import { GST_CATEGORIES, type GstCategory } from '../../common/party/party-rules.js';
+import {
+  CUSTOMER_TDS_SECTIONS,
+  TCS_SECTIONS,
+  type CustomerTdsSection,
+  type TcsSection,
+} from '../../common/tax/tax-rules.js';
 
 const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
 const trimUpper = ({ value }: { value: unknown }) =>
@@ -79,6 +85,33 @@ export class CreateCustomerDto {
   @IsNumber({ maxDecimalPlaces: 2 })
   @Min(0)
   creditLimit?: number | null;
+
+  @ApiPropertyOptional({ default: false, description: 'We collect TCS from this customer (s.206C). Goods sales TCS s.206C(1H) ended 1 Apr 2025; use only for items like scrap. The app records the setting and warns on invoices; it does not compute TCS yet' })
+  @IsOptional()
+  @IsBoolean()
+  tcsApplicable?: boolean;
+
+  @ApiPropertyOptional({ enum: TCS_SECTIONS, nullable: true, description: 'Required when tcsApplicable' })
+  @IsOptional()
+  @IsIn(TCS_SECTIONS)
+  tcsSection?: TcsSection | null;
+
+  @ApiPropertyOptional({ type: Number, nullable: true, example: 1, description: 'TCS rate in percent (0–20); required when tcsApplicable' })
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  @Max(20)
+  tcsRate?: number | null;
+
+  @ApiPropertyOptional({ default: false, description: 'This customer deducts TDS (e.g. 194Q, 194C) from what they pay us' })
+  @IsOptional()
+  @IsBoolean()
+  deductsTds?: boolean;
+
+  @ApiPropertyOptional({ enum: CUSTOMER_TDS_SECTIONS, nullable: true, description: 'Required when deductsTds' })
+  @IsOptional()
+  @IsIn(CUSTOMER_TDS_SECTIONS)
+  deductsTdsSection?: CustomerTdsSection | null;
 
   @ApiPropertyOptional({ type: String, nullable: true })
   @IsOptional()
@@ -153,6 +186,33 @@ export class UpdateCustomerDto {
   @IsNumber({ maxDecimalPlaces: 2 })
   @Min(0)
   creditLimit?: number | null;
+
+  @ApiPropertyOptional({ default: false, description: 'We collect TCS from this customer (s.206C). Goods sales TCS s.206C(1H) ended 1 Apr 2025; use only for items like scrap. The app records the setting and warns on invoices; it does not compute TCS yet' })
+  @IsOptional()
+  @IsBoolean()
+  tcsApplicable?: boolean;
+
+  @ApiPropertyOptional({ enum: TCS_SECTIONS, nullable: true, description: 'Required when tcsApplicable' })
+  @IsOptional()
+  @IsIn(TCS_SECTIONS)
+  tcsSection?: TcsSection | null;
+
+  @ApiPropertyOptional({ type: Number, nullable: true, example: 1, description: 'TCS rate in percent (0–20); required when tcsApplicable' })
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  @Max(20)
+  tcsRate?: number | null;
+
+  @ApiPropertyOptional({ default: false, description: 'This customer deducts TDS (e.g. 194Q, 194C) from what they pay us' })
+  @IsOptional()
+  @IsBoolean()
+  deductsTds?: boolean;
+
+  @ApiPropertyOptional({ enum: CUSTOMER_TDS_SECTIONS, nullable: true, description: 'Required when deductsTds' })
+  @IsOptional()
+  @IsIn(CUSTOMER_TDS_SECTIONS)
+  deductsTdsSection?: CustomerTdsSection | null;
 
   @ApiPropertyOptional({ type: String, nullable: true })
   @IsOptional()

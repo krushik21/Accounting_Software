@@ -32374,6 +32374,28 @@
             "nullable": true,
             "example": "UDYAM-GJ-22-0012345"
           },
+          "tdsLowerCertNo": {
+            "type": "string",
+            "nullable": true,
+            "example": "1234567A",
+            "description": "s.197 lower-deduction certificate number (needs a TDS section; all four certificate fields go together)"
+          },
+          "tdsLowerRate": {
+            "type": "number",
+            "nullable": true,
+            "example": 0.5,
+            "description": "Rate on the certificate, percent (0–100)"
+          },
+          "tdsLowerValidFrom": {
+            "type": "string",
+            "nullable": true,
+            "example": "2026-04-01"
+          },
+          "tdsLowerValidTo": {
+            "type": "string",
+            "nullable": true,
+            "example": "2027-03-31"
+          },
           "notes": {
             "type": "string",
             "nullable": true
@@ -32467,6 +32489,28 @@
           "udyamNo": {
             "type": "string",
             "nullable": true
+          },
+          "tdsLowerCertNo": {
+            "type": "string",
+            "nullable": true,
+            "example": "1234567A",
+            "description": "s.197 lower-deduction certificate number (needs a TDS section; all four certificate fields go together)"
+          },
+          "tdsLowerRate": {
+            "type": "number",
+            "nullable": true,
+            "example": 0.5,
+            "description": "Rate on the certificate, percent (0–100)"
+          },
+          "tdsLowerValidFrom": {
+            "type": "string",
+            "nullable": true,
+            "example": "2026-04-01"
+          },
+          "tdsLowerValidTo": {
+            "type": "string",
+            "nullable": true,
+            "example": "2027-03-31"
           },
           "notes": {
             "type": "string",
@@ -32671,6 +32715,46 @@
             "example": 500000,
             "description": "Optional credit limit in INR"
           },
+          "tcsApplicable": {
+            "type": "boolean",
+            "default": false,
+            "description": "We collect TCS from this customer (s.206C). Goods sales TCS s.206C(1H) ended 1 Apr 2025; use only for items like scrap. The app records the setting and warns on invoices; it does not compute TCS yet"
+          },
+          "tcsSection": {
+            "type": "string",
+            "enum": [
+              "206C(1)",
+              "206C(1F)",
+              "OTHER"
+            ],
+            "nullable": true,
+            "description": "Required when tcsApplicable"
+          },
+          "tcsRate": {
+            "type": "number",
+            "nullable": true,
+            "example": 1,
+            "description": "TCS rate in percent (0–20); required when tcsApplicable"
+          },
+          "deductsTds": {
+            "type": "boolean",
+            "default": false,
+            "description": "This customer deducts TDS (e.g. 194Q, 194C) from what they pay us"
+          },
+          "deductsTdsSection": {
+            "type": "string",
+            "enum": [
+              "194C",
+              "194Q",
+              "194J",
+              "194H",
+              "194I",
+              "194A",
+              "OTHER"
+            ],
+            "nullable": true,
+            "description": "Required when deductsTds"
+          },
           "notes": {
             "type": "string",
             "nullable": true
@@ -32744,6 +32828,46 @@
           "creditLimit": {
             "type": "number",
             "nullable": true
+          },
+          "tcsApplicable": {
+            "type": "boolean",
+            "default": false,
+            "description": "We collect TCS from this customer (s.206C). Goods sales TCS s.206C(1H) ended 1 Apr 2025; use only for items like scrap. The app records the setting and warns on invoices; it does not compute TCS yet"
+          },
+          "tcsSection": {
+            "type": "string",
+            "enum": [
+              "206C(1)",
+              "206C(1F)",
+              "OTHER"
+            ],
+            "nullable": true,
+            "description": "Required when tcsApplicable"
+          },
+          "tcsRate": {
+            "type": "number",
+            "nullable": true,
+            "example": 1,
+            "description": "TCS rate in percent (0–20); required when tcsApplicable"
+          },
+          "deductsTds": {
+            "type": "boolean",
+            "default": false,
+            "description": "This customer deducts TDS (e.g. 194Q, 194C) from what they pay us"
+          },
+          "deductsTdsSection": {
+            "type": "string",
+            "enum": [
+              "194C",
+              "194Q",
+              "194J",
+              "194H",
+              "194I",
+              "194A",
+              "OTHER"
+            ],
+            "nullable": true,
+            "description": "Required when deductsTds"
           },
           "notes": {
             "type": "string",

@@ -11,3 +11,4 @@
 | 2026-12-18 | Reports screen added. GSTR-3B now counts credit only on lines marked claimable, shows blocked credit apart, reads reverse charge from the bill and shows it as cash payable; questions 14-15 added for the CA |
 | 2026-12-18 | General ledger can be limited to one customer or supplier (no rule changed) |
 | 2026-12-21 | Ageing report and TDS report added to Reports. The TDS deposit date for March is now 30 April, as the notes always said (the code used the 7th); CA_QUESTIONS row 16 |
+| 2026-12-22 | Second tax audit (BRD/TAX_FLOW_AUDIT.md §8). Supplier lower-deduction certificate (s.197); customer TCS and "customer deducts TDS" settings; notes on bills and invoices. 04 and 05 updated; CA_QUESTIONS rows 17-24 |
