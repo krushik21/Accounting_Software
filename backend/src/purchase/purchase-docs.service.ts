@@ -163,6 +163,11 @@ export class PurchaseDocsService {
       if (row.status === 'RECEIVED' || row.status === 'PARTIALLY_RECEIVED') {
         throw conflict('Cannot cancel a purchase order that already has receipts');
       }
+      const billed = await tx.purchaseOrderItem.count({
+        where: { purchaseOrderId: id, billedQty: { gt: 0 } },
+      });
+      if (billed > 0)
+        throw conflict('Cannot cancel: a purchase bill (even a draft) is raised against this order. Cancel the bill first.');
       await assertBooksOpen(tx, row.companyId, row.orderDate, 'Purchase order');
       const open = await tx.purchaseReceipt.count({
         where: { ...(await this.receiptsOfOrder(tx, id)), status: { notIn: ['CANCELLED', 'DELETED'] } },

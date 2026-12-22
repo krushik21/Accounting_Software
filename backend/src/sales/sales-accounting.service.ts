@@ -811,6 +811,36 @@ export class SalesAccountingService {
 
   // ---- Helpers ----
 
+
+  /**
+   * Takes a bill line's quantity back from the delivery line and from the order line it also counted against
+   * (never below zero).
+   */
+  private async giveBackBilledQty(
+    db: Prisma.TransactionClient,
+    l: { dlnItemId: string | null; soItemId: string | null; qty: Prisma.Decimal | number },
+  ) {
+    let orderLine = l.soItemId;
+    const back = (billed: Prisma.Decimal) =>
+      Math.max(0, Math.round((Number(billed) - Number(l.qty)) * 1000) / 1000);
+    if (l.dlnItemId) {
+      const row = await db.deliveryNoteItem.findUnique({ where: { id: l.dlnItemId } });
+      if (row) {
+        await db.deliveryNoteItem.update({
+          where: { id: row.id },
+          data: { billedQty: back(row.billedQty) },
+        });
+        orderLine = orderLine ?? row.soItemId;
+      }
+    }
+    if (orderLine) {
+      const row = await db.salesOrderItem.findUnique({ where: { id: orderLine } });
+      if (row) {
+        await db.salesOrderItem.update({ where: { id: row.id }, data: { billedQty: back(row.billedQty) } });
+      }
+    }
+  }
+
   /** Gives the quantity back when a credit note is removed (the accounting engine refused it). */
   private async releaseCreditedQty(creditNoteId: string) {
     const items = await this.prisma.creditNoteItem.findMany({ where: { creditNoteId } });
@@ -853,19 +883,7 @@ export class SalesAccountingService {
         if (notes > 0) throw conflict('Cancel its credit notes first');
       }
       // Give the quantity back to the receipt/delivery (or order) lines it was billed against.
-      for (const l of inv.items) {
-        if (l.dlnItemId) {
-          await tx.deliveryNoteItem.update({
-            where: { id: l.dlnItemId },
-            data: { billedQty: { decrement: l.qty } },
-          });
-        } else if (l.soItemId) {
-          await tx.salesOrderItem.update({
-            where: { id: l.soItemId },
-            data: { billedQty: { decrement: l.qty } },
-          });
-        }
-      }
+      for (const l of inv.items) await this.giveBackBilledQty(tx, l);
       const res = await tx.salesInvoice.update({
         where: { id },
         data: {
@@ -1041,7 +1059,10 @@ export class SalesAccountingService {
           basis: 'delivered',
         });
         if (problem) throw invalid(problem);
-      } else if (l.soItemId) {
+        // The order line it came from counts it too, so the order cannot be invoiced for it again.
+        l.soItemId = l.soItemId ?? row.soItemId;
+      }
+      if (l.soItemId) {
         const row = await tx.salesOrderItem.findUnique({ where: { id: l.soItemId } });
         if (!row) throw notFound('Sales order line');
         if (row.itemId !== l.itemId)
@@ -1067,19 +1088,7 @@ export class SalesAccountingService {
     const items = await this.prisma.salesInvoiceItem.findMany({
       where: { salesInvoiceId: invoiceId },
     });
-    for (const l of items) {
-      if (l.dlnItemId) {
-        await this.prisma.deliveryNoteItem.update({
-          where: { id: l.dlnItemId },
-          data: { billedQty: { decrement: l.qty } },
-        });
-      } else if (l.soItemId) {
-        await this.prisma.salesOrderItem.update({
-          where: { id: l.soItemId },
-          data: { billedQty: { decrement: l.qty } },
-        });
-      }
-    }
+    for (const l of items) await this.giveBackBilledQty(this.prisma, l);
   }
 
   private async retry(entityType: string, entityId: string) {

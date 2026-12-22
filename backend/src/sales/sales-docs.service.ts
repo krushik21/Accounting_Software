@@ -152,6 +152,11 @@ export class SalesDocsService {
       if (row.status === 'DELIVERED' || row.status === 'PARTIALLY_DELIVERED') {
         throw conflict('Cannot cancel a sales order that already has deliveries');
       }
+      const billed = await tx.salesOrderItem.count({
+        where: { salesOrderId: id, billedQty: { gt: 0 } },
+      });
+      if (billed > 0)
+        throw conflict('Cannot cancel: a sales invoice (even a draft) is raised against this order. Cancel the invoice first.');
       await assertBooksOpen(tx, row.companyId, row.orderDate, 'Sales order');
       const open = await tx.deliveryNote.count({
         where: { ...(await this.deliveriesOfOrder(tx, id)), status: { notIn: ['CANCELLED', 'DELETED'] } },

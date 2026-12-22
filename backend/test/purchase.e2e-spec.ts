@@ -788,4 +788,40 @@ describe.skipIf(!DB)('Purchase (e2e, real database)', () => {
     await post(`/api/purchase-orders/${live.body.data.id}/submit`).expect(200);
     await del(`/api/purchase-orders/${live.body.data.id}`).expect(409);
   });
+
+  it('counts a bill on the receipt and on its order together, so the same goods cannot be billed twice', async () => {
+    const po = await post('/api/purchase-orders', {
+      supplierId, orderDate: '2026-12-16', items: [{ itemId, uomId, qty: 100, rate: 250 }],
+    }).expect(201);
+    const poId = po.body.data.id as string;
+    const poItemId = po.body.data.items[0].id as string;
+    await post(`/api/purchase-orders/${poId}/submit`).expect(200);
+    const pr = await post('/api/purchase-receipts', {
+      supplierId, purchaseOrderId: poId, warehouseId, receiptDate: '2026-12-16',
+      items: [{ itemId, poItemId, uomId, qty: 100, rate: 250, lotNumber: 'LOT-X1' }],
+    }).expect(201);
+    const prItemId = pr.body.data.items[0].id as string;
+    await post(`/api/purchase-receipts/${pr.body.data.id}/submit`).expect(200);
+    const bill = (items: object[], no: string) =>
+      post('/api/purchase-invoices', {
+        supplierId, billNo: no, billDate: '2026-12-16', postingDate: '2026-12-16', applyTds: false, items,
+      });
+
+    // Bill 60 from the receipt (the receipt line alone is named): the order line counts it too.
+    const viaReceipt = await bill([{ itemId, prItemId, uomId, qty: 60, rate: 250 }], 'LNK/1').expect(201);
+    // Billing the order directly for more than what is left (40) is refused.
+    await bill([{ itemId, poItemId, uomId, qty: 50, rate: 250 }], 'LNK/2').expect(400);
+    // Billing the remaining 40 through the order passes ...
+    const viaOrder = await bill([{ itemId, poItemId, uomId, qty: 40, rate: 250 }], 'LNK/3').expect(201);
+    // ... and now the receipt cannot be billed for more than what the order has left (nothing).
+    await bill([{ itemId, prItemId, uomId, qty: 1, rate: 250 }], 'LNK/4').expect(400);
+
+    // A billed order cannot be cancelled.
+    await post(`/api/purchase-orders/${poId}/cancel`, { reason: 'Changed my mind' }).expect(409);
+
+    // Removing the first draft gives the quantity back on both lines.
+    await http().delete(`/api/purchase-invoices/${viaReceipt.body.data.id}`).set('Authorization', auth).expect(200);
+    await bill([{ itemId, prItemId, uomId, qty: 60, rate: 250 }], 'LNK/5').expect(201);
+    await http().delete(`/api/purchase-invoices/${viaOrder.body.data.id}`).set('Authorization', auth).expect(200);
+  });
 });

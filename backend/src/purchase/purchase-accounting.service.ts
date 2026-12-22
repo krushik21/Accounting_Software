@@ -895,7 +895,10 @@ export class PurchaseAccountingService {
           basis: 'received',
         });
         if (problem) throw invalid(problem);
-      } else if (l.poItemId) {
+        // The order line it came from counts it too, so the order cannot be billed for it again.
+        l.poItemId = l.poItemId ?? row.poItemId;
+      }
+      if (l.poItemId) {
         const row = await tx.purchaseOrderItem.findUnique({ where: { id: l.poItemId } });
         if (!row) throw notFound('Purchase order line');
         if (row.itemId !== l.itemId)
@@ -916,24 +919,42 @@ export class PurchaseAccountingService {
     }
   }
 
+
+  /**
+   * Takes a bill line's quantity back from the receipt line and from the order line it also counted against
+   * (never below zero).
+   */
+  private async giveBackBilledQty(
+    db: Prisma.TransactionClient,
+    l: { prItemId: string | null; poItemId: string | null; qty: Prisma.Decimal | number },
+  ) {
+    let orderLine = l.poItemId;
+    const back = (billed: Prisma.Decimal) =>
+      Math.max(0, Math.round((Number(billed) - Number(l.qty)) * 1000) / 1000);
+    if (l.prItemId) {
+      const row = await db.purchaseReceiptItem.findUnique({ where: { id: l.prItemId } });
+      if (row) {
+        await db.purchaseReceiptItem.update({
+          where: { id: row.id },
+          data: { billedQty: back(row.billedQty) },
+        });
+        orderLine = orderLine ?? row.poItemId;
+      }
+    }
+    if (orderLine) {
+      const row = await db.purchaseOrderItem.findUnique({ where: { id: orderLine } });
+      if (row) {
+        await db.purchaseOrderItem.update({ where: { id: row.id }, data: { billedQty: back(row.billedQty) } });
+      }
+    }
+  }
+
   /** Gives the quantity back when a bill is removed (the accounting engine refused it). */
   private async releaseBilledQty(invoiceId: string) {
     const items = await this.prisma.purchaseInvoiceItem.findMany({
       where: { purchaseInvoiceId: invoiceId },
     });
-    for (const l of items) {
-      if (l.prItemId) {
-        await this.prisma.purchaseReceiptItem.update({
-          where: { id: l.prItemId },
-          data: { billedQty: { decrement: l.qty } },
-        });
-      } else if (l.poItemId) {
-        await this.prisma.purchaseOrderItem.update({
-          where: { id: l.poItemId },
-          data: { billedQty: { decrement: l.qty } },
-        });
-      }
-    }
+    for (const l of items) await this.giveBackBilledQty(this.prisma, l);
   }
 
   /** Gives the quantity back when a debit note is removed (the accounting engine refused it). */
@@ -978,19 +999,7 @@ export class PurchaseAccountingService {
         if (notes > 0) throw conflict('Cancel its debit notes first');
       }
       // Give the quantity back to the receipt/delivery (or order) lines it was billed against.
-      for (const l of inv.items) {
-        if (l.prItemId) {
-          await tx.purchaseReceiptItem.update({
-            where: { id: l.prItemId },
-            data: { billedQty: { decrement: l.qty } },
-          });
-        } else if (l.poItemId) {
-          await tx.purchaseOrderItem.update({
-            where: { id: l.poItemId },
-            data: { billedQty: { decrement: l.qty } },
-          });
-        }
-      }
+      for (const l of inv.items) await this.giveBackBilledQty(tx, l);
       const res = await tx.purchaseInvoice.update({
         where: { id },
         data: {

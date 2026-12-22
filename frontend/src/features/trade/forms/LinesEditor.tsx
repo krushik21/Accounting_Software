@@ -59,6 +59,8 @@ export interface FormLine {
   links: Record<string, string>;
   /** Most that can still be entered, when copied from a source line. */
   max?: number;
+  /** The rate on the order / receipt / delivery line this was copied from. */
+  srcRate?: string;
   error?: string;
 }
 
@@ -191,6 +193,14 @@ export function LinesEditor({
                 </p>
               ) : null;
             })()}
+            {!l.error &&
+            l.srcRate &&
+            l.rate.trim() !== '' &&
+            Number(l.rate) !== Number(l.srcRate) ? (
+              <p className="mt-1 text-xs text-amber-700">
+                Rate is {l.rate} but the order / receipt said {l.srcRate}. Check it is intended.
+              </p>
+            ) : null}
             {l.error ? <p className="mt-1 text-xs text-red-600">{l.error}</p> : null}
           </div>
         );

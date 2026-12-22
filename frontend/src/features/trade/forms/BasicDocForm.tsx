@@ -48,8 +48,6 @@ export function BasicDocForm({
   const moveKind = KINDS[side].find((k) => k.key === 'movement')!;
   const orderKind = KINDS[side].find((k) => k.key === 'order')!;
   const lk = useLookups(side, purchase && isInvoice);
-  const orders = useSourceDocs(side, 'order', !isOrder);
-  const moves = useSourceDocs(side, 'movement', isInvoice);
   const create = useCreateDoc(kind);
   // Sales orders show stock as a hint; deliveries must not ask for more than the warehouse holds.
   const showStock = !purchase && (isOrder || isMove);
@@ -75,6 +73,9 @@ export function BasicDocForm({
     reverseCharge: false,
   });
   const [lines, setLines] = useState<FormLine[]>([blankLine()]);
+  // Orders and receipts / deliveries load only once a party is chosen, and show only that party's.
+  const orders = useSourceDocs(side, 'order', !isOrder && Boolean(f.partyId));
+  const moves = useSourceDocs(side, 'movement', isInvoice && Boolean(f.partyId));
   const warehouseName = lk.warehouses.find((w) => w.id === f.warehouseId)?.name ?? '';
   const stockHint: StockHint | undefined = showStock
     ? {
@@ -130,6 +131,7 @@ export function BasicDocForm({
     () =>
       (orders.data ?? []).filter(
         (o) =>
+          Boolean(f.partyId) &&
           isLive(o) &&
           // a receipt / delivery only makes sense while goods are still pending; a bill can follow a fully received order
           (isInvoice || o.status === 'SUBMITTED' || o.status.startsWith('PARTIALLY_')) &&
@@ -143,6 +145,7 @@ export function BasicDocForm({
     () =>
       (moves.data ?? []).filter(
         (m) =>
+          Boolean(f.partyId) &&
           isLive(m) &&
           hasUnbilled(m) &&
           (!f.partyId || (m.supplier ?? m.customer)?.id === f.partyId),
@@ -168,15 +171,26 @@ export function BasicDocForm({
           ];
           if (orderLink) links[purchase ? 'poItemId' : 'soItemId'] = orderLink;
         }
+        // A bill / invoice line copied from a receipt / delivery is also counted on its order line,
+        // so it cannot take more than the order has left.
+        let max = pend;
+        const orderLineId = links[purchase ? 'poItemId' : 'soItemId'];
+        if (srcKey === 'move' && isInvoice && orderLineId) {
+          const orderLine = (orders.data ?? [])
+            .flatMap((o) => o.items ?? [])
+            .find((x) => x.id === orderLineId);
+          if (orderLine) max = Math.min(max, pendingQty(orderLine, billed));
+        }
         return {
           key: newKey(),
           itemId: l.itemId,
           uomId: l.uomId,
-          qty: pend > 0 ? String(pend) : '',
+          qty: max > 0 ? String(max) : '',
           rate: l.rate != null ? String(l.rate) : '',
+          srcRate: l.rate != null ? String(l.rate) : undefined,
           lotNumber: l.lotNumber ?? '',
           links,
-          max: pend,
+          max,
         };
       })
       .filter((l) => (l.max ?? 0) > 0);
@@ -190,9 +204,22 @@ export function BasicDocForm({
     const chosenOrders = orderIds
       .map((id) => openOrders.find((x) => x.id === id))
       .filter((o): o is TradeDoc => Boolean(o));
-    const next = picked.length
-      ? picked.flatMap((m) => linesFrom(m, 'move'))
-      : chosenOrders.flatMap((o) => linesFrom(o, 'order'));
+    // Ticked receipts / deliveries bring their own lines. A ticked order none of them came from
+    // brings its pending lines too, so no ticked order is left out.
+    const covered = new Set(
+      picked.flatMap((m) =>
+        (m.items ?? []).map(
+          (l) =>
+            (l as unknown as Record<string, string | null>)[purchase ? 'poItemId' : 'soItemId'],
+        ),
+      ),
+    );
+    const next = [
+      ...picked.flatMap((m) => linesFrom(m, 'move')),
+      ...chosenOrders
+        .filter((o) => !(o.items ?? []).some((l) => covered.has(l.id)))
+        .flatMap((o) => linesFrom(o, 'order')),
+    ];
     setLines(next.length ? next : [blankLine()]);
     setCopied(next.length > 0);
     if (!next.length && (picked.length || chosenOrders.length))

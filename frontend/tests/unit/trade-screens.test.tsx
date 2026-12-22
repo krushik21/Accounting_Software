@@ -398,6 +398,15 @@ describe('Purchase bill form', () => {
     renderModule('purchase');
     fireEvent.click(await screen.findByRole('button', { name: 'Bills' }));
     fireEvent.click(await screen.findByRole('button', { name: /New purchase bill/i }));
+    // nothing is listed (or fetched) until a supplier is chosen
+    expect(screen.queryByRole('checkbox', { name: /PO-OPEN/ })).toBeNull();
+    expect(screen.getAllByText('Select the party first.').length).toBeGreaterThan(0);
+    const sel = () =>
+      document.querySelector('select:has(option[value="s1"])') as HTMLSelectElement | null;
+    await vi.waitFor(() => {
+      if (!sel()) throw new Error('suppliers not loaded');
+    });
+    fireEvent.change(sel()!, { target: { value: 's1' } });
     expect(await screen.findByRole('checkbox', { name: /PO-OPEN/ })).toBeInTheDocument();
     expect(screen.queryByRole('checkbox', { name: /PO-BILLED/ })).toBeNull();
   });
@@ -503,6 +512,22 @@ describe('Receipt and bill from several orders', () => {
     const body = calls.post[0]!.body as { items: { poItemId: string }[]; purchaseOrderId?: string };
     expect(body.items.map((l) => l.poItemId)).toEqual(['po-new1-l', 'po-new2-l']);
     expect(body.purchaseOrderId).toBeUndefined();
+  });
+
+  it('ticking a receipt as well does not drop the ticked orders that have no receipt', async () => {
+    await open('Bills', /New purchase bill/i);
+    fireEvent.click(await screen.findByRole('checkbox', { name: /PR-0001/ }));
+    await vi.waitFor(() =>
+      // the receipt's line plus the two ticked orders' lines (none of them came from this receipt)
+      expect(document.querySelectorAll('input[aria-label="Quantity"]')).toHaveLength(3),
+    );
+  });
+
+  it('warns when a copied line is given a different rate', async () => {
+    await open('Bills', /New purchase bill/i);
+    const rate = document.querySelector('input[aria-label="Rate"]') as HTMLInputElement;
+    fireEvent.change(rate, { target: { value: '999' } });
+    expect(await screen.findByText(/Rate is 999 but the order \/ receipt said 100/)).toBeInTheDocument();
   });
 
   it('one bill can take lines from two orders', async () => {
