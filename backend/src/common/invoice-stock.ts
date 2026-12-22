@@ -105,3 +105,44 @@ export async function postInvoiceStock(
     });
   }
 }
+
+/**
+ * Quantity of one order line that direct bills / invoices (made straight from the order, no receipt /
+ * delivery) have already taken into / out of stock. Drafts count too: they will do it on submit.
+ * A receipt / delivery for the same line would count the same goods a second time.
+ */
+export async function directlyBilledQty(
+  tx: Tx,
+  side: 'purchase' | 'sales',
+  orderLineId: string,
+): Promise<number> {
+  const live = { notIn: ['CANCELLED', 'DELETED'] as ('CANCELLED' | 'DELETED')[] };
+  const agg =
+    side === 'purchase'
+      ? await tx.purchaseInvoiceItem.aggregate({
+          _sum: { qty: true },
+          where: {
+            poItemId: orderLineId,
+            prItemId: null,
+            item: { itemType: 'GOODS' },
+            purchaseInvoice: { status: live },
+          },
+        })
+      : await tx.salesInvoiceItem.aggregate({
+          _sum: { qty: true },
+          where: {
+            soItemId: orderLineId,
+            dlnItemId: null,
+            item: { itemType: 'GOODS' },
+            salesInvoice: { status: live },
+          },
+        });
+  return Number(agg._sum.qty ?? 0);
+}
+
+/** Said when a receipt / delivery (or a direct bill / invoice) would count the same goods twice. */
+export function alreadyCountedMessage(side: 'purchase' | 'sales', byBill: number, left: number): string {
+  const doc = side === 'purchase' ? 'bill' : 'invoice';
+  const move = side === 'purchase' ? 'receipt' : 'delivery note';
+  return `${byBill} of this order line ${side === 'purchase' ? 'already came into stock' : 'already went out of stock'} through ${side === 'purchase' ? 'a' : 'an'} ${doc} made straight from the order. Only ${Math.max(0, left)} is left for a ${move}. Make the ${doc} from the ${move} instead, so stock moves once`;
+}

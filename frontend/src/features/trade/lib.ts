@@ -50,6 +50,11 @@ export function pendingQty(line: DocLine, field: keyof DocLine): number {
   return qtyRound(num(line.qty) - num(line[field] as number | string | undefined));
 }
 
+/** What a receipt / delivery can still take from an order line: not received yet, and not already moved by a direct bill / invoice. */
+export function receivableQty(line: DocLine, field: keyof DocLine): number {
+  return Math.max(0, qtyRound(pendingQty(line, field) - num(line.directBilledQty)));
+}
+
 export function isPositiveQty(text: string): boolean {
   return /^\d{1,11}(\.\d{1,3})?$/.test(text.trim()) && Number(text) > 0;
 }

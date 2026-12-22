@@ -1259,7 +1259,8 @@ export interface paths {
     };
     /** Get one purchase order by id */
     get: operations['PurchaseOrdersController_get'];
-    put?: never;
+    /** Edit a draft purchase order: send the whole document again; it keeps its number. Only a draft can be edited */
+    put: operations['PurchaseOrdersController_update'];
     post?: never;
     /** Delete a draft purchase order (the number is not reused) */
     delete: operations['PurchaseOrdersController_delete'];
@@ -1346,7 +1347,8 @@ export interface paths {
     };
     /** Get one purchase receipt by id */
     get: operations['PurchaseReceiptsController_get'];
-    put?: never;
+    /** Edit a draft purchase receipt: send the whole document again; it keeps its number. Only a draft can be edited */
+    put: operations['PurchaseReceiptsController_update'];
     post?: never;
     /** Delete a draft purchase receipt (the number is not reused) */
     delete: operations['PurchaseReceiptsController_delete'];
@@ -1433,7 +1435,8 @@ export interface paths {
     };
     /** Get one purchase return by id */
     get: operations['PurchaseReturnsController_get'];
-    put?: never;
+    /** Edit a draft purchase return: send the whole document again; it keeps its number. Only a draft can be edited */
+    put: operations['PurchaseReturnsController_update'];
     post?: never;
     /** Delete a draft purchase return (the number is not reused) */
     delete: operations['PurchaseReturnsController_delete'];
@@ -1916,7 +1919,8 @@ export interface paths {
     };
     /** Get one sales order by id */
     get: operations['SalesOrdersController_get'];
-    put?: never;
+    /** Edit a draft sales order: send the whole document again; it keeps its number. Only a draft can be edited */
+    put: operations['SalesOrdersController_update'];
     post?: never;
     /** Delete a draft sales order (the number is not reused) */
     delete: operations['SalesOrdersController_delete'];
@@ -2003,7 +2007,8 @@ export interface paths {
     };
     /** Get one delivery note by id */
     get: operations['DeliveryNotesController_get'];
-    put?: never;
+    /** Edit a draft delivery note: send the whole document again; it keeps its number. Only a draft can be edited */
+    put: operations['DeliveryNotesController_update'];
     post?: never;
     /** Delete a draft delivery note (the number is not reused) */
     delete: operations['DeliveryNotesController_delete'];
@@ -2090,7 +2095,8 @@ export interface paths {
     };
     /** Get one sales return by id */
     get: operations['SalesReturnsController_get'];
-    put?: never;
+    /** Edit a draft sales return: send the whole document again; it keeps its number. Only a draft can be edited */
+    put: operations['SalesReturnsController_update'];
     post?: never;
     /** Delete a draft sales return (the number is not reused) */
     delete: operations['SalesReturnsController_delete'];
@@ -9356,6 +9362,73 @@ export interface operations {
       };
     };
   };
+  PurchaseOrdersController_update: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CreatePurchaseOrderDto'];
+      };
+    };
+    responses: {
+      /** @description Draft purchase order saved */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @example true */
+            success?: boolean;
+            data?: unknown;
+            meta?: components['schemas']['MetaDoc'];
+          };
+        };
+      };
+      /** @description The request body or a parameter is not valid */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Not logged in, or the access token has expired or was revoked */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Purchase order not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Only a draft can be edited */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+    };
+  };
   PurchaseOrdersController_delete: {
     parameters: {
       query?: never;
@@ -9749,6 +9822,73 @@ export interface operations {
       };
     };
   };
+  PurchaseReceiptsController_update: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CreatePurchaseReceiptDto'];
+      };
+    };
+    responses: {
+      /** @description Draft purchase receipt saved */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @example true */
+            success?: boolean;
+            data?: unknown;
+            meta?: components['schemas']['MetaDoc'];
+          };
+        };
+      };
+      /** @description The request body or a parameter is not valid */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Not logged in, or the access token has expired or was revoked */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Purchase receipt not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Only a draft can be edited */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+    };
+  };
   PurchaseReceiptsController_delete: {
     parameters: {
       query?: never;
@@ -10124,6 +10264,73 @@ export interface operations {
       };
       /** @description Purchase return not found */
       404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+    };
+  };
+  PurchaseReturnsController_update: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CreatePurchaseReturnDto'];
+      };
+    };
+    responses: {
+      /** @description Draft purchase return saved */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @example true */
+            success?: boolean;
+            data?: unknown;
+            meta?: components['schemas']['MetaDoc'];
+          };
+        };
+      };
+      /** @description The request body or a parameter is not valid */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Not logged in, or the access token has expired or was revoked */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Purchase return not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Only a draft can be edited */
+      409: {
         headers: {
           [name: string]: unknown;
         };
@@ -12072,6 +12279,73 @@ export interface operations {
       };
     };
   };
+  SalesOrdersController_update: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CreateSalesOrderDto'];
+      };
+    };
+    responses: {
+      /** @description Draft sales order saved */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @example true */
+            success?: boolean;
+            data?: unknown;
+            meta?: components['schemas']['MetaDoc'];
+          };
+        };
+      };
+      /** @description The request body or a parameter is not valid */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Not logged in, or the access token has expired or was revoked */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Sales order not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Only a draft can be edited */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+    };
+  };
   SalesOrdersController_delete: {
     parameters: {
       query?: never;
@@ -12459,6 +12733,73 @@ export interface operations {
       };
     };
   };
+  DeliveryNotesController_update: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CreateDeliveryNoteDto'];
+      };
+    };
+    responses: {
+      /** @description Draft delivery note saved */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @example true */
+            success?: boolean;
+            data?: unknown;
+            meta?: components['schemas']['MetaDoc'];
+          };
+        };
+      };
+      /** @description The request body or a parameter is not valid */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Not logged in, or the access token has expired or was revoked */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Delivery note not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Only a draft can be edited */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+    };
+  };
   DeliveryNotesController_delete: {
     parameters: {
       query?: never;
@@ -12834,6 +13175,73 @@ export interface operations {
       };
       /** @description Sales return not found */
       404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+    };
+  };
+  SalesReturnsController_update: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CreateSalesReturnDto'];
+      };
+    };
+    responses: {
+      /** @description Draft sales return saved */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @example true */
+            success?: boolean;
+            data?: unknown;
+            meta?: components['schemas']['MetaDoc'];
+          };
+        };
+      };
+      /** @description The request body or a parameter is not valid */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Not logged in, or the access token has expired or was revoked */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Sales return not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Only a draft can be edited */
+      409: {
         headers: {
           [name: string]: unknown;
         };

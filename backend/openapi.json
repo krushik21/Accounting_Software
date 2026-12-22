@@ -16948,6 +16948,178 @@
           "purchase"
         ]
       },
+      "put": {
+        "operationId": "PurchaseOrdersController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePurchaseOrderDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Draft purchase order saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "data": {},
+                    "meta": {
+                      "$ref": "#/components/schemas/MetaDoc"
+                    }
+                  },
+                  "example": {
+                    "success": true,
+                    "data": {
+                      "id": "11111111-0000-4111-8111-111111111101",
+                      "code": "PO-0001",
+                      "supplierId": "e1f2a3b4-0000-4e1f-8a2b-3c4d5e6f7a01",
+                      "orderDate": "2026-12-16",
+                      "status": "DRAFT",
+                      "totalAmount": 25000
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request body or a parameter is not valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelopeDoc"
+                    }
+                  ],
+                  "example": {
+                    "success": false,
+                    "error": {
+                      "code": "VALIDATION_FAILED",
+                      "message": "The request body or a parameter is not valid",
+                      "details": [],
+                      "retryable": false
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in, or the access token has expired or was revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelopeDoc"
+                    }
+                  ],
+                  "example": {
+                    "success": false,
+                    "error": {
+                      "code": "UNAUTHENTICATED",
+                      "message": "Not logged in, or the access token has expired or was revoked",
+                      "details": [],
+                      "retryable": false
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Purchase order not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelopeDoc"
+                    }
+                  ],
+                  "example": {
+                    "success": false,
+                    "error": {
+                      "code": "NOT_FOUND",
+                      "message": "Purchase order not found",
+                      "details": [],
+                      "retryable": false
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Only a draft can be edited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelopeDoc"
+                    }
+                  ],
+                  "example": {
+                    "success": false,
+                    "error": {
+                      "code": "CONFLICT_STATE",
+                      "message": "Only a draft can be edited",
+                      "details": [],
+                      "retryable": false
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "user": []
+          }
+        ],
+        "summary": "Edit a draft purchase order: send the whole document again; it keeps its number. Only a draft can be edited",
+        "tags": [
+          "purchase"
+        ]
+      },
       "delete": {
         "operationId": "PurchaseOrdersController_delete",
         "parameters": [
@@ -17954,6 +18126,177 @@
           "purchase"
         ]
       },
+      "put": {
+        "operationId": "PurchaseReceiptsController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePurchaseReceiptDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Draft purchase receipt saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "data": {},
+                    "meta": {
+                      "$ref": "#/components/schemas/MetaDoc"
+                    }
+                  },
+                  "example": {
+                    "success": true,
+                    "data": {
+                      "id": "22222222-0000-4222-8222-222222222201",
+                      "code": "PR-0001",
+                      "supplierId": "e1f2a3b4-0000-4e1f-8a2b-3c4d5e6f7a01",
+                      "status": "DRAFT",
+                      "totalAmount": 25000
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request body or a parameter is not valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelopeDoc"
+                    }
+                  ],
+                  "example": {
+                    "success": false,
+                    "error": {
+                      "code": "VALIDATION_FAILED",
+                      "message": "The request body or a parameter is not valid",
+                      "details": [],
+                      "retryable": false
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in, or the access token has expired or was revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelopeDoc"
+                    }
+                  ],
+                  "example": {
+                    "success": false,
+                    "error": {
+                      "code": "UNAUTHENTICATED",
+                      "message": "Not logged in, or the access token has expired or was revoked",
+                      "details": [],
+                      "retryable": false
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Purchase receipt not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelopeDoc"
+                    }
+                  ],
+                  "example": {
+                    "success": false,
+                    "error": {
+                      "code": "NOT_FOUND",
+                      "message": "Purchase receipt not found",
+                      "details": [],
+                      "retryable": false
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Only a draft can be edited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelopeDoc"
+                    }
+                  ],
+                  "example": {
+                    "success": false,
+                    "error": {
+                      "code": "CONFLICT_STATE",
+                      "message": "Only a draft can be edited",
+                      "details": [],
+                      "retryable": false
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "user": []
+          }
+        ],
+        "summary": "Edit a draft purchase receipt: send the whole document again; it keeps its number. Only a draft can be edited",
+        "tags": [
+          "purchase"
+        ]
+      },
       "delete": {
         "operationId": "PurchaseReceiptsController_delete",
         "parameters": [
@@ -18917,6 +19260,177 @@
           }
         ],
         "summary": "Get one purchase return by id",
+        "tags": [
+          "purchase"
+        ]
+      },
+      "put": {
+        "operationId": "PurchaseReturnsController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePurchaseReturnDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Draft purchase return saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "data": {},
+                    "meta": {
+                      "$ref": "#/components/schemas/MetaDoc"
+                    }
+                  },
+                  "example": {
+                    "success": true,
+                    "data": {
+                      "id": "33333333-0000-4333-8333-333333333301",
+                      "code": "PRET-0001",
+                      "supplierId": "e1f2a3b4-0000-4e1f-8a2b-3c4d5e6f7a01",
+                      "status": "DRAFT",
+                      "totalAmount": 2500
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request body or a parameter is not valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelopeDoc"
+                    }
+                  ],
+                  "example": {
+                    "success": false,
+                    "error": {
+                      "code": "VALIDATION_FAILED",
+                      "message": "The request body or a parameter is not valid",
+                      "details": [],
+                      "retryable": false
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in, or the access token has expired or was revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelopeDoc"
+                    }
+                  ],
+                  "example": {
+                    "success": false,
+                    "error": {
+                      "code": "UNAUTHENTICATED",
+                      "message": "Not logged in, or the access token has expired or was revoked",
+                      "details": [],
+                      "retryable": false
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Purchase return not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelopeDoc"
+                    }
+                  ],
+                  "example": {
+                    "success": false,
+                    "error": {
+                      "code": "NOT_FOUND",
+                      "message": "Purchase return not found",
+                      "details": [],
+                      "retryable": false
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Only a draft can be edited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelopeDoc"
+                    }
+                  ],
+                  "example": {
+                    "success": false,
+                    "error": {
+                      "code": "CONFLICT_STATE",
+                      "message": "Only a draft can be edited",
+                      "details": [],
+                      "retryable": false
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "user": []
+          }
+        ],
+        "summary": "Edit a draft purchase return: send the whole document again; it keeps its number. Only a draft can be edited",
         "tags": [
           "purchase"
         ]
@@ -24001,6 +24515,178 @@
           "sales"
         ]
       },
+      "put": {
+        "operationId": "SalesOrdersController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateSalesOrderDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Draft sales order saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "data": {},
+                    "meta": {
+                      "$ref": "#/components/schemas/MetaDoc"
+                    }
+                  },
+                  "example": {
+                    "success": true,
+                    "data": {
+                      "id": "77777777-0000-4777-8777-777777777701",
+                      "code": "SO-0001",
+                      "customerId": "f1a2b3c4-0000-4f1a-8b2c-3d4e5f6a7b01",
+                      "orderDate": "2026-12-16",
+                      "status": "DRAFT",
+                      "totalAmount": 20000
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request body or a parameter is not valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelopeDoc"
+                    }
+                  ],
+                  "example": {
+                    "success": false,
+                    "error": {
+                      "code": "VALIDATION_FAILED",
+                      "message": "The request body or a parameter is not valid",
+                      "details": [],
+                      "retryable": false
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in, or the access token has expired or was revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelopeDoc"
+                    }
+                  ],
+                  "example": {
+                    "success": false,
+                    "error": {
+                      "code": "UNAUTHENTICATED",
+                      "message": "Not logged in, or the access token has expired or was revoked",
+                      "details": [],
+                      "retryable": false
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Sales order not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelopeDoc"
+                    }
+                  ],
+                  "example": {
+                    "success": false,
+                    "error": {
+                      "code": "NOT_FOUND",
+                      "message": "Sales order not found",
+                      "details": [],
+                      "retryable": false
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Only a draft can be edited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelopeDoc"
+                    }
+                  ],
+                  "example": {
+                    "success": false,
+                    "error": {
+                      "code": "CONFLICT_STATE",
+                      "message": "Only a draft can be edited",
+                      "details": [],
+                      "retryable": false
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "user": []
+          }
+        ],
+        "summary": "Edit a draft sales order: send the whole document again; it keeps its number. Only a draft can be edited",
+        "tags": [
+          "sales"
+        ]
+      },
       "delete": {
         "operationId": "SalesOrdersController_delete",
         "parameters": [
@@ -24980,6 +25666,177 @@
           "sales"
         ]
       },
+      "put": {
+        "operationId": "DeliveryNotesController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateDeliveryNoteDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Draft delivery note saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "data": {},
+                    "meta": {
+                      "$ref": "#/components/schemas/MetaDoc"
+                    }
+                  },
+                  "example": {
+                    "success": true,
+                    "data": {
+                      "id": "88888888-0000-4888-8888-888888888801",
+                      "code": "DLN-0001",
+                      "customerId": "f1a2b3c4-0000-4f1a-8b2c-3d4e5f6a7b01",
+                      "status": "DRAFT",
+                      "totalAmount": 20000
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request body or a parameter is not valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelopeDoc"
+                    }
+                  ],
+                  "example": {
+                    "success": false,
+                    "error": {
+                      "code": "VALIDATION_FAILED",
+                      "message": "The request body or a parameter is not valid",
+                      "details": [],
+                      "retryable": false
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in, or the access token has expired or was revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelopeDoc"
+                    }
+                  ],
+                  "example": {
+                    "success": false,
+                    "error": {
+                      "code": "UNAUTHENTICATED",
+                      "message": "Not logged in, or the access token has expired or was revoked",
+                      "details": [],
+                      "retryable": false
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Delivery note not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelopeDoc"
+                    }
+                  ],
+                  "example": {
+                    "success": false,
+                    "error": {
+                      "code": "NOT_FOUND",
+                      "message": "Delivery note not found",
+                      "details": [],
+                      "retryable": false
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Only a draft can be edited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelopeDoc"
+                    }
+                  ],
+                  "example": {
+                    "success": false,
+                    "error": {
+                      "code": "CONFLICT_STATE",
+                      "message": "Only a draft can be edited",
+                      "details": [],
+                      "retryable": false
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "user": []
+          }
+        ],
+        "summary": "Edit a draft delivery note: send the whole document again; it keeps its number. Only a draft can be edited",
+        "tags": [
+          "sales"
+        ]
+      },
       "delete": {
         "operationId": "DeliveryNotesController_delete",
         "parameters": [
@@ -25943,6 +26800,177 @@
           }
         ],
         "summary": "Get one sales return by id",
+        "tags": [
+          "sales"
+        ]
+      },
+      "put": {
+        "operationId": "SalesReturnsController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateSalesReturnDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Draft sales return saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "data": {},
+                    "meta": {
+                      "$ref": "#/components/schemas/MetaDoc"
+                    }
+                  },
+                  "example": {
+                    "success": true,
+                    "data": {
+                      "id": "99999999-0000-4999-8999-999999999901",
+                      "code": "SRET-0001",
+                      "customerId": "f1a2b3c4-0000-4f1a-8b2c-3d4e5f6a7b01",
+                      "status": "DRAFT",
+                      "totalAmount": 2000
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request body or a parameter is not valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelopeDoc"
+                    }
+                  ],
+                  "example": {
+                    "success": false,
+                    "error": {
+                      "code": "VALIDATION_FAILED",
+                      "message": "The request body or a parameter is not valid",
+                      "details": [],
+                      "retryable": false
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in, or the access token has expired or was revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelopeDoc"
+                    }
+                  ],
+                  "example": {
+                    "success": false,
+                    "error": {
+                      "code": "UNAUTHENTICATED",
+                      "message": "Not logged in, or the access token has expired or was revoked",
+                      "details": [],
+                      "retryable": false
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Sales return not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelopeDoc"
+                    }
+                  ],
+                  "example": {
+                    "success": false,
+                    "error": {
+                      "code": "NOT_FOUND",
+                      "message": "Sales return not found",
+                      "details": [],
+                      "retryable": false
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Only a draft can be edited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelopeDoc"
+                    }
+                  ],
+                  "example": {
+                    "success": false,
+                    "error": {
+                      "code": "CONFLICT_STATE",
+                      "message": "Only a draft can be edited",
+                      "details": [],
+                      "retryable": false
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "user": []
+          }
+        ],
+        "summary": "Edit a draft sales return: send the whole document again; it keeps its number. Only a draft can be edited",
         "tags": [
           "sales"
         ]

@@ -92,6 +92,18 @@ export class PurchaseOrdersController {
     return this.docs.createOrder(u.id, dto);
   }
 
+  @ApiOperation({
+    summary: 'Edit a draft purchase order: send the whole document again; it keeps its number. Only a draft can be edited',
+  })
+  @ApiSuccess(200, 'Draft purchase order saved', EX_PO)
+  @ApiValidationError()
+  @ApiNotFound('Purchase order')
+  @ApiError(409, 'Only a draft can be edited', 'CONFLICT_STATE')
+  @Put(':id')
+  update(@CurrentUser() u: AuthUser, @Param('id', uuid) id: string, @Body() dto: CreatePurchaseOrderDto) {
+    return this.docs.updateOrder(u.id, id, dto);
+  }
+
   @ApiOperation({ summary: 'Submit a draft purchase order' })
   @ApiSuccess(200, 'Purchase order submitted', { ...EX_PO, status: 'SUBMITTED' })
   @ApiValidationError()
@@ -171,6 +183,18 @@ export class PurchaseReceiptsController {
   @Post()
   create(@CurrentUser() u: AuthUser, @Body() dto: CreatePurchaseReceiptDto) {
     return this.docs.createReceipt(u.id, dto);
+  }
+
+  @ApiOperation({
+    summary: 'Edit a draft purchase receipt: send the whole document again; it keeps its number. Only a draft can be edited',
+  })
+  @ApiSuccess(200, 'Draft purchase receipt saved', EX_PR)
+  @ApiValidationError()
+  @ApiNotFound('Purchase receipt')
+  @ApiError(409, 'Only a draft can be edited', 'CONFLICT_STATE')
+  @Put(':id')
+  update(@CurrentUser() u: AuthUser, @Param('id', uuid) id: string, @Body() dto: CreatePurchaseReceiptDto) {
+    return this.docs.updateReceipt(u.id, id, dto);
   }
 
   @ApiOperation({
@@ -256,6 +280,18 @@ export class PurchaseReturnsController {
   @Post()
   create(@CurrentUser() u: AuthUser, @Body() dto: CreatePurchaseReturnDto) {
     return this.docs.createReturn(u.id, dto);
+  }
+
+  @ApiOperation({
+    summary: 'Edit a draft purchase return: send the whole document again; it keeps its number. Only a draft can be edited',
+  })
+  @ApiSuccess(200, 'Draft purchase return saved', EX_PRET)
+  @ApiValidationError()
+  @ApiNotFound('Purchase return')
+  @ApiError(409, 'Only a draft can be edited', 'CONFLICT_STATE')
+  @Put(':id')
+  update(@CurrentUser() u: AuthUser, @Param('id', uuid) id: string, @Body() dto: CreatePurchaseReturnDto) {
+    return this.docs.updateReturn(u.id, id, dto);
   }
 
   @ApiOperation({ summary: 'Submit a draft purchase return (reduces local stock)' })

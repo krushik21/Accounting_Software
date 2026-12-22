@@ -60,6 +60,22 @@ export function useCreateDoc(kind: DocKind) {
   });
 }
 
+export function useUpdateDoc(kind: DocKind, id: string) {
+  const done = useRefresh();
+  return useMutation({
+    mutationFn: (body: Record<string, unknown>) => tradeApi.update(kind, id, body),
+    meta: { successMessage: `${kind.label} saved` },
+    onSuccess: () => void done(),
+  });
+}
+
+/** One save button for both cases: a new draft, or a draft that is being edited. */
+export function useSaveDoc(kind: DocKind, editId?: string) {
+  const create = useCreateDoc(kind);
+  const update = useUpdateDoc(kind, editId ?? '');
+  return editId ? update : create;
+}
+
 export function useSubmitDoc(kind: DocKind) {
   const done = useRefresh();
   return useMutation({

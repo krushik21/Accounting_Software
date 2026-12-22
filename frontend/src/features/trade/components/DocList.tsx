@@ -84,6 +84,7 @@ export function DocList({ kind }: { kind: DocKind }) {
     status,
   });
   const [creating, setCreating] = useState(false);
+  const [editing, setEditing] = useState<TradeDoc | null>(null);
   const [viewing, setViewing] = useState<TradeDoc | null>(null);
   const [toSubmit, setToSubmit] = useState<TradeDoc | null>(null);
   const [toCancel, setToCancel] = useState<TradeDoc | null>(null);
@@ -192,6 +193,11 @@ export function DocList({ kind }: { kind: DocKind }) {
                 Retry sync
               </Button>
             ) : null}
+            {d.status === 'DRAFT' && ['order', 'movement', 'return'].includes(kind.key) ? (
+              <Button size="sm" variant="outline" onClick={() => setEditing(d)}>
+                Edit
+              </Button>
+            ) : null}
             {canDeleteDraft(kind.key, d) ? (
               <Button size="sm" variant="outline" onClick={() => setToDelete(d)}>
                 Delete
@@ -298,6 +304,15 @@ export function DocList({ kind }: { kind: DocKind }) {
       <ErrorBanner error={submitM.error ?? cancelM.error ?? retryM.error ?? deleteM.error} />
 
       {creating ? <Form kind={kind} open onClose={() => setCreating(false)} /> : null}
+      {editing ? (
+        <Form
+          key={editing.id}
+          kind={kind}
+          open
+          editing={editing}
+          onClose={() => setEditing(null)}
+        />
+      ) : null}
       <DocViewDrawer kind={kind} doc={viewing} onClose={() => setViewing(null)} />
       {toFix ? <FixPaymentDialog kind={kind} doc={toFix} onClose={() => setToFix(null)} /> : null}
 

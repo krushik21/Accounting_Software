@@ -747,6 +747,83 @@ describe.skipIf(!DB)('Sales (e2e, real database)', () => {
     await get('/api/sales-orders/page?status=DELETED').expect(400);
   });
 
+  it('goods are not counted twice: a delivery after an invoice made straight from the order is refused, and so is that invoice after a delivery', async () => {
+    const order = async (qty: number) => {
+      const so = await post('/api/sales-orders', {
+        customerId, orderDate: '2026-12-18', items: [{ itemId, uomId, qty, rate: 100 }],
+      }).expect(201);
+      await post(`/api/sales-orders/${so.body.data.id}/submit`).expect(200);
+      const full = await get(`/api/sales-orders/${so.body.data.id}`).expect(200);
+      return { id: so.body.data.id as string, lineId: full.body.data.items[0].id as string };
+    };
+    const delivery = (o: { id: string; lineId: string }, qty: number) =>
+      post('/api/delivery-notes', {
+        customerId, salesOrderId: o.id, warehouseId, deliveryDate: '2026-12-18',
+        items: [{ itemId, soItemId: o.lineId, uomId, qty, rate: 100 }],
+      });
+    const invoice = (o: { id: string; lineId: string }, qty: number) =>
+      post('/api/sales-invoices', {
+        customerId, postingDate: '2026-12-18', warehouseId, salesOrderId: o.id,
+        items: [{ itemId, uomId, qty, rate: 100, soItemId: o.lineId }],
+      });
+
+    const a = await order(10);
+    await invoice(a, 10).expect(201);
+    const res = await delivery(a, 10).expect(400);
+    expect(res.body.error.message).toMatch(/through an invoice made straight from the order/);
+
+    const b = await order(10);
+    await invoice(b, 4).expect(201);
+    await delivery(b, 7).expect(400);
+    await delivery(b, 6).expect(201);
+
+    const c = await order(10);
+    const dn = await delivery(c, 10).expect(201);
+    await post(`/api/delivery-notes/${dn.body.data.id}/submit`).expect(200);
+    const res2 = await invoice(c, 10).expect(400);
+    expect(res2.body.error.message).toMatch(/already delivered on a delivery note/);
+  });
+
+  it('a draft sales order, delivery note and return can be edited (same number); a submitted one cannot', async () => {
+    const so = await post('/api/sales-orders', {
+      customerId, orderDate: '2026-12-18', items: [{ itemId, uomId, qty: 5, rate: 400 }],
+    }).expect(201);
+    const edited = await put(`/api/sales-orders/${so.body.data.id}`, {
+      customerId, orderDate: '2026-12-18', items: [{ itemId, uomId, qty: 6, rate: 500 }],
+    }).expect(200);
+    expect(edited.body.data.code).toBe(so.body.data.code);
+    expect(edited.body.data.totalAmount).toBe(3000);
+    await post(`/api/sales-orders/${so.body.data.id}/submit`).expect(200);
+    await put(`/api/sales-orders/${so.body.data.id}`, {
+      customerId, orderDate: '2026-12-18', items: [{ itemId, uomId, qty: 1, rate: 1 }],
+    }).expect(409);
+
+    const soItemId = (await get(`/api/sales-orders/${so.body.data.id}`).expect(200)).body.data.items[0].id;
+    const dln = await post('/api/delivery-notes', {
+      customerId, salesOrderId: so.body.data.id, warehouseId, deliveryDate: '2026-12-18',
+      items: [{ itemId, soItemId, uomId, qty: 6, rate: 500 }],
+    }).expect(201);
+    const body = (qty: number) => ({
+      customerId, salesOrderId: so.body.data.id, warehouseId, deliveryDate: '2026-12-18',
+      items: [{ itemId, soItemId, uomId, qty, rate: 500 }],
+    });
+    await put(`/api/delivery-notes/${dln.body.data.id}`, body(4)).expect(200);
+    await put(`/api/delivery-notes/${dln.body.data.id}`, body(5000)).expect(400); // more than the order allows: refused, the draft stays as it was
+    expect(Number((await get(`/api/delivery-notes/${dln.body.data.id}`).expect(200)).body.data.items[0].qty)).toBe(4);
+    await post(`/api/delivery-notes/${dln.body.data.id}/submit`).expect(200);
+    await put(`/api/delivery-notes/${dln.body.data.id}`, body(4)).expect(409);
+
+    const dlnItemId = (await get(`/api/delivery-notes/${dln.body.data.id}`).expect(200)).body.data.items[0].id;
+    const ret = await post('/api/sales-returns', {
+      deliveryNoteId: dln.body.data.id, returnDate: '2026-12-18', items: [{ dlnItemId, qty: 1 }],
+    }).expect(201);
+    const ret2 = await put(`/api/sales-returns/${ret.body.data.id}`, {
+      deliveryNoteId: dln.body.data.id, returnDate: '2026-12-18', reason: 'Shade', items: [{ dlnItemId, qty: 3 }],
+    }).expect(200);
+    expect(ret2.body.data.code).toBe(ret.body.data.code);
+    expect(Number(ret2.body.data.items[0].qty)).toBe(3);
+  });
+
   it('an invoice with no delivery takes the goods out of stock itself: needs a warehouse, refuses without stock, cancel puts them back', async () => {
     const stockNow = async () =>
       (await get(`/api/stock/balance?itemId=${itemId}&warehouseId=${warehouseId}`).expect(200)).body.data.reduce(
@@ -845,17 +922,34 @@ describe.skipIf(!DB)('Sales (e2e, real database)', () => {
     expect(Number(line2.returnedQty)).toBe(0);
   });
 
-  it('goods cannot come back on a credit note for an invoice that has no delivery behind it', async () => {
+  it('goods can come back on a direct invoice (no delivery): they return to its own warehouse, cancelling the note takes them out again; an invoice that never took its goods cannot', async () => {
+    const stockNow = async () =>
+      (await get(`/api/stock/balance?itemId=${itemId}&warehouseId=${warehouseId}`).expect(200)).body.data.reduce(
+        (n: number, r: { qty: number }) => n + r.qty,
+        0,
+      );
     const inv = await post('/api/sales-invoices', { warehouseId,
-      customerId, postingDate: '2026-12-18', items: [{ itemId, uomId, qty: 2, rate: 400 }],
+      customerId, postingDate: '2026-12-18', items: [{ itemId, uomId, qty: 4, rate: 400 }],
     }).expect(201);
     await post(`/api/sales-invoices/${inv.body.data.id}/submit`).expect(200);
     await worker.drain();
-    const res = await post('/api/credit-notes', {
-      salesInvoiceId: inv.body.data.id, postingDate: '2026-12-18',
-      items: [{ siItemId: inv.body.data.items[0].id, qty: 1, goodsBackQty: 1 }],
-    }).expect(400);
-    expect(res.body.error.message).toMatch(/made from a delivery note/);
+    const afterInvoice = await stockNow();
+    const siItemId = inv.body.data.items[0].id;
+    const note = (qty: number, back: number) =>
+      post('/api/credit-notes', {
+        salesInvoiceId: inv.body.data.id, postingDate: '2026-12-18',
+        items: [{ siItemId, qty, goodsBackQty: back }],
+      });
+    const cn = await note(3, 3).expect(201);
+    expect(await stockNow()).toBe(afterInvoice);
+    await post(`/api/credit-notes/${cn.body.data.id}/submit`).expect(200);
+    expect(await stockNow()).toBe(afterInvoice + 3);
+    await post(`/api/credit-notes/${cn.body.data.id}/cancel`, { reason: 'Customer kept them' }).expect(200);
+    expect(await stockNow()).toBe(afterInvoice);
+
+    await db.stockLedgerEntry.deleteMany({ where: { voucherId: inv.body.data.id } });
+    const res = await note(1, 1).expect(400);
+    expect(res.body.error.message).toMatch(/never took its goods out of stock/);
   });
 
   it('counts an invoice on the delivery and on its sales order together, so the same goods cannot be invoiced twice', async () => {
@@ -878,7 +972,9 @@ describe.skipIf(!DB)('Sales (e2e, real database)', () => {
 
     const viaDelivery = await invoice([{ itemId, dlnItemId, uomId, qty: 6, rate: 400 }]).expect(201);
     await invoice([{ itemId, soItemId, uomId, qty: 5, rate: 400 }]).expect(400);
-    const viaOrder = await invoice([{ itemId, soItemId, uomId, qty: 4, rate: 400 }]).expect(201);
+    // the goods were already delivered: billing them straight from the order would count them twice
+    await invoice([{ itemId, soItemId, uomId, qty: 4, rate: 400 }]).expect(400);
+    const viaOrder = await invoice([{ itemId, dlnItemId, uomId, qty: 4, rate: 400 }]).expect(201);
     await invoice([{ itemId, dlnItemId, uomId, qty: 1, rate: 400 }]).expect(400);
     // an order with an invoice (even a draft) cannot be cancelled
     await post(`/api/sales-orders/${soId}/cancel`, { reason: 'Changed my mind' }).expect(409);

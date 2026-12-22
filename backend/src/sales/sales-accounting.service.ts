@@ -1,5 +1,5 @@
 import { customerTdsProblem, decideSalesGst, salesPartyTaxWarnings } from '../common/tax/tax-rules.js';
-import { assertNotBefore } from '../common/date-order.js';
+import { assertNotBefore, assertNotFuture } from '../common/date-order.js';
 import type { FixPaymentDetailsDto } from '../common/dto/payment-details.dto.js';
 import { pageWhere, pageWindow, type DocPage, type DocPageQuery } from '../common/doc-page.js';
 import { HttpStatus, Injectable, Logger } from '@nestjs/common';
@@ -34,7 +34,7 @@ import {
 import { selectedCompany } from '../common/company-context.js';
 import { reverseStock } from '../common/stock-reversal.js';
 import { lockStock } from '../common/stock-lock.js';
-import { directStockLines, postInvoiceStock, requireInvoiceWarehouse } from '../common/invoice-stock.js';
+import { directlyBilledQty, directStockLines, postInvoiceStock, requireInvoiceWarehouse } from '../common/invoice-stock.js';
 import { firstStockShortage } from '../common/stock-check.js';
 
 type Tx = Prisma.TransactionClient;
@@ -44,7 +44,7 @@ const SI_INCLUDE = {
   paymentTerms: { select: { id: true, name: true } },
   items: {
     include: {
-      item: { select: { id: true, itemCode: true, itemName: true } },
+      item: { select: { id: true, itemCode: true, itemName: true, itemType: true } },
       uom: { select: { id: true, name: true } },
     },
   },
@@ -229,6 +229,21 @@ export class SalesAccountingService {
       }
       // Goods with no delivery behind them: this invoice takes them out of stock, so it needs a warehouse.
       const direct = await directStockLines(tx, lines, (x) => Boolean(x.dlnItemId));
+      for (const d of direct) {
+        if (!d.soItemId) continue;
+        const so = await tx.salesOrderItem.findUnique({ where: { id: d.soItemId } });
+        if (!so) continue;
+        const drafts = await tx.deliveryNoteItem.aggregate({
+          _sum: { qty: true },
+          where: { soItemId: d.soItemId, deliveryNote: { status: 'DRAFT' } },
+        });
+        const taken = Number(so.deliveredQty) + Number(drafts._sum.qty ?? 0);
+        const others = await directlyBilledQty(tx, 'sales', d.soItemId);
+        if (taken + others + d.qty > Number(so.qty) + 1e-9 && taken > 0)
+          throw invalid(
+            `${taken} of this order line was already delivered on a delivery note. Make the invoice from that delivery note, so the goods are not counted twice`,
+          );
+      }
       if (direct.length) {
         await requireInvoiceWarehouse(tx, dto.warehouseId);
         if (!settings?.negativeStockAllowed) {
@@ -248,6 +263,7 @@ export class SalesAccountingService {
       await this.assertWithinCreditLimit(tx, cust, totalAmount);
 
       await assertBooksOpen(tx, co.id, dto.postingDate, 'Sales invoice');
+      assertNotFuture(dto.postingDate, 'Sales invoice');
       const code = await nextDocCode(tx, co.id, 'SINV');
       return tx.salesInvoice.create({
         data: {
@@ -572,18 +588,19 @@ export class SalesAccountingService {
         if (goodsBack > 0) {
           if (goodsBack > reqLine.qty)
             throw invalid('Goods that came back cannot be more than the quantity on the note');
-          if (!siItem.dlnItemId)
-            throw invalid(
-              'Goods can come back only on an invoice made from a delivery note (the delivery says which warehouse). Make a sales return instead.',
-            );
-          const open =
-            (await this.deliveryLineOpenToReturn(tx, siItem.dlnItemId)) -
-            (takenBack.get(siItem.dlnItemId) ?? 0);
-          if (goodsBack > open)
-            throw invalid(
-              `Only ${Math.max(0, open)} of this delivery line can still come back (the rest was already returned or is on another draft)`,
-            );
-          takenBack.set(siItem.dlnItemId, (takenBack.get(siItem.dlnItemId) ?? 0) + goodsBack);
+          if (!siItem.dlnItemId) {
+            // A direct invoice (no delivery): the goods left stock with the invoice itself, so they come back the same way.
+            await this.assertDirectGoodsCanComeBack(tx, si, siItem.itemId);
+          } else {
+            const open =
+              (await this.deliveryLineOpenToReturn(tx, siItem.dlnItemId)) -
+              (takenBack.get(siItem.dlnItemId) ?? 0);
+            if (goodsBack > open)
+              throw invalid(
+                `Only ${Math.max(0, open)} of this delivery line can still come back (the rest was already returned or is on another draft)`,
+              );
+            takenBack.set(siItem.dlnItemId, (takenBack.get(siItem.dlnItemId) ?? 0) + goodsBack);
+          }
         }
         const rate = Number(siItem.rate);
         const amount = round2(reqLine.qty * rate);
@@ -609,6 +626,7 @@ export class SalesAccountingService {
       const totalAmount = round2(subtotal + cgstAmount + sgstAmount + igstAmount);
 
       await assertBooksOpen(tx, co.id, dto.postingDate, 'Credit note');
+      assertNotFuture(dto.postingDate, 'Credit note');
       const code = await nextDocCode(tx, co.id, 'CN');
       return tx.creditNote.create({
         data: {
@@ -865,6 +883,7 @@ export class SalesAccountingService {
       const totalTds = round2(dto.allocations.reduce((s, a) => s + (a.tdsAmount ?? 0), 0));
 
       await assertBooksOpen(tx, co.id, dto.postingDate, 'Customer receipt');
+      assertNotFuture(dto.postingDate, 'Customer receipt');
       const code = await nextDocCode(tx, co.id, 'REC');
       return tx.customerPayment.create({
         data: {
@@ -1059,22 +1078,48 @@ export class SalesAccountingService {
   }
 
   /** Submitting a credit note: the goods that came back go into stock and count as returned on the delivery line. */
+  /** A direct invoice's goods can come back only if the invoice really took them out of stock. */
+  private async assertDirectGoodsCanComeBack(
+    tx: Tx,
+    si: { id: string; warehouseId: string | null },
+    itemId: string,
+  ) {
+    const item = await tx.item.findUniqueOrThrow({ where: { id: itemId } });
+    if (item.itemType !== 'GOODS') throw invalid('Only goods can come back, not a service');
+    const took = si.warehouseId
+      ? await tx.stockLedgerEntry.count({
+          where: { voucherType: 'SALES_INVOICE', voucherId: si.id, isReversal: false },
+        })
+      : 0;
+    if (!took)
+      throw invalid(
+        'This invoice never took its goods out of stock, so none can come back. Take its stock out first (Inventory, older documents)',
+      );
+  }
+
   private async bringGoodsIn(tx: Tx, cn: { id: string; companyId: string; postingDate: Date }) {
     const lines = await tx.creditNoteItem.findMany({
       where: { creditNoteId: cn.id, goodsBackQty: { gt: 0 } },
-      include: { siItem: { include: { dlnItem: { include: { deliveryNote: true } } } } },
+      include: {
+        siItem: { include: { dlnItem: { include: { deliveryNote: true } }, salesInvoice: true } },
+      },
     });
     for (const l of lines) {
       const dlnItem = l.siItem.dlnItem;
-      if (!dlnItem) continue;
-      const warehouseId = dlnItem.deliveryNote.warehouseId;
+      // A direct invoice (no delivery) took its goods from the invoice's own warehouse, so they return there.
+      const warehouseId = dlnItem
+        ? dlnItem.deliveryNote.warehouseId
+        : l.siItem.salesInvoice.warehouseId;
+      if (!warehouseId) throw conflict('This invoice has no warehouse recorded, so its goods cannot come back');
       await lockStock(tx, cn.companyId, l.itemId, warehouseId);
-      const after = await tx.deliveryNoteItem.update({
-        where: { id: dlnItem.id },
-        data: { returnedQty: { increment: l.goodsBackQty } },
-      });
-      if (Number(after.returnedQty) > Number(after.qty)) {
-        throw conflict('More goods came back than were delivered on that delivery line');
+      if (dlnItem) {
+        const after = await tx.deliveryNoteItem.update({
+          where: { id: dlnItem.id },
+          data: { returnedQty: { increment: l.goodsBackQty } },
+        });
+        if (Number(after.returnedQty) > Number(after.qty)) {
+          throw conflict('More goods came back than were delivered on that delivery line');
+        }
       }
       await tx.stockLedgerEntry.create({
         data: {
@@ -1082,7 +1127,7 @@ export class SalesAccountingService {
           itemId: l.itemId,
           warehouseId,
           uomId: l.uomId,
-          lotNumber: dlnItem.lotNumber ?? '',
+          lotNumber: (dlnItem?.lotNumber ?? l.siItem.lotNumber) ?? '',
           voucherType: 'CREDIT_NOTE',
           voucherId: cn.id,
           qtyDelta: Number(l.goodsBackQty),

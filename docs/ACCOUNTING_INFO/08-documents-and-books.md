@@ -51,6 +51,9 @@ Stock is never deleted: a cancel writes opposite lines in the stock ledger, so t
 
 **Confirm with your CA:** that direct same-day cancel of an invoice is acceptable (e-invoice rules may differ if you are required to issue e-invoices: an IRN can only be cancelled within 24 hours on the portal), and the TDS rule above. These come from secondary sources.
 
+## Dates
+A document (order, receipt, delivery, return, bill, invoice, note, payment) cannot be dated after **today** (India date); the server refuses it. Reason: a future-dated entry lands in a period that has not happened yet, so today's reports and GST month miss it. A supplier's bill date follows the same rule. Order delivery dates and payment due dates are meant for the future and stay free. Confirm with your CA if you ever need to record a post-dated cheque: it would be noted on the payment, not by dating the payment ahead.
+
 ## Money rules in code
 - Use whole paise for arithmetic (`frontend/src/lib/money.ts`). Never add rupee floats.
 - Round GST **per line to 2 decimals**; totals are the sum of the rounded lines.
@@ -66,5 +69,7 @@ Stock is never deleted: a cancel writes opposite lines in the stock ledger, so t
   supplier is the one who issues the credit note that reduces tax (section 34); our debit note is your record of the claim. Confirm with your CA.
 
 - **Bill or invoice with no receipt / delivery note (direct):** the bill or invoice itself adds (bill) or removes (invoice) the goods in the warehouse you pick, so you do not need a
-  separate receipt or delivery note. Services never move stock. This is stock only: GST, TDS and the accounts work exactly as before. If you receive the same goods again on
-  the order, they are counted twice, so use one route per purchase. Confirm with your CA only if you value stock for the books (stock valuation is not built yet).
+  separate receipt or delivery note. Services never move stock. This is stock only: GST, TDS and the accounts work exactly as before. If you try to receive the same goods again on
+  the order, the app refuses it (and the other way round), so the goods are counted once. Confirm with your CA only if you value stock for the books (stock valuation is not built yet).
+- **Goods back on a direct bill / invoice:** the debit (credit) note's "goods went back / came back" tick also works on a direct bill (invoice). The goods leave from (return to) the warehouse the bill itself used, and
+  only if the bill really put them into stock. Stock only; the money side is the same as any debit / credit note.

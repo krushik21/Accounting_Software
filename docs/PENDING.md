@@ -4,9 +4,10 @@ Newest first. Move an item out when it is built and merged.
 
 ## A. Open items to discuss one by one (listed 2026-12-22, none built)
 
-1. **Edit a draft** (orders, receipts, returns, bills, invoices, notes). Today a draft can only be submitted or deleted. Needs an update call per
-   document type on the backend (drafts only, same checks as save) and an Edit button on draft rows. Drafts already sent to accounting need care.
-2. ~~Direct bill / invoice moves stock~~ — built 2026-12-22 (section 1). Still open: receiving the same order again after a direct bill.
+1. **Edit a draft.** Step 1 built 2026-12-22: orders, receipts / delivery notes and returns (purchase and sales) have an **Edit** button on draft rows; the draft keeps its number
+   and is checked again as on save (a bad edit changes nothing). Still open: step 2 bills, invoices and debit / credit notes (also update the draft in accounting and wait for its
+   GST / TDS figures); step 3 payments (bank and TDS details).
+2. ~~Direct bill / invoice moves stock~~ — built 2026-12-22 (section 1). The double-count gap (receiving the same order after a direct bill) is blocked too.
 3. **Per-company HSN/SAC list.** Today one shared list for all companies (ADR-018). Decide: keep shared (recommended) or per company.
 4. **Create the company's ERPNext site automatically** (Option A: operations run `bench new-site` and make the key; Option B: a provisioning helper on the ERPNext host).
    Also: second "connection" page after create, with a "Waiting for ERPNext connection" state, a "Finish setup" action in the picker and a progress screen that
@@ -15,7 +16,7 @@ Newest first. Move an item out when it is built and merged.
 6. **Advance payments** (section 0).
 7. **Using credit with a party** against the next bill or payment (needs a matching ERPNext payment entry).
 8. **Reopen an order quantity after a return** (optional "will replace" tick on the return form). Owner decided to leave as is for now.
-9. **Lot number** is enforced only in the form, not by the backend. **Future-date rule**: should documents dated after today be refused?
+9. **Lot number** is enforced only in the form, not by the backend (a lot-tracked item with no lot, or a delivery naming a lot the warehouse does not hold, is accepted if sent straight to the server). Planned: refuse both on the server, for lot-tracked items only. ~~Future-date rule~~ built 2026-12-22 (documents dated after today are refused).
 10. **Not yet seen in a browser:** Change Key card on the company page, adding an item in a new company (HSN code and item created on that company's own site), the Unpaid / Partially paid / Paid badge.
 11. **Old company TST** (test) still has its ERPNext company on the shared site; can be dropped and recreated.
 12. **Dependabot PRs** #96 to #105, #22 waiting; #21 and #23 are blocked for an unknown reason.
@@ -50,8 +51,8 @@ or sales invoice with no receipt / delivery behind it moved no stock.
   warehouse and press "Add to stock" / "Take out of stock" (once per document).
 - ERPNext is unchanged (it still does no inventory work).
 
-**Known gap.** A bill made straight from a purchase order (no receipt) adds the stock. If the goods are then also received against the same
-order, they are counted twice. The form warns "Do not also receive them". A block on receiving an already-billed order line is not built.
+**Closed 2026-12-22 (same PR).** A bill made straight from a purchase order (no receipt) adds the stock, so receiving the same order line afterwards is refused
+(and a direct bill on a line already received is refused: bill from the receipt). Same on sales. The receipt / delivery order list hides orders with nothing left.
 
 ## 2. Other findings from the sales/purchase audit (2026-12-22), not decided
 
@@ -61,4 +62,4 @@ order, they are counted twice. The form warns "Do not also receive them". A bloc
   Still pending: USING that credit against the next bill / payment (needs a matching ERPNext payment entry).
 - Credit limit: DONE 2026-12-22 (drafts counted, rechecked on submit, locked per customer).
 - Payment / note against an invoice not yet sent: DONE 2026-12-22 (waits, then goes through). Two draft returns over the
-  line: DONE 2026-12-22 (refused at save). Still pending: lot number enforced only in the form; no future-date rule decided (owner to say whether documents dated after today are refused). DONE 2026-12-22: date-order checks, pick-lists ask the server for one party, rate warning already covers receipts.
+  line: DONE 2026-12-22 (refused at save). Still pending: lot number enforced only in the form; future-date rule DONE 2026-12-22. DONE 2026-12-22: date-order checks, pick-lists ask the server for one party, rate warning already covers receipts.

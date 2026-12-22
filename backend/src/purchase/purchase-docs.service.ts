@@ -1,5 +1,5 @@
 import { reverseStock } from '../common/stock-reversal.js';
-import { assertNotBefore } from '../common/date-order.js';
+import { assertNotBefore, assertNotFuture } from '../common/date-order.js';
 import { pageWhere, pageWindow, type DocPage, type DocPageQuery } from '../common/doc-page.js';
 import { lockStock } from '../common/stock-lock.js';
 import { HttpStatus, Injectable } from '@nestjs/common';
@@ -8,6 +8,7 @@ import { assertBooksOpen } from '../common/books-lock.js';
 import { nextDocCode } from '../common/doc-number.js';
 import { Prisma, type Company } from '../generated/prisma/client.js';
 import type { PurchaseOrderStatus } from '../generated/prisma/enums.js';
+import { alreadyCountedMessage, directlyBilledQty } from '../common/invoice-stock.js';
 import { receiptQtyProblem } from '../common/tax/receipt-quantity.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type {
@@ -78,9 +79,27 @@ export class PurchaseDocsService {
         })
       : [];
     const byLine = new Map(sums.map((r) => [r.poItemId as string, Number(r._sum.returnedQty ?? 0)]));
+    // Goods a bill / invoice made straight from the order already moved in stock: no receipt / delivery is needed for them.
+    const direct = ids.length
+      ? await this.prisma.purchaseInvoiceItem.groupBy({
+          by: ['poItemId'],
+          where: {
+            poItemId: { in: ids },
+            prItemId: null,
+            item: { itemType: 'GOODS' },
+            purchaseInvoice: { status: { notIn: ['CANCELLED', 'DELETED'] } },
+          },
+          _sum: { qty: true },
+        })
+      : [];
+    const directBy = new Map(direct.map((r) => [r.poItemId as string, Number(r._sum.qty ?? 0)]));
     return orders.map((o) => ({
       ...o,
-      items: o.items.map((l) => ({ ...l, returnedQty: byLine.get(l.id) ?? 0 })),
+      items: o.items.map((l) => ({
+        ...l,
+        returnedQty: byLine.get(l.id) ?? 0,
+        directBilledQty: directBy.get(l.id) ?? 0,
+      })),
     })) as never;
   }
 
@@ -123,15 +142,25 @@ export class PurchaseDocsService {
     return serDoc((await this.withReturned([row]))[0]);
   }
 
-  async createOrder(actorId: string, dto: CreatePurchaseOrderDto) {
+  async createOrder(actorId: string, dto: CreatePurchaseOrderDto, editId?: string) {
     const co = await this.readyCompany();
     const created = await this.prisma.$transaction(async (tx) => {
+      if (editId) {
+        // Editing a draft: take its old lines away first, so the checks below do not count them twice.
+        const cur = await tx.purchaseOrder.findUnique({ where: { id: editId } });
+        if (!cur) throw notFound('Purchase order');
+        if (cur.status !== 'DRAFT') throw conflict('Only a draft can be edited');
+        await tx.purchaseOrderItem.deleteMany({ where: { purchaseOrderId: editId } });
+      }
       await this.requireActiveSupplier(tx, dto.supplierId);
       const lines = await this.buildLines(tx, dto.items);
       const totalAmount = lines.reduce((s, l) => s + l.amount, 0);
       await assertBooksOpen(tx, co.id, dto.orderDate, 'Purchase order');
-      const code = await nextDocCode(tx, co.id, 'PO');
-      return tx.purchaseOrder.create({
+      assertNotFuture(dto.orderDate, 'Purchase order');
+      const code = editId
+        ? (await tx.purchaseOrder.findUniqueOrThrow({ where: { id: editId } })).code
+        : await nextDocCode(tx, co.id, 'PO');
+      const args = {
         data: {
           companyId: co.id,
           code,
@@ -141,13 +170,20 @@ export class PurchaseDocsService {
           paymentTermsId: dto.paymentTermsId ?? null,
           totalAmount,
           notes: dto.notes ?? null,
-          createdById: actorId,
+          ...(editId ? {} : { createdById: actorId }),
           items: { create: lines },
         },
         include: PO_INCLUDE,
-      });
+      };
+      return editId
+        ? tx.purchaseOrder.update({ where: { id: editId }, ...args })
+        : tx.purchaseOrder.create(args);
     });
     return serDoc(created);
+  }
+  /** Saves a draft again with new values (same number). Only a draft can be edited. */
+  async updateOrder(actorId: string, id: string, dto: CreatePurchaseOrderDto) {
+    return this.createOrder(actorId, dto, id);
   }
 
   async submitOrder(id: string) {
@@ -247,9 +283,16 @@ export class PurchaseDocsService {
     return serDoc(row);
   }
 
-  async createReceipt(actorId: string, dto: CreatePurchaseReceiptDto) {
+  async createReceipt(actorId: string, dto: CreatePurchaseReceiptDto, editId?: string) {
     const co = await this.readyCompany();
     const created = await this.prisma.$transaction(async (tx) => {
+      if (editId) {
+        // Editing a draft: take its old lines away first, so the checks below do not count them twice.
+        const cur = await tx.purchaseReceipt.findUnique({ where: { id: editId } });
+        if (!cur) throw notFound('Purchase receipt');
+        if (cur.status !== 'DRAFT') throw conflict('Only a draft can be edited');
+        await tx.purchaseReceiptItem.deleteMany({ where: { purchaseReceiptId: editId } });
+      }
       await this.requireActiveSupplier(tx, dto.supplierId);
       await this.requireActiveWarehouse(tx, dto.warehouseId);
       if (dto.purchaseOrderId) {
@@ -266,8 +309,11 @@ export class PurchaseDocsService {
       const lines = await this.buildLines(tx, dto.items);
       const totalAmount = lines.reduce((s, l) => s + l.amount, 0);
       await assertBooksOpen(tx, co.id, dto.receiptDate, 'Purchase receipt');
-      const code = await nextDocCode(tx, co.id, 'PR');
-      return tx.purchaseReceipt.create({
+      assertNotFuture(dto.receiptDate, 'Purchase receipt');
+      const code = editId
+        ? (await tx.purchaseReceipt.findUniqueOrThrow({ where: { id: editId } })).code
+        : await nextDocCode(tx, co.id, 'PR');
+      const args = {
         data: {
           companyId: co.id,
           code,
@@ -278,7 +324,7 @@ export class PurchaseDocsService {
           supplierChallanNo: dto.supplierChallanNo ?? null,
           totalAmount,
           notes: dto.notes ?? null,
-          createdById: actorId,
+          ...(editId ? {} : { createdById: actorId }),
           items: {
             create: lines.map((l, i) => ({
               ...l,
@@ -288,9 +334,16 @@ export class PurchaseDocsService {
           },
         },
         include: PR_INCLUDE,
-      });
+      };
+      return editId
+        ? tx.purchaseReceipt.update({ where: { id: editId }, ...args })
+        : tx.purchaseReceipt.create(args);
     });
     return serDoc(created);
+  }
+  /** Saves a draft again with new values (same number). Only a draft can be edited. */
+  async updateReceipt(actorId: string, id: string, dto: CreatePurchaseReceiptDto) {
+    return this.createReceipt(actorId, dto, id);
   }
 
   async submitReceipt(id: string) {
@@ -322,13 +375,19 @@ export class PurchaseDocsService {
             where: { id: line.poItemId },
             data: { receivedQty: { increment: line.qty } },
           });
+          const byBill = await directlyBilledQty(tx, 'purchase', line.poItemId);
           const problem = receiptQtyProblem({
             requested: Number(line.qty),
             ordered: Number(poLine.qty),
-            alreadyTaken: Number(poLine.receivedQty) - Number(line.qty),
+            alreadyTaken: Number(poLine.receivedQty) - Number(line.qty) + byBill,
             tolerancePercent: tolerance,
           });
-          if (problem) throw invalid(problem);
+          if (problem)
+            throw invalid(
+              byBill > 0
+                ? alreadyCountedMessage('purchase', byBill, Number(poLine.qty) - (Number(poLine.receivedQty) - Number(line.qty)) - byBill)
+                : problem,
+            );
         }
       }
       // a receipt may cover lines of several orders: refresh every order it touched
@@ -455,9 +514,16 @@ export class PurchaseDocsService {
     return serDoc(row);
   }
 
-  async createReturn(actorId: string, dto: CreatePurchaseReturnDto) {
+  async createReturn(actorId: string, dto: CreatePurchaseReturnDto, editId?: string) {
     const co = await this.readyCompany();
     const created = await this.prisma.$transaction(async (tx) => {
+      if (editId) {
+        // Editing a draft: take its old lines away first, so the checks below do not count them twice.
+        const cur = await tx.purchaseReturn.findUnique({ where: { id: editId } });
+        if (!cur) throw notFound('Purchase return');
+        if (cur.status !== 'DRAFT') throw conflict('Only a draft can be edited');
+        await tx.purchaseReturnItem.deleteMany({ where: { purchaseReturnId: editId } });
+      }
       const pr = await tx.purchaseReceipt.findUnique({
         where: { id: dto.purchaseReceiptId },
         include: { items: true },
@@ -518,8 +584,11 @@ export class PurchaseDocsService {
       }
       const totalAmount = lines.reduce((s, l) => s + l.amount, 0);
       await assertBooksOpen(tx, co.id, dto.returnDate, 'Purchase return');
-      const code = await nextDocCode(tx, co.id, 'PRET');
-      return tx.purchaseReturn.create({
+      assertNotFuture(dto.returnDate, 'Purchase return');
+      const code = editId
+        ? (await tx.purchaseReturn.findUniqueOrThrow({ where: { id: editId } })).code
+        : await nextDocCode(tx, co.id, 'PRET');
+      const args = {
         data: {
           companyId: co.id,
           code,
@@ -528,13 +597,20 @@ export class PurchaseDocsService {
           returnDate: new Date(dto.returnDate),
           reason: dto.reason ?? null,
           totalAmount,
-          createdById: actorId,
+          ...(editId ? {} : { createdById: actorId }),
           items: { create: lines },
         },
         include: PRET_INCLUDE,
-      });
+      };
+      return editId
+        ? tx.purchaseReturn.update({ where: { id: editId }, ...args })
+        : tx.purchaseReturn.create(args);
     });
     return serDoc(created);
+  }
+  /** Saves a draft again with new values (same number). Only a draft can be edited. */
+  async updateReturn(actorId: string, id: string, dto: CreatePurchaseReturnDto) {
+    return this.createReturn(actorId, dto, id);
   }
 
   async submitReturn(id: string) {
@@ -788,13 +864,24 @@ export class PurchaseDocsService {
         where: { poItemId: l.poItemId, purchaseReceipt: { status: 'DRAFT' } },
       });
       const sameRequest = taken.get(l.poItemId) ?? 0;
+      const byBill = await directlyBilledQty(tx, 'purchase', l.poItemId);
       const problem = receiptQtyProblem({
         requested: l.qty,
         ordered: Number(poLine.qty),
-        alreadyTaken: Number(poLine.receivedQty) + Number(drafts._sum.qty ?? 0) + sameRequest,
+        alreadyTaken:
+          Number(poLine.receivedQty) + Number(drafts._sum.qty ?? 0) + sameRequest + byBill,
         tolerancePercent,
       });
-      if (problem) throw invalid(problem);
+      if (problem)
+        throw invalid(
+          byBill > 0
+            ? alreadyCountedMessage(
+                'purchase',
+                byBill,
+                Number(poLine.qty) - Number(poLine.receivedQty) - Number(drafts._sum.qty ?? 0) - sameRequest - byBill,
+              )
+            : problem,
+        );
       taken.set(l.poItemId, sameRequest + l.qty);
     }
   }
