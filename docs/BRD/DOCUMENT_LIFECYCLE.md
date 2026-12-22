@@ -65,8 +65,10 @@ accounting. Documents cannot be dated before the one they follow. Books-lock dat
 
 ## 5. Decisions (22 Dec 2026)
 
-1. **Closed receipts in the return form** stay listed, with a label ("not billed yet", "partly billed", "billed", "billed and paid"; sales:
-   "invoiced", "invoiced and received"), newest first. Goods can still go back after payment.
+1. **Billed goods leave the return form (22 Dec 2026, owner).** A receipt (delivery) that is fully billed (invoiced) is not listed in the
+   return form and the server refuses a return on billed goods. A partly billed one is listed and only the unbilled quantity can be returned.
+   Goods that are already billed go back with a debit (credit) note with the goods ticked (point 3). Labels on the list: "not billed yet",
+   "partly billed" (sales: "not invoiced yet", "partly invoiced").
 2. **Money-only problems**: the return form says "raise a debit / credit note and no return". A return is for goods going back.
 3. **Debit / credit note with goods ticked (built).** On a bill made from a receipt (invoice from a delivery) a note line can say how much of
    its quantity is goods that physically went back / came back. Submitting the note then takes them out of / puts them back into stock, in the
