@@ -1,6 +1,6 @@
 # Plan: every company has its own ERPNext site (fully separate companies)
 
-Status: **BUILT with the manual-site flow; the flow below (section 8) is a PENDING DECISION.** Written 2026-12-22 after the owner decided: "we have to create a new company fully separate, not share".
+Status: **BUILT, including the save-first, connect-after flow of section 8.1 (2026-12-22, with the manual-site Option A). Who makes the site (Option A or B) is still a PENDING DECISION.** Written 2026-12-22 after the owner decided: "we have to create a new company fully separate, not share".
 Resolves the pending ADR-004 (tenant mapping) and part of ADR-015 (who provisions a business). To be built in **one pull request**.
 
 ## 1. Why
@@ -120,4 +120,8 @@ Automatic site creation (we run `bench new-site` ourselves) is **not** in this P
 **Built before this change:** the key stored encrypted, Test connection, Change Key, the background ERPNext company setup. **Changed by this flow:** the company can be saved before the connection exists (until now
 nothing was saved unless the test passed), the waiting state, the connection page, "Finish setup" in the picker, the progress screen, the business-setup step.
 
-**Still undecided:** who makes the site (Option A by hand, or B a helper); where the helper would run in production; who runs backups and upgrades per site (`docs/PENDING.md` item 5).
+**Built 2026-12-22 (branch `feat/company-setup-flow`):** the company is saved with its site name and waits (`awaitingConnection` is worked out from "no address, but a site name", so no database change); the connection page with "Open ERPNext", Test connection and Save & Set Up Company; the first key saved queues the one `COMPANY_SETUP` job; the company list says Finish setup / View progress / Fix setup; the progress screen with plain reasons, Retry Setup and Change Key; the optional business-setup step with Skip for now (step 5 is optional, not automatic: the owner said it can be skipped and done later under Default Masters); a Settings panel on the sidebar card with Change company, Log out and Delete company. Delete refuses any company that has saved records (found in every table with a company column, so a table added later is covered), asks for the name to be typed, and makes the accounting service forget the saved key; the ERPNext site is never touched.
+
+**Not yet seen:** any of this in a browser on a real second site; whether `<address>/app/user/Administrator` is the page that shows API Access on our ERPNext 16 (the "Open ERPNext" button opens it).
+
+**Still undecided:** who makes the site (Option A by hand, or B a helper); where the helper would run in production; who runs backups and upgrades per site (`docs/PENDING.md` item 5); whether Delete company should ever remove a company that has records (`docs/ACCOUNTING_INFO/CA_QUESTIONS.md` row 32).
