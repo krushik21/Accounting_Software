@@ -849,4 +849,31 @@ describe.skipIf(!DB)('Sales (e2e, real database)', () => {
       await setLimit(25000);
     }
   });
+
+  it('a receipt waits for its invoice to finish sending instead of failing, then goes through', async () => {
+    const si = await post('/api/sales-invoices', {
+      customerId, postingDate: '2026-12-16', items: [{ itemId, uomId, qty: 5, rate: 400 }],
+    }).expect(201);
+    const siId = si.body.data.id as string;
+    await post(`/api/sales-invoices/${siId}/submit`).expect(200);
+    await worker.drain();
+    const total = Number((await get(`/api/sales-invoices/${siId}`).expect(200)).body.data.totalAmount);
+    // the invoice is still being sent to accounting
+    await db.salesInvoice.update({ where: { id: siId }, data: { syncStatus: 'PENDING' } });
+    const rec = await post('/api/customer-payments', {
+      customerId, postingDate: '2026-12-16', modeOfPayment: 'Cash', amount: total,
+      allocations: [{ salesInvoiceId: siId, allocatedAmount: total }],
+    }).expect(201);
+    const recId = rec.body.data.id as string;
+    await post(`/api/customer-payments/${recId}/submit`).expect(200);
+    await worker.drain();
+    const waiting = (await get(`/api/customer-payments/${recId}`).expect(200)).body.data;
+    expect(waiting.syncStatus).not.toBe('SUCCESS');
+    expect(waiting.syncError).toMatch(/Waiting for invoice SINV-\d+ to finish sending/);
+
+    await db.salesInvoice.update({ where: { id: siId }, data: { syncStatus: 'SUCCESS' } });
+    await post(`/api/customer-payments/${recId}/retry-sync`).expect(200);
+    await worker.drain();
+    expect((await get(`/api/customer-payments/${recId}`).expect(200)).body.data.syncStatus).toBe('SUCCESS');
+  });
 });

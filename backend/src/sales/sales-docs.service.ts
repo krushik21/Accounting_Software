@@ -441,15 +441,29 @@ export class SalesDocsService {
       if (dln.status !== 'SUBMITTED')
         throw conflict('Delivery note must be SUBMITTED before returning');
 
-      const lines = dto.items.map((reqLine) => {
+      const lines = [];
+      const takenNow = new Map<string, number>();
+      for (const reqLine of dto.items) {
         const dlnItem = dln.items.find((x) => x.id === reqLine.dlnItemId);
         if (!dlnItem) throw notFound('Delivery note line');
-        const avail = Number(dlnItem.qty) - Number(dlnItem.returnedQty);
+        // Other draft returns on this line will take their share when submitted: count them now,
+        // so a second draft that cannot be submitted is refused at save.
+        const drafts = await tx.salesReturnItem.aggregate({
+          _sum: { qty: true },
+          where: { dlnItemId: dlnItem.id, salesReturn: { status: 'DRAFT' } },
+        });
+        const draftQty = Number(drafts._sum.qty ?? 0) + (takenNow.get(dlnItem.id) ?? 0);
+        const avail = Number(dlnItem.qty) - Number(dlnItem.returnedQty) - draftQty;
         if (reqLine.qty > avail) {
-          throw invalid(`Return qty (${reqLine.qty}) exceeds available delivered qty (${avail})`);
+          throw invalid(
+            draftQty > 0
+              ? `Return qty (${reqLine.qty}) exceeds what is left to return (${Math.max(0, avail)}); other draft returns already cover ${draftQty}`
+              : `Return qty (${reqLine.qty}) exceeds available delivered qty (${avail})`,
+          );
         }
+        takenNow.set(dlnItem.id, (takenNow.get(dlnItem.id) ?? 0) + reqLine.qty);
         const rate = Number(dlnItem.rate);
-        return {
+        lines.push({
           dlnItemId: dlnItem.id,
           itemId: dlnItem.itemId,
           uomId: dlnItem.uomId,
@@ -457,8 +471,8 @@ export class SalesDocsService {
           rate,
           amount: round2(reqLine.qty * rate),
           lotNumber: dlnItem.lotNumber,
-        };
-      });
+        });
+      }
       const totalAmount = lines.reduce((s, l) => s + l.amount, 0);
       await assertBooksOpen(tx, co.id, dto.returnDate, 'Sales return');
       const code = await nextDocCode(tx, co.id, 'SRET');

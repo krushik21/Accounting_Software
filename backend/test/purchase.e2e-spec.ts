@@ -485,26 +485,8 @@ describe.skipIf(!DB)('Purchase (e2e, real database)', () => {
     await post(`/api/purchase-receipts/${ok.body.data.id}/submit`).expect(200);
   });
 
-  it('lets only one of two returns, or two payments, submitted at once go through', async () => {
-    const rec = await post('/api/purchase-receipts', {
-      supplierId, warehouseId, receiptDate: '2026-12-17',
-      items: [{ itemId, uomId, qty: 100, rate: 250 }],
-    }).expect(201);
-    await post(`/api/purchase-receipts/${rec.body.data.id}/submit`).expect(200);
-    const prItemId = rec.body.data.items[0].id as string;
-
-    const ret = () =>
-      post('/api/purchase-returns', {
-        purchaseReceiptId: rec.body.data.id, returnDate: '2026-12-17', reason: 'Damaged',
-        items: [{ prItemId, qty: 60 }],
-      }).expect(201);
-    const [r1, r2] = [await ret(), await ret()];
-    const rets = await Promise.all([
-      post(`/api/purchase-returns/${r1.body.data.id}/submit`),
-      post(`/api/purchase-returns/${r2.body.data.id}/submit`),
-    ]);
-    expect(rets.map((r) => r.status).sort()).toEqual([200, 409]);
-
+  it('lets only one of two payments submitted at once go through', async () => {
+    // (two overlapping draft returns can no longer be saved at all: see the draft return test)
     const pi = await post('/api/purchase-invoices', {
       supplierId, billNo: 'RACE/1', billDate: '2026-12-17', postingDate: '2026-12-17', applyTds: false,
       items: [{ itemId, uomId, qty: 40, rate: 250 }],
@@ -823,5 +805,28 @@ describe.skipIf(!DB)('Purchase (e2e, real database)', () => {
     await http().delete(`/api/purchase-invoices/${viaReceipt.body.data.id}`).set('Authorization', auth).expect(200);
     await bill([{ itemId, prItemId, uomId, qty: 60, rate: 250 }], 'LNK/5').expect(201);
     await http().delete(`/api/purchase-invoices/${viaOrder.body.data.id}`).set('Authorization', auth).expect(200);
+  });
+
+  it('refuses a second draft return that, with the other drafts, would return more than was received', async () => {
+    const po = await post('/api/purchase-orders', {
+      supplierId, orderDate: '2026-12-16', items: [{ itemId, uomId, qty: 100, rate: 250 }],
+    }).expect(201);
+    const poItemId = po.body.data.items[0].id as string;
+    await post(`/api/purchase-orders/${po.body.data.id}/submit`).expect(200);
+    const pr = await post('/api/purchase-receipts', {
+      supplierId, purchaseOrderId: po.body.data.id, warehouseId, receiptDate: '2026-12-16',
+      items: [{ itemId, poItemId, uomId, qty: 100, rate: 250, lotNumber: 'LOT-D1' }],
+    }).expect(201);
+    const prItemId = pr.body.data.items[0].id as string;
+    await post(`/api/purchase-receipts/${pr.body.data.id}/submit`).expect(200);
+    const ret = (qty: number) =>
+      post('/api/purchase-returns', {
+        purchaseReceiptId: pr.body.data.id, returnDate: '2026-12-16', items: [{ prItemId, qty }],
+      });
+    await ret(60).expect(201);
+    const second = await ret(60).expect(400);
+    expect(second.body.error.message).toMatch(/other draft returns already cover 60/);
+    await ret(40).expect(201);
+    await ret(1).expect(400);
   });
 });

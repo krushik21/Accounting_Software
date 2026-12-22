@@ -2,6 +2,18 @@
 
 Newest first. Move an item out when it is built and merged.
 
+## 0. Advance payments (discussed 2026-12-22, to be designed as its own piece)
+
+**Today.** A payment or receipt must be split across at least one invoice, so "customer paid ₹50,000 in advance against an
+order" (or an advance to a supplier) cannot be recorded before the invoice exists.
+
+**Needed.** (a) A payment with an unallocated part, kept as credit with the party (the outstanding report already shows
+credit worked out from invoices; advances need their own record). (b) A screen to allocate an advance to invoices later.
+(c) ERPNext: an unallocated Payment Entry, later matched to the invoice. (d) Tax: GST on advances (believed not due for goods,
+secondary sources only, unconfirmed) and TDS on advances (already an open gap in the tax audit): needs CA questions.
+
+**Owner to answer.** Does the business take advances from customers or pay advances to suppliers, and how often?
+
 ## 1. Direct bill / invoice moves stock (discussed 2026-12-22, waiting for owner's answers)
 
 **Problem.** Stock lives only in our app (ADR-017); ERPNext gets invoices with `update_stock: 0`. A purchase bill
@@ -29,5 +41,5 @@ invoices with no stock entry (read only)? (3) Always on, or a company setting? R
 - Debit/credit note larger than what is owed: DONE 2026-12-22 (credit shown in the outstanding report, warning before submit).
   Still pending: USING that credit against the next bill / payment (needs a matching ERPNext payment entry).
 - Credit limit: DONE 2026-12-22 (drafts counted, rechecked on submit, locked per customer).
-- Payments against an invoice whose accounting sync failed; two draft returns passing at save; no advance payments;
-  lot number enforced only in the form; no date-order checks found; receipt rate vs order rate; pick-lists load whole lists.
+- Payment / note against an invoice not yet sent: DONE 2026-12-22 (waits, then goes through). Two draft returns over the
+  line: DONE 2026-12-22 (refused at save). Still pending: lot number enforced only in the form; no date-order checks found; receipt rate vs order rate; pick-lists load whole lists.
