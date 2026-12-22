@@ -1,6 +1,6 @@
 # Plan: every company has its own ERPNext site (fully separate companies)
 
-Status: **PLAN, not built.** Written 2026-12-22 after the owner decided: "we have to create a new company fully separate, not share".
+Status: **BUILT with the manual-site flow; the flow below (section 8) is a PENDING DECISION.** Written 2026-12-22 after the owner decided: "we have to create a new company fully separate, not share".
 Resolves the pending ADR-004 (tenant mapping) and part of ADR-015 (who provisions a business). To be built in **one pull request**.
 
 ## 1. Why
@@ -90,3 +90,17 @@ Automatic site creation (we run `bench new-site` ourselves) is **not** in this P
 - A pasted key can be revoked later; the app shows a clear message and the Change key action.
 - Handling secrets: must follow section 3.1 exactly (encrypted, wrapper only, never logged).
 - Per-site cost: each site adds its own database and takes minutes for first-time setup.
+
+## 8. PENDING DECISION (recorded 2026-12-22, owner has not decided yet): how the site and its key come to exist
+
+**Fact (web search, not tested on our server):** self-hosted ERPNext has no web call that creates a site. A site is made by a server command (`bench new-site`). The setup wizard *is* a web call and the wrapper already runs it, but only on an existing site with a key. So the chain is: site (server command) → key → wizard (web call) → company.
+
+**What is built today:** the create form asks for the ERPNext address, site name, key and secret of a site that **already exists**; someone makes the site and the key by hand first (`docs/DEVELOPMENT/CREATING_A_COMPANY_SITE.md`).
+
+**Flow the owner described (2026-12-22), not built yet:** admin logs in → Create company → fills details → app saves the company → redirected to a connection page → owner/ops makes the key in ERPNext and pastes it → both sides are configured → dashboard. Correction agreed in discussion: ERPNext setup can only start after the key is saved (the app cannot talk to ERPNext without it), so the company is "Waiting for ERPNext connection" in between, the picker shows "Finish setup", and a progress screen redirects to the dashboard when ready.
+
+**Open question that blocks the choice: who makes the site?**
+- **Option A, manual:** ops runs `create-site.sh` and two key commands, then the admin pastes the key (needs server access).
+- **Option B, automatic:** a small provisioning helper on the ERPNext server (the only thing allowed to run `bench new-site`, install ERPNext + India Compliance and generate the key; holds the database root password; reachable only by the wrapper with its signed service token) returns the key to the wrapper, which stores it encrypted and runs the wizard. The admin fills one form and sees a progress screen; no key page. Keep an "I already have a site" paste path. Needs a production hosting design; in development it would drive the Docker setup. A site takes a minute or two to create, first-time setup a few more.
+
+**Not decided:** A or B; whether the connection moves out of the create form into a second page (flow above); where the helper runs in production; who runs backups and upgrades per site.
