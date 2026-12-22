@@ -1,13 +1,15 @@
-import { HttpStatus, Injectable } from '@nestjs/common';
+import { HttpStatus, Injectable, Logger } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
 import { AuditAction, AuditService } from '../audit/audit.service.js';
 import type { RequestContext } from '../auth/auth.service.js';
 import { AppError, ErrorCode } from '../common/error-codes.js';
 import { Prisma, type Company } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { AccountingEngineClient } from '../accounting-engine/accounting-engine.client.js';
 import { OutboxService } from '../sync/outbox.service.js';
 import { SyncWorkerService } from '../sync/sync-worker.service.js';
 import { COMPANY_CONTACT_UPDATE, COMPANY_ENTITY, COMPANY_SETUP } from './company-sync.handler.js';
-import type { CompanyContactDto, CreateCompanyDto } from './dto/company.dto.js';
+import type { CompanyContactDto, CreateCompanyDto, ErpConnectionDto } from './dto/company.dto.js';
 import { panFromGstin, validateGstin } from './gstin.js';
 import { selectedCompany } from '../common/company-context.js';
 
@@ -31,6 +33,14 @@ export interface CompanyView {
   syncError: string | null;
   accountingReady: boolean;
   accountingReadyAt: Date | null;
+  /** The company's own ERPNext site; null address means the shared default site (companies made before own sites). */
+  connection: {
+    own: boolean;
+    baseUrl: string | null;
+    siteName: string | null;
+    keyHint: string | null;
+    checkedAt: Date | null;
+  };
   createdAt: Date;
   updatedAt: Date;
 }
@@ -47,7 +57,10 @@ export class CompaniesService {
     private readonly outbox: OutboxService,
     private readonly worker: SyncWorkerService,
     private readonly audit: AuditService,
+    private readonly engine: AccountingEngineClient,
   ) {}
+
+  private readonly logger = new Logger(CompaniesService.name);
 
   async create(actorId: string, dto: CreateCompanyDto, ctx: RequestContext): Promise<CompanyView> {
     const problems = validateGstin(dto.gstin, dto.stateCode);
@@ -60,22 +73,36 @@ export class CompaniesService {
         problems.map((issue) => ({ field: 'gstin', issue })),
       );
     }
+    // Cheap checks first, so a clash is reported before anything is sent to accounting.
+    const sameCode = await this.prisma.company.findFirst({
+      where: { abbreviation: { equals: dto.abbreviation, mode: 'insensitive' } },
+    });
+    if (sameCode) {
+      throw new AppError(
+        ErrorCode.DUPLICATE,
+        `The short code "${dto.abbreviation}" is already used by "${sameCode.name}". Choose a different one.`,
+        HttpStatus.CONFLICT,
+      );
+    }
+    // The company gets its own ERPNext site: test and save the pasted key (kept only by the accounting
+    // service, encrypted) before the company exists. The id is made here so the key belongs to it.
+    const id = randomUUID();
+    const saved = await this.engine.request<{ baseUrl: string; siteName: string; keyHint: string }>(
+      'PUT',
+      '/connection',
+      { correlationId: ctx.correlationId ?? randomUUID(), tenantId: id, actingUserId: actorId },
+      dto.connection,
+    );
     let company: Company;
     try {
       company = await this.prisma.$transaction(async (tx) => {
-        // Several companies are allowed (owner 2026-12-21). Accounting needs each short code to be different.
-        const sameCode = await tx.company.findFirst({
-          where: { abbreviation: { equals: dto.abbreviation, mode: 'insensitive' } },
-        });
-        if (sameCode) {
-          throw new AppError(
-            ErrorCode.DUPLICATE,
-            `The short code "${dto.abbreviation}" is already used by "${sameCode.name}". Choose a different one.`,
-            HttpStatus.CONFLICT,
-          );
-        }
         const c = await tx.company.create({
           data: {
+            id,
+            erpBaseUrl: saved.baseUrl,
+            erpSiteName: saved.siteName,
+            erpKeyHint: saved.keyHint,
+            connectionCheckedAt: new Date(),
             name: dto.name.trim(),
             abbreviation: dto.abbreviation,
             legalName: dto.legalName.trim(),
@@ -100,6 +127,10 @@ export class CompaniesService {
         return c;
       });
     } catch (e) {
+      // The company was not created: forget the key that was saved for it.
+      await this.engine
+        .request('DELETE', '/connection', { correlationId: ctx.correlationId ?? randomUUID(), tenantId: id })
+        .catch((err) => this.logger.warn(`Could not remove the unused connection: ${(err as Error).message}`));
       if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002')
         throw new AppError(
           ErrorCode.DUPLICATE,
@@ -116,6 +147,63 @@ export class CompaniesService {
     });
     this.worker.nudge();
     return toView(company);
+  }
+
+  /** Tries a pasted ERPNext site and key; saves nothing. */
+  testConnection(actorId: string, dto: ErpConnectionDto, ctx: RequestContext) {
+    return this.engine.request(
+      'POST',
+      '/connection/test',
+      { correlationId: ctx.correlationId ?? randomUUID(), actingUserId: actorId },
+      dto,
+    );
+  }
+
+  /** Replaces the key of the company's own site (same address and site only; moving a company to another site is not allowed). */
+  async replaceConnection(
+    actorId: string,
+    dto: ErpConnectionDto,
+    ctx: RequestContext,
+  ): Promise<CompanyView> {
+    const company = await this.require();
+    if (!company.erpBaseUrl || !company.erpSiteName)
+      throw new AppError(
+        ErrorCode.CONFLICT_STATE,
+        'This company still uses the shared accounting site. Moving it to its own site is a separate step.',
+        HttpStatus.CONFLICT,
+      );
+    const same =
+      dto.siteName.trim() === company.erpSiteName &&
+      dto.baseUrl.trim().replace(/\/+$/, '') === company.erpBaseUrl;
+    if (!same)
+      throw new AppError(
+        ErrorCode.CONFLICT_STATE,
+        'Only the key can be changed. A company cannot be moved to a different ERPNext site, because its documents are in the old one.',
+        HttpStatus.CONFLICT,
+      );
+    const saved = await this.engine.request<{ keyHint: string }>(
+      'PUT',
+      '/connection',
+      { correlationId: ctx.correlationId ?? randomUUID(), tenantId: company.id, actingUserId: actorId },
+      dto,
+    );
+    const updated = await this.prisma.company.update({
+      where: { id: company.id },
+      data: { erpKeyHint: saved.keyHint, connectionCheckedAt: new Date() },
+    });
+    this.audit.record({
+      action: AuditAction.COMPANY_CONNECTION_CHANGED,
+      actorUserId: actorId,
+      correlationId: ctx.correlationId,
+      details: { companyId: company.id },
+    });
+    // Anything that was waiting on the old key can go through now.
+    const waiting = await this.prisma.syncJob.findMany({
+      where: { tenantId: company.id, status: { in: ['FAILED', 'RETRY_REQUIRED'] } },
+      orderBy: { createdAt: 'asc' },
+    });
+    for (const job of waiting) await this.worker.retry(job.id);
+    return toView(updated);
   }
 
   /** Every company, for the company picker shown after sign-in. */
@@ -261,6 +349,13 @@ function toView(c: Company): CompanyView {
     syncError: c.syncError,
     accountingReady: c.accountingReadyAt !== null,
     accountingReadyAt: c.accountingReadyAt,
+    connection: {
+      own: c.erpBaseUrl !== null,
+      baseUrl: c.erpBaseUrl,
+      siteName: c.erpSiteName,
+      keyHint: c.erpKeyHint,
+      checkedAt: c.connectionCheckedAt,
+    },
     createdAt: c.createdAt,
     updatedAt: c.updatedAt,
   };
