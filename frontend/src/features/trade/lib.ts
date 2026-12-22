@@ -58,7 +58,24 @@ export function isRate(text: string): boolean {
   return /^\d{1,11}(\.\d{1,2})?$/.test(text.trim());
 }
 
+/** What can still be billed on a line; `netOfReturns` also takes off what was sent back (sales). */
+export function billableQty(l: DocLine, netOfReturns = false): number {
+  return Math.max(
+    0,
+    qtyRound(num(l.qty) - num(l.billedQty) - (netOfReturns ? num(l.returnedQty) : 0)),
+  );
+}
+
+/** How far an order / receipt / delivery has been billed: nothing yet, some of it, or all of it. */
+export function billingState(d: TradeDoc, netOfReturns = false): 'none' | 'partly' | 'billed' {
+  const lines = d.items ?? [];
+  if (!lines.length) return 'none';
+  const billed = lines.reduce((s, l) => s + num(l.billedQty), 0);
+  if (billed <= 0) return 'none';
+  return lines.every((l) => billableQty(l, netOfReturns) <= 0) ? 'billed' : 'partly';
+}
+
 /** True when some line still has quantity that no bill / invoice (even a draft) has taken. */
-export function hasUnbilled(d: TradeDoc): boolean {
-  return (d.items ?? []).some((l) => pendingQty(l, 'billedQty') > 0);
+export function hasUnbilled(d: TradeDoc, netOfReturns = false): boolean {
+  return (d.items ?? []).some((l) => billableQty(l, netOfReturns) > 0);
 }

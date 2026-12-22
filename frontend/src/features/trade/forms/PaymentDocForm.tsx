@@ -33,7 +33,6 @@ export function PaymentDocForm({
   const side = kind.side;
   const purchase = side === 'purchase';
   const lk = useLookups(side);
-  const invoices = useSourceDocs(side, 'invoice');
   const create = useCreateDoc(kind);
 
   const [f, setF] = useState({
@@ -45,6 +44,8 @@ export function PaymentDocForm({
     refDate: '',
     notes: '',
   });
+  // The party's open invoices are fetched once the party is chosen.
+  const invoices = useSourceDocs(side, 'invoice', Boolean(f.partyId), f.partyId);
   const [alloc, setAlloc] = useState<Record<string, string>>({});
   const [tds, setTds] = useState<Record<string, string>>({});
   const [errs, setErrs] = useState<Record<string, string>>({});

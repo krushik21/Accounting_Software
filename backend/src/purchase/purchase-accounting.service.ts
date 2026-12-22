@@ -4,6 +4,7 @@ import {
   msmePaymentWarning,
   payableToSupplier,
 } from '../common/tax/tax-rules.js';
+import { assertNotBefore } from '../common/date-order.js';
 import { pageWhere, pageWindow, type DocPage, type DocPageQuery } from '../common/doc-page.js';
 import { HttpStatus, Injectable, Logger } from '@nestjs/common';
 import { AccountingEngineClient } from '../accounting-engine/accounting-engine.client.js';
@@ -52,7 +53,7 @@ const PI_INCLUDE = {
 
 const DN_INCLUDE = {
   supplier: { select: { id: true, code: true, name: true } },
-  purchaseInvoice: { select: { id: true, code: true, billNo: true } },
+  purchaseInvoice: { select: { id: true, code: true, billNo: true, outstandingAmount: true } },
   items: {
     include: {
       item: { select: { id: true, itemCode: true, itemName: true } },
@@ -97,9 +98,9 @@ export class PurchaseAccountingService {
     return { docs: rows.map(serPi), total, page, pageSize };
   }
 
-  async listInvoices() {
+  async listInvoices(partyId?: string) {
     const rows = await this.prisma.purchaseInvoice.findMany({
-      where: { status: { not: 'DELETED' } },
+      where: { status: { not: 'DELETED' }, ...(partyId ? { supplierId: partyId } : {}) },
       include: PI_INCLUDE,
       orderBy: { createdAt: 'desc' },
     });
@@ -509,6 +510,11 @@ export class PurchaseAccountingService {
       if (!pi) throw notFound('Purchase invoice');
       if (pi.status !== 'SUBMITTED')
         throw conflict('Purchase invoice must be SUBMITTED before creating a debit note');
+      assertNotBefore(
+        dto.postingDate,
+        pi.postingDate,
+        `Debit note date ${dto.postingDate} is before the bill date ${pi.postingDate.toISOString().slice(0, 10)}`,
+      );
 
       const lines = [];
       for (const reqLine of dto.items) {
@@ -791,6 +797,11 @@ export class PurchaseAccountingService {
         if (pi.supplierId !== dto.supplierId)
           throw invalid('Invoice belongs to a different supplier');
         if (pi.status !== 'SUBMITTED') throw conflict(`Invoice ${pi.code} is not SUBMITTED`);
+        assertNotBefore(
+          dto.postingDate,
+          pi.postingDate,
+          `Payment date ${dto.postingDate} is before the date of ${pi.code} (${pi.postingDate.toISOString().slice(0, 10)})`,
+        );
         if (a.allocatedAmount > Number(pi.outstandingAmount)) {
           throw invalid(
             `Allocated amount exceeds outstanding (${pi.outstandingAmount}) on ${pi.code}`,
@@ -895,7 +906,10 @@ export class PurchaseAccountingService {
           basis: 'received',
         });
         if (problem) throw invalid(problem);
-      } else if (l.poItemId) {
+        // The order line it came from counts it too, so the order cannot be billed for it again.
+        l.poItemId = l.poItemId ?? row.poItemId;
+      }
+      if (l.poItemId) {
         const row = await tx.purchaseOrderItem.findUnique({ where: { id: l.poItemId } });
         if (!row) throw notFound('Purchase order line');
         if (row.itemId !== l.itemId)
@@ -916,24 +930,42 @@ export class PurchaseAccountingService {
     }
   }
 
+
+  /**
+   * Takes a bill line's quantity back from the receipt line and from the order line it also counted against
+   * (never below zero).
+   */
+  private async giveBackBilledQty(
+    db: Prisma.TransactionClient,
+    l: { prItemId: string | null; poItemId: string | null; qty: Prisma.Decimal | number },
+  ) {
+    let orderLine = l.poItemId;
+    const back = (billed: Prisma.Decimal) =>
+      Math.max(0, Math.round((Number(billed) - Number(l.qty)) * 1000) / 1000);
+    if (l.prItemId) {
+      const row = await db.purchaseReceiptItem.findUnique({ where: { id: l.prItemId } });
+      if (row) {
+        await db.purchaseReceiptItem.update({
+          where: { id: row.id },
+          data: { billedQty: back(row.billedQty) },
+        });
+        orderLine = orderLine ?? row.poItemId;
+      }
+    }
+    if (orderLine) {
+      const row = await db.purchaseOrderItem.findUnique({ where: { id: orderLine } });
+      if (row) {
+        await db.purchaseOrderItem.update({ where: { id: row.id }, data: { billedQty: back(row.billedQty) } });
+      }
+    }
+  }
+
   /** Gives the quantity back when a bill is removed (the accounting engine refused it). */
   private async releaseBilledQty(invoiceId: string) {
     const items = await this.prisma.purchaseInvoiceItem.findMany({
       where: { purchaseInvoiceId: invoiceId },
     });
-    for (const l of items) {
-      if (l.prItemId) {
-        await this.prisma.purchaseReceiptItem.update({
-          where: { id: l.prItemId },
-          data: { billedQty: { decrement: l.qty } },
-        });
-      } else if (l.poItemId) {
-        await this.prisma.purchaseOrderItem.update({
-          where: { id: l.poItemId },
-          data: { billedQty: { decrement: l.qty } },
-        });
-      }
-    }
+    for (const l of items) await this.giveBackBilledQty(this.prisma, l);
   }
 
   /** Gives the quantity back when a debit note is removed (the accounting engine refused it). */
@@ -978,19 +1010,7 @@ export class PurchaseAccountingService {
         if (notes > 0) throw conflict('Cancel its debit notes first');
       }
       // Give the quantity back to the receipt/delivery (or order) lines it was billed against.
-      for (const l of inv.items) {
-        if (l.prItemId) {
-          await tx.purchaseReceiptItem.update({
-            where: { id: l.prItemId },
-            data: { billedQty: { decrement: l.qty } },
-          });
-        } else if (l.poItemId) {
-          await tx.purchaseOrderItem.update({
-            where: { id: l.poItemId },
-            data: { billedQty: { decrement: l.qty } },
-          });
-        }
-      }
+      for (const l of inv.items) await this.giveBackBilledQty(tx, l);
       const res = await tx.purchaseInvoice.update({
         where: { id },
         data: {
@@ -1232,6 +1252,7 @@ function serDn<
     sgstAmount: Number(d.sgstAmount),
     igstAmount: Number(d.igstAmount),
     totalAmount: Number(d.totalAmount),
+    ...noteExcess(d, 'purchaseInvoice'),
   };
 }
 
@@ -1249,4 +1270,24 @@ function conflict(message: string): AppError {
 
 function invalid(message: string): AppError {
   return new AppError(ErrorCode.VALIDATION_FAILED, message, HttpStatus.BAD_REQUEST);
+}
+
+/**
+ * For a draft note: how much of it is more than what its invoice still owes. That part cannot reduce
+ * the invoice, so it becomes credit with the party; the screen says so before the note is submitted.
+ */
+function noteExcess(d: object, invoiceKey: string) {
+  const n = d as {
+    status?: string;
+    totalAmount: Prisma.Decimal;
+    [k: string]: unknown;
+  };
+  const inv = n[invoiceKey] as { outstandingAmount?: Prisma.Decimal | number } | null | undefined;
+  if (!inv || inv.outstandingAmount === undefined) return {};
+  const outstanding = Number(inv.outstandingAmount);
+  return {
+    [invoiceKey]: { ...inv, outstandingAmount: outstanding },
+    excessOverOwed:
+      n.status === 'DRAFT' ? Math.max(0, round2(Number(n.totalAmount) - outstanding)) : 0,
+  };
 }

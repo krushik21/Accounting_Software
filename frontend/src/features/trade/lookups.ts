@@ -37,11 +37,17 @@ export function useLookups(side: Side, withTds = false) {
 }
 
 /** Documents of one kind for the same side (e.g. open orders to copy lines from). */
-export function useSourceDocs(side: Side, key: 'order' | 'movement' | 'invoice', enabled = true) {
+/** Pick-list of orders / receipts or deliveries / invoices; with `partyId` the server sends only that party's. */
+export function useSourceDocs(
+  side: Side,
+  key: 'order' | 'movement' | 'invoice',
+  enabled = true,
+  partyId?: string,
+) {
   const kind = KINDS[side].find((k) => k.key === key)!;
   return useQuery({
-    queryKey: ['trade', kind.path, 'source'],
-    queryFn: () => tradeApi.list(kind),
+    queryKey: ['trade', kind.path, 'source', partyId ?? 'all'],
+    queryFn: () => tradeApi.list(kind, partyId ? { partyId } : undefined),
     enabled,
   });
 }

@@ -1,4 +1,5 @@
 import { customerTdsProblem, decideSalesGst } from '../common/tax/tax-rules.js';
+import { assertNotBefore } from '../common/date-order.js';
 import { pageWhere, pageWindow, type DocPage, type DocPageQuery } from '../common/doc-page.js';
 import { HttpStatus, Injectable, Logger } from '@nestjs/common';
 import { AccountingEngineClient } from '../accounting-engine/accounting-engine.client.js';
@@ -46,7 +47,7 @@ const SI_INCLUDE = {
 
 const CN_INCLUDE = {
   customer: { select: { id: true, code: true, name: true } },
-  salesInvoice: { select: { id: true, code: true } },
+  salesInvoice: { select: { id: true, code: true, outstandingAmount: true } },
   items: {
     include: {
       item: { select: { id: true, itemCode: true, itemName: true } },
@@ -91,9 +92,9 @@ export class SalesAccountingService {
     return { docs: rows.map(serSi), total, page, pageSize };
   }
 
-  async listInvoices() {
+  async listInvoices(partyId?: string) {
     const rows = await this.prisma.salesInvoice.findMany({
-      where: { status: { not: 'DELETED' } },
+      where: { status: { not: 'DELETED' }, ...(partyId ? { customerId: partyId } : {}) },
       include: SI_INCLUDE,
       orderBy: { createdAt: 'desc' },
     });
@@ -218,18 +219,7 @@ export class SalesAccountingService {
       const igstAmount = round2(lines.reduce((s, x) => s + x.igstAmount, 0));
       const totalAmount = round2(subtotal + cgstAmount + sgstAmount + igstAmount);
 
-      if (cust.creditLimit !== null && Number(cust.creditLimit) > 0) {
-        const openAgg = await tx.salesInvoice.aggregate({
-          where: { customerId: cust.id, status: 'SUBMITTED' },
-          _sum: { outstandingAmount: true },
-        });
-        const openAmt = Number(openAgg._sum.outstandingAmount ?? 0);
-        if (openAmt + totalAmount > Number(cust.creditLimit)) {
-          throw conflict(
-            `Customer credit limit (${cust.creditLimit}) exceeded (open: ${openAmt}, new: ${totalAmount})`,
-          );
-        }
-      }
+      await this.assertWithinCreditLimit(tx, cust, totalAmount);
 
       await assertBooksOpen(tx, co.id, dto.postingDate, 'Sales invoice');
       const code = await nextDocCode(tx, co.id, 'SINV');
@@ -386,6 +376,10 @@ export class SalesAccountingService {
       if (inv.status !== 'DRAFT') throw conflict('Only DRAFT sales invoices can be submitted');
       if (inv.syncStatus !== 'SUCCESS') throw conflict(DRAFT_NOT_CONFIRMED);
 
+      // Other drafts may have been submitted since this one was saved: check the limit again.
+      const cust = await tx.customer.findUniqueOrThrow({ where: { id: inv.customerId } });
+      await this.assertWithinCreditLimit(tx, cust, Number(inv.totalAmount), inv.id);
+
       await tx.customer.update({ where: { id: inv.customerId }, data: { isUsed: true } });
       for (const l of inv.items) {
         await tx.item.update({ where: { id: l.itemId }, data: { isUsed: true } });
@@ -453,6 +447,11 @@ export class SalesAccountingService {
       if (!si) throw notFound('Sales invoice');
       if (si.status !== 'SUBMITTED')
         throw conflict('Sales invoice must be SUBMITTED before creating a credit note');
+      assertNotBefore(
+        dto.postingDate,
+        si.postingDate,
+        `Credit note date ${dto.postingDate} is before the invoice date ${si.postingDate.toISOString().slice(0, 10)}`,
+      );
 
       const lines = [];
       for (const reqLine of dto.items) {
@@ -724,6 +723,11 @@ export class SalesAccountingService {
         if (si.customerId !== dto.customerId)
           throw invalid('Invoice belongs to a different customer');
         if (si.status !== 'SUBMITTED') throw conflict(`Invoice ${si.code} is not SUBMITTED`);
+        assertNotBefore(
+          dto.postingDate,
+          si.postingDate,
+          `Receipt date ${dto.postingDate} is before the date of ${si.code} (${si.postingDate.toISOString().slice(0, 10)})`,
+        );
         const tds = a.tdsAmount ?? 0;
         // Cash plus the TDS the customer kept both settle the invoice.
         if (round2(a.allocatedAmount + tds) > Number(si.outstandingAmount)) {
@@ -811,6 +815,73 @@ export class SalesAccountingService {
 
   // ---- Helpers ----
 
+  /**
+   * Refuses an invoice that would take a customer past their credit limit. What counts: what the
+   * customer still owes on submitted invoices, plus every other draft invoice (it will be owed soon),
+   * plus this invoice. A lock per customer makes two people saving at once check one after the other.
+   */
+  private async assertWithinCreditLimit(
+    tx: Prisma.TransactionClient,
+    cust: { id: string; creditLimit: Prisma.Decimal | null },
+    amount: number,
+    excludeInvoiceId?: string,
+  ) {
+    if (cust.creditLimit === null || Number(cust.creditLimit) <= 0) return;
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`credit:${cust.id}`}))`;
+    const [owed, drafts] = await Promise.all([
+      tx.salesInvoice.aggregate({
+        where: { customerId: cust.id, status: 'SUBMITTED' },
+        _sum: { outstandingAmount: true },
+      }),
+      tx.salesInvoice.aggregate({
+        where: {
+          customerId: cust.id,
+          status: 'DRAFT',
+          ...(excludeInvoiceId ? { id: { not: excludeInvoiceId } } : {}),
+        },
+        _sum: { totalAmount: true },
+      }),
+    ]);
+    const owedAmt = round2(Number(owed._sum.outstandingAmount ?? 0));
+    const draftAmt = round2(Number(drafts._sum.totalAmount ?? 0));
+    const limit = Number(cust.creditLimit);
+    if (round2(owedAmt + draftAmt + amount) > limit) {
+      throw conflict(
+        `Credit limit of ${limit} would be exceeded: ${owedAmt} is owed on submitted invoices, ${draftAmt} is in other draft invoices, and this invoice is ${amount}`,
+      );
+    }
+  }
+
+
+  /**
+   * Takes a bill line's quantity back from the delivery line and from the order line it also counted against
+   * (never below zero).
+   */
+  private async giveBackBilledQty(
+    db: Prisma.TransactionClient,
+    l: { dlnItemId: string | null; soItemId: string | null; qty: Prisma.Decimal | number },
+  ) {
+    let orderLine = l.soItemId;
+    const back = (billed: Prisma.Decimal) =>
+      Math.max(0, Math.round((Number(billed) - Number(l.qty)) * 1000) / 1000);
+    if (l.dlnItemId) {
+      const row = await db.deliveryNoteItem.findUnique({ where: { id: l.dlnItemId } });
+      if (row) {
+        await db.deliveryNoteItem.update({
+          where: { id: row.id },
+          data: { billedQty: back(row.billedQty) },
+        });
+        orderLine = orderLine ?? row.soItemId;
+      }
+    }
+    if (orderLine) {
+      const row = await db.salesOrderItem.findUnique({ where: { id: orderLine } });
+      if (row) {
+        await db.salesOrderItem.update({ where: { id: row.id }, data: { billedQty: back(row.billedQty) } });
+      }
+    }
+  }
+
   /** Gives the quantity back when a credit note is removed (the accounting engine refused it). */
   private async releaseCreditedQty(creditNoteId: string) {
     const items = await this.prisma.creditNoteItem.findMany({ where: { creditNoteId } });
@@ -853,19 +924,7 @@ export class SalesAccountingService {
         if (notes > 0) throw conflict('Cancel its credit notes first');
       }
       // Give the quantity back to the receipt/delivery (or order) lines it was billed against.
-      for (const l of inv.items) {
-        if (l.dlnItemId) {
-          await tx.deliveryNoteItem.update({
-            where: { id: l.dlnItemId },
-            data: { billedQty: { decrement: l.qty } },
-          });
-        } else if (l.soItemId) {
-          await tx.salesOrderItem.update({
-            where: { id: l.soItemId },
-            data: { billedQty: { decrement: l.qty } },
-          });
-        }
-      }
+      for (const l of inv.items) await this.giveBackBilledQty(tx, l);
       const res = await tx.salesInvoice.update({
         where: { id },
         data: {
@@ -1034,14 +1093,18 @@ export class SalesAccountingService {
         });
         const problem = billQtyProblem({
           requested: l.qty,
-          // Billed against what was delivered; goods sent back are settled by a credit note.
-          available: Number(row.qty),
+          // Invoiced against what was delivered and kept: goods the customer already sent back cannot
+          // be invoiced (once invoiced, a return is settled by a credit note).
+          available: Math.max(0, Number(row.qty) - Number(row.returnedQty)),
           alreadyBilled: Number(after.billedQty) - l.qty,
           tolerancePercent,
           basis: 'delivered',
         });
         if (problem) throw invalid(problem);
-      } else if (l.soItemId) {
+        // The order line it came from counts it too, so the order cannot be invoiced for it again.
+        l.soItemId = l.soItemId ?? row.soItemId;
+      }
+      if (l.soItemId) {
         const row = await tx.salesOrderItem.findUnique({ where: { id: l.soItemId } });
         if (!row) throw notFound('Sales order line');
         if (row.itemId !== l.itemId)
@@ -1067,19 +1130,7 @@ export class SalesAccountingService {
     const items = await this.prisma.salesInvoiceItem.findMany({
       where: { salesInvoiceId: invoiceId },
     });
-    for (const l of items) {
-      if (l.dlnItemId) {
-        await this.prisma.deliveryNoteItem.update({
-          where: { id: l.dlnItemId },
-          data: { billedQty: { decrement: l.qty } },
-        });
-      } else if (l.soItemId) {
-        await this.prisma.salesOrderItem.update({
-          where: { id: l.soItemId },
-          data: { billedQty: { decrement: l.qty } },
-        });
-      }
-    }
+    for (const l of items) await this.giveBackBilledQty(this.prisma, l);
   }
 
   private async retry(entityType: string, entityId: string) {
@@ -1156,6 +1207,7 @@ function serCn<
     sgstAmount: Number(d.sgstAmount),
     igstAmount: Number(d.igstAmount),
     totalAmount: Number(d.totalAmount),
+    ...noteExcess(d, 'salesInvoice'),
   };
 }
 
@@ -1173,4 +1225,24 @@ function conflict(message: string): AppError {
 
 function invalid(message: string): AppError {
   return new AppError(ErrorCode.VALIDATION_FAILED, message, HttpStatus.BAD_REQUEST);
+}
+
+/**
+ * For a draft note: how much of it is more than what its invoice still owes. That part cannot reduce
+ * the invoice, so it becomes credit with the party; the screen says so before the note is submitted.
+ */
+function noteExcess(d: object, invoiceKey: string) {
+  const n = d as {
+    status?: string;
+    totalAmount: Prisma.Decimal;
+    [k: string]: unknown;
+  };
+  const inv = n[invoiceKey] as { outstandingAmount?: Prisma.Decimal | number } | null | undefined;
+  if (!inv || inv.outstandingAmount === undefined) return {};
+  const outstanding = Number(inv.outstandingAmount);
+  return {
+    [invoiceKey]: { ...inv, outstandingAmount: outstanding },
+    excessOverOwed:
+      n.status === 'DRAFT' ? Math.max(0, round2(Number(n.totalAmount) - outstanding)) : 0,
+  };
 }

@@ -19,11 +19,13 @@ import { ApiClientError } from '@/services/api/api-error';
 import type { DocKind } from '../config';
 import { useCancelDoc, useDeleteDoc, useDocPage, useRetryDoc, useSubmitDoc } from '../hooks';
 import {
+  billingState,
   canDeleteDraft,
   docAmount,
   docDate,
   draftIsInAccounting,
   draftNeedsAccounting,
+  isLive,
   partyOf,
 } from '../lib';
 import type { TradeDoc } from '../types';
@@ -113,6 +115,22 @@ export function DocList({ kind }: { kind: DocKind }) {
           {paymentState(row.original, kind) ? <StatusBadge status={paymentState(row.original, kind)!} /> : null}
           {kind.syncs && row.original.syncStatus && row.original.status !== 'DRAFT' ? (
             <StatusBadge status={row.original.syncStatus} />
+          ) : null}
+          {(kind.key === 'order' || kind.key === 'movement') &&
+          isLive(row.original) &&
+          row.original.status !== 'DRAFT' &&
+          billingState(row.original, kind.side === 'sales') !== 'none' ? (
+            <span
+              className={`rounded-full border px-2 py-0.5 text-xs font-medium whitespace-nowrap ${
+                billingState(row.original, kind.side === 'sales') === 'billed'
+                  ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                  : 'border-amber-200 bg-amber-50 text-amber-700'
+              }`}
+            >
+              {billingState(row.original, kind.side === 'sales') === 'billed'
+                ? 'Billed'
+                : 'Partly billed'}
+            </span>
           ) : null}
         </div>
       ),
@@ -248,9 +266,11 @@ export function DocList({ kind }: { kind: DocKind }) {
         onClose={() => setToSubmit(null)}
         title={`Submit ${toSubmit?.code ?? ''}?`}
         description={
-          kind.key === 'order'
-            ? 'The order becomes final. You can still cancel it with a reason.'
-            : 'Once submitted it affects stock or accounts. To change it later you must cancel it with a reason (same day for bills and invoices) or issue a note.'
+          kind.key === 'note' && toSubmit?.excessOverOwed
+            ? `${formatINR(toSubmit.excessOverOwed)} of this note is more than what is still owed on its ${kind.side === 'purchase' ? 'bill' : 'invoice'}. That part is kept as credit with the ${kind.side === 'purchase' ? 'supplier' : 'customer'} and shows in the outstanding report. Submit?`
+            : kind.key === 'order'
+              ? 'The order becomes final. You can still cancel it with a reason.'
+              : 'Once submitted it affects stock or accounts. To change it later you must cancel it with a reason (same day for bills and invoices) or issue a note.'
         }
         confirmLabel="Submit"
         isLoading={submitM.isPending}
