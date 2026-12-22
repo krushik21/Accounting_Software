@@ -267,6 +267,16 @@ export class DebitNoteLineDto {
   @IsNumber({ maxDecimalPlaces: 3 })
   @Min(0.001)
   qty!: number;
+
+  @ApiPropertyOptional({
+    example: 10,
+    description:
+      'How much of qty is goods that physically went back to the supplier. That part leaves your stock when the note is submitted. Only for a bill made from a receipt.',
+  })
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 3 })
+  @Min(0)
+  goodsBackQty?: number;
 }
 
 export class CreateDebitNoteDto {

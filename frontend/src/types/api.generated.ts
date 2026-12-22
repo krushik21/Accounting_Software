@@ -3260,6 +3260,20 @@ export interface components {
       msmeType?: 'NONE' | 'MICRO' | 'SMALL' | 'MEDIUM';
       /** @example UDYAM-GJ-22-0012345 */
       udyamNo?: string | null;
+      /**
+       * @description s.197 lower-deduction certificate number (needs a TDS section; all four certificate fields go together)
+       * @example 1234567A
+       */
+      tdsLowerCertNo?: string | null;
+      /**
+       * @description Rate on the certificate, percent (0–100)
+       * @example 0.5
+       */
+      tdsLowerRate?: number | null;
+      /** @example 2026-04-01 */
+      tdsLowerValidFrom?: string | null;
+      /** @example 2027-03-31 */
+      tdsLowerValidTo?: string | null;
       notes?: string | null;
       /** @description At least one main BILLING address */
       addresses: components['schemas']['AddressInput'][];
@@ -3297,6 +3311,20 @@ export interface components {
       /** @enum {string} */
       msmeType?: 'NONE' | 'MICRO' | 'SMALL' | 'MEDIUM';
       udyamNo?: string | null;
+      /**
+       * @description s.197 lower-deduction certificate number (needs a TDS section; all four certificate fields go together)
+       * @example 1234567A
+       */
+      tdsLowerCertNo?: string | null;
+      /**
+       * @description Rate on the certificate, percent (0–100)
+       * @example 0.5
+       */
+      tdsLowerRate?: number | null;
+      /** @example 2026-04-01 */
+      tdsLowerValidFrom?: string | null;
+      /** @example 2027-03-31 */
+      tdsLowerValidTo?: string | null;
       notes?: string | null;
     };
     UpdateSupplierAddressDto: {
@@ -3384,6 +3412,31 @@ export interface components {
        * @example 500000
        */
       creditLimit?: number | null;
+      /**
+       * @description We collect TCS from this customer (s.206C). Goods sales TCS s.206C(1H) ended 1 Apr 2025; use only for items like scrap. The app records the setting and warns on invoices; it does not compute TCS yet
+       * @default false
+       */
+      tcsApplicable?: boolean;
+      /**
+       * @description Required when tcsApplicable
+       * @enum {string|null}
+       */
+      tcsSection?: '206C(1)' | '206C(1F)' | 'OTHER' | null;
+      /**
+       * @description TCS rate in percent (0–20); required when tcsApplicable
+       * @example 1
+       */
+      tcsRate?: number | null;
+      /**
+       * @description This customer deducts TDS (e.g. 194Q, 194C) from what they pay us
+       * @default false
+       */
+      deductsTds?: boolean;
+      /**
+       * @description Required when deductsTds
+       * @enum {string|null}
+       */
+      deductsTdsSection?: '194C' | '194Q' | '194J' | '194H' | '194I' | '194A' | 'OTHER' | null;
       notes?: string | null;
       addresses: components['schemas']['AddressInput'][];
       contacts?: components['schemas']['ContactInput'][];
@@ -3408,6 +3461,31 @@ export interface components {
       pan?: string | null;
       paymentTermsId?: string | null;
       creditLimit?: number | null;
+      /**
+       * @description We collect TCS from this customer (s.206C). Goods sales TCS s.206C(1H) ended 1 Apr 2025; use only for items like scrap. The app records the setting and warns on invoices; it does not compute TCS yet
+       * @default false
+       */
+      tcsApplicable?: boolean;
+      /**
+       * @description Required when tcsApplicable
+       * @enum {string|null}
+       */
+      tcsSection?: '206C(1)' | '206C(1F)' | 'OTHER' | null;
+      /**
+       * @description TCS rate in percent (0–20); required when tcsApplicable
+       * @example 1
+       */
+      tcsRate?: number | null;
+      /**
+       * @description This customer deducts TDS (e.g. 194Q, 194C) from what they pay us
+       * @default false
+       */
+      deductsTds?: boolean;
+      /**
+       * @description Required when deductsTds
+       * @enum {string|null}
+       */
+      deductsTdsSection?: '194C' | '194Q' | '194J' | '194H' | '194I' | '194A' | 'OTHER' | null;
       notes?: string | null;
     };
     UpdateCustomerAddressDto: {
@@ -3552,6 +3630,11 @@ export interface components {
       piItemId: string;
       /** @example 10 */
       qty: number;
+      /**
+       * @description How much of qty is goods that physically went back to the supplier. That part leaves your stock when the note is submitted. Only for a bill made from a receipt.
+       * @example 10
+       */
+      goodsBackQty?: number;
     };
     CreateDebitNoteDto: {
       purchaseInvoiceId: string;
@@ -3675,6 +3758,11 @@ export interface components {
       siItemId: string;
       /** @example 5 */
       qty: number;
+      /**
+       * @description How much of qty is goods that physically came back from the customer. That part goes back into your stock when the note is submitted. Only for an invoice made from a delivery note.
+       * @example 5
+       */
+      goodsBackQty?: number;
     };
     CreateCreditNoteDto: {
       salesInvoiceId: string;

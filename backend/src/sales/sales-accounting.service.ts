@@ -32,6 +32,8 @@ import {
   SALES_UPSERT,
 } from './sales-sync.handler.js';
 import { selectedCompany } from '../common/company-context.js';
+import { reverseStock } from '../common/stock-reversal.js';
+import { lockStock } from '../common/stock-lock.js';
 
 type Tx = Prisma.TransactionClient;
 
@@ -466,6 +468,7 @@ export class SalesAccountingService {
       );
 
       const lines = [];
+      const takenBack = new Map<string, number>();
       for (const reqLine of dto.items) {
         const siItem = si.items.find((x) => x.id === reqLine.siItemId);
         if (!siItem) throw notFound('Sales invoice line');
@@ -481,10 +484,28 @@ export class SalesAccountingService {
           noun: 'Credit note',
         });
         if (problem) throw invalid(problem);
+        const goodsBack = reqLine.goodsBackQty ?? 0;
+        if (goodsBack > 0) {
+          if (goodsBack > reqLine.qty)
+            throw invalid('Goods that came back cannot be more than the quantity on the note');
+          if (!siItem.dlnItemId)
+            throw invalid(
+              'Goods can come back only on an invoice made from a delivery note (the delivery says which warehouse). Make a sales return instead.',
+            );
+          const open =
+            (await this.deliveryLineOpenToReturn(tx, siItem.dlnItemId)) -
+            (takenBack.get(siItem.dlnItemId) ?? 0);
+          if (goodsBack > open)
+            throw invalid(
+              `Only ${Math.max(0, open)} of this delivery line can still come back (the rest was already returned or is on another draft)`,
+            );
+          takenBack.set(siItem.dlnItemId, (takenBack.get(siItem.dlnItemId) ?? 0) + goodsBack);
+        }
         const rate = Number(siItem.rate);
         const amount = round2(reqLine.qty * rate);
         const ratio = Number(siItem.qty) > 0 ? reqLine.qty / Number(siItem.qty) : 0;
         lines.push({
+          goodsBackQty: goodsBack,
           siItemId: siItem.id,
           itemId: siItem.itemId,
           uomId: siItem.uomId,
@@ -655,6 +676,8 @@ export class SalesAccountingService {
         where: { id: si.id },
         data: { outstandingAmount: nextOutstanding },
       });
+
+      await this.bringGoodsIn(tx, cn);
 
       const res = await tx.creditNote.update({
         where: { id },
@@ -932,6 +955,80 @@ export class SalesAccountingService {
   }
 
   /** Gives the quantity back when a credit note is removed (the accounting engine refused it). */
+  /** What can still come back on a delivery line: delivered, less returned, less other drafts (returns and notes). */
+  private async deliveryLineOpenToReturn(tx: Tx, dlnItemId: string): Promise<number> {
+    const row = await tx.deliveryNoteItem.findUniqueOrThrow({ where: { id: dlnItemId } });
+    const draftReturns = await tx.salesReturnItem.aggregate({
+      _sum: { qty: true },
+      where: { dlnItemId, salesReturn: { status: 'DRAFT' } },
+    });
+    const draftNotes = await tx.creditNoteItem.aggregate({
+      _sum: { goodsBackQty: true },
+      where: { siItem: { dlnItemId }, creditNote: { status: 'DRAFT' } },
+    });
+    return (
+      Number(row.qty) -
+      Number(row.returnedQty) -
+      Number(draftReturns._sum.qty ?? 0) -
+      Number(draftNotes._sum.goodsBackQty ?? 0)
+    );
+  }
+
+  /** Submitting a credit note: the goods that came back go into stock and count as returned on the delivery line. */
+  private async bringGoodsIn(tx: Tx, cn: { id: string; companyId: string; postingDate: Date }) {
+    const lines = await tx.creditNoteItem.findMany({
+      where: { creditNoteId: cn.id, goodsBackQty: { gt: 0 } },
+      include: { siItem: { include: { dlnItem: { include: { deliveryNote: true } } } } },
+    });
+    for (const l of lines) {
+      const dlnItem = l.siItem.dlnItem;
+      if (!dlnItem) continue;
+      const warehouseId = dlnItem.deliveryNote.warehouseId;
+      await lockStock(tx, cn.companyId, l.itemId, warehouseId);
+      const after = await tx.deliveryNoteItem.update({
+        where: { id: dlnItem.id },
+        data: { returnedQty: { increment: l.goodsBackQty } },
+      });
+      if (Number(after.returnedQty) > Number(after.qty)) {
+        throw conflict('More goods came back than were delivered on that delivery line');
+      }
+      await tx.stockLedgerEntry.create({
+        data: {
+          companyId: cn.companyId,
+          itemId: l.itemId,
+          warehouseId,
+          uomId: l.uomId,
+          lotNumber: dlnItem.lotNumber ?? '',
+          voucherType: 'CREDIT_NOTE',
+          voucherId: cn.id,
+          qtyDelta: Number(l.goodsBackQty),
+          rate: l.rate,
+          postingDate: cn.postingDate,
+        },
+      });
+    }
+  }
+
+  /** Cancelling a submitted credit note: the goods that came back leave stock again. */
+  private async takeGoodsBackOut(
+    tx: Tx,
+    note: { id: string; companyId: string; items: { siItemId: string; goodsBackQty: Prisma.Decimal }[] },
+  ) {
+    const back = note.items.filter((l) => Number(l.goodsBackQty) > 0);
+    if (back.length === 0) return;
+    const settings = await tx.companySettings.findUnique({ where: { companyId: note.companyId } });
+    await reverseStock(tx, 'CREDIT_NOTE', note.id, Boolean(settings?.negativeStockAllowed));
+    for (const l of back) {
+      const siItem = await tx.salesInvoiceItem.findUniqueOrThrow({ where: { id: l.siItemId } });
+      if (siItem.dlnItemId) {
+        await tx.deliveryNoteItem.update({
+          where: { id: siItem.dlnItemId },
+          data: { returnedQty: { decrement: l.goodsBackQty } },
+        });
+      }
+    }
+  }
+
   private async releaseCreditedQty(creditNoteId: string) {
     const items = await this.prisma.creditNoteItem.findMany({ where: { creditNoteId } });
     for (const l of items) {
@@ -1024,6 +1121,7 @@ export class SalesAccountingService {
           data: { outstandingAmount: restored },
         });
       }
+      if (note.status === 'SUBMITTED') await this.takeGoodsBackOut(tx, note);
       for (const l of note.items) {
         await tx.salesInvoiceItem.update({
           where: { id: l.siItemId },

@@ -517,6 +517,86 @@ describe.skipIf(!DB)('Purchase (e2e, real database)', () => {
     expect(after.body.data.outstandingAmount).toBe(0);
   });
 
+  it('a debit note can say the goods went back: stock goes down once, a return cannot take the same goods, cancelling puts it back', async () => {
+    const stockNow = async () =>
+      (await get(`/api/stock/balance?itemId=${itemId}&warehouseId=${warehouseId}`).expect(200)).body.data.reduce(
+        (n: number, r: { qty: number }) => n + r.qty,
+        0,
+      );
+    const po = await post('/api/purchase-orders', {
+      supplierId, orderDate: '2026-12-18', items: [{ itemId, uomId, qty: 100, rate: 250 }],
+    }).expect(201);
+    const poItemId = po.body.data.items[0].id;
+    await post(`/api/purchase-orders/${po.body.data.id}/submit`).expect(200);
+    const pr = await post('/api/purchase-receipts', {
+      supplierId, purchaseOrderId: po.body.data.id, warehouseId, receiptDate: '2026-12-18',
+      items: [{ itemId, poItemId, uomId, qty: 100, rate: 250 }],
+    }).expect(201);
+    const prItemId = pr.body.data.items[0].id;
+    await post(`/api/purchase-receipts/${pr.body.data.id}/submit`).expect(200);
+    const afterReceipt = await stockNow();
+
+    const bill = await post('/api/purchase-invoices', {
+      supplierId, purchaseReceiptId: pr.body.data.id, billNo: 'GB/1', billDate: '2026-12-18',
+      postingDate: '2026-12-18', applyTds: false,
+      items: [{ itemId, poItemId, prItemId, uomId, qty: 100, rate: 250 }],
+    }).expect(201);
+    await post(`/api/purchase-invoices/${bill.body.data.id}/submit`).expect(200);
+    await worker.drain();
+    const piItemId = bill.body.data.items[0].id;
+    const note = (qty: number, goodsBackQty?: number) =>
+      post('/api/debit-notes', {
+        purchaseInvoiceId: bill.body.data.id, postingDate: '2026-12-18', reason: 'Goods back',
+        items: [{ piItemId, qty, ...(goodsBackQty === undefined ? {} : { goodsBackQty }) }],
+      });
+
+    // more goods back than the note quantity is refused
+    await note(10, 11).expect(400);
+    // a plain note (money only) moves no stock
+    const plain = await note(5).expect(201);
+    await post(`/api/debit-notes/${plain.body.data.id}/submit`).expect(200);
+    expect(await stockNow()).toBe(afterReceipt);
+
+    // the same note with goods back takes them out of stock when it is submitted, not when it is saved
+    const back = await note(30, 30).expect(201);
+    expect(await stockNow()).toBe(afterReceipt);
+    // a draft return cannot claim goods the draft note already covers: 100 - 30 = 70 left to return
+    await post('/api/purchase-returns', {
+      purchaseReceiptId: pr.body.data.id, returnDate: '2026-12-18',
+      items: [{ prItemId, qty: 71 }],
+    }).expect(400);
+    await post(`/api/debit-notes/${back.body.data.id}/submit`).expect(200);
+    expect(await stockNow()).toBe(afterReceipt - 30);
+    const line = (await get(`/api/purchase-receipts/${pr.body.data.id}`).expect(200)).body.data.items[0];
+    expect(Number(line.returnedQty)).toBe(30);
+    // a return and a note together cannot send back more than was received
+    await post('/api/purchase-returns', {
+      purchaseReceiptId: pr.body.data.id, returnDate: '2026-12-18', items: [{ prItemId, qty: 71 }],
+    }).expect(400);
+    // and a second note cannot either (100 received, 30 gone, 70 left)
+    await note(70, 71).expect(400);
+
+    // cancelling the note puts the goods back into stock and the receipt line
+    await post(`/api/debit-notes/${back.body.data.id}/cancel`, { reason: 'Supplier refused' }).expect(200);
+    expect(await stockNow()).toBe(afterReceipt);
+    const line2 = (await get(`/api/purchase-receipts/${pr.body.data.id}`).expect(200)).body.data.items[0];
+    expect(Number(line2.returnedQty)).toBe(0);
+  });
+
+  it('goods cannot go back on a note for a bill that has no receipt behind it', async () => {
+    const bill = await post('/api/purchase-invoices', {
+      supplierId, billNo: 'GB/2', billDate: '2026-12-18', postingDate: '2026-12-18', applyTds: false,
+      items: [{ itemId, uomId, qty: 10, rate: 250 }],
+    }).expect(201);
+    await post(`/api/purchase-invoices/${bill.body.data.id}/submit`).expect(200);
+    await worker.drain();
+    const res = await post('/api/debit-notes', {
+      purchaseInvoiceId: bill.body.data.id, postingDate: '2026-12-18',
+      items: [{ piItemId: bill.body.data.items[0].id, qty: 5, goodsBackQty: 5 }],
+    }).expect(400);
+    expect(res.body.error.message).toMatch(/made from a receipt/);
+  });
+
   it('gives every document its own number, even when saved at the same moment or after a delete', async () => {
     const order = () =>
       post('/api/purchase-orders', {

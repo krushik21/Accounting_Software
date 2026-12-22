@@ -217,6 +217,16 @@ export class CreditNoteLineDto {
   @IsNumber({ maxDecimalPlaces: 3 })
   @Min(0.001)
   qty!: number;
+
+  @ApiPropertyOptional({
+    example: 5,
+    description:
+      'How much of qty is goods that physically came back from the customer. That part goes back into your stock when the note is submitted. Only for an invoice made from a delivery note.',
+  })
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 3 })
+  @Min(0)
+  goodsBackQty?: number;
 }
 
 export class CreateCreditNoteDto {

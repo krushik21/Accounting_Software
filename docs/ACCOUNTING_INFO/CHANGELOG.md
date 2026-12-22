@@ -1,6 +1,7 @@
 
 | Date | Change |
 |---|---|
+| 2026-12-22 | Debit / credit notes can tick "goods went back / came back": the same step fixes the money and moves stock (counted with returns, so goods are never taken out twice). Return form says when only a note is needed. No tax rule changed |
 | 2026-12-22 | The TDS Receivable ledger (where TDS deducted by customers is booked) is now created for every company; it was missing from ERPNext's standard chart. Every company now has its own ERPNext site (no tax rule changed) |
 | 2026-12-18 | Folder created: GST, ITC, RCM, TDS, customer TDS and TCS, place of supply and exports, MSME rule, documents and books, glossary, code map. Written from public sources; not yet reviewed by a CA |
 | 2026-12-18 | Cancel and correction rule for app-only documents (orders, receipts, deliveries, returns) and the books lock added to 08 |

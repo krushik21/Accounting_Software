@@ -807,6 +807,10 @@ enum StockVoucherType {
   PURCHASE_RETURN
   DELIVERY_NOTE
   SALES_RETURN
+  /// A debit note whose goods went back to the supplier (takes stock out).
+  DEBIT_NOTE
+  /// A credit note whose goods came back from the customer (puts stock back).
+  CREDIT_NOTE
 }
 
 model PurchaseOrder {
@@ -1135,6 +1139,8 @@ model DebitNoteItem {
   cgstAmount  Decimal        @default(0) @map("cgst_amount") @db.Decimal(14, 2)
   sgstAmount  Decimal        @default(0) @map("sgst_amount") @db.Decimal(14, 2)
   igstAmount  Decimal        @default(0) @map("igst_amount") @db.Decimal(14, 2)
+  /// Part of `qty` whose goods physically went back to the supplier (moves stock when the note is submitted).
+  goodsBackQty Decimal       @default(0) @map("goods_back_qty") @db.Decimal(14, 3)
 
   debitNote DebitNote           @relation(fields: [debitNoteId], references: [id], onDelete: Cascade)
   piItem    PurchaseInvoiceItem @relation(fields: [piItemId], references: [id], onDelete: Restrict)
@@ -1491,6 +1497,8 @@ model CreditNoteItem {
   cgstAmount   Decimal        @default(0) @map("cgst_amount") @db.Decimal(14, 2)
   sgstAmount   Decimal        @default(0) @map("sgst_amount") @db.Decimal(14, 2)
   igstAmount   Decimal        @default(0) @map("igst_amount") @db.Decimal(14, 2)
+  /// Part of `qty` whose goods physically came back from the customer (moves stock when the note is submitted).
+  goodsBackQty Decimal        @default(0) @map("goods_back_qty") @db.Decimal(14, 3)
 
   creditNote CreditNote       @relation(fields: [creditNoteId], references: [id], onDelete: Cascade)
   siItem     SalesInvoiceItem @relation(fields: [siItemId], references: [id], onDelete: Restrict)
