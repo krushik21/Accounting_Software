@@ -517,6 +517,29 @@ describe.skipIf(!DB)('Purchase (e2e, real database)', () => {
     expect(after.body.data.outstandingAmount).toBe(0);
   });
 
+  it('an order shows how much of it was sent back, so billed = ordered less returned', async () => {
+    const po = await post('/api/purchase-orders', {
+      supplierId, orderDate: '2026-12-18', items: [{ itemId, uomId, qty: 10, rate: 250 }],
+    }).expect(201);
+    const poItemId = po.body.data.items[0].id;
+    await post(`/api/purchase-orders/${po.body.data.id}/submit`).expect(200);
+    const pr = await post('/api/purchase-receipts', {
+      supplierId, purchaseOrderId: po.body.data.id, warehouseId, receiptDate: '2026-12-18',
+      items: [{ itemId, poItemId, uomId, qty: 10, rate: 250 }],
+    }).expect(201);
+    await post(`/api/purchase-receipts/${pr.body.data.id}/submit`).expect(200);
+    const ret = await post('/api/purchase-returns', {
+      purchaseReceiptId: pr.body.data.id, returnDate: '2026-12-18',
+      items: [{ prItemId: pr.body.data.items[0].id, qty: 3 }],
+    }).expect(201);
+    await post(`/api/purchase-returns/${ret.body.data.id}/submit`).expect(200);
+    const one = await get(`/api/purchase-orders/${po.body.data.id}`).expect(200);
+    expect(Number(one.body.data.items[0].returnedQty)).toBe(3);
+    const page = await get('/api/purchase-orders/page?pageSize=50').expect(200);
+    const row = page.body.data.docs.find((d: { id: string }) => d.id === po.body.data.id);
+    expect(Number(row.items[0].returnedQty)).toBe(3);
+  });
+
   it('a bill with no receipt puts the goods into stock itself: needs a warehouse, cancel takes them out, a bill from a receipt adds nothing', async () => {
     const stockNow = async () =>
       (await get(`/api/stock/balance?itemId=${itemId}&warehouseId=${warehouseId}`).expect(200)).body.data.reduce(
