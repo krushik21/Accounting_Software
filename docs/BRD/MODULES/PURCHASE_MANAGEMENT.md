@@ -27,7 +27,7 @@
 - Items can be flagged `itcBlocked` (s.17(5)); bill lines default `itcEligible` from the item and can be overridden. Debit notes copy reverse charge and place of supply from the bill.
 
 ## Bill quantity matching (2026-12-18)
-- A purchase invoice line linked to a receipt line (`prItemId`) may not exceed the received qty minus qty already returned minus qty already billed on other invoices (goods sent back before billing are never billed; a return made after the bill is settled by a debit note). A line linked only to a PO line (`poItemId`) is checked against the ordered qty. Lines linked to neither (direct bills, Q-021) are not checked.
+- A purchase invoice line linked to a receipt line (`prItemId`) may not exceed the received qty minus qty already billed (returns do not reduce it: the supplier bills what it shipped and returned goods are settled by a debit note) on other invoices. A line linked only to a PO line (`poItemId`) is checked against the ordered qty. Lines linked to neither (direct bills, Q-021) are not checked.
 - Company setting `billQtyTolerancePercent` (default 0, max 20) lets a line exceed the limit by that percent, e.g. for fabric length differences.
 - Quantity is reserved when the invoice is created (drafts count) and given back if the accounting engine refuses the invoice. There is no invoice cancel yet (ADR-010), so there is no other release.
 - The bill line's item must equal the linked receipt / order line's item.

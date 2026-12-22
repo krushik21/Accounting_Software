@@ -331,6 +331,19 @@ describe.skipIf(!DB)('Sales (e2e, real database)', () => {
     }).expect(409);
     expect(badDln.body.error.message).toMatch(/Not enough stock of .* in .*: 50 available, 60 needed/);
 
+    // 3. Sales Return (adds stock back 50 -> 55)
+    const sret = await post('/api/sales-returns', {
+      deliveryNoteId: dlnId,
+      returnDate: '2026-12-16',
+      reason: 'Shade issue',
+      items: [{ dlnItemId, qty: 5 }],
+    }).expect(201);
+    expect(sret.body.data.code).toBe('SRET-0001');
+    await post(`/api/sales-returns/${sret.body.data.id}/submit`).expect(200);
+
+    const stock2 = await get(`/api/stock/balance?itemId=${itemId}&warehouseId=${warehouseId}`).expect(200);
+    expect(stock2.body.data[0].qty).toBe(55);
+
     // 4. Sales Invoice (Draft-in-ERPNext + Submit + Credit Limit)
     const si = await post('/api/sales-invoices', {
       customerId,
@@ -346,20 +359,6 @@ describe.skipIf(!DB)('Sales (e2e, real database)', () => {
     expect(si.body.data.totalAmount).toBe(21000);
     const siId = si.body.data.id;
     const siItemId = si.body.data.items[0].id;
-
-    // 3. Sales Return, made after the invoice (so the credit note, not the invoice, settles it) (adds stock back 50 -> 55)
-    const sret = await post('/api/sales-returns', {
-      deliveryNoteId: dlnId,
-      returnDate: '2026-12-16',
-      reason: 'Shade issue',
-      items: [{ dlnItemId, qty: 5 }],
-    }).expect(201);
-    expect(sret.body.data.code).toBe('SRET-0001');
-    await post(`/api/sales-returns/${sret.body.data.id}/submit`).expect(200);
-
-    const stock2 = await get(`/api/stock/balance?itemId=${itemId}&warehouseId=${warehouseId}`).expect(200);
-    expect(stock2.body.data[0].qty).toBe(55);
-
 
     await post(`/api/sales-invoices/${siId}/submit`).expect(200);
     await worker.drain();

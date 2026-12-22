@@ -1034,9 +1034,8 @@ export class SalesAccountingService {
         });
         const problem = billQtyProblem({
           requested: l.qty,
-          // What can still be billed is what was delivered less what came back before the invoice;
-          // a return made after the invoice is settled by a credit note instead.
-          available: Math.max(0, Number(row.qty) - Number(row.returnedQty)),
+          // Billed against what was delivered; goods sent back are settled by a credit note.
+          available: Number(row.qty),
           alreadyBilled: Number(after.billedQty) - l.qty,
           tolerancePercent,
           basis: 'delivered',
