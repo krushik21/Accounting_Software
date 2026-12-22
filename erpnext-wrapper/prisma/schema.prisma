@@ -28,3 +28,21 @@ model Tenant {
 
   @@map("tenants")
 }
+
+/// Where a company's accounting lives: its own ERPNext site. The key and secret are stored
+/// encrypted (AES-256-GCM) and are never returned by any API. Companies registered before
+/// this table existed keep using the default site from the environment.
+model TenantConnection {
+  tenantId      String   @id @map("tenant_id")
+  baseUrl       String   @map("base_url")
+  siteName      String   @map("site_name")
+  apiKeyEnc     String   @map("api_key_enc")
+  apiSecretEnc  String   @map("api_secret_enc")
+  keyHint       String   @map("key_hint")
+  lastCheckedAt DateTime @map("last_checked_at") @db.Timestamptz(3)
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([baseUrl, siteName])
+  @@map("tenant_connections")
+}

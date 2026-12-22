@@ -1,6 +1,8 @@
 import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
+import { ConnectionStoreModule, ConnectionsModule } from './connections/connections.module.js';
+import { TenantContextInterceptor } from './connections/tenant-context.interceptor.js';
 import { ServiceAuthGuard } from './auth/service-auth.guard.js';
 import { CorrelationIdMiddleware } from './common/correlation-id.middleware.js';
 import { HttpExceptionFilter } from './common/http-exception.filter.js';
@@ -22,6 +24,8 @@ import { SuppliersModule } from './suppliers/suppliers.module.js';
   imports: [
     ConfigModule.forRoot({ isGlobal: true, cache: true, validate: validateEnv }),
     PrismaModule,
+    ConnectionStoreModule,
+    ConnectionsModule,
     HealthModule,
     CompaniesModule,
     MastersModule,
@@ -35,6 +39,7 @@ import { SuppliersModule } from './suppliers/suppliers.module.js';
   ],
   providers: [
     { provide: APP_GUARD, useClass: ServiceAuthGuard },
+    { provide: APP_INTERCEPTOR, useClass: TenantContextInterceptor },
     { provide: APP_INTERCEPTOR, useClass: ResponseEnvelopeInterceptor },
     { provide: APP_FILTER, useClass: HttpExceptionFilter },
   ],

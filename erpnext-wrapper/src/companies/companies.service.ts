@@ -1,4 +1,5 @@
 import { HttpStatus, Injectable, Logger } from '@nestjs/common';
+import { ensureTdsReceivable } from './ledgers.js';
 import { ErrorCode, WrapperError } from '../common/error-codes.js';
 import { ErpNextClient } from '../erpnext/erpnext.client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -148,6 +149,9 @@ export class CompaniesService {
       email_id: dto.email ?? '',
       is_your_company_address: 1,
     });
+
+    // 3b. The ledger customer-deducted TDS is posted to (not in ERPNext's standard chart).
+    await ensureTdsReceivable(this.erp, dto.companyName, dto.abbreviation);
 
     // 4. Register the tenant last: it means "fully set up".
     await this.prisma.tenant.upsert({

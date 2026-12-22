@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { ensureTdsReceivable } from '../companies/ledgers.js';
 import { ErpNextClient } from '../erpnext/erpnext.client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { requireActiveTenant } from '../tenants/active-tenant.js';
@@ -198,6 +199,7 @@ export class SalesService {
     }
 
     const tds = dto.tdsAmount ?? 0;
+    if (tds > 0) await ensureTdsReceivable(this.erp, co.name, co.abbr);
     const paidFrom = co.default_receivable_account || `Debtors - ${co.abbr}`;
     const paidTo = dto.bankLedger || co.default_cash_account || `Cash - ${co.abbr}`;
     const doc = await this.erp.insertDoc<{ name: string }>('Payment Entry', {
