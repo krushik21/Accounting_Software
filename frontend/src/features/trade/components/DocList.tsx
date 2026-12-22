@@ -29,6 +29,7 @@ import {
   draftNeedsAccounting,
   isLive,
   partyOf,
+  returnState,
 } from '../lib';
 import type { TradeDoc } from '../types';
 import { BasicDocForm } from '../forms/BasicDocForm';
@@ -140,6 +141,13 @@ export function DocList({ kind }: { kind: DocKind }) {
               {billingState(row.original, kind.side === 'sales') === 'billed'
                 ? 'Billed'
                 : 'Partly billed'}
+            </span>
+          ) : null}
+          {kind.key === 'movement' &&
+          isLive(row.original) &&
+          returnState(row.original) !== 'none' ? (
+            <span className="rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 text-xs font-medium whitespace-nowrap text-rose-700">
+              {returnState(row.original) === 'returned' ? 'Returned' : 'Partly returned'}
             </span>
           ) : null}
           {kind.syncs && row.original.syncError && isSyncFailed(row.original) ? (
