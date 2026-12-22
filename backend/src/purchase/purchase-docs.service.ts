@@ -468,7 +468,13 @@ export class PurchaseDocsService {
           Number(drafts._sum.qty ?? 0) +
           Number(draftNotes._sum.goodsBackQty ?? 0) +
           (takenNow.get(prItem.id) ?? 0);
-        const avail = Number(prItem.qty) - Number(prItem.returnedQty) - draftQty;
+        // Goods that are already billed go back through a debit note (tick the goods on it), not a return.
+        const avail = Number(prItem.qty) - Number(prItem.returnedQty) - Number(prItem.billedQty) - draftQty;
+        if (reqLine.qty > avail && Number(prItem.billedQty) > 0 && reqLine.qty <= avail + Number(prItem.billedQty)) {
+          throw invalid(
+            `Only ${Math.max(0, avail)} of this line can still be returned: the rest is already billed. Raise a debit note and tick the goods on it instead`,
+          );
+        }
         if (reqLine.qty > avail) {
           throw invalid(
             draftQty > 0

@@ -352,19 +352,14 @@ describe.skipIf(!DB)('Sales (e2e, real database)', () => {
     expect(si.body.data.totalAmount).toBe(21000);
     const siId = si.body.data.id;
 
-    // (A return after the invoice leaves the invoice as it was; a credit note settles the money.)
-    // 3. Sales Return (adds stock back 50 -> 55)
-    const sret = await post('/api/sales-returns', {
+    // Goods already invoiced cannot go back by a sales return: the credit note carries them (ticked below).
+    const refused = await post('/api/sales-returns', {
       deliveryNoteId: dlnId,
       returnDate: '2026-12-16',
       reason: 'Shade issue',
       items: [{ dlnItemId, qty: 5 }],
-    }).expect(201);
-    expect(sret.body.data.code).toBe('SRET-0001');
-    await post(`/api/sales-returns/${sret.body.data.id}/submit`).expect(200);
-
-    const stock2 = await get(`/api/stock/balance?itemId=${itemId}&warehouseId=${warehouseId}`).expect(200);
-    expect(stock2.body.data[0].qty).toBe(55);
+    }).expect(400);
+    expect(refused.body.error.message).toMatch(/Raise a credit note and tick the goods/);
 
     const siItemId = si.body.data.items[0].id;
 
@@ -389,7 +384,7 @@ describe.skipIf(!DB)('Sales (e2e, real database)', () => {
       salesInvoiceId: siId,
       postingDate: '2026-12-16',
       reason: 'Shade issue',
-      items: [{ siItemId, qty: 5 }],
+      items: [{ siItemId, qty: 5, goodsBackQty: 5 }],
     }).expect(201);
     expect(cn.body.data.code).toBe('CN-0001');
     expect(cn.body.data.erpName).toBe('ACC-CN-CN-0001');
@@ -402,6 +397,9 @@ describe.skipIf(!DB)('Sales (e2e, real database)', () => {
     }).expect(400);
     await post(`/api/credit-notes/${cn.body.data.id}/submit`).expect(200);
     await worker.drain();
+    // The 5 metres came back with the note: stock 50 -> 55.
+    const stock2 = await get(`/api/stock/balance?itemId=${itemId}&warehouseId=${warehouseId}`).expect(200);
+    expect(stock2.body.data[0].qty).toBe(55);
 
     const siAfterCn = await get(`/api/sales-invoices/${siId}`).expect(200);
     expect(siAfterCn.body.data.outstandingAmount).toBe(18900);

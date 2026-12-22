@@ -466,7 +466,13 @@ export class SalesDocsService {
           Number(drafts._sum.qty ?? 0) +
           Number(draftNotes._sum.goodsBackQty ?? 0) +
           (takenNow.get(dlnItem.id) ?? 0);
-        const avail = Number(dlnItem.qty) - Number(dlnItem.returnedQty) - draftQty;
+        // Goods that are already invoiced come back through a credit note (tick the goods on it), not a return.
+        const avail = Number(dlnItem.qty) - Number(dlnItem.returnedQty) - Number(dlnItem.billedQty) - draftQty;
+        if (reqLine.qty > avail && Number(dlnItem.billedQty) > 0 && reqLine.qty <= avail + Number(dlnItem.billedQty)) {
+          throw invalid(
+            `Only ${Math.max(0, avail)} of this line can still be returned: the rest is already invoiced. Raise a credit note and tick the goods on it instead`,
+          );
+        }
         if (reqLine.qty > avail) {
           throw invalid(
             draftQty > 0
