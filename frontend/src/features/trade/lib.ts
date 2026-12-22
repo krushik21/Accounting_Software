@@ -50,6 +50,11 @@ export function pendingQty(line: DocLine, field: keyof DocLine): number {
   return qtyRound(num(line.qty) - num(line[field] as number | string | undefined));
 }
 
+/** What can still be billed on a receipt / delivery line: received less what already went back, less what is billed. */
+export function pendingBillQty(line: DocLine): number {
+  return Math.max(0, qtyRound(num(line.qty) - num(line.returnedQty) - num(line.billedQty)));
+}
+
 export function isPositiveQty(text: string): boolean {
   return /^\d{1,11}(\.\d{1,3})?$/.test(text.trim()) && Number(text) > 0;
 }
@@ -60,5 +65,5 @@ export function isRate(text: string): boolean {
 
 /** True when some line still has quantity that no bill / invoice (even a draft) has taken. */
 export function hasUnbilled(d: TradeDoc): boolean {
-  return (d.items ?? []).some((l) => pendingQty(l, 'billedQty') > 0);
+  return (d.items ?? []).some((l) => pendingBillQty(l) > 0);
 }

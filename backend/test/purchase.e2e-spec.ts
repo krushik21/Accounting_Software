@@ -102,12 +102,12 @@ describe.skipIf(!DB)('Purchase (e2e, real database)', () => {
       if (path.startsWith('/purchase-invoices/')) {
         return {
           erpName: `ACC-PINV-${body.code}`,
-          subtotal: 25000,
+          subtotal: 22500,
           cgstAmount: Number(body.cgstAmount ?? 0),
           sgstAmount: Number(body.sgstAmount ?? 0),
           igstAmount: Number(body.igstAmount ?? 0),
           tdsAmount: 0,
-          totalAmount: 25000 + Number(body.cgstAmount ?? 0) + Number(body.sgstAmount ?? 0) + Number(body.igstAmount ?? 0),
+          totalAmount: 22500 + Number(body.cgstAmount ?? 0) + Number(body.sgstAmount ?? 0) + Number(body.igstAmount ?? 0),
         };
       }
       if (path.startsWith('/debit-notes/')) return { erpName: `ACC-DN-${body.code}` };
@@ -322,6 +322,12 @@ describe.skipIf(!DB)('Purchase (e2e, real database)', () => {
     }).expect(400);
 
     // 4. Purchase Invoice (GST + TDS + unique billNo + isUsed + ERPNext sync)
+    // 10 went back before billing, so only the 90 kept can be billed; 100 is refused.
+    await post('/api/purchase-invoices', {
+      supplierId, purchaseOrderId: poId, purchaseReceiptId: prId, billNo: 'RT/2026/000',
+      billDate: '2026-12-16', postingDate: '2026-12-16', applyTds: true,
+      items: [{ itemId, poItemId, prItemId, uomId, qty: 100, rate: 250 }],
+    }).expect(400);
     const pi = await post('/api/purchase-invoices', {
       supplierId,
       purchaseOrderId: poId,
@@ -330,16 +336,16 @@ describe.skipIf(!DB)('Purchase (e2e, real database)', () => {
       billDate: '2026-12-16',
       postingDate: '2026-12-16',
       applyTds: true,
-      items: [{ itemId, poItemId, prItemId, uomId, qty: 100, rate: 250 }],
+      items: [{ itemId, poItemId, prItemId, uomId, qty: 90, rate: 250 }],
     }).expect(201);
     expect(pi.body.data.code).toBe('PINV-0001');
     expect(pi.body.data.status).toBe('DRAFT');
     expect(pi.body.data.erpName).toBe('ACC-PINV-PINV-0001');
     expect(pi.body.data.syncStatus).toBe('SUCCESS');
-    expect(pi.body.data.subtotal).toBe(25000);
-    expect(pi.body.data.cgstAmount).toBe(625);
-    expect(pi.body.data.sgstAmount).toBe(625);
-    expect(pi.body.data.totalAmount).toBe(26250);
+    expect(pi.body.data.subtotal).toBe(22500);
+    expect(pi.body.data.cgstAmount).toBe(562.5);
+    expect(pi.body.data.sgstAmount).toBe(562.5);
+    expect(pi.body.data.totalAmount).toBe(23625);
     const piId = pi.body.data.id;
     const piItemId = pi.body.data.items[0].id;
 
@@ -374,10 +380,10 @@ describe.skipIf(!DB)('Purchase (e2e, real database)', () => {
     }).expect(201);
     expect(dn.body.data.code).toBe('DN-0001');
     expect(dn.body.data.totalAmount).toBe(2625);
-    // Notes together may not return more than was invoiced: 100 invoiced, 10 already on this note.
+    // Notes together may not return more than was invoiced: 90 invoiced, 10 already on this note.
     await post('/api/debit-notes', {
       purchaseInvoiceId: piId, postingDate: '2026-12-16', reason: 'Too much',
-      items: [{ piItemId, qty: 91 }],
+      items: [{ piItemId, qty: 81 }],
     }).expect(400);
     await post(`/api/debit-notes/${dn.body.data.id}/submit`).expect(200);
     await worker.drain();
@@ -386,18 +392,18 @@ describe.skipIf(!DB)('Purchase (e2e, real database)', () => {
     expect(dnAfter.body.data.syncStatus).toBe('SUCCESS');
 
     const piAfterDn = await get(`/api/purchase-invoices/${piId}`).expect(200);
-    expect(piAfterDn.body.data.outstandingAmount).toBe(23625);
+    expect(piAfterDn.body.data.outstandingAmount).toBe(21000);
 
-    // 6. Supplier Payment (settles remaining 23625 & syncs)
+    // 6. Supplier Payment (settles remaining 21000 & syncs)
     const pay = await post('/api/supplier-payments', {
       supplierId,
       postingDate: '2026-12-16',
       modeOfPayment: 'Bank Transfer',
       bankAccountId,
-      amount: 23625,
+      amount: 21000,
       referenceNo: 'UTR123456',
       referenceDate: '2026-12-16',
-      allocations: [{ purchaseInvoiceId: piId, allocatedAmount: 23625 }],
+      allocations: [{ purchaseInvoiceId: piId, allocatedAmount: 21000 }],
     }).expect(201);
     expect(pay.body.data.code).toBe('PAY-0001');
     await post(`/api/supplier-payments/${pay.body.data.id}/submit`).expect(200);
@@ -407,7 +413,7 @@ describe.skipIf(!DB)('Purchase (e2e, real database)', () => {
     expect(payAfter.body.data.syncStatus).toBe('SUCCESS');
 
     const piSettled = await get(`/api/purchase-invoices/${piId}`).expect(200);
-    expect(piSettled.body.data.paidAmount).toBe(23625);
+    expect(piSettled.body.data.paidAmount).toBe(21000);
     expect(piSettled.body.data.outstandingAmount).toBe(0);
   });
 

@@ -16,7 +16,7 @@ import { toast } from '@/lib/toast';
 import { ApiClientError } from '@/services/api/api-error';
 import { KINDS, type DocKind } from '../config';
 import { useCreateDoc } from '../hooks';
-import { docDate, hasUnbilled, isLive, num, pendingQty, todayIso } from '../lib';
+import { docDate, hasUnbilled, isLive, num, pendingBillQty, pendingQty, todayIso } from '../lib';
 import { stockOf, useLookups, useSourceDocs, useStockBalance } from '../lookups';
 import type { DocLine, TradeDoc } from '../types';
 import {
@@ -158,7 +158,7 @@ export function BasicDocForm({
       .map((l): FormLine => {
         // an order line is "pending" for a receipt by what was received; for a bill, by what was billed
         const pend =
-          srcKey === 'order' ? pendingQty(l, isInvoice ? billed : done) : pendingQty(l, billed);
+          srcKey === 'order' ? pendingQty(l, isInvoice ? billed : done) : pendingBillQty(l);
         const links: Record<string, string> = {};
         if (srcKey === 'order') links[purchase ? 'poItemId' : 'soItemId'] = l.id;
         else {
@@ -464,7 +464,7 @@ export function BasicDocForm({
                         <span className="font-mono text-xs">{m.code}</span>
                         <span className="text-slate-500">{formatDate(docDate(m, moveKind))}</span>
                         <span className="text-slate-500">
-                          · {m.items?.filter((l) => pendingQty(l, 'billedQty') > 0).length ?? 0}{' '}
+                          · {m.items?.filter((l) => pendingBillQty(l) > 0).length ?? 0}{' '}
                           line(s) to bill
                         </span>
                       </label>

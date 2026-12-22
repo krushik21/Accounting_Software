@@ -887,9 +887,10 @@ export class PurchaseAccountingService {
         });
         const problem = billQtyProblem({
           requested: l.qty,
-          // Billed against what was received: the supplier bills what it shipped, and goods sent back
-          // are settled by a debit note, so returned qty is not taken off here.
-          available: Number(row.qty),
+          // What can still be billed is what was received less what was already sent back: goods
+          // returned before the bill never get billed. A return made after the bill is settled by a
+          // debit note instead.
+          available: Math.max(0, Number(row.qty) - Number(row.returnedQty)),
           alreadyBilled: Number(after.billedQty) - l.qty,
           tolerancePercent,
           basis: 'received',
