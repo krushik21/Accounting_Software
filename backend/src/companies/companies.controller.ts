@@ -1,10 +1,15 @@
-import { Body, Controller, Get, HttpCode, Patch, Post, Put, Req } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Patch, Post, Put, Req } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Request } from 'express';
 import { CurrentUser, type AuthUser } from '../auth/auth-user.js';
 import { requestContext } from '../auth/request-context.js';
 import { CompaniesService } from './companies.service.js';
-import { CompanyContactDto, CreateCompanyDto, ErpConnectionDto } from './dto/company.dto.js';
+import {
+  CompanyContactDto,
+  CreateCompanyDto,
+  DeleteCompanyDto,
+  ErpConnectionDto,
+} from './dto/company.dto.js';
 import { ApiError, ApiNotFound, ApiSuccess } from '../common/api-responses.js';
 import { EX_COMPANY } from '../common/api-examples.js';
 
@@ -17,12 +22,25 @@ export class CompaniesController {
 
   @ApiOperation({
     summary:
-      'Set up the company (REQ-COM-001..005). Also creates it in accounting; check setupStatus (READY or FAILED).',
+      'Save the company (REQ-COM-001..005, 013). Without a connection it is saved first (awaitingConnection true) and set up in accounting once its ERPNext key is added with PUT /companies/current/connection; with a connection it is set up in the background at once.',
   })
   @ApiSuccess(
     201,
-    'Company saved; it is set up in accounting in the background (syncStatus PENDING, then SUCCESS)',
-    { ...EX_COMPANY, syncStatus: 'PENDING', accountingReady: false, accountingReadyAt: null },
+    'Company saved. Waiting for its ERPNext connection (awaitingConnection true), or set up in accounting in the background (syncStatus PENDING, then SUCCESS)',
+    {
+      ...EX_COMPANY,
+      syncStatus: 'PENDING',
+      accountingReady: false,
+      accountingReadyAt: null,
+      awaitingConnection: true,
+      connection: {
+        own: false,
+        baseUrl: null,
+        siteName: 'skt.example.com',
+        keyHint: null,
+        checkedAt: null,
+      },
+    },
   )
   @ApiError(
     400,
@@ -32,7 +50,7 @@ export class CompaniesController {
   )
   @ApiError(
     409,
-    'The company name, GSTIN or short code is already used by another company',
+    'The company name, GSTIN, short code or ERPNext site name is already used by another company',
     'DUPLICATE',
   )
   @Post()
@@ -83,7 +101,7 @@ export class CompaniesController {
 
   @ApiOperation({
     summary:
-      "Check a pasted ERPNext site and key before creating a company (REQ-COM-009). Saves nothing; the key is never stored or returned.",
+      'Check a pasted ERPNext site and key before any company exists (REQ-COM-009). Saves nothing; the key is never stored or returned. For a company that exists, use POST /companies/current/connection/test.',
   })
   @ApiSuccess(200, 'Result of each check', {
     ok: true,
@@ -101,11 +119,43 @@ export class CompaniesController {
 
   @ApiOperation({
     summary:
-      "Replace the key of the company's own ERPNext site (REQ-COM-011). Same address and site only; the key is tested first.",
+      "Check a pasted ERPNext site and key for the company being worked in (REQ-COM-009). Saves nothing; the key is never stored or returned. A site that already belongs to this company is not reported as taken.",
   })
-  @ApiSuccess(200, 'Key replaced; anything that was waiting on the old key is retried', EX_COMPANY)
+  @ApiSuccess(200, 'Result of each check', {
+    ok: true,
+    checks: [{ id: 'address', label: 'ERPNext address', ok: true, message: 'ERPNext answered' }],
+  })
   @ApiNotFound('Company (none set up yet)')
-  @ApiError(409, 'Company uses the shared site, or a different site was given', 'CONFLICT_STATE')
+  @Post('current/connection/test')
+  @HttpCode(200)
+  testCurrentConnection(
+    @CurrentUser() user: AuthUser,
+    @Body() dto: ErpConnectionDto,
+    @Req() req: Request,
+  ) {
+    return this.companies.testCurrentConnection(user.id, dto, requestContext(req));
+  }
+
+  @ApiOperation({
+    summary:
+      "Save the company's ERPNext address and key. For a company still waiting for its connection (REQ-COM-013) the key is tested and kept, and setup in accounting starts now. Afterwards it only replaces the key of the same address and site (REQ-COM-011); the key is tested first.",
+  })
+  @ApiSuccess(
+    200,
+    'Connection saved (setup in accounting starts), or key replaced (anything that was waiting on the old key is retried)',
+    EX_COMPANY,
+  )
+  @ApiNotFound('Company (none set up yet)')
+  @ApiError(
+    400,
+    'The address, site or key did not pass its checks (reasons in details)',
+    'VALIDATION_FAILED',
+  )
+  @ApiError(
+    409,
+    'Company uses the shared site, a different site was given, or the site name belongs to another company',
+    'CONFLICT_STATE',
+  )
   @Put('current/connection')
   replaceConnection(
     @CurrentUser() user: AuthUser,
@@ -113,6 +163,29 @@ export class CompaniesController {
     @Req() req: Request,
   ) {
     return this.companies.replaceConnection(user.id, dto, requestContext(req));
+  }
+
+  @ApiOperation({
+    summary:
+      'Delete the company being worked in (REQ-COM-014). Only a company with nothing saved in it can be deleted; the name is typed again to confirm. Only the app\'s copy goes: the ERPNext site is not touched.',
+  })
+  @ApiSuccess(200, 'Company deleted', { deleted: true, name: 'Shree Krishna Textiles' })
+  @ApiNotFound('Company (none set up yet)')
+  @ApiError(
+    400,
+    'The typed name is not the name of this company',
+    'VALIDATION_FAILED',
+    'The name you typed is not the name of this company. Type it exactly to confirm.',
+  )
+  @ApiError(
+    409,
+    'The company already has saved records, or is being sent to ERPNext right now',
+    'CONFLICT_STATE',
+  )
+  @Delete('current')
+  @HttpCode(200)
+  remove(@CurrentUser() user: AuthUser, @Body() dto: DeleteCompanyDto, @Req() req: Request) {
+    return this.companies.remove(user.id, dto, requestContext(req));
   }
 
   @ApiOperation({ summary: 'Retry the company sync now after FAILED (REQ-COM-007)' })

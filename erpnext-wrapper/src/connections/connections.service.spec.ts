@@ -45,7 +45,9 @@ function make(
     listDocs: async () => (over.companies ?? []).map((name) => ({ name })),
   };
   const saved: unknown[] = [];
+  const forgotten: string[] = [];
   const store = {
+    remove: async (t: string) => void forgotten.push(`connection:${t}`),
     ownerOf: async (u: string, s: string) => over.owners?.[`${u}|${s}`] ?? null,
     defaultConnection: () => ({
       baseUrl: 'http://localhost:8080',
@@ -65,6 +67,8 @@ function make(
   const prisma = {
     tenantConnection: { findMany: async () => [] },
     tenant: {
+      deleteMany: async ({ where }: { where: { tenantId: string } }) =>
+        void forgotten.push(`tenant:${where.tenantId}`),
       count: async () => over.legacyCount ?? 0,
       findUnique: async ({ where }: { where: { erpCompany?: string } }) =>
         where.erpCompany && over.registered?.[where.erpCompany]
@@ -77,6 +81,7 @@ function make(
     svc: new ConnectionsService(erp as never, store as never, prisma as never, config as never),
     used,
     saved,
+    forgotten,
   };
 }
 
@@ -156,5 +161,13 @@ describe('ConnectionsService.test', () => {
     const bad = make({ alive: false });
     await expect(bad.svc.save('t1', DTO)).rejects.toThrow(/Could not reach/);
     expect(bad.saved).toHaveLength(0);
+  });
+});
+
+describe('ConnectionsService.forget', () => {
+  it('removes the registration and the saved key of a company the app deleted, and only that', async () => {
+    const { svc, forgotten } = make();
+    await svc.forget('t1');
+    expect(forgotten.sort()).toEqual(['connection:t1', 'tenant:t1']);
   });
 });

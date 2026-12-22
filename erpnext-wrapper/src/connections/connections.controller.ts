@@ -58,4 +58,15 @@ export class ConnectionsController {
     await this.connections.discard(tenantOf(req));
     return { removed: true };
   }
+
+  @ApiOperation({
+    summary:
+      'Forget a company the app has deleted: removes its registration and saved key. Nothing in ERPNext is deleted.',
+  })
+  @ApiSuccess(200, 'Forgotten', { removed: true })
+  @Delete('forget')
+  async forget(@Req() req: AuthedRequest) {
+    await this.connections.forget(tenantOf(req));
+    return { removed: true };
+  }
 }

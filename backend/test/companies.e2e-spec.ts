@@ -71,7 +71,11 @@ describe.skipIf(!DB)('Company setup + background sync (e2e, real database)', () 
         if (!connectionOk)
           throw new AppError(ErrorCode.VALIDATION_FAILED, 'Could not reach ERPNext at this address and site name', 400);
         if (path === '/connection/test') return { ok: true, checks: [] };
-        return { baseUrl: 'http://erp.test', siteName: 'skt.localhost', keyHint: '…1234' };
+        return {
+          baseUrl: (body?.baseUrl as string | undefined) ?? 'http://erp.test',
+          siteName: (body?.siteName as string | undefined) ?? 'skt.localhost',
+          keyHint: '…1234',
+        };
       }
       calls.push({ method, path, ctx, body });
       if (mode === 'down')
@@ -128,8 +132,11 @@ describe.skipIf(!DB)('Company setup + background sync (e2e, real database)', () 
 
   beforeEach(async () => {
     await db.syncJob.deleteMany();
+    await db.itemAttribute.deleteMany();
+    await db.documentCounter.deleteMany();
     await db.paymentTermsTemplate.deleteMany();
     await db.companySettings.deleteMany();
+    await db.companyBankAccount.deleteMany();
     await db.masterListEntry.deleteMany();
     await db.company.deleteMany();
     await db.refreshSession.deleteMany();
@@ -576,6 +583,285 @@ describe.skipIf(!DB)('Company setup + background sync (e2e, real database)', () 
         .send(COMPANY.connection)
         .expect(409);
       expect(shared.body.error.message).toMatch(/shared accounting site/);
+    });
+  });
+
+  describe('REQ-COM-013: saved first, connected afterwards', () => {
+    // The company details without the connection: a company is saved first and connected later.
+    const WAITING = { ...COMPANY, connection: undefined, erpSiteName: 'skt.example.com' };
+    const CONNECT = {
+      baseUrl: 'http://erp.test',
+      siteName: 'skt.example.com',
+      apiKey: 'key-ABCD1234',
+      apiSecret: 'secret-XYZ-987',
+    };
+    const connect = (body: object = CONNECT) =>
+      http().put('/api/companies/current/connection').set('Authorization', auth).send(body);
+
+    it('saves the company with only a site name: nothing is sent to accounting and no setup is queued', async () => {
+      const res = await create(WAITING).expect(201);
+      expect(res.body.data).toMatchObject({
+        name: 'Shree Krishna Textiles',
+        syncStatus: 'PENDING',
+        accountingReady: false,
+        awaitingConnection: true,
+        connection: { own: false, baseUrl: null, siteName: 'skt.example.com', keyHint: null },
+      });
+      expect(calls).toHaveLength(0);
+      expect(connectionCalls).toHaveLength(0);
+      expect(await db.syncJob.count()).toBe(0);
+      expect(await worker.drain()).toBe(0);
+    });
+
+    it('asks for the site name when there is no connection', async () => {
+      const r = await create({ ...WAITING, erpSiteName: undefined }).expect(400);
+      expect(JSON.stringify(r.body)).toMatch(/ERPNext site name/);
+      await create({ ...WAITING, erpSiteName: 'not a site name!' }).expect(400);
+      expect(await db.company.count()).toBe(0);
+    });
+
+    it('refuses a site name another company already has, whatever its letter case', async () => {
+      await create(WAITING).expect(201);
+      const r = await create({
+        ...WAITING,
+        name: 'Other Co',
+        abbreviation: 'oth',
+        gstin: '24AAPFU0939F2Z0',
+        erpSiteName: 'SKT.Example.com',
+      }).expect(409);
+      expect(r.body.error.message).toMatch(/already used by "Shree Krishna Textiles"/);
+      expect(await db.company.count()).toBe(1);
+    });
+
+    it('lists it as waiting, and has nothing to retry', async () => {
+      await create(WAITING).expect(201);
+      const list = await http().get('/api/companies').set('Authorization', auth).expect(200);
+      expect(list.body.data[0]).toMatchObject({ awaitingConnection: true, accountingReady: false });
+      await http()
+        .post('/api/companies/current/retry-sync')
+        .set('Authorization', auth)
+        .expect(409);
+    });
+
+    it('address and phone can still be corrected while waiting; setup later sends the corrected ones', async () => {
+      await create(WAITING).expect(201);
+      await patch({ addressLine1: 'Plot 99, New Road', city: 'Surat', pincode: '395003' }).expect(200);
+      expect(await db.syncJob.count()).toBe(0);
+      await connect().expect(200);
+      const [job] = await jobs();
+      expect(job.payload).toMatchObject({ addressLine1: 'Plot 99, New Road' });
+    });
+
+    it('tests the pasted site for this company, so a site already its own is not reported as taken', async () => {
+      const made = await create(WAITING).expect(201);
+      const r = await http()
+        .post('/api/companies/current/connection/test')
+        .set('Authorization', auth)
+        .send(CONNECT)
+        .expect(200);
+      expect(r.body.data.ok).toBe(true);
+      expect(connectionCalls.map((c) => c.path)).toEqual(['/connection/test']);
+      expect(connectionCalls[0].ctx.tenantId).toBe(made.body.data.id);
+      expect(await db.syncJob.count()).toBe(0);
+    });
+
+    it('saving the key starts the setup once; the key is kept nowhere here', async () => {
+      const made = await create(WAITING).expect(201);
+      const id = made.body.data.id as string;
+      const r = await connect().expect(200);
+      expect(r.body.data).toMatchObject({
+        awaitingConnection: false,
+        syncStatus: 'PENDING',
+        accountingReady: false,
+        connection: { own: true, baseUrl: 'http://erp.test', siteName: 'skt.example.com', keyHint: '…1234' },
+      });
+      expect(connectionCalls.map((c) => `${c.method} ${c.path}`)).toEqual(['PUT /connection']);
+      expect(connectionCalls[0].ctx.tenantId).toBe(id);
+      const queued = await jobs();
+      expect(queued).toHaveLength(1);
+      expect(queued[0]).toMatchObject({
+        operation: 'COMPANY_SETUP',
+        tenantId: id,
+        idempotencyKey: `company-setup:${id}`,
+      });
+      expect(calls).toHaveLength(0); // the worker sends it, not this request
+
+      expect(await worker.drain()).toBe(1);
+      expect(calls[0]).toMatchObject({ method: 'POST', path: '/companies', ctx: { tenantId: id } });
+      const done = await http().get('/api/companies/current').set('Authorization', auth).expect(200);
+      expect(done.body.data).toMatchObject({ syncStatus: 'SUCCESS', accountingReady: true });
+
+      const everywhere = JSON.stringify([
+        r.body,
+        await db.company.findMany(),
+        await db.syncJob.findMany(),
+        calls.map((c) => c.body),
+      ]);
+      expect(everywhere).not.toContain('key-ABCD1234');
+      expect(everywhere).not.toContain('secret-XYZ-987');
+    });
+
+    it('a second save does not queue a second setup', async () => {
+      await create(WAITING).expect(201);
+      await connect().expect(200);
+      await connect({ ...CONNECT, apiKey: 'another-key', apiSecret: 'another-secret' }).expect(200);
+      expect(await db.syncJob.count()).toBe(1);
+    });
+
+    it('stays waiting when the connection fails its checks', async () => {
+      await create(WAITING).expect(201);
+      connectionOk = false;
+      const r = await connect().expect(400);
+      expect(r.body.error.message).toMatch(/Could not reach ERPNext/);
+      const now = await company();
+      expect(now.erpBaseUrl).toBeNull();
+      expect(await db.syncJob.count()).toBe(0);
+      connectionOk = true;
+      await connect().expect(200);
+      expect(await db.syncJob.count()).toBe(1);
+    });
+
+    it('the site name can be corrected when the key is saved, but not to one that belongs to another company', async () => {
+      const made = await create(WAITING).expect(201);
+      const connectHere = (body: object) =>
+        connect(body).set('X-Company-Id', made.body.data.id as string);
+      await db.company.create({
+        data: {
+          name: 'Other Co',
+          abbreviation: 'OTH',
+          legalName: 'Other Co',
+          gstin: '24AAPFU0939F2Z0',
+          pan: 'AAPFU0939F',
+          stateCode: '24',
+          addressLine1: 'x',
+          city: 'Surat',
+          pincode: '395003',
+          booksStartDate: new Date('2026-12-01T00:00:00Z'),
+          erpSiteName: 'taken.example.com',
+          erpBaseUrl: 'http://erp.test',
+        },
+      });
+      const taken = await connectHere({ ...CONNECT, siteName: 'Taken.Example.com' }).expect(409);
+      expect(taken.body.error.message).toMatch(/already used by "Other Co"/);
+      expect(connectionCalls).toHaveLength(0);
+      const fixed = await connectHere({ ...CONNECT, siteName: 'skt2.example.com' }).expect(200);
+      expect(fixed.body.data.connection.siteName).toBe('skt2.example.com');
+    });
+
+    it('a company made the old way (key given at once) is not waiting', async () => {
+      const r = await create().expect(201);
+      expect(r.body.data.awaitingConnection).toBe(false);
+    });
+
+    it('a company on the shared site (no address, no site name) is not waiting either', async () => {
+      await create().expect(201);
+      await db.company.updateMany({ data: { erpBaseUrl: null, erpSiteName: null } });
+      const r = await http().get('/api/companies/current').set('Authorization', auth).expect(200);
+      expect(r.body.data.awaitingConnection).toBe(false);
+    });
+  });
+
+  describe('REQ-COM-014: delete a company that has nothing saved in it', () => {
+    // The company details without the connection: a company is saved first and connected later.
+    const WAITING = { ...COMPANY, connection: undefined, erpSiteName: 'skt.example.com' };
+    const remove = (confirmName: string, companyId?: string) => {
+      const r = http().delete('/api/companies/current').set('Authorization', auth);
+      return (companyId ? r.set('X-Company-Id', companyId) : r).send({ confirmName });
+    };
+
+    it('needs a login', async () => {
+      await http().delete('/api/companies/current').send({ confirmName: 'x' }).expect(401);
+    });
+
+    it('wants the name typed again, and deletes nothing when it does not match', async () => {
+      await create(WAITING).expect(201);
+      const r = await remove('Some Other Company').expect(400);
+      expect(r.body.error.message).toMatch(/not the name of this company/);
+      await remove('').expect(400);
+      expect(await db.company.count()).toBe(1);
+    });
+
+    it('deletes a company that was never connected, whatever the letter case of the name', async () => {
+      const made = await create(WAITING).expect(201);
+      const r = await remove('  shree krishna TEXTILES ').expect(200);
+      expect(r.body.data).toEqual({ deleted: true, name: 'Shree Krishna Textiles' });
+      expect(await db.company.count()).toBe(0);
+      // the accounting service is told to forget it, so its site can be used again
+      expect(connectionCalls.map((c) => `${c.method} ${c.path}`)).toEqual([
+        'DELETE /connection/forget',
+      ]);
+      expect(connectionCalls[0].ctx.tenantId).toBe(made.body.data.id);
+      await http().get('/api/companies/current').set('Authorization', auth).expect(404);
+    });
+
+    it('deletes a set-up company with its setup rows and sync jobs, and frees its names for a new one', async () => {
+      const made = await create().expect(201);
+      const id = made.body.data.id as string;
+      await worker.drain();
+      const bank = await db.companyBankAccount.create({
+        data: {
+          companyId: id,
+          bankName: 'HDFC Bank',
+          accountName: 'HDFC Current',
+          accountNumber: '50200012345678',
+          ifsc: 'HDFC0001234',
+          isDefault: true,
+        },
+      });
+      await db.companySettings.create({ data: { companyId: id, bankTransferAccountId: bank.id } });
+      await db.documentCounter.create({ data: { companyId: id, prefix: 'INV', lastNumber: 0 } });
+      await remove('Shree Krishna Textiles').expect(200);
+      expect(await db.company.count()).toBe(0);
+      expect(await db.companyBankAccount.count()).toBe(0);
+      expect(await db.companySettings.count()).toBe(0);
+      expect(await db.documentCounter.count()).toBe(0);
+      expect(await db.syncJob.count()).toBe(0);
+      // the same name, GSTIN, short code and site can be used again
+      await create({ ...WAITING }).expect(201);
+    });
+
+    it('refuses a company that already has records, and says what is in it', async () => {
+      const made = await create(WAITING).expect(201);
+      await db.itemAttribute.createMany({
+        data: [
+          { companyId: made.body.data.id, name: 'Colour' },
+          { companyId: made.body.data.id, name: 'Width' },
+        ],
+      });
+      const r = await remove('Shree Krishna Textiles').expect(409);
+      expect(r.body.error.message).toMatch(/already has saved records \(2 item attributes\)/);
+      expect(r.body.error.message).toMatch(/Books have to be kept/);
+      expect(await db.company.count()).toBe(1);
+      expect(connectionCalls).toHaveLength(0);
+    });
+
+    it('refuses while its setup is being sent to ERPNext right now', async () => {
+      await create().expect(201);
+      await db.syncJob.updateMany({ data: { status: 'PROCESSING', lockedAt: new Date(), lockedBy: 'w' } });
+      const r = await remove('Shree Krishna Textiles').expect(409);
+      expect(r.body.error.message).toMatch(/being sent to ERPNext right now/);
+      expect(await db.company.count()).toBe(1);
+    });
+
+    it('deletes only the company asked for when there are several', async () => {
+      const first = await create(WAITING).expect(201);
+      const second = await create({
+        ...WAITING,
+        name: 'Other Co',
+        abbreviation: 'oth',
+        gstin: '24AAPFU0939F2Z0',
+        erpSiteName: 'other.example.com',
+      }).expect(201);
+      await remove('Other Co', second.body.data.id).expect(200);
+      const left = await db.company.findMany();
+      expect(left.map((c) => c.id)).toEqual([first.body.data.id]);
+    });
+
+    it('still deletes when the accounting service cannot be told', async () => {
+      await create(WAITING).expect(201);
+      connectionOk = false; // the accounting service refuses every connection call
+      await remove('Shree Krishna Textiles').expect(200);
+      expect(await db.company.count()).toBe(0);
     });
   });
 });

@@ -221,4 +221,13 @@ export class ConnectionsService {
       );
     await this.store.remove(tenantId);
   }
+
+  /**
+   * The app deleted this company: forget its registration and its saved key, so its ERPNext site can
+   * be used by another company. Nothing in ERPNext is deleted. Safe to repeat.
+   */
+  async forget(tenantId: string): Promise<void> {
+    await this.prisma.tenant.deleteMany({ where: { tenantId } });
+    await this.store.remove(tenantId);
+  }
 }

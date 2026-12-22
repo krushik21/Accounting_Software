@@ -8,11 +8,18 @@ import {
   Length,
   Matches,
   MaxLength,
+  ValidateIf,
   ValidateNested,
 } from 'class-validator';
 
 const upper = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim().toUpperCase() : value;
+
+const trimmed = ({ value }: { value: unknown }) =>
+  typeof value === 'string' ? value.trim() : value;
+
+/** A site name as ERPNext uses it: letters, digits, dots, hyphens and underscores (for example acme.example.com). */
+export const SITE_NAME = /^[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?$/;
 
 /** The company's own ERPNext site, as pasted by the admin. The key and secret are never stored here. */
 export class ErpConnectionDto {
@@ -88,11 +95,40 @@ export class CreateCompanyDto extends CompanyContactDto {
   @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'booksStartDate must be YYYY-MM-DD' })
   booksStartDate!: string;
 
-  @ApiProperty({
-    type: ErpConnectionDto,
-    description: "The company's own ERPNext site: every company has a separate site (REQ-COM-008)",
+  @ApiPropertyOptional({
+    example: 'skt.example.com',
+    description:
+      'The ERPNext site this company will use. Needed when no connection is given: the company is saved first and its ERPNext address and key are added on the next screen (REQ-COM-013).',
   })
+  @ValidateIf((o: CreateCompanyDto) => !o.connection)
+  @Transform(trimmed)
+  @IsString({ message: 'Enter the ERPNext site name' })
+  @Length(1, 140, { message: 'The site name must be 1 to 140 characters' })
+  @Matches(SITE_NAME, {
+    message:
+      'The site name can only have letters, digits, dots, hyphens and underscores (for example acme.example.com)',
+  })
+  erpSiteName?: string;
+
+  @ApiPropertyOptional({
+    type: ErpConnectionDto,
+    description:
+      "Optional: give the company's own ERPNext address and key now when they are already at hand. Leave it out to save the company first and connect it afterwards (every company has a separate site, REQ-COM-008).",
+  })
+  @IsOptional()
   @ValidateNested()
   @Type(() => ErpConnectionDto)
-  connection!: ErpConnectionDto;
+  connection?: ErpConnectionDto;
+}
+
+/** REQ-COM-014: the name is typed again so a company is never deleted by a slip. */
+export class DeleteCompanyDto {
+  @ApiProperty({
+    example: 'Shree Krishna Textiles',
+    description: 'The name of the company being deleted, typed exactly as shown',
+  })
+  @Transform(trimmed)
+  @IsString({ message: 'Type the company name to confirm' })
+  @Length(1, 140, { message: 'Type the company name to confirm' })
+  confirmName!: string;
 }

@@ -40,6 +40,14 @@ export const EX_COMPANY = {
   syncError: null,
   accountingReady: true,
   accountingReadyAt: TS,
+  awaitingConnection: false,
+  connection: {
+    own: true,
+    baseUrl: 'https://erp.example.com',
+    siteName: 'skt.example.com',
+    keyHint: '…a1b2',
+    checkedAt: TS,
+  },
   createdAt: TS,
   updatedAt: TS,
 };
