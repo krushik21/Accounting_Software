@@ -2,6 +2,25 @@
 
 Newest first. Move an item out when it is built and merged.
 
+## A. Open items to discuss one by one (listed 2026-12-22, none built)
+
+1. **Edit a draft** (orders, receipts, returns, bills, invoices, notes). Today a draft can only be submitted or deleted. Needs an update call per
+   document type on the backend (drafts only, same checks as save) and an Edit button on draft rows. Drafts already sent to accounting need care.
+2. **Direct bill / invoice moves stock** (see section 1). Owner answers still needed: warehouse required? list old documents with no stock entry? always on?
+3. **Per-company HSN/SAC list.** Today one shared list for all companies (ADR-018). Decide: keep shared (recommended) or per company.
+4. **Create the company's ERPNext site automatically** (Option A: operations run `bench new-site` and make the key; Option B: a provisioning helper on the ERPNext host).
+   Also: second "connection" page after create, with a "Waiting for ERPNext connection" state, a "Finish setup" action in the picker and a progress screen that
+   ends on the dashboard. See `docs/DEVELOPMENT/PLAN_COMPANY_OWN_ERPNEXT_SITE.md` section 8.
+5. **Who runs per-company ERPNext backups and upgrades** (operations question, still open).
+6. **Advance payments** (section 0).
+7. **Using credit with a party** against the next bill or payment (needs a matching ERPNext payment entry).
+8. **Reopen an order quantity after a return** (optional "will replace" tick on the return form). Owner decided to leave as is for now.
+9. **Lot number** is enforced only in the form, not by the backend. **Future-date rule**: should documents dated after today be refused?
+10. **Not yet seen in a browser:** Change Key card on the company page, adding an item in a new company (HSN code and item created on that company's own site), the Unpaid / Partially paid / Paid badge.
+11. **Old company TST** (test) still has its ERPNext company on the shared site; can be dropped and recreated.
+12. **Dependabot PRs** #96 to #105, #22 waiting; #21 and #23 are blocked for an unknown reason.
+13. Other: roles, e-invoice, data import, stock valuation, Playwright tests, frontend CI, stale `docs/HANDOVER.md`.
+
 ## 0. Advance payments (discussed 2026-12-22, to be designed as its own piece)
 
 **Today.** A payment or receipt must be split across at least one invoice, so "customer paid ₹50,000 in advance against an
