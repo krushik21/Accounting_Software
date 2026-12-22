@@ -275,7 +275,7 @@ describe.skipIf(!DB)('Reports & GST (e2e, real database)', () => {
     }).expect(201);
     await post(`/api/purchase-receipts/${pr.body.data.id}/submit`).expect(200);
 
-    const pi = await post('/api/purchase-invoices', {
+    const pi = await post('/api/purchase-invoices', { warehouseId,
       supplierId,
       billNo: 'RT/001',
       billDate: '2026-12-16',
@@ -284,7 +284,7 @@ describe.skipIf(!DB)('Reports & GST (e2e, real database)', () => {
     }).expect(201);
     await post(`/api/purchase-invoices/${pi.body.data.id}/submit`).expect(200);
 
-    const si = await post('/api/sales-invoices', {
+    const si = await post('/api/sales-invoices', { warehouseId,
       customerId,
       postingDate: '2026-12-16',
       items: [{ itemId, uomId, qty: 50, rate: 400 }],
@@ -351,7 +351,8 @@ describe.skipIf(!DB)('Reports & GST (e2e, real database)', () => {
     await db.purchaseInvoice.update({ where: { id: bill.id }, data: { tdsAmount: 0 } });
 
     const stock = await get('/api/reports/stock-summary').expect(200);
-    expect(stock.body.data[0].qty).toBe(100);
+    // 100 received by the receipt, plus the goods of a direct bill (no receipt) that put themselves into stock
+    expect(stock.body.data[0].qty).toBe(150);
 
     const gstr1 = await get('/api/reports/gst/gstr-1').expect(200);
     expect(gstr1.body.data.b2b).toHaveLength(1);
@@ -383,7 +384,7 @@ describe.skipIf(!DB)('Reports & GST (e2e, real database)', () => {
 
   it('GSTR-3B keeps GST on a blocked-credit line out of the credit and shows it apart', async () => {
     const before = (await get('/api/reports/gst/gstr-3b').expect(200)).body.data;
-    const pi = await post('/api/purchase-invoices', {
+    const pi = await post('/api/purchase-invoices', { warehouseId,
       supplierId,
       billNo: 'RT/002',
       billDate: '2026-12-17',

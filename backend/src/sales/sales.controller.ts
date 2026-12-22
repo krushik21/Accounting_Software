@@ -27,6 +27,7 @@ import {
   CreateSalesInvoiceDto,
   CreateSalesOrderDto,
   CreateSalesReturnDto,
+  PostInvoiceStockDto,
 } from './dto/sales.dto.js';
 import { SalesAccountingService } from './sales-accounting.service.js';
 import { SalesDocsService } from './sales-docs.service.js';
@@ -297,6 +298,29 @@ export class SalesInvoicesController {
   @Get('page')
   listPageOf(@Query() q: DocPageQuery) {
     return this.acc.listPageInvoices(q);
+  }
+
+  @ApiOperation({
+    summary:
+      'Older invoices with goods but no delivery note and no stock entry: they never took their goods out of stock',
+  })
+  @ApiSuccess(200, 'Invoices that need their stock recorded', [])
+  @Get('without-stock')
+  withoutStock() {
+    return this.acc.listInvoicesWithoutStock();
+  }
+
+  @ApiOperation({
+    summary: 'Take the goods of an older invoice out of stock now, from the chosen warehouse (once)',
+  })
+  @ApiSuccess(200, 'Sales invoice', EX_SINV)
+  @ApiValidationError()
+  @ApiNotFound('Sales invoice')
+  @ApiError(409, 'Not submitted, its stock was already recorded, or not enough stock', 'CONFLICT_STATE')
+  @Post(':id/take-stock')
+  @HttpCode(200)
+  takeStock(@Param('id', uuid) id: string, @Body() dto: PostInvoiceStockDto) {
+    return this.acc.takeStockForInvoice(id, dto.warehouseId);
   }
 
   @ApiOperation({ summary: 'Get one sales invoice by id' })

@@ -64,3 +64,7 @@ Stock is never deleted: a cancel writes opposite lines in the stock ledger, so t
   separate return for the same goods. A return plus a note for the same goods would count them twice, so the app counts both against the same
   received (delivered) quantity. For a money-only problem (rate, discount) use the note without the tick and make no return. In GST law the
   supplier is the one who issues the credit note that reduces tax (section 34); our debit note is your record of the claim. Confirm with your CA.
+
+- **Bill or invoice with no receipt / delivery note (direct):** the bill or invoice itself adds (bill) or removes (invoice) the goods in the warehouse you pick, so you do not need a
+  separate receipt or delivery note. Services never move stock. This is stock only: GST, TDS and the accounts work exactly as before. If you receive the same goods again on
+  the order, they are counted twice, so use one route per purchase. Confirm with your CA only if you value stock for the books (stock valuation is not built yet).

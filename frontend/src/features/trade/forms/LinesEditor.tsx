@@ -167,7 +167,7 @@ export function LinesEditor({
                 className="sm:justify-self-end"
               />
             </div>
-            {showLot && it?.trackLots ? (
+            {showLot && it?.trackLots && !l.links.prItemId && !l.links.dlnItemId ? (
               <Input
                 className="mt-2"
                 aria-label="Lot number"
@@ -234,7 +234,7 @@ export function checkLines(
   lines: FormLine[],
   opts: {
     needRate: boolean;
-    needLot?: (itemId: string) => boolean;
+    needLot?: (itemId: string, line: FormLine) => boolean;
     /** Deliveries: a line may not ask for more than this (null = not known). */
     maxStock?: (l: FormLine) => { have: number | null; where: string };
   },
@@ -257,7 +257,7 @@ export function checkLines(
       error = stockShortText(opts.maxStock(l).have ?? 0, opts.maxStock(l).where);
     else if (opts.needRate && !/^\d{1,11}(\.\d{1,2})?$/.test(l.rate.trim()))
       error = 'Enter the rate (up to 2 decimals)';
-    else if (opts.needLot?.(l.itemId) && !l.lotNumber.trim())
+    else if (opts.needLot?.(l.itemId, l) && !l.lotNumber.trim())
       error = 'This item is lot-tracked: enter the lot number';
     if (error) ok = false;
     return { ...l, error };

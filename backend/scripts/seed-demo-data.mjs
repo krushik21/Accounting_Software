@@ -107,6 +107,7 @@ export async function seedDemo(api, log = console.log, opts = {}) {
   const submit = (path, doc) => api.post(`${path}/${doc.id}/submit`);
   const bill = async (n, order, receipt, qty, rate, date) => {
     const d = await api.post('/purchase-invoices', {
+      warehouseId,
       supplierId,
       ...(order ? { purchaseOrderId: order.id } : {}),
       ...(receipt ? { purchaseReceiptId: receipt.id } : {}),
@@ -208,6 +209,7 @@ export async function seedDemo(api, log = console.log, opts = {}) {
     });
   const invoice = async (order, dln, qty, rate, date, cust = customerId) => {
     const d = await api.post('/sales-invoices', {
+      warehouseId,
       customerId: cust,
       ...(order ? { salesOrderId: order.id } : {}),
       ...(dln ? { deliveryNoteId: dln.id } : {}),

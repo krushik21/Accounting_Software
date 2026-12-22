@@ -37,6 +37,7 @@ import {
   CreatePurchaseReturnDto,
   CreateSupplierPaymentDto,
   PurchaseOrderListQuery,
+  PostInvoiceStockDto,
   PurchaseReceiptListQuery,
   StockBalanceQuery,
   StockLedgerQuery,
@@ -341,6 +342,29 @@ export class PurchaseInvoicesController {
   @Get('page')
   listPageOf(@Query() q: DocPageQuery) {
     return this.acc.listPageInvoices(q);
+  }
+
+  @ApiOperation({
+    summary:
+      'Older bills with goods but no receipt and no stock entry: they never added their goods to stock',
+  })
+  @ApiSuccess(200, 'Bills that need their stock recorded', [])
+  @Get('without-stock')
+  withoutStock() {
+    return this.acc.listBillsWithoutStock();
+  }
+
+  @ApiOperation({
+    summary: 'Record the goods of an older bill in stock now, in the chosen warehouse (once)',
+  })
+  @ApiSuccess(200, 'Purchase invoice', EX_PI)
+  @ApiValidationError()
+  @ApiNotFound('Purchase invoice')
+  @ApiError(409, 'Not submitted, or its stock was already recorded', 'CONFLICT_STATE')
+  @Post(':id/add-stock')
+  @HttpCode(200)
+  addStock(@Param('id', uuid) id: string, @Body() dto: PostInvoiceStockDto) {
+    return this.acc.addStockToBill(id, dto.warehouseId);
   }
 
   @ApiOperation({ summary: 'Get one purchase invoice by id' })

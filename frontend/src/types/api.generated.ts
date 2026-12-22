@@ -1545,6 +1545,40 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/purchase-invoices/without-stock': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Older bills with goods but no receipt and no stock entry: they never added their goods to stock */
+    get: operations['PurchaseInvoicesController_withoutStock'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/purchase-invoices/{id}/add-stock': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Record the goods of an older bill in stock now, in the chosen warehouse (once) */
+    post: operations['PurchaseInvoicesController_addStock'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/purchase-invoices/{id}': {
     parameters: {
       query?: never;
@@ -2128,6 +2162,40 @@ export interface paths {
     get: operations['SalesInvoicesController_listPageOf'];
     put?: never;
     post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/sales-invoices/without-stock': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Older invoices with goods but no delivery note and no stock entry: they never took their goods out of stock */
+    get: operations['SalesInvoicesController_withoutStock'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/sales-invoices/{id}/take-stock': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Take the goods of an older invoice out of stock now, from the chosen warehouse (once) */
+    post: operations['SalesInvoicesController_takeStock'];
     delete?: never;
     options?: never;
     head?: never;
@@ -3595,6 +3663,10 @@ export interface components {
       reason?: string | null;
       items: components['schemas']['PurchaseReturnLineDto'][];
     };
+    PostInvoiceStockDto: {
+      /** @description The warehouse the goods went into / came out of */
+      warehouseId: string;
+    };
     PurchaseInvoiceLineDto: {
       itemId: string;
       uomId: string;
@@ -3606,9 +3678,16 @@ export interface components {
       prItemId?: string | null;
       /** @description false = input tax credit not claimed on this line. Default: from the item (s.17(5) flag). */
       itcEligible?: boolean;
+      /**
+       * @description Only for a line with no receipt / delivery: the lot that goes into / out of stock
+       * @example LOT-001
+       */
+      lotNumber?: string | null;
     };
     CreatePurchaseInvoiceDto: {
       supplierId: string;
+      /** @description Required when some goods lines have no receipt / delivery note: the document moves their stock itself */
+      warehouseId?: string | null;
       purchaseOrderId?: string | null;
       purchaseReceiptId?: string | null;
       /** @example RT/2026/001 */
@@ -3743,9 +3822,16 @@ export interface components {
       rate: number;
       soItemId?: string | null;
       dlnItemId?: string | null;
+      /**
+       * @description Only for a line with no receipt / delivery: the lot that goes into / out of stock
+       * @example LOT-001
+       */
+      lotNumber?: string | null;
     };
     CreateSalesInvoiceDto: {
       customerId: string;
+      /** @description Required when some goods lines have no receipt / delivery note: the document moves their stock itself */
+      warehouseId?: string | null;
       salesOrderId?: string | null;
       deliveryNoteId?: string | null;
       /** @example 2026-12-16 */
@@ -10474,6 +10560,107 @@ export interface operations {
       };
     };
   };
+  PurchaseInvoicesController_withoutStock: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Bills that need their stock recorded */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @example true */
+            success?: boolean;
+            data?: unknown;
+            meta?: components['schemas']['MetaDoc'];
+          };
+        };
+      };
+      /** @description Not logged in, or the access token has expired or was revoked */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+    };
+  };
+  PurchaseInvoicesController_addStock: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PostInvoiceStockDto'];
+      };
+    };
+    responses: {
+      /** @description Purchase invoice */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @example true */
+            success?: boolean;
+            data?: unknown;
+            meta?: components['schemas']['MetaDoc'];
+          };
+        };
+      };
+      /** @description The request body or a parameter is not valid */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Not logged in, or the access token has expired or was revoked */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Purchase invoice not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Not submitted, or its stock was already recorded */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+    };
+  };
   PurchaseInvoicesController_get: {
     parameters: {
       query?: never;
@@ -12980,6 +13167,107 @@ export interface operations {
       };
       /** @description Not logged in, or the access token has expired or was revoked */
       401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+    };
+  };
+  SalesInvoicesController_withoutStock: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Invoices that need their stock recorded */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @example true */
+            success?: boolean;
+            data?: unknown;
+            meta?: components['schemas']['MetaDoc'];
+          };
+        };
+      };
+      /** @description Not logged in, or the access token has expired or was revoked */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+    };
+  };
+  SalesInvoicesController_takeStock: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PostInvoiceStockDto'];
+      };
+    };
+    responses: {
+      /** @description Sales invoice */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @example true */
+            success?: boolean;
+            data?: unknown;
+            meta?: components['schemas']['MetaDoc'];
+          };
+        };
+      };
+      /** @description The request body or a parameter is not valid */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Not logged in, or the access token has expired or was revoked */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Sales invoice not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Not submitted, its stock was already recorded, or not enough stock */
+      409: {
         headers: {
           [name: string]: unknown;
         };

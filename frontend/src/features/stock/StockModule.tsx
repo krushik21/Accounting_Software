@@ -16,6 +16,7 @@ import { formatDate } from '@/lib/date';
 import { cn } from '@/lib/utils';
 import { browserApiClient, unwrapApiResponse } from '@/services/api/client/browser-api-client';
 import { ApiClientError } from '@/services/api/api-error';
+import { UnstockedDocs } from './UnstockedDocs';
 
 interface Balance {
   itemId: string;
@@ -41,6 +42,8 @@ const VOUCHER: Record<string, string> = {
   PURCHASE_RETURN: 'Purchase return',
   DELIVERY_NOTE: 'Delivery note',
   SALES_RETURN: 'Sales return',
+  PURCHASE_INVOICE: 'Purchase bill (no receipt)',
+  SALES_INVOICE: 'Sales invoice (no delivery)',
   DEBIT_NOTE: 'Debit note (goods sent back)',
   CREDIT_NOTE: 'Credit note (goods came back)',
 };
@@ -161,7 +164,7 @@ export function StockModule() {
     <div className="space-y-6">
       <PageHeader
         title="Inventory"
-        description="What is in stock now, and every movement that got it there. Receipts add stock; deliveries and purchase returns take it out; cancelling a document puts it back."
+        description="What is in stock now, and every movement that got it there. Receipts add stock; deliveries and purchase returns take it out; a bill or invoice with no receipt or delivery moves it too; cancelling a document puts it back."
       />
       {settings.data?.negativeStockAllowed ? (
         <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
@@ -169,6 +172,7 @@ export function StockModule() {
           rows show in red.
         </p>
       ) : null}
+      <UnstockedDocs />
       <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-3">
         {(
           [

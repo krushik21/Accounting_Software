@@ -811,6 +811,10 @@ enum StockVoucherType {
   DEBIT_NOTE
   /// A credit note whose goods came back from the customer (puts stock back).
   CREDIT_NOTE
+  /// A bill with no receipt behind it: the bill itself puts the goods into stock.
+  PURCHASE_INVOICE
+  /// An invoice with no delivery behind it: the invoice itself takes the goods out of stock.
+  SALES_INVOICE
 }
 
 model PurchaseOrder {
@@ -1011,6 +1015,7 @@ model PurchaseInvoice {
   supplierId        String          @map("supplier_id") @db.Uuid
   purchaseOrderId   String?         @map("purchase_order_id") @db.Uuid
   purchaseReceiptId String?         @map("purchase_receipt_id") @db.Uuid
+  warehouseId       String?         @map("warehouse_id") @db.Uuid /// where the goods of lines with no receipt went in
   billNo            String          @map("bill_no")
   billDate          DateTime        @map("bill_date") @db.Date
   postingDate       DateTime        @map("posting_date") @db.Date
@@ -1075,6 +1080,7 @@ model PurchaseInvoiceItem {
   igstAmount        Decimal        @default(0) @map("igst_amount") @db.Decimal(14, 2)
   itcEligible       Boolean        @default(true) @map("itc_eligible") /// false = GST on this line is a cost, not claimable credit
   debitedQty        Decimal        @default(0) @map("debited_qty") @db.Decimal(14, 3) /// on debit notes (counts drafts)
+  lotNumber         String?        @map("lot_number") /// only on a line that puts goods into stock itself (no receipt)
 
   purchaseInvoice PurchaseInvoice      @relation(fields: [purchaseInvoiceId], references: [id], onDelete: Cascade)
   poItem          PurchaseOrderItem?   @relation(fields: [poItemId], references: [id], onDelete: Restrict)
@@ -1378,6 +1384,7 @@ model SalesInvoice {
   customerId        String     @map("customer_id") @db.Uuid
   salesOrderId      String?    @map("sales_order_id") @db.Uuid
   deliveryNoteId    String?    @map("delivery_note_id") @db.Uuid
+  warehouseId       String?    @map("warehouse_id") @db.Uuid /// where the goods of lines with no delivery went out
   postingDate       DateTime   @map("posting_date") @db.Date
   paymentTermsId    String?    @map("payment_terms_id") @db.Uuid
   placeOfSupply     String?    @map("place_of_supply") /// GST state code of delivery; "96" = export
@@ -1427,6 +1434,7 @@ model SalesInvoiceItem {
   uomType        MasterListType @default(UOM) @map("uom_type")
   qty            Decimal        @db.Decimal(14, 3)
   creditedQty    Decimal        @default(0) @map("credited_qty") @db.Decimal(14, 3) /// on credit notes (counts drafts)
+  lotNumber      String?        @map("lot_number") /// only on a line that takes goods out of stock itself (no delivery)
   rate           Decimal        @db.Decimal(14, 2)
   amount         Decimal        @db.Decimal(14, 2)
   gstRate        Decimal        @default(0) @map("gst_rate") @db.Decimal(5, 2)
