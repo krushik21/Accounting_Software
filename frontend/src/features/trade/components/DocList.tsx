@@ -15,6 +15,7 @@ import { useDebounce } from '@/hooks/useDebounce';
 import { usePagination } from '@/hooks/usePagination';
 import { formatINR } from '@/lib/currency';
 import { formatDate } from '@/lib/date';
+import { plainSyncError } from '@/lib/sync-error';
 import { ApiClientError } from '@/services/api/api-error';
 import type { DocKind } from '../config';
 import { useCancelDoc, useDeleteDoc, useDocPage, useRetryDoc, useSubmitDoc } from '../hooks';
@@ -33,7 +34,11 @@ import { BasicDocForm } from '../forms/BasicDocForm';
 import { PaymentDocForm } from '../forms/PaymentDocForm';
 import { SourceDocForm } from '../forms/SourceDocForm';
 import { CancelDialog } from './CancelDialog';
+import { FixPaymentDialog } from './FixPaymentDialog';
 import { DocViewDrawer } from './DocViewDrawer';
+
+const isSyncFailed = (d: TradeDoc) =>
+  d.syncStatus === 'FAILED' || d.syncStatus === 'RETRY_REQUIRED';
 
 /** An order that already has goods received / delivered cannot be cancelled: the server refuses, so do not offer it. */
 function canCancel(kind: DocKind, d: TradeDoc): boolean {
@@ -80,6 +85,7 @@ export function DocList({ kind }: { kind: DocKind }) {
   const [toSubmit, setToSubmit] = useState<TradeDoc | null>(null);
   const [toCancel, setToCancel] = useState<TradeDoc | null>(null);
   const [toDelete, setToDelete] = useState<TradeDoc | null>(null);
+  const [toFix, setToFix] = useState<TradeDoc | null>(null);
 
   const rows = data?.docs ?? [];
   const statuses = statusChoices(kind);
@@ -132,6 +138,11 @@ export function DocList({ kind }: { kind: DocKind }) {
                 : 'Partly billed'}
             </span>
           ) : null}
+          {kind.syncs && row.original.syncError && isSyncFailed(row.original) ? (
+            <p className="w-full max-w-xs text-xs text-red-600">
+              {plainSyncError(row.original.syncError)}
+            </p>
+          ) : null}
         </div>
       ),
     },
@@ -156,7 +167,12 @@ export function DocList({ kind }: { kind: DocKind }) {
                 Submit
               </Button>
             ) : null}
-            {kind.syncs && (d.syncStatus === 'FAILED' || d.syncStatus === 'RETRY_REQUIRED') ? (
+            {kind.key === 'payment' && isSyncFailed(d) && d.status === 'SUBMITTED' ? (
+              <Button size="sm" variant="outline" onClick={() => setToFix(d)}>
+                Correct
+              </Button>
+            ) : null}
+            {kind.syncs && isSyncFailed(d) ? (
               <Button
                 size="sm"
                 variant="outline"
@@ -260,6 +276,7 @@ export function DocList({ kind }: { kind: DocKind }) {
 
       {creating ? <Form kind={kind} open onClose={() => setCreating(false)} /> : null}
       <DocViewDrawer kind={kind} doc={viewing} onClose={() => setViewing(null)} />
+      {toFix ? <FixPaymentDialog kind={kind} doc={toFix} onClose={() => setToFix(null)} /> : null}
 
       <ConfirmDialog
         open={Boolean(toSubmit)}

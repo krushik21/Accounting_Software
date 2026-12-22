@@ -88,6 +88,16 @@ export function useDeleteDoc(kind: DocKind) {
   });
 }
 
+export function useFixPaymentDetails(kind: DocKind) {
+  const done = useRefresh();
+  return useMutation({
+    mutationFn: ({ id, ...body }: Parameters<typeof tradeApi.fixDetails>[2] & { id: string }) =>
+      tradeApi.fixDetails(kind, id, body),
+    meta: { successMessage: 'Corrected and sent again' },
+    onSuccess: () => void done(),
+  });
+}
+
 export function useRetryDoc(kind: DocKind) {
   const done = useRefresh();
   return useMutation({

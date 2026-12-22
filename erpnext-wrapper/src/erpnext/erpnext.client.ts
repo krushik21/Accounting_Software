@@ -239,7 +239,7 @@ export class ErpNextClient {
     if (!res.ok) {
       const detail = await res.text().catch(() => '');
       this.logger.warn(`ERPNext upload_file error ${res.status}: ${summariseErpNextError(detail)}`);
-      throw mapErpNextError(res.status);
+      throw mapErpNextError(res.status, detail);
     }
     const body = (await res.json()) as { message?: { file_url?: string } };
     if (!body.message?.file_url) throw new Error('ERPNext upload_file returned no file_url');
@@ -317,7 +317,7 @@ export class ErpNextClient {
       this.logger.warn(
         `ERPNext ${method} ${path} error ${res.status}: ${summariseErpNextError(detail)}`,
       );
-      throw mapErpNextError(res.status);
+      throw mapErpNextError(res.status, detail);
     }
     return (await res.json()) as T;
   }
@@ -350,8 +350,27 @@ export function summariseErpNextError(body: string): string {
   }
 }
 
+/**
+ * Reasons ERPNext gives that a person can act on, in plain words. ERPNext's own text is never
+ * passed through: only these fixed sentences, or a general one.
+ */
+const KNOWN_REASONS: [RegExp, string][] = [
+  [
+    /Reference No and Reference Date is mandatory/i,
+    'A bank, cheque or UPI payment needs a reference number and its date.',
+  ],
+];
+
+export function plainErpNextReason(detail: string): string {
+  const text = summariseErpNextError(detail);
+  return (
+    KNOWN_REASONS.find(([re]) => re.test(text))?.[1] ??
+    'The accounting side did not accept this document.'
+  );
+}
+
 /** Maps ERPNext HTTP failures to our codes. ERPNext's own message body is never passed through. */
-export function mapErpNextError(status: number): WrapperError {
+export function mapErpNextError(status: number, detail = ''): WrapperError {
   if (status === 401) {
     return new WrapperError(
       ErrorCode.ENGINE_UNAVAILABLE,
@@ -382,7 +401,7 @@ export function mapErpNextError(status: number): WrapperError {
   if (status === 417 || status === 400 || status === 422) {
     return new WrapperError(
       ErrorCode.ENGINE_VALIDATION_ERROR,
-      'Accounting engine rejected the request',
+      plainErpNextReason(detail),
       HttpStatus.UNPROCESSABLE_ENTITY,
     );
   }

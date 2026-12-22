@@ -17,3 +17,5 @@
 | 2026-12-22 | Customer credit limit now counts other draft invoices, is checked again on submit and locked per customer. No tax rule changed |
 | 2026-12-22 | Payments and notes wait for their invoice to finish sending; a second draft return over what is left is refused at save. No tax rule changed |
 | 2026-12-22 | Documents cannot be dated before the document they follow (order, receipt/delivery, invoice). No tax rule changed |
+| 2026-12-21 | Bank, cheque and UPI payments and receipts now need a reference number and date (ERPNext refuses them otherwise); added to 08. No tax rule changed |
+| 2026-12-21 | A payment or receipt that accounting refused can be corrected (mode, bank, reference) and sent again; the reason shows on the list row. No tax rule changed |

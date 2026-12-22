@@ -1,5 +1,6 @@
 'use client';
 
+import { plainSyncError } from '@/lib/sync-error';
 import { ErrorBanner } from '@/components/forms/ErrorBanner';
 import { zodResolver } from '@hookform/resolvers/zod';
 import {
@@ -164,7 +165,7 @@ export function CompanyDetailsView({ company, canEdit }: CompanyDetailsViewProps
         {company.syncStatus === 'FAILED' && company.syncError ? (
           <div className="border-t border-red-200 bg-red-50 px-5 py-3 text-sm text-red-700">
             <span className="font-semibold">Sync Error: </span>
-            {company.syncError}
+            {plainSyncError(company.syncError)}
           </div>
         ) : null}
       </Card>

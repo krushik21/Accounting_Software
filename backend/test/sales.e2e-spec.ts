@@ -55,6 +55,7 @@ describe.skipIf(!DB)('Sales (e2e, real database)', () => {
   let uomId: string;
   let warehouseId: string;
   let bankAccountId: string;
+  let rejectPayments = false;
 
   const engine = {
     ready: async () => ({ status: 'ready', checks: {} }),
@@ -107,7 +108,11 @@ describe.skipIf(!DB)('Sales (e2e, real database)', () => {
           totalAmount: 2000 + Number(body.cgstAmount ?? 0) + Number(body.sgstAmount ?? 0) + Number(body.igstAmount ?? 0),
         };
       }
-      if (path.startsWith('/customer-payments/')) return { erpName: `ACC-REC-${body.code}` };
+      if (path.startsWith('/customer-payments/')) {
+        if (rejectPayments)
+          throw new AppError(ErrorCode.ENGINE_VALIDATION_ERROR, 'refused', HttpStatus.UNPROCESSABLE_ENTITY);
+        return { erpName: `ACC-REC-${body.code}` };
+      }
       throw new AppError(ErrorCode.NOT_FOUND, `Unhandled mock ${path}`, HttpStatus.NOT_FOUND);
     },
   };
@@ -200,6 +205,7 @@ describe.skipIf(!DB)('Sales (e2e, real database)', () => {
 
   beforeEach(async () => {
     calls.length = 0;
+    rejectPayments = false;
     await cleanAll();
     await createFirstAdmin(db, ADMIN);
     const res = await http()
@@ -931,5 +937,56 @@ describe.skipIf(!DB)('Sales (e2e, real database)', () => {
     const other = await get('/api/sales-orders?partyId=3f2b6c1e-9d44-4c0e-8a55-0e2b1f6f7a10').expect(200);
     expect(other.body.data).toHaveLength(0);
     await get('/api/sales-orders?partyId=not-a-uuid').expect(400);
+  it('refuses a bank, cheque or UPI receipt without a reference number and date; cash needs none', async () => {
+    const base = {
+      customerId, postingDate: '2026-12-16', amount: 100,
+      allocations: [{ salesInvoiceId: '3f2b6c1e-9d44-4c0e-8a55-0e2b1f6f7a10', allocatedAmount: 100 }],
+    };
+    const res = await post('/api/customer-payments', {
+      ...base, modeOfPayment: 'Bank Transfer', bankAccountId,
+    }).expect(400);
+    expect(JSON.stringify(res.body.error)).toMatch(/needs a reference number/);
+    await post('/api/customer-payments', {
+      ...base, modeOfPayment: 'UPI', bankAccountId, referenceNo: '  ', referenceDate: '2026-12-16',
+    }).expect(400);
+  });
+
+  it('lets a receipt that accounting refused be corrected (mode, bank, reference) and sent again', async () => {
+    const si = await post('/api/sales-invoices', {
+      customerId, postingDate: '2026-12-16', items: [{ itemId, uomId, qty: 10, rate: 400 }],
+    }).expect(201);
+    await post(`/api/sales-invoices/${si.body.data.id}/submit`).expect(200);
+    await worker.drain();
+    const rec = await post('/api/customer-payments', {
+      customerId, postingDate: '2026-12-16', modeOfPayment: 'Bank Transfer', bankAccountId, amount: 1000,
+      referenceNo: 'WRONG-1', referenceDate: '2026-12-16',
+      allocations: [{ salesInvoiceId: si.body.data.id, allocatedAmount: 1000 }],
+    }).expect(201);
+    const id = rec.body.data.id;
+
+    // Nothing to correct while it has not failed.
+    await put(`/api/customer-payments/${id}/details`, { modeOfPayment: 'Cash' }).expect(409);
+
+    rejectPayments = true;
+    await post(`/api/customer-payments/${id}/submit`).expect(200);
+    await worker.drain();
+    expect((await get(`/api/customer-payments/${id}`).expect(200)).body.data.syncStatus).toBe('FAILED');
+
+    // The correction needs the same things a new receipt needs.
+    await put(`/api/customer-payments/${id}/details`, { modeOfPayment: 'UPI', bankAccountId }).expect(400);
+
+    rejectPayments = false;
+    await put(`/api/customer-payments/${id}/details`, {
+      modeOfPayment: 'UPI', bankAccountId, referenceNo: 'UPI-778899', referenceDate: '2026-12-17',
+    }).expect(200);
+    await worker.drain();
+    const after = (await get(`/api/customer-payments/${id}`).expect(200)).body.data;
+    expect(after.syncStatus).toBe('SUCCESS');
+    expect(after.modeOfPayment).toBe('UPI');
+    expect(after.referenceNo).toBe('UPI-778899');
+    // The amount and what it settles are untouched.
+    expect(after.amount).toBe(1000);
+    // Once accepted there is nothing left to correct.
+    await put(`/api/customer-payments/${id}/details`, { modeOfPayment: 'Cash' }).expect(409);
   });
 });
