@@ -40,6 +40,13 @@ function canCancel(kind: DocKind, d: TradeDoc): boolean {
   return true;
 }
 
+/** Whether a submitted bill or invoice is unpaid, partly paid or paid (null for anything else). */
+function paymentState(d: TradeDoc, kind: DocKind): 'PAID' | 'PARTIALLY_PAID' | 'UNPAID' | null {
+  if (kind.key !== 'invoice' || d.status !== 'SUBMITTED' || d.outstandingAmount == null) return null;
+  if (Number(d.outstandingAmount) <= 0) return 'PAID';
+  return Number(d.paidAmount ?? 0) > 0 ? 'PARTIALLY_PAID' : 'UNPAID';
+}
+
 /** The statuses a document of this kind can have (the list is filtered on the server). */
 function statusChoices(kind: DocKind): string[] {
   if (kind.key !== 'order') return ['DRAFT', 'SUBMITTED', 'CANCELLED'];
@@ -103,6 +110,7 @@ export function DocList({ kind }: { kind: DocKind }) {
       cell: ({ row }) => (
         <div className="flex flex-wrap items-center gap-1.5">
           <StatusBadge status={row.original.status} />
+          {paymentState(row.original, kind) ? <StatusBadge status={paymentState(row.original, kind)!} /> : null}
           {kind.syncs && row.original.syncStatus && row.original.status !== 'DRAFT' ? (
             <StatusBadge status={row.original.syncStatus} />
           ) : null}
