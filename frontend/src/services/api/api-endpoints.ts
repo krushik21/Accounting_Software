@@ -10,6 +10,8 @@ export const API_ENDPOINTS = {
     CURRENT: '/proxy/companies/current',
     SELECTED: '/session/company',
     RETRY_SYNC: '/proxy/companies/current/retry-sync',
+    CONNECTION_TEST: '/proxy/companies/connection/test',
+    CONNECTION: '/proxy/companies/current/connection',
   },
   MASTERS: {
     BASE: '/proxy/masters',

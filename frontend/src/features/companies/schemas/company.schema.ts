@@ -40,8 +40,26 @@ export const updateCompanyContactSchema = z.object({
   email: z.string().trim().email('Enter a valid email address').optional().or(z.literal('')),
 });
 
+export const erpConnectionSchema = z.object({
+  baseUrl: z
+    .string()
+    .trim()
+    .min(1, 'Enter the ERPNext address')
+    .refine(
+      (v) => /^https?:\/\/[^\s/]+/i.test(v),
+      'The address must start with https:// (for example https://erp.example.com)',
+    ),
+  siteName: z.string().trim().min(1, 'Enter the ERPNext site name'),
+  apiKey: z.string().trim().min(1, 'Paste the API key from ERPNext'),
+  apiSecret: z.string().trim().min(1, 'Paste the API secret from ERPNext'),
+});
+
+export const changeKeySchema = erpConnectionSchema.pick({ apiKey: true, apiSecret: true });
+export type ChangeKeyFormValues = z.infer<typeof changeKeySchema>;
+
 export const createCompanySchema = updateCompanyContactSchema
   .extend({
+    connection: erpConnectionSchema,
     name: z
       .string()
       .trim()

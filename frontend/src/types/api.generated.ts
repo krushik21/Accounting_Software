@@ -194,6 +194,40 @@ export interface paths {
     patch: operations['CompaniesController_updateContact'];
     trace?: never;
   };
+  '/api/companies/connection/test': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Check a pasted ERPNext site and key before creating a company (REQ-COM-009). Saves nothing; the key is never stored or returned. */
+    post: operations['CompaniesController_testConnection'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/companies/current/connection': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Replace the key of the company's own ERPNext site (REQ-COM-011). Same address and site only; the key is tested first. */
+    put: operations['CompaniesController_replaceConnection'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/companies/current/retry-sync': {
     parameters: {
       query?: never;
@@ -2671,6 +2705,22 @@ export interface components {
       /** @description false disables the admin and ends all their sessions; true re-enables */
       isActive: boolean;
     };
+    ErpConnectionDto: {
+      /**
+       * @description Address of the ERPNext server
+       * @example https://erp.example.com
+       */
+      baseUrl: string;
+      /**
+       * @description ERPNext site name
+       * @example acme.localhost
+       */
+      siteName: string;
+      /** @description ERPNext API key (ERPNext: user settings → API Access → Generate Keys) */
+      apiKey: string;
+      /** @description ERPNext API secret, shown once by ERPNext */
+      apiSecret: string;
+    };
     CreateCompanyDto: {
       /** @example Plot 12, Ring Road */
       addressLine1: string;
@@ -2704,6 +2754,8 @@ export interface components {
        * @example 2026-04-01
        */
       booksStartDate: string;
+      /** @description The company's own ERPNext site: every company has a separate site (REQ-COM-008) */
+      connection: components['schemas']['ErpConnectionDto'];
     };
     CompanyContactDto: {
       /** @example Plot 12, Ring Road */
@@ -4280,6 +4332,100 @@ export interface operations {
       };
       /** @description Company (none set up yet) not found */
       404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+    };
+  };
+  CompaniesController_testConnection: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ErpConnectionDto'];
+      };
+    };
+    responses: {
+      /** @description Result of each check */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @example true */
+            success?: boolean;
+            data?: unknown;
+            meta?: components['schemas']['MetaDoc'];
+          };
+        };
+      };
+      /** @description Not logged in, or the access token has expired or was revoked */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+    };
+  };
+  CompaniesController_replaceConnection: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ErpConnectionDto'];
+      };
+    };
+    responses: {
+      /** @description Key replaced; anything that was waiting on the old key is retried */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @example true */
+            success?: boolean;
+            data?: unknown;
+            meta?: components['schemas']['MetaDoc'];
+          };
+        };
+      };
+      /** @description Not logged in, or the access token has expired or was revoked */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Company (none set up yet) not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Company uses the shared site, or a different site was given */
+      409: {
         headers: {
           [name: string]: unknown;
         };
