@@ -786,4 +786,37 @@ describe.skipIf(!DB)('Sales (e2e, real database)', () => {
     await invoice(7).expect(400);
     await invoice(6).expect(201);
   });
+
+  it('a credit note larger than what is still owed is kept as credit with the customer', async () => {
+    const si = await post('/api/sales-invoices', {
+      customerId, postingDate: '2026-12-16', items: [{ itemId, uomId, qty: 5, rate: 400 }],
+    }).expect(201);
+    const siId = si.body.data.id as string;
+    const siItemId = si.body.data.items[0].id as string;
+    await post(`/api/sales-invoices/${siId}/submit`).expect(200);
+    await worker.drain();
+    const total = Number((await get(`/api/sales-invoices/${siId}`).expect(200)).body.data.totalAmount);
+    const rec = await post('/api/customer-payments', {
+      customerId, postingDate: '2026-12-16', modeOfPayment: 'Cash', amount: total,
+      allocations: [{ salesInvoiceId: siId, allocatedAmount: total }],
+    }).expect(201);
+    await post(`/api/customer-payments/${rec.body.data.id}/submit`).expect(200);
+    await worker.drain();
+    const cn = await post('/api/credit-notes', {
+      salesInvoiceId: siId, postingDate: '2026-12-16', reason: 'Shade issue',
+      items: [{ siItemId, qty: 2 }],
+    }).expect(201);
+    // 2 of 5 = 40% of the invoice, all of it more than the 0 still owed
+    expect(cn.body.data.excessOverOwed).toBe(cn.body.data.totalAmount);
+    await post(`/api/credit-notes/${cn.body.data.id}/submit`).expect(200);
+    await worker.drain();
+    const rep = (await get('/api/reports/party-outstanding').expect(200)).body.data;
+    const mine = rep.customerCredits.find((c: { party: { id: string } }) => c.party.id === customerId);
+    expect(mine.creditAmount).toBe(cn.body.data.totalAmount);
+    expect(rep.totalCustomerCredit).toBeGreaterThanOrEqual(cn.body.data.totalAmount);
+    // cancelling the note takes the credit away again
+    await post(`/api/credit-notes/${cn.body.data.id}/cancel`, { reason: 'Raised by mistake' }).expect(200);
+    const after = (await get('/api/reports/party-outstanding').expect(200)).body.data;
+    expect(after.customerCredits.find((c: { party: { id: string } }) => c.party.id === customerId)).toBeUndefined();
+  });
 });

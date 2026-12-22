@@ -46,7 +46,7 @@ const SI_INCLUDE = {
 
 const CN_INCLUDE = {
   customer: { select: { id: true, code: true, name: true } },
-  salesInvoice: { select: { id: true, code: true } },
+  salesInvoice: { select: { id: true, code: true, outstandingAmount: true } },
   items: {
     include: {
       item: { select: { id: true, itemCode: true, itemName: true } },
@@ -1166,6 +1166,7 @@ function serCn<
     sgstAmount: Number(d.sgstAmount),
     igstAmount: Number(d.igstAmount),
     totalAmount: Number(d.totalAmount),
+    ...noteExcess(d, 'salesInvoice'),
   };
 }
 
@@ -1183,4 +1184,24 @@ function conflict(message: string): AppError {
 
 function invalid(message: string): AppError {
   return new AppError(ErrorCode.VALIDATION_FAILED, message, HttpStatus.BAD_REQUEST);
+}
+
+/**
+ * For a draft note: how much of it is more than what its invoice still owes. That part cannot reduce
+ * the invoice, so it becomes credit with the party; the screen says so before the note is submitted.
+ */
+function noteExcess(d: object, invoiceKey: string) {
+  const n = d as {
+    status?: string;
+    totalAmount: Prisma.Decimal;
+    [k: string]: unknown;
+  };
+  const inv = n[invoiceKey] as { outstandingAmount?: Prisma.Decimal | number } | null | undefined;
+  if (!inv || inv.outstandingAmount === undefined) return {};
+  const outstanding = Number(inv.outstandingAmount);
+  return {
+    [invoiceKey]: { ...inv, outstandingAmount: outstanding },
+    excessOverOwed:
+      n.status === 'DRAFT' ? Math.max(0, round2(Number(n.totalAmount) - outstanding)) : 0,
+  };
 }
