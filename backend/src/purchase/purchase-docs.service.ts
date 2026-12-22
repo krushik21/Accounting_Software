@@ -62,6 +62,28 @@ export class PurchaseDocsService {
 
   // ---- Purchase Orders ----
 
+  /**
+   * Order lines do not store what was sent back (the receipt / delivery line does). Add it to each line so
+   * the screen can tell "all billed" from "some still to bill" when part of the order went back.
+   */
+  private async withReturned<T extends { items: { id: string }[] }>(
+    orders: T[],
+  ): Promise<(T & { items: { id: string; returnedQty: number }[] })[]> {
+    const ids = orders.flatMap((o) => o.items.map((l) => l.id));
+    const sums = ids.length
+      ? await this.prisma.purchaseReceiptItem.groupBy({
+          by: ['poItemId'],
+          where: { poItemId: { in: ids }, purchaseReceipt: { status: 'SUBMITTED' } },
+          _sum: { returnedQty: true },
+        })
+      : [];
+    const byLine = new Map(sums.map((r) => [r.poItemId as string, Number(r._sum.returnedQty ?? 0)]));
+    return orders.map((o) => ({
+      ...o,
+      items: o.items.map((l) => ({ ...l, returnedQty: byLine.get(l.id) ?? 0 })),
+    })) as never;
+  }
+
   /** One page of this list (the full list above stays for pick-lists). */
   async listPageOrders(q: DocPageQuery): Promise<DocPage<ReturnType<typeof serDoc>>> {
     const { page, pageSize, skip, take } = pageWindow(q);
@@ -76,7 +98,7 @@ export class PurchaseDocsService {
       }),
       this.prisma.purchaseOrder.count({ where }),
     ]);
-    return { docs: rows.map(serDoc), total, page, pageSize };
+    return { docs: (await this.withReturned(rows)).map(serDoc), total, page, pageSize };
   }
 
   async listOrders(q: PurchaseOrderListQuery = {}) {
@@ -92,13 +114,13 @@ export class PurchaseDocsService {
       include: PO_INCLUDE,
       orderBy: { createdAt: 'desc' },
     });
-    return rows.map(serDoc);
+    return (await this.withReturned(rows)).map(serDoc);
   }
 
   async getOrder(id: string) {
     const row = await this.prisma.purchaseOrder.findUnique({ where: { id }, include: PO_INCLUDE });
     if (!row) throw notFound('Purchase order');
-    return serDoc(row);
+    return serDoc((await this.withReturned([row]))[0]);
   }
 
   async createOrder(actorId: string, dto: CreatePurchaseOrderDto) {
