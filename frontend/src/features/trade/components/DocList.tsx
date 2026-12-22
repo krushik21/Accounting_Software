@@ -21,6 +21,7 @@ import type { DocKind } from '../config';
 import { useCancelDoc, useDeleteDoc, useDocPage, useRetryDoc, useSubmitDoc } from '../hooks';
 import {
   billingState,
+  cancelBlockReason,
   canDeleteDraft,
   docAmount,
   docDate,
@@ -49,7 +50,8 @@ function canCancel(kind: DocKind, d: TradeDoc): boolean {
 
 /** Whether a submitted bill or invoice is unpaid, partly paid or paid (null for anything else). */
 function paymentState(d: TradeDoc, kind: DocKind): 'PAID' | 'PARTIALLY_PAID' | 'UNPAID' | null {
-  if (kind.key !== 'invoice' || d.status !== 'SUBMITTED' || d.outstandingAmount == null) return null;
+  if (kind.key !== 'invoice' || d.status !== 'SUBMITTED' || d.outstandingAmount == null)
+    return null;
   if (Number(d.outstandingAmount) <= 0) return 'PAID';
   return Number(d.paidAmount ?? 0) > 0 ? 'PARTIALLY_PAID' : 'UNPAID';
 }
@@ -118,7 +120,9 @@ export function DocList({ kind }: { kind: DocKind }) {
       cell: ({ row }) => (
         <div className="flex flex-wrap items-center gap-1.5">
           <StatusBadge status={row.original.status} />
-          {paymentState(row.original, kind) ? <StatusBadge status={paymentState(row.original, kind)!} /> : null}
+          {paymentState(row.original, kind) ? (
+            <StatusBadge status={paymentState(row.original, kind)!} />
+          ) : null}
           {kind.syncs && row.original.syncStatus && row.original.status !== 'DRAFT' ? (
             <StatusBadge status={row.original.syncStatus} />
           ) : null}
@@ -187,11 +191,24 @@ export function DocList({ kind }: { kind: DocKind }) {
                 Delete
               </Button>
             ) : null}
-            {canCancel(kind, d) && !canDeleteDraft(kind.key, d) ? (
-              <Button size="sm" variant="outline" onClick={() => setToCancel(d)}>
-                Cancel
-              </Button>
-            ) : null}
+            {canCancel(kind, d) && !canDeleteDraft(kind.key, d)
+              ? (() => {
+                  const why = d.status === 'SUBMITTED' ? cancelBlockReason(kind, d) : null;
+                  return (
+                    <span title={why ?? undefined}>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={Boolean(why)}
+                        aria-label={why ? `Cancel is not possible: ${why}` : undefined}
+                        onClick={() => setToCancel(d)}
+                      >
+                        Cancel
+                      </Button>
+                    </span>
+                  );
+                })()
+              : null}
           </div>
         );
       },

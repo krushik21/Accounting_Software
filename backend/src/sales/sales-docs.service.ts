@@ -458,7 +458,14 @@ export class SalesDocsService {
           _sum: { qty: true },
           where: { dlnItemId: dlnItem.id, salesReturn: { status: 'DRAFT' } },
         });
-        const draftQty = Number(drafts._sum.qty ?? 0) + (takenNow.get(dlnItem.id) ?? 0);
+        const draftNotes = await tx.creditNoteItem.aggregate({
+          _sum: { goodsBackQty: true },
+          where: { siItem: { dlnItemId: dlnItem.id }, creditNote: { status: 'DRAFT' } },
+        });
+        const draftQty =
+          Number(drafts._sum.qty ?? 0) +
+          Number(draftNotes._sum.goodsBackQty ?? 0) +
+          (takenNow.get(dlnItem.id) ?? 0);
         const avail = Number(dlnItem.qty) - Number(dlnItem.returnedQty) - draftQty;
         if (reqLine.qty > avail) {
           throw invalid(

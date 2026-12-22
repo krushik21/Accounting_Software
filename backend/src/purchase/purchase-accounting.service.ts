@@ -38,6 +38,8 @@ import {
   SUPPLIER_PAYMENT_ENTITY,
 } from './purchase-sync.handler.js';
 import { selectedCompany } from '../common/company-context.js';
+import { reverseStock } from '../common/stock-reversal.js';
+import { lockStock } from '../common/stock-lock.js';
 
 type Tx = Prisma.TransactionClient;
 
@@ -532,6 +534,7 @@ export class PurchaseAccountingService {
       );
 
       const lines = [];
+      const takenBack = new Map<string, number>();
       for (const reqLine of dto.items) {
         const piItem = pi.items.find((x) => x.id === reqLine.piItemId);
         if (!piItem) throw notFound('Purchase invoice line');
@@ -547,10 +550,28 @@ export class PurchaseAccountingService {
           noun: 'Debit note',
         });
         if (problem) throw invalid(problem);
+        const goodsBack = reqLine.goodsBackQty ?? 0;
+        if (goodsBack > 0) {
+          if (goodsBack > reqLine.qty)
+            throw invalid('Goods sent back cannot be more than the quantity on the note');
+          if (!piItem.prItemId)
+            throw invalid(
+              'Goods can go back only on a bill made from a receipt (the receipt says which warehouse). Make a purchase return instead.',
+            );
+          const open =
+            (await this.receiptLineOpenToReturn(tx, piItem.prItemId)) -
+            (takenBack.get(piItem.prItemId) ?? 0);
+          if (goodsBack > open)
+            throw invalid(
+              `Only ${Math.max(0, open)} of this receipt line can still go back (the rest was already returned or is on another draft)`,
+            );
+          takenBack.set(piItem.prItemId, (takenBack.get(piItem.prItemId) ?? 0) + goodsBack);
+        }
         const rate = Number(piItem.rate);
         const amount = round2(reqLine.qty * rate);
         const ratio = Number(piItem.qty) > 0 ? reqLine.qty / Number(piItem.qty) : 0;
         lines.push({
+          goodsBackQty: goodsBack,
           piItemId: piItem.id,
           itemId: piItem.itemId,
           uomId: piItem.uomId,
@@ -732,6 +753,8 @@ export class PurchaseAccountingService {
         where: { id: pi.id },
         data: { outstandingAmount: nextOutstanding },
       });
+
+      await this.takeGoodsOut(tx, dn);
 
       const res = await tx.debitNote.update({
         where: { id },
@@ -1021,6 +1044,95 @@ export class PurchaseAccountingService {
   }
 
   /** Gives the quantity back when a debit note is removed (the accounting engine refused it). */
+  /** What can still go back on a receipt line: received, less returned, less other drafts (returns and notes). */
+  private async receiptLineOpenToReturn(tx: Tx, prItemId: string): Promise<number> {
+    const row = await tx.purchaseReceiptItem.findUniqueOrThrow({ where: { id: prItemId } });
+    const draftReturns = await tx.purchaseReturnItem.aggregate({
+      _sum: { qty: true },
+      where: { prItemId, purchaseReturn: { status: 'DRAFT' } },
+    });
+    const draftNotes = await tx.debitNoteItem.aggregate({
+      _sum: { goodsBackQty: true },
+      where: { piItem: { prItemId }, debitNote: { status: 'DRAFT' } },
+    });
+    return (
+      Number(row.qty) -
+      Number(row.returnedQty) -
+      Number(draftReturns._sum.qty ?? 0) -
+      Number(draftNotes._sum.goodsBackQty ?? 0)
+    );
+  }
+
+  /** Submitting a debit note: the goods that went back leave stock and count as returned on the receipt line. */
+  private async takeGoodsOut(tx: Tx, dn: { id: string; companyId: string; postingDate: Date }) {
+    const lines = await tx.debitNoteItem.findMany({
+      where: { debitNoteId: dn.id, goodsBackQty: { gt: 0 } },
+      include: { piItem: { include: { prItem: { include: { purchaseReceipt: true } } } } },
+    });
+    if (lines.length === 0) return;
+    const settings = await tx.companySettings.findUnique({ where: { companyId: dn.companyId } });
+    for (const l of lines) {
+      const prItem = l.piItem.prItem;
+      if (!prItem) continue;
+      const warehouseId = prItem.purchaseReceipt.warehouseId;
+      await lockStock(tx, dn.companyId, l.itemId, warehouseId);
+      const after = await tx.purchaseReceiptItem.update({
+        where: { id: prItem.id },
+        data: { returnedQty: { increment: l.goodsBackQty } },
+      });
+      if (Number(after.returnedQty) > Number(after.qty)) {
+        throw conflict('More goods are sent back than were received on that receipt line');
+      }
+      const stock = await tx.stockLedgerEntry.aggregate({
+        where: {
+          companyId: dn.companyId,
+          itemId: l.itemId,
+          warehouseId,
+          uomId: l.uomId,
+          ...(prItem.lotNumber ? { lotNumber: prItem.lotNumber } : {}),
+        },
+        _sum: { qtyDelta: true },
+      });
+      const avail = Number(stock._sum.qtyDelta ?? 0);
+      if (Number(l.goodsBackQty) > avail && !settings?.negativeStockAllowed) {
+        throw conflict(
+          `Not enough stock to send back (in stock: ${avail}, sending back: ${Number(l.goodsBackQty)})`,
+        );
+      }
+      await tx.stockLedgerEntry.create({
+        data: {
+          companyId: dn.companyId,
+          itemId: l.itemId,
+          warehouseId,
+          uomId: l.uomId,
+          lotNumber: prItem.lotNumber ?? '',
+          voucherType: 'DEBIT_NOTE',
+          voucherId: dn.id,
+          qtyDelta: -Number(l.goodsBackQty),
+          rate: l.rate,
+          postingDate: dn.postingDate,
+        },
+      });
+    }
+  }
+
+  /** Cancelling a submitted debit note: the goods that went back return to stock. */
+  private async putGoodsBack(tx: Tx, note: { id: string; companyId: string; items: { piItemId: string; goodsBackQty: Prisma.Decimal }[] }) {
+    const back = note.items.filter((l) => Number(l.goodsBackQty) > 0);
+    if (back.length === 0) return;
+    const settings = await tx.companySettings.findUnique({ where: { companyId: note.companyId } });
+    await reverseStock(tx, 'DEBIT_NOTE', note.id, Boolean(settings?.negativeStockAllowed));
+    for (const l of back) {
+      const piItem = await tx.purchaseInvoiceItem.findUniqueOrThrow({ where: { id: l.piItemId } });
+      if (piItem.prItemId) {
+        await tx.purchaseReceiptItem.update({
+          where: { id: piItem.prItemId },
+          data: { returnedQty: { decrement: l.goodsBackQty } },
+        });
+      }
+    }
+  }
+
   private async releaseDebitedQty(debitNoteId: string) {
     const items = await this.prisma.debitNoteItem.findMany({ where: { debitNoteId } });
     for (const l of items) {
@@ -1118,6 +1230,7 @@ export class PurchaseAccountingService {
           data: { outstandingAmount: restored },
         });
       }
+      if (note.status === 'SUBMITTED') await this.putGoodsBack(tx, note);
       for (const l of note.items) {
         await tx.purchaseInvoiceItem.update({
           where: { id: l.piItemId },

@@ -20,6 +20,11 @@ export interface DocLine {
   returnedQty?: number | string;
   debitedQty?: number | string;
   creditedQty?: number | string;
+  /** On a bill / invoice line: the receipt / delivery line it came from. */
+  prItemId?: string | null;
+  dlnItemId?: string | null;
+  /** On a debit / credit note line: how much of the quantity is goods that went back / came back. */
+  goodsBackQty?: number | string;
   item: { id: string; itemCode: string; itemName: string; trackLots?: boolean };
   uom: { id: string; name: string };
 }
@@ -37,6 +42,7 @@ export interface TradeDoc {
   id: string;
   code: string;
   status: string;
+  createdAt?: string;
   syncStatus?: string;
   syncError?: string | null;
   cancelReason?: string | null;

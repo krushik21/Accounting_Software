@@ -747,6 +747,72 @@ describe.skipIf(!DB)('Sales (e2e, real database)', () => {
     await get('/api/sales-orders/page?status=DELETED').expect(400);
   });
 
+  it('a credit note can say the goods came back: stock goes up once, a sales return cannot take the same goods, cancelling takes it out again', async () => {
+    const stockNow = async () =>
+      (await get(`/api/stock/balance?itemId=${itemId}&warehouseId=${warehouseId}`).expect(200)).body.data.reduce(
+        (n: number, r: { qty: number }) => n + r.qty,
+        0,
+      );
+    const so = await post('/api/sales-orders', {
+      customerId, orderDate: '2026-12-18', items: [{ itemId, uomId, qty: 10, rate: 400 }],
+    }).expect(201);
+    const soItemId = so.body.data.items[0].id as string;
+    await post(`/api/sales-orders/${so.body.data.id}/submit`).expect(200);
+    const dln = await post('/api/delivery-notes', {
+      customerId, salesOrderId: so.body.data.id, warehouseId, deliveryDate: '2026-12-18',
+      items: [{ itemId, soItemId, uomId, qty: 10, rate: 400 }],
+    }).expect(201);
+    const dlnItemId = dln.body.data.items[0].id as string;
+    await post(`/api/delivery-notes/${dln.body.data.id}/submit`).expect(200);
+    const afterDelivery = await stockNow();
+
+    const inv = await post('/api/sales-invoices', {
+      customerId, deliveryNoteId: dln.body.data.id, postingDate: '2026-12-18',
+      items: [{ itemId, dlnItemId, uomId, qty: 10, rate: 400 }],
+    }).expect(201);
+    await post(`/api/sales-invoices/${inv.body.data.id}/submit`).expect(200);
+    await worker.drain();
+    const siItemId = inv.body.data.items[0].id as string;
+    const note = (qty: number, goodsBackQty?: number) =>
+      post('/api/credit-notes', {
+        salesInvoiceId: inv.body.data.id, postingDate: '2026-12-18', reason: 'Goods back',
+        items: [{ siItemId, qty, ...(goodsBackQty === undefined ? {} : { goodsBackQty }) }],
+      });
+
+    await note(2, 3).expect(400); // more goods back than the note quantity
+    const plain = await note(1).expect(201); // money only: no stock
+    await post(`/api/credit-notes/${plain.body.data.id}/submit`).expect(200);
+    expect(await stockNow()).toBe(afterDelivery);
+
+    const back = await note(4, 4).expect(201);
+    expect(await stockNow()).toBe(afterDelivery); // nothing moves while it is a draft
+    await post('/api/sales-returns', {
+      deliveryNoteId: dln.body.data.id, returnDate: '2026-12-18', items: [{ dlnItemId, qty: 7 }],
+    }).expect(400); // 10 delivered, 4 already covered by the draft note: only 6 left
+    await post(`/api/credit-notes/${back.body.data.id}/submit`).expect(200);
+    expect(await stockNow()).toBe(afterDelivery + 4);
+    const line = (await get(`/api/delivery-notes/${dln.body.data.id}`).expect(200)).body.data.items[0];
+    expect(Number(line.returnedQty)).toBe(4);
+
+    await post(`/api/credit-notes/${back.body.data.id}/cancel`, { reason: 'Customer kept them' }).expect(200);
+    expect(await stockNow()).toBe(afterDelivery);
+    const line2 = (await get(`/api/delivery-notes/${dln.body.data.id}`).expect(200)).body.data.items[0];
+    expect(Number(line2.returnedQty)).toBe(0);
+  });
+
+  it('goods cannot come back on a credit note for an invoice that has no delivery behind it', async () => {
+    const inv = await post('/api/sales-invoices', {
+      customerId, postingDate: '2026-12-18', items: [{ itemId, uomId, qty: 2, rate: 400 }],
+    }).expect(201);
+    await post(`/api/sales-invoices/${inv.body.data.id}/submit`).expect(200);
+    await worker.drain();
+    const res = await post('/api/credit-notes', {
+      salesInvoiceId: inv.body.data.id, postingDate: '2026-12-18',
+      items: [{ siItemId: inv.body.data.items[0].id, qty: 1, goodsBackQty: 1 }],
+    }).expect(400);
+    expect(res.body.error.message).toMatch(/made from a delivery note/);
+  });
+
   it('counts an invoice on the delivery and on its sales order together, so the same goods cannot be invoiced twice', async () => {
     const so = await post('/api/sales-orders', {
       customerId, orderDate: '2026-12-16', items: [{ itemId, uomId, qty: 10, rate: 400 }],

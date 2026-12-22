@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { KINDS } from '@/features/trade/config';
 import { blankLine, checkLines } from '@/features/trade/forms/LinesEditor';
-import { isLive, pendingQty, qtyRound } from '@/features/trade/lib';
+import { cancelBlockReason, closedLabel, isLive, pendingQty, qtyRound } from '@/features/trade/lib';
 import type { DocLine, TradeDoc } from '@/features/trade/types';
 
 const line = (qty: string, done: string): DocLine =>
@@ -62,5 +62,102 @@ describe('checkLines', () => {
     expect(
       checkLines([{ ...ok, lotNumber: 'L1' }], { needRate: true, needLot: () => true }).ok,
     ).toBe(true);
+  });
+});
+
+describe('cancelBlockReason', () => {
+  const line = (over: Record<string, unknown> = {}) =>
+    ({
+      id: 'l1',
+      itemId: 'i',
+      uomId: 'u',
+      qty: 10,
+      item: { id: 'i', itemCode: 'A', itemName: 'A' },
+      uom: { id: 'u', name: 'm' },
+      ...over,
+    }) as never;
+  const doc = (over: Record<string, unknown>) =>
+    ({ id: 'd', code: 'X', status: 'SUBMITTED', ...over }) as never;
+
+  it('blocks an order that has goods received or a bill against it', () => {
+    expect(
+      cancelBlockReason({ key: 'order' }, doc({ status: 'RECEIVED', items: [line()] })),
+    ).toMatch(/already received/);
+    expect(cancelBlockReason({ key: 'order' }, doc({ items: [line({ billedQty: 2 })] }))).toMatch(
+      /cancel it first/,
+    );
+    expect(cancelBlockReason({ key: 'order' }, doc({ items: [line()] }))).toBeNull();
+  });
+
+  it('blocks a receipt / delivery that has a return or a bill', () => {
+    expect(
+      cancelBlockReason({ key: 'movement' }, doc({ items: [line({ returnedQty: 1 })] })),
+    ).toMatch(/return exists/);
+    expect(
+      cancelBlockReason({ key: 'movement' }, doc({ items: [line({ billedQty: 1 })] })),
+    ).toMatch(/bill or invoice/);
+    expect(cancelBlockReason({ key: 'movement' }, doc({ items: [line()] }))).toBeNull();
+  });
+
+  it('allows a bill only on the day it was made, with no payment and no note', () => {
+    const today = new Date().toISOString();
+    const old = new Date(Date.now() - 3 * 86400000).toISOString();
+    expect(
+      cancelBlockReason({ key: 'invoice' }, doc({ createdAt: today, items: [line()] })),
+    ).toBeNull();
+    expect(cancelBlockReason({ key: 'invoice' }, doc({ createdAt: old, items: [line()] }))).toMatch(
+      /only on the day/,
+    );
+    expect(
+      cancelBlockReason(
+        { key: 'invoice' },
+        doc({ createdAt: today, paidAmount: 5, items: [line()] }),
+      ),
+    ).toMatch(/payment/);
+    expect(
+      cancelBlockReason(
+        { key: 'invoice' },
+        doc({ createdAt: today, items: [line({ debitedQty: 1 })] }),
+      ),
+    ).toMatch(/note exists/);
+  });
+});
+
+describe('closedLabel', () => {
+  const rline = (over: Record<string, unknown> = {}) =>
+    ({
+      id: 'r1',
+      itemId: 'i',
+      uomId: 'u',
+      qty: 10,
+      item: { id: 'i', itemCode: 'A', itemName: 'A' },
+      uom: { id: 'u', name: 'm' },
+      ...over,
+    }) as never;
+  const receipt = (billed: number) =>
+    ({
+      id: 'r',
+      code: 'PR-1',
+      status: 'SUBMITTED',
+      items: [rline({ billedQty: billed })],
+    }) as never;
+  const bill = (outstanding: number) =>
+    ({
+      id: 'b',
+      code: 'PINV-1',
+      status: 'SUBMITTED',
+      outstandingAmount: outstanding,
+      items: [rline({ id: 'b1', prItemId: 'r1' })],
+    }) as never;
+
+  it('says how far a receipt has got', () => {
+    expect(closedLabel(receipt(0), [], false)).toBe('not billed yet');
+    expect(closedLabel(receipt(4), [], false)).toBe('partly billed');
+    expect(closedLabel(receipt(10), [bill(500)], false)).toBe('billed');
+    expect(closedLabel(receipt(10), [bill(0)], false)).toBe('billed and paid');
+  });
+
+  it('uses invoiced / received words for a delivery', () => {
+    expect(closedLabel(receipt(10), [], true)).toBe('invoiced');
   });
 });

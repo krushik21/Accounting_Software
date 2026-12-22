@@ -58,3 +58,9 @@ Stock is never deleted: a cancel writes opposite lines in the stock ledger, so t
 ## Confirm with your CA
 - How you want mistakes corrected: cancel and re-enter, or reverse with a credit / debit note.
 - How closing stock is valued and posted (FIFO or weighted average; monthly or yearly).
+
+- **Goods sent back after the bill (debit note) or back from the customer (credit note):** a debit / credit note line can be ticked "goods went back / came back".
+  The note fixes the money (GST is reduced in proportion, as for any note) and, with the tick, also moves your stock in the same step, so you do not need a
+  separate return for the same goods. A return plus a note for the same goods would count them twice, so the app counts both against the same
+  received (delivered) quantity. For a money-only problem (rate, discount) use the note without the tick and make no return. In GST law the
+  supplier is the one who issues the credit note that reduces tax (section 34); our debit note is your record of the claim. Confirm with your CA.

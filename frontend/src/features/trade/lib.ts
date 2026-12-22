@@ -79,3 +79,63 @@ export function billingState(d: TradeDoc, netOfReturns = false): 'none' | 'partl
 export function hasUnbilled(d: TradeDoc, netOfReturns = false): boolean {
   return (d.items ?? []).some((l) => billableQty(l, netOfReturns) > 0);
 }
+
+/** The day a document was made, as the local calendar date. */
+const dayOf = (iso?: string) => (iso ? new Date(iso).toDateString() : '');
+
+/**
+ * Why a submitted document cannot be cancelled right now (null when it can), in plain words.
+ * Mirrors the server's rules so the button is greyed out with the reason instead of failing on click.
+ */
+export function cancelBlockReason(kind: { key: string }, d: TradeDoc): string | null {
+  const lines = d.items ?? [];
+  const any = (f: (l: DocLine) => boolean) => lines.some(f);
+  if (kind.key === 'order') {
+    if (
+      d.status === 'RECEIVED' ||
+      d.status === 'PARTIALLY_RECEIVED' ||
+      d.status === 'DELIVERED' ||
+      d.status === 'PARTIALLY_DELIVERED'
+    )
+      return 'Goods were already received or delivered against this order';
+    if (any((l) => num(l.billedQty) > 0))
+      return 'A bill or invoice is raised against this order: cancel it first';
+    return null;
+  }
+  if (kind.key === 'movement') {
+    if (any((l) => num(l.returnedQty) > 0)) return 'A return exists: cancel it first';
+    if (any((l) => num(l.billedQty) > 0))
+      return 'A bill or invoice is raised against it: cancel that first';
+    return null;
+  }
+  if (kind.key === 'invoice') {
+    if (num(d.paidAmount) > 0) return 'A payment is recorded against it: cancel the payment first';
+    if (any((l) => num(l.debitedQty) > 0 || num(l.creditedQty) > 0))
+      return 'A debit or credit note exists against it: cancel the note first';
+    if (d.createdAt && dayOf(d.createdAt) !== new Date().toDateString())
+      return 'It can be cancelled only on the day it was made. Correct it with a debit or credit note';
+    return null;
+  }
+  return null;
+}
+
+/**
+ * Words for a receipt / delivery in the return pick-list: how far its life cycle has gone, so an old closed one is
+ * easy to tell from a new one. Empty when nothing has been billed yet it still reads "not billed yet".
+ */
+export function closedLabel(doc: TradeDoc, invoices: TradeDoc[], sales: boolean): string {
+  const state = billingState(doc, false);
+  if (state === 'none') return 'not billed yet';
+  if (state === 'partly') return sales ? 'partly invoiced' : 'partly billed';
+  const lineIds = new Set((doc.items ?? []).map((l) => l.id));
+  const mine = invoices.filter(
+    (i) =>
+      isLive(i) &&
+      (i.items ?? []).some((l) =>
+        lineIds.has(((sales ? l.dlnItemId : l.prItemId) ?? '') as string),
+      ),
+  );
+  const paid = mine.length > 0 && mine.every((i) => num(i.outstandingAmount) <= 0);
+  const word = sales ? 'invoiced' : 'billed';
+  return paid ? `${word} and ${sales ? 'received' : 'paid'}` : word;
+}
