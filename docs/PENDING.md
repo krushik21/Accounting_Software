@@ -28,6 +28,6 @@ invoices with no stock entry (read only)? (3) Always on, or a company setting? R
   "supplier/we will replace" tick on the return form that reopens the order quantity.
 - Debit/credit note larger than what is owed: DONE 2026-12-22 (credit shown in the outstanding report, warning before submit).
   Still pending: USING that credit against the next bill / payment (needs a matching ERPNext payment entry).
-- Credit limit: count other drafts, recheck on submit, lock per customer.
+- Credit limit: DONE 2026-12-22 (drafts counted, rechecked on submit, locked per customer).
 - Payments against an invoice whose accounting sync failed; two draft returns passing at save; no advance payments;
   lot number enforced only in the form; no date-order checks found; receipt rate vs order rate; pick-lists load whole lists.

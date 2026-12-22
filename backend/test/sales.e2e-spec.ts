@@ -522,6 +522,8 @@ describe.skipIf(!DB)('Sales (e2e, real database)', () => {
   });
 
   it('cancels sales invoices (same day only), credit notes and receipts', async () => {
+    // (the mocked accounting side prices every invoice at about 20000: no credit limit in this test)
+    await db.customer.update({ where: { id: customerId }, data: { creditLimit: null } });
     const bill = async () => {
       const r = await post('/api/sales-invoices', {
         customerId, postingDate: '2026-12-16', items: [{ itemId, uomId, qty: 10, rate: 100 }],
@@ -818,5 +820,33 @@ describe.skipIf(!DB)('Sales (e2e, real database)', () => {
     await post(`/api/credit-notes/${cn.body.data.id}/cancel`, { reason: 'Raised by mistake' }).expect(200);
     const after = (await get('/api/reports/party-outstanding').expect(200)).body.data;
     expect(after.customerCredits.find((c: { party: { id: string } }) => c.party.id === customerId)).toBeUndefined();
+  });
+
+  it('counts other draft invoices against the credit limit, and checks again on submit', async () => {
+    // The mocked accounting side prices each invoice at about 20050, so use limits around that.
+    const draft = () =>
+      post('/api/sales-invoices', {
+        customerId, postingDate: '2026-12-16', items: [{ itemId, uomId, qty: 25, rate: 400 }],
+      });
+    const setLimit = (creditLimit: number) =>
+      db.customer.update({ where: { id: customerId }, data: { creditLimit } });
+    try {
+      await setLimit(50000);
+      const a = await draft().expect(201);
+      await draft().expect(201);
+      // two drafts of 20050 are 40100; a third (about 10500 here) would pass 50000
+      const third = await draft().expect(409);
+      expect(third.body.error.message).toMatch(
+        /Credit limit of 50000 would be exceeded.*in other draft invoices/,
+      );
+
+      // the limit is cut after the drafts were saved: submitting is refused, not only saving
+      await setLimit(30000);
+      await post(`/api/sales-invoices/${a.body.data.id}/submit`).expect(409);
+      await setLimit(50000);
+      await post(`/api/sales-invoices/${a.body.data.id}/submit`).expect(200);
+    } finally {
+      await setLimit(25000);
+    }
   });
 });

@@ -218,18 +218,7 @@ export class SalesAccountingService {
       const igstAmount = round2(lines.reduce((s, x) => s + x.igstAmount, 0));
       const totalAmount = round2(subtotal + cgstAmount + sgstAmount + igstAmount);
 
-      if (cust.creditLimit !== null && Number(cust.creditLimit) > 0) {
-        const openAgg = await tx.salesInvoice.aggregate({
-          where: { customerId: cust.id, status: 'SUBMITTED' },
-          _sum: { outstandingAmount: true },
-        });
-        const openAmt = Number(openAgg._sum.outstandingAmount ?? 0);
-        if (openAmt + totalAmount > Number(cust.creditLimit)) {
-          throw conflict(
-            `Customer credit limit (${cust.creditLimit}) exceeded (open: ${openAmt}, new: ${totalAmount})`,
-          );
-        }
-      }
+      await this.assertWithinCreditLimit(tx, cust, totalAmount);
 
       await assertBooksOpen(tx, co.id, dto.postingDate, 'Sales invoice');
       const code = await nextDocCode(tx, co.id, 'SINV');
@@ -385,6 +374,10 @@ export class SalesAccountingService {
       if (!inv) throw notFound('Sales invoice');
       if (inv.status !== 'DRAFT') throw conflict('Only DRAFT sales invoices can be submitted');
       if (inv.syncStatus !== 'SUCCESS') throw conflict(DRAFT_NOT_CONFIRMED);
+
+      // Other drafts may have been submitted since this one was saved: check the limit again.
+      const cust = await tx.customer.findUniqueOrThrow({ where: { id: inv.customerId } });
+      await this.assertWithinCreditLimit(tx, cust, Number(inv.totalAmount), inv.id);
 
       await tx.customer.update({ where: { id: inv.customerId }, data: { isUsed: true } });
       for (const l of inv.items) {
@@ -810,6 +803,43 @@ export class SalesAccountingService {
   }
 
   // ---- Helpers ----
+
+  /**
+   * Refuses an invoice that would take a customer past their credit limit. What counts: what the
+   * customer still owes on submitted invoices, plus every other draft invoice (it will be owed soon),
+   * plus this invoice. A lock per customer makes two people saving at once check one after the other.
+   */
+  private async assertWithinCreditLimit(
+    tx: Prisma.TransactionClient,
+    cust: { id: string; creditLimit: Prisma.Decimal | null },
+    amount: number,
+    excludeInvoiceId?: string,
+  ) {
+    if (cust.creditLimit === null || Number(cust.creditLimit) <= 0) return;
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`credit:${cust.id}`}))`;
+    const [owed, drafts] = await Promise.all([
+      tx.salesInvoice.aggregate({
+        where: { customerId: cust.id, status: 'SUBMITTED' },
+        _sum: { outstandingAmount: true },
+      }),
+      tx.salesInvoice.aggregate({
+        where: {
+          customerId: cust.id,
+          status: 'DRAFT',
+          ...(excludeInvoiceId ? { id: { not: excludeInvoiceId } } : {}),
+        },
+        _sum: { totalAmount: true },
+      }),
+    ]);
+    const owedAmt = round2(Number(owed._sum.outstandingAmount ?? 0));
+    const draftAmt = round2(Number(drafts._sum.totalAmount ?? 0));
+    const limit = Number(cust.creditLimit);
+    if (round2(owedAmt + draftAmt + amount) > limit) {
+      throw conflict(
+        `Credit limit of ${limit} would be exceeded: ${owedAmt} is owed on submitted invoices, ${draftAmt} is in other draft invoices, and this invoice is ${amount}`,
+      );
+    }
+  }
 
 
   /**

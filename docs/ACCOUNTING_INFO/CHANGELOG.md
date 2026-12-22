@@ -14,3 +14,4 @@
 | 2026-12-22 | Billing counts on the receipt/delivery and on its order together (no double billing); a billed order cannot be cancelled; bill form combines ticked orders and receipts and warns on a changed rate. No tax rule changed |
 | 2026-12-22 | Sales invoice limit is delivered minus returned; purchase bill defaults to the kept quantity with a note above it; return form warns when the document is already billed. CA question 25 added |
 | 2026-12-22 | Credit with a supplier or customer (debit / credit note or payment bigger than what was owed) is shown in the outstanding report and warned about before a note is submitted. No tax rule changed |
+| 2026-12-22 | Customer credit limit now counts other draft invoices, is checked again on submit and locked per customer. No tax rule changed |
