@@ -153,8 +153,8 @@ export function SourceDocForm({
                     return (
                       <option key={s.id} value={s.id}>
                         {s.code}
-                        {s.billNo ? ` (${s.billNo})` : ''} · {partyOf(s)}
-                        {tag ? ` · ${tag}` : ''}
+                        {s.billNo ? ` (${s.billNo})` : ''}
+                        {tag ? ` · ${tag}` : ''} · {partyOf(s)}
                       </option>
                     );
                   })}
