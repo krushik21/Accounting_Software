@@ -1,4 +1,5 @@
 import { reverseStock } from '../common/stock-reversal.js';
+import { assertNotBefore } from '../common/date-order.js';
 import { pageWhere, pageWindow, type DocPage, type DocPageQuery } from '../common/doc-page.js';
 import { lockStock } from '../common/stock-lock.js';
 import { firstStockShortage, shortageMessage } from '../common/stock-check.js';
@@ -74,9 +75,9 @@ export class SalesDocsService {
     return { docs: rows.map(serDoc), total, page, pageSize };
   }
 
-  async listOrders() {
+  async listOrders(partyId?: string) {
     const rows = await this.prisma.salesOrder.findMany({
-      where: { status: { not: 'DELETED' } },
+      where: { status: { not: 'DELETED' }, ...(partyId ? { customerId: partyId } : {}) },
       include: SO_INCLUDE,
       orderBy: { createdAt: 'desc' },
     });
@@ -152,6 +153,11 @@ export class SalesDocsService {
       if (row.status === 'DELIVERED' || row.status === 'PARTIALLY_DELIVERED') {
         throw conflict('Cannot cancel a sales order that already has deliveries');
       }
+      const billed = await tx.salesOrderItem.count({
+        where: { salesOrderId: id, billedQty: { gt: 0 } },
+      });
+      if (billed > 0)
+        throw conflict('Cannot cancel: a sales invoice (even a draft) is raised against this order. Cancel the invoice first.');
       await assertBooksOpen(tx, row.companyId, row.orderDate, 'Sales order');
       const open = await tx.deliveryNote.count({
         where: { ...(await this.deliveriesOfOrder(tx, id)), status: { notIn: ['CANCELLED', 'DELETED'] } },
@@ -185,9 +191,9 @@ export class SalesDocsService {
     return { docs: rows.map(serDoc), total, page, pageSize };
   }
 
-  async listDeliveries() {
+  async listDeliveries(partyId?: string) {
     const rows = await this.prisma.deliveryNote.findMany({
-      where: { status: { not: 'DELETED' } },
+      where: { status: { not: 'DELETED' }, ...(partyId ? { customerId: partyId } : {}) },
       include: DLN_INCLUDE,
       orderBy: { createdAt: 'desc' },
     });
@@ -435,16 +441,35 @@ export class SalesDocsService {
       if (!dln) throw notFound('Delivery note');
       if (dln.status !== 'SUBMITTED')
         throw conflict('Delivery note must be SUBMITTED before returning');
+      assertNotBefore(
+        dto.returnDate,
+        dln.deliveryDate,
+        `Return date ${dto.returnDate} is before the delivery date ${dln.deliveryDate.toISOString().slice(0, 10)}`,
+      );
 
-      const lines = dto.items.map((reqLine) => {
+      const lines = [];
+      const takenNow = new Map<string, number>();
+      for (const reqLine of dto.items) {
         const dlnItem = dln.items.find((x) => x.id === reqLine.dlnItemId);
         if (!dlnItem) throw notFound('Delivery note line');
-        const avail = Number(dlnItem.qty) - Number(dlnItem.returnedQty);
+        // Other draft returns on this line will take their share when submitted: count them now,
+        // so a second draft that cannot be submitted is refused at save.
+        const drafts = await tx.salesReturnItem.aggregate({
+          _sum: { qty: true },
+          where: { dlnItemId: dlnItem.id, salesReturn: { status: 'DRAFT' } },
+        });
+        const draftQty = Number(drafts._sum.qty ?? 0) + (takenNow.get(dlnItem.id) ?? 0);
+        const avail = Number(dlnItem.qty) - Number(dlnItem.returnedQty) - draftQty;
         if (reqLine.qty > avail) {
-          throw invalid(`Return qty (${reqLine.qty}) exceeds available delivered qty (${avail})`);
+          throw invalid(
+            draftQty > 0
+              ? `Return qty (${reqLine.qty}) exceeds what is left to return (${Math.max(0, avail)}); other draft returns already cover ${draftQty}`
+              : `Return qty (${reqLine.qty}) exceeds available delivered qty (${avail})`,
+          );
         }
+        takenNow.set(dlnItem.id, (takenNow.get(dlnItem.id) ?? 0) + reqLine.qty);
         const rate = Number(dlnItem.rate);
-        return {
+        lines.push({
           dlnItemId: dlnItem.id,
           itemId: dlnItem.itemId,
           uomId: dlnItem.uomId,
@@ -452,8 +477,8 @@ export class SalesDocsService {
           rate,
           amount: round2(reqLine.qty * rate),
           lotNumber: dlnItem.lotNumber,
-        };
-      });
+        });
+      }
       const totalAmount = lines.reduce((s, l) => s + l.amount, 0);
       await assertBooksOpen(tx, co.id, dto.returnDate, 'Sales return');
       const code = await nextDocCode(tx, co.id, 'SRET');
@@ -635,6 +660,11 @@ export class SalesDocsService {
       }
       const lineOrder = await tx.salesOrder.findUnique({ where: { id: soLine.salesOrderId } });
       if (!lineOrder) throw notFound('Sales order');
+      assertNotBefore(
+        dto.deliveryDate,
+        lineOrder.orderDate,
+        `Delivery date ${dto.deliveryDate} is before the date of sales order ${lineOrder.code} (${lineOrder.orderDate.toISOString().slice(0, 10)})`,
+      );
       if (lineOrder.customerId !== dto.customerId)
         throw invalid('Sales order belongs to a different customer');
       if (lineOrder.status !== 'SUBMITTED' && lineOrder.status !== 'PARTIALLY_DELIVERED') {

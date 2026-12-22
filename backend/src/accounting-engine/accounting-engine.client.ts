@@ -37,7 +37,7 @@ export class AccountingEngineClient {
   }
 
   async request<T>(
-    method: 'GET' | 'POST' | 'PUT',
+    method: 'GET' | 'POST' | 'PUT' | 'DELETE',
     path: string,
     ctx: CallContext,
     body?: unknown,

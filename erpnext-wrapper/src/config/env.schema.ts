@@ -14,6 +14,13 @@ export const envSchema = z.object({
   ERPNEXT_SITE_NAME: z.string().min(1),
   ERPNEXT_API_KEY: z.string().default(''),
   ERPNEXT_API_SECRET: z.string().default(''),
+  // Key for storing each company's ERPNext key and secret (32 bytes, base64). Make one with: openssl rand -base64 32
+  TENANT_SECRET_KEY: z.string().default(''),
+  // Local development only: allow http:// and internal addresses for a company's ERPNext address.
+  ALLOW_PRIVATE_ERPNEXT_URLS: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((v) => v === 'true'),
   ERPNEXT_TIMEOUT_MS: z.coerce.number().int().positive().default(15000),
   // ERPNext's first-time setup builds the chart of accounts and masters: allow longer than a normal call.
   ERPNEXT_SETUP_TIMEOUT_MS: z.coerce.number().int().positive().default(300000),

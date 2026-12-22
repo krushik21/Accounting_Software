@@ -116,6 +116,10 @@ model Company {
   syncStatus        SyncStatus @default(PENDING) @map("sync_status") /// status of the latest sync to accounting
   syncError         String?    @map("sync_error")
   accountingReadyAt DateTime?  @map("accounting_ready_at") @db.Timestamptz(3) /// set when the company exists in accounting
+  erpBaseUrl        String?    @map("erp_base_url") /// the company's own ERPNext address; empty = the shared default site (companies made before own sites)
+  erpSiteName       String?    @map("erp_site_name")
+  erpKeyHint        String?    @map("erp_key_hint") /// last 4 characters of the API key; the key itself is kept only by the accounting service, encrypted
+  connectionCheckedAt DateTime? @map("connection_checked_at") @db.Timestamptz(3)
   createdById       String?    @map("created_by_id") @db.Uuid
   createdAt         DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt         DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)

@@ -14,6 +14,7 @@ const STATUS_STYLE_MAP: Record<string, { label: string; variant: StatusVariant }
   PARTIALLY_RECEIVED: { label: 'Partially received', variant: 'warning' },
   PARTIALLY_DELIVERED: { label: 'Partially delivered', variant: 'warning' },
   PARTIALLY_PAID: { label: 'Partially paid', variant: 'warning' },
+  UNPAID: { label: 'Unpaid', variant: 'warning' },
   PARTIAL: { label: 'Partially paid', variant: 'warning' },
   DRAFT: { label: 'Draft', variant: 'neutral' },
   INACTIVE: { label: 'Inactive', variant: 'neutral' },

@@ -56,6 +56,11 @@ export interface TradeDoc {
   reason?: string | null;
   notes?: string | null;
   modeOfPayment?: string;
+  /** Draft debit / credit note: the part more than what its invoice still owes (kept as credit). */
+  excessOverOwed?: number;
+  bankAccountId?: string | null;
+  referenceNo?: string | null;
+  referenceDate?: string | null;
   paymentTerms?: Ref | null;
   supplier?: Ref;
   customer?: Ref;

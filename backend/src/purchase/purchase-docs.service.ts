@@ -1,4 +1,5 @@
 import { reverseStock } from '../common/stock-reversal.js';
+import { assertNotBefore } from '../common/date-order.js';
 import { pageWhere, pageWindow, type DocPage, type DocPageQuery } from '../common/doc-page.js';
 import { lockStock } from '../common/stock-lock.js';
 import { HttpStatus, Injectable } from '@nestjs/common';
@@ -82,7 +83,7 @@ export class PurchaseDocsService {
     const rows = await this.prisma.purchaseOrder.findMany({
       where: {
         NOT: { status: 'DELETED' },
-        ...(q.supplierId ? { supplierId: q.supplierId } : {}),
+        ...(q.supplierId || q.partyId ? { supplierId: (q.supplierId ?? q.partyId)! } : {}),
         ...(q.status ? { status: q.status as PurchaseOrderStatus } : {}),
         ...(q.open
           ? { status: { in: ['SUBMITTED', 'PARTIALLY_RECEIVED'] as PurchaseOrderStatus[] } }
@@ -163,6 +164,11 @@ export class PurchaseDocsService {
       if (row.status === 'RECEIVED' || row.status === 'PARTIALLY_RECEIVED') {
         throw conflict('Cannot cancel a purchase order that already has receipts');
       }
+      const billed = await tx.purchaseOrderItem.count({
+        where: { purchaseOrderId: id, billedQty: { gt: 0 } },
+      });
+      if (billed > 0)
+        throw conflict('Cannot cancel: a purchase bill (even a draft) is raised against this order. Cancel the bill first.');
       await assertBooksOpen(tx, row.companyId, row.orderDate, 'Purchase order');
       const open = await tx.purchaseReceipt.count({
         where: { ...(await this.receiptsOfOrder(tx, id)), status: { notIn: ['CANCELLED', 'DELETED'] } },
@@ -200,7 +206,7 @@ export class PurchaseDocsService {
     const rows = await this.prisma.purchaseReceipt.findMany({
       where: {
         NOT: { status: 'DELETED' },
-        ...(q.supplierId ? { supplierId: q.supplierId } : {}),
+        ...(q.supplierId || q.partyId ? { supplierId: (q.supplierId ?? q.partyId)! } : {}),
         ...(q.purchaseOrderId ? await this.receiptsOfOrder(this.prisma, q.purchaseOrderId) : {}),
         ...(q.submitted ? { status: 'SUBMITTED' as const } : {}),
       },
@@ -437,16 +443,35 @@ export class PurchaseDocsService {
       if (!pr) throw notFound('Purchase receipt');
       if (pr.status !== 'SUBMITTED')
         throw conflict('Purchase receipt must be SUBMITTED before returning');
+      assertNotBefore(
+        dto.returnDate,
+        pr.receiptDate,
+        `Return date ${dto.returnDate} is before the receipt date ${pr.receiptDate.toISOString().slice(0, 10)}`,
+      );
 
-      const lines = dto.items.map((reqLine) => {
+      const lines = [];
+      const takenNow = new Map<string, number>();
+      for (const reqLine of dto.items) {
         const prItem = pr.items.find((x) => x.id === reqLine.prItemId);
         if (!prItem) throw notFound('Purchase receipt line');
-        const avail = Number(prItem.qty) - Number(prItem.returnedQty);
+        // Other draft returns on this line will take their share when submitted: count them now,
+        // so a second draft that cannot be submitted is refused at save.
+        const drafts = await tx.purchaseReturnItem.aggregate({
+          _sum: { qty: true },
+          where: { prItemId: prItem.id, purchaseReturn: { status: 'DRAFT' } },
+        });
+        const draftQty = Number(drafts._sum.qty ?? 0) + (takenNow.get(prItem.id) ?? 0);
+        const avail = Number(prItem.qty) - Number(prItem.returnedQty) - draftQty;
         if (reqLine.qty > avail) {
-          throw invalid(`Return qty (${reqLine.qty}) exceeds available received qty (${avail})`);
+          throw invalid(
+            draftQty > 0
+              ? `Return qty (${reqLine.qty}) exceeds what is left to return (${Math.max(0, avail)}); other draft returns already cover ${draftQty}`
+              : `Return qty (${reqLine.qty}) exceeds available received qty (${avail})`,
+          );
         }
+        takenNow.set(prItem.id, (takenNow.get(prItem.id) ?? 0) + reqLine.qty);
         const rate = Number(prItem.rate);
-        return {
+        lines.push({
           prItemId: prItem.id,
           itemId: prItem.itemId,
           uomId: prItem.uomId,
@@ -454,8 +479,8 @@ export class PurchaseDocsService {
           rate,
           amount: round2(reqLine.qty * rate),
           lotNumber: prItem.lotNumber,
-        };
-      });
+        });
+      }
       const totalAmount = lines.reduce((s, l) => s + l.amount, 0);
       await assertBooksOpen(tx, co.id, dto.returnDate, 'Purchase return');
       const code = await nextDocCode(tx, co.id, 'PRET');
@@ -711,6 +736,11 @@ export class PurchaseDocsService {
       if (!lineOrder) throw notFound('Purchase order');
       if (lineOrder.supplierId !== dto.supplierId)
         throw invalid('Purchase order belongs to a different supplier');
+      assertNotBefore(
+        dto.receiptDate,
+        lineOrder.orderDate,
+        `Receipt date ${dto.receiptDate} is before the date of purchase order ${lineOrder.code} (${lineOrder.orderDate.toISOString().slice(0, 10)})`,
+      );
       if (lineOrder.status !== 'SUBMITTED' && lineOrder.status !== 'PARTIALLY_RECEIVED') {
         throw conflict(`Purchase order ${lineOrder.code} must be SUBMITTED before receiving`);
       }

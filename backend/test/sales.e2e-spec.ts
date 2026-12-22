@@ -28,6 +28,12 @@ const COMPANY = {
   city: 'Surat',
   pincode: '395003',
   booksStartDate: '2026-12-01',
+  connection: {
+    baseUrl: 'http://erp.test',
+    siteName: 'e2e.localhost',
+    apiKey: 'e2e-key-1234',
+    apiSecret: 'e2e-secret',
+  },
 };
 
 interface Call {
@@ -49,6 +55,7 @@ describe.skipIf(!DB)('Sales (e2e, real database)', () => {
   let uomId: string;
   let warehouseId: string;
   let bankAccountId: string;
+  let rejectPayments = false;
 
   const engine = {
     ready: async () => ({ status: 'ready', checks: {} }),
@@ -58,6 +65,8 @@ describe.skipIf(!DB)('Sales (e2e, real database)', () => {
       ctx: CallContext,
       body: Record<string, unknown>,
     ) => {
+      if (path === '/connection')
+        return { baseUrl: 'http://erp.test', siteName: 'e2e.localhost', keyHint: '…1234' };
       calls.push({ method, path, ctx, body });
       if (path.endsWith('/discard')) return { deleted: true };
       if (path === '/companies') return { companyRef: body.companyName, status: 'READY' };
@@ -99,7 +108,11 @@ describe.skipIf(!DB)('Sales (e2e, real database)', () => {
           totalAmount: 2000 + Number(body.cgstAmount ?? 0) + Number(body.sgstAmount ?? 0) + Number(body.igstAmount ?? 0),
         };
       }
-      if (path.startsWith('/customer-payments/')) return { erpName: `ACC-REC-${body.code}` };
+      if (path.startsWith('/customer-payments/')) {
+        if (rejectPayments)
+          throw new AppError(ErrorCode.ENGINE_VALIDATION_ERROR, 'refused', HttpStatus.UNPROCESSABLE_ENTITY);
+        return { erpName: `ACC-REC-${body.code}` };
+      }
       throw new AppError(ErrorCode.NOT_FOUND, `Unhandled mock ${path}`, HttpStatus.NOT_FOUND);
     },
   };
@@ -192,6 +205,7 @@ describe.skipIf(!DB)('Sales (e2e, real database)', () => {
 
   beforeEach(async () => {
     calls.length = 0;
+    rejectPayments = false;
     await cleanAll();
     await createFirstAdmin(db, ADMIN);
     const res = await http()
@@ -323,19 +337,6 @@ describe.skipIf(!DB)('Sales (e2e, real database)', () => {
     }).expect(409);
     expect(badDln.body.error.message).toMatch(/Not enough stock of .* in .*: 50 available, 60 needed/);
 
-    // 3. Sales Return (adds stock back 50 -> 55)
-    const sret = await post('/api/sales-returns', {
-      deliveryNoteId: dlnId,
-      returnDate: '2026-12-16',
-      reason: 'Shade issue',
-      items: [{ dlnItemId, qty: 5 }],
-    }).expect(201);
-    expect(sret.body.data.code).toBe('SRET-0001');
-    await post(`/api/sales-returns/${sret.body.data.id}/submit`).expect(200);
-
-    const stock2 = await get(`/api/stock/balance?itemId=${itemId}&warehouseId=${warehouseId}`).expect(200);
-    expect(stock2.body.data[0].qty).toBe(55);
-
     // 4. Sales Invoice (Draft-in-ERPNext + Submit + Credit Limit)
     const si = await post('/api/sales-invoices', {
       customerId,
@@ -350,6 +351,21 @@ describe.skipIf(!DB)('Sales (e2e, real database)', () => {
     expect(si.body.data.syncStatus).toBe('SUCCESS');
     expect(si.body.data.totalAmount).toBe(21000);
     const siId = si.body.data.id;
+
+    // (A return after the invoice leaves the invoice as it was; a credit note settles the money.)
+    // 3. Sales Return (adds stock back 50 -> 55)
+    const sret = await post('/api/sales-returns', {
+      deliveryNoteId: dlnId,
+      returnDate: '2026-12-16',
+      reason: 'Shade issue',
+      items: [{ dlnItemId, qty: 5 }],
+    }).expect(201);
+    expect(sret.body.data.code).toBe('SRET-0001');
+    await post(`/api/sales-returns/${sret.body.data.id}/submit`).expect(200);
+
+    const stock2 = await get(`/api/stock/balance?itemId=${itemId}&warehouseId=${warehouseId}`).expect(200);
+    expect(stock2.body.data[0].qty).toBe(55);
+
     const siItemId = si.body.data.items[0].id;
 
     await post(`/api/sales-invoices/${siId}/submit`).expect(200);
@@ -520,6 +536,8 @@ describe.skipIf(!DB)('Sales (e2e, real database)', () => {
   });
 
   it('cancels sales invoices (same day only), credit notes and receipts', async () => {
+    // (the mocked accounting side prices every invoice at about 20000: no credit limit in this test)
+    await db.customer.update({ where: { id: customerId }, data: { creditLimit: null } });
     const bill = async () => {
       const r = await post('/api/sales-invoices', {
         customerId, postingDate: '2026-12-16', items: [{ itemId, uomId, qty: 10, rate: 100 }],
@@ -727,5 +745,250 @@ describe.skipIf(!DB)('Sales (e2e, real database)', () => {
     expect(drafts.body.data.docs.every((d: { status: string }) => d.status === 'DRAFT')).toBe(true);
     await get('/api/sales-orders/page?pageSize=500').expect(400);
     await get('/api/sales-orders/page?status=DELETED').expect(400);
+  });
+
+  it('counts an invoice on the delivery and on its sales order together, so the same goods cannot be invoiced twice', async () => {
+    const so = await post('/api/sales-orders', {
+      customerId, orderDate: '2026-12-16', items: [{ itemId, uomId, qty: 10, rate: 400 }],
+    }).expect(201);
+    const soId = so.body.data.id as string;
+    const soItemId = so.body.data.items[0].id as string;
+    await post(`/api/sales-orders/${soId}/submit`).expect(200);
+    const dln = await post('/api/delivery-notes', {
+      customerId, salesOrderId: soId, warehouseId, deliveryDate: '2026-12-16',
+      items: [{ itemId, soItemId, uomId, qty: 10, rate: 400 }],
+    }).expect(201);
+    const dlnItemId = dln.body.data.items[0].id as string;
+    await post(`/api/delivery-notes/${dln.body.data.id}/submit`).expect(200);
+    const invoice = (items: object[]) =>
+      post('/api/sales-invoices', { customerId, postingDate: '2026-12-16', items });
+    const remove = (id: string) =>
+      http().delete(`/api/sales-invoices/${id}`).set('Authorization', auth);
+
+    const viaDelivery = await invoice([{ itemId, dlnItemId, uomId, qty: 6, rate: 400 }]).expect(201);
+    await invoice([{ itemId, soItemId, uomId, qty: 5, rate: 400 }]).expect(400);
+    const viaOrder = await invoice([{ itemId, soItemId, uomId, qty: 4, rate: 400 }]).expect(201);
+    await invoice([{ itemId, dlnItemId, uomId, qty: 1, rate: 400 }]).expect(400);
+    // an order with an invoice (even a draft) cannot be cancelled
+    await post(`/api/sales-orders/${soId}/cancel`, { reason: 'Changed my mind' }).expect(409);
+
+    await remove(viaDelivery.body.data.id).expect(200);
+    await invoice([{ itemId, dlnItemId, uomId, qty: 6, rate: 400 }]).expect(201);
+    await remove(viaOrder.body.data.id).expect(200);
+  });
+
+  it('does not invoice goods the customer already sent back (net of returns)', async () => {
+    const so = await post('/api/sales-orders', {
+      customerId, orderDate: '2026-12-16', items: [{ itemId, uomId, qty: 10, rate: 400 }],
+    }).expect(201);
+    const soId = so.body.data.id as string;
+    const soItemId = so.body.data.items[0].id as string;
+    await post(`/api/sales-orders/${soId}/submit`).expect(200);
+    const dln = await post('/api/delivery-notes', {
+      customerId, salesOrderId: soId, warehouseId, deliveryDate: '2026-12-16',
+      items: [{ itemId, soItemId, uomId, qty: 10, rate: 400 }],
+    }).expect(201);
+    const dlnItemId = dln.body.data.items[0].id as string;
+    await post(`/api/delivery-notes/${dln.body.data.id}/submit`).expect(200);
+    const sret = await post('/api/sales-returns', {
+      deliveryNoteId: dln.body.data.id, returnDate: '2026-12-16', items: [{ dlnItemId, qty: 4 }],
+    }).expect(201);
+    await post(`/api/sales-returns/${sret.body.data.id}/submit`).expect(200);
+    const invoice = (qty: number) =>
+      post('/api/sales-invoices', {
+        customerId, postingDate: '2026-12-16', items: [{ itemId, dlnItemId, uomId, qty, rate: 400 }],
+      });
+    // 10 delivered, 4 returned before invoicing: only 6 can be invoiced.
+    await invoice(7).expect(400);
+    await invoice(6).expect(201);
+  });
+
+  it('a credit note larger than what is still owed is kept as credit with the customer', async () => {
+    const si = await post('/api/sales-invoices', {
+      customerId, postingDate: '2026-12-16', items: [{ itemId, uomId, qty: 5, rate: 400 }],
+    }).expect(201);
+    const siId = si.body.data.id as string;
+    const siItemId = si.body.data.items[0].id as string;
+    await post(`/api/sales-invoices/${siId}/submit`).expect(200);
+    await worker.drain();
+    const total = Number((await get(`/api/sales-invoices/${siId}`).expect(200)).body.data.totalAmount);
+    const rec = await post('/api/customer-payments', {
+      customerId, postingDate: '2026-12-16', modeOfPayment: 'Cash', amount: total,
+      allocations: [{ salesInvoiceId: siId, allocatedAmount: total }],
+    }).expect(201);
+    await post(`/api/customer-payments/${rec.body.data.id}/submit`).expect(200);
+    await worker.drain();
+    const cn = await post('/api/credit-notes', {
+      salesInvoiceId: siId, postingDate: '2026-12-16', reason: 'Shade issue',
+      items: [{ siItemId, qty: 2 }],
+    }).expect(201);
+    // 2 of 5 = 40% of the invoice, all of it more than the 0 still owed
+    expect(cn.body.data.excessOverOwed).toBe(cn.body.data.totalAmount);
+    await post(`/api/credit-notes/${cn.body.data.id}/submit`).expect(200);
+    await worker.drain();
+    const rep = (await get('/api/reports/party-outstanding').expect(200)).body.data;
+    const mine = rep.customerCredits.find((c: { party: { id: string } }) => c.party.id === customerId);
+    expect(mine.creditAmount).toBe(cn.body.data.totalAmount);
+    expect(rep.totalCustomerCredit).toBeGreaterThanOrEqual(cn.body.data.totalAmount);
+    // cancelling the note takes the credit away again
+    await post(`/api/credit-notes/${cn.body.data.id}/cancel`, { reason: 'Raised by mistake' }).expect(200);
+    const after = (await get('/api/reports/party-outstanding').expect(200)).body.data;
+    expect(after.customerCredits.find((c: { party: { id: string } }) => c.party.id === customerId)).toBeUndefined();
+  });
+
+  it('counts other draft invoices against the credit limit, and checks again on submit', async () => {
+    // The mocked accounting side prices each invoice at about 20050, so use limits around that.
+    const draft = () =>
+      post('/api/sales-invoices', {
+        customerId, postingDate: '2026-12-16', items: [{ itemId, uomId, qty: 25, rate: 400 }],
+      });
+    const setLimit = (creditLimit: number) =>
+      db.customer.update({ where: { id: customerId }, data: { creditLimit } });
+    try {
+      await setLimit(50000);
+      const a = await draft().expect(201);
+      await draft().expect(201);
+      // two drafts of 20050 are 40100; a third (about 10500 here) would pass 50000
+      const third = await draft().expect(409);
+      expect(third.body.error.message).toMatch(
+        /Credit limit of 50000 would be exceeded.*in other draft invoices/,
+      );
+
+      // the limit is cut after the drafts were saved: submitting is refused, not only saving
+      await setLimit(30000);
+      await post(`/api/sales-invoices/${a.body.data.id}/submit`).expect(409);
+      await setLimit(50000);
+      await post(`/api/sales-invoices/${a.body.data.id}/submit`).expect(200);
+    } finally {
+      await setLimit(25000);
+    }
+  });
+
+  it('a receipt waits for its invoice to finish sending instead of failing, then goes through', async () => {
+    const si = await post('/api/sales-invoices', {
+      customerId, postingDate: '2026-12-16', items: [{ itemId, uomId, qty: 5, rate: 400 }],
+    }).expect(201);
+    const siId = si.body.data.id as string;
+    await post(`/api/sales-invoices/${siId}/submit`).expect(200);
+    await worker.drain();
+    const total = Number((await get(`/api/sales-invoices/${siId}`).expect(200)).body.data.totalAmount);
+    // the invoice is still being sent to accounting
+    await db.salesInvoice.update({ where: { id: siId }, data: { syncStatus: 'PENDING' } });
+    const rec = await post('/api/customer-payments', {
+      customerId, postingDate: '2026-12-16', modeOfPayment: 'Cash', amount: total,
+      allocations: [{ salesInvoiceId: siId, allocatedAmount: total }],
+    }).expect(201);
+    const recId = rec.body.data.id as string;
+    await post(`/api/customer-payments/${recId}/submit`).expect(200);
+    await worker.drain();
+    const waiting = (await get(`/api/customer-payments/${recId}`).expect(200)).body.data;
+    expect(waiting.syncStatus).not.toBe('SUCCESS');
+    expect(waiting.syncError).toMatch(/Waiting for invoice SINV-\d+ to finish sending/);
+
+    await db.salesInvoice.update({ where: { id: siId }, data: { syncStatus: 'SUCCESS' } });
+    await post(`/api/customer-payments/${recId}/retry-sync`).expect(200);
+    await worker.drain();
+    expect((await get(`/api/customer-payments/${recId}`).expect(200)).body.data.syncStatus).toBe('SUCCESS');
+  });
+
+  it('refuses a delivery, return, credit note or receipt dated before the document it follows', async () => {
+    const so = await post('/api/sales-orders', {
+      customerId, orderDate: '2026-12-16', items: [{ itemId, uomId, qty: 5, rate: 400 }],
+    }).expect(201);
+    const soItemId = so.body.data.items[0].id as string;
+    await post(`/api/sales-orders/${so.body.data.id}/submit`).expect(200);
+    const early = await post('/api/delivery-notes', {
+      customerId, salesOrderId: so.body.data.id, warehouseId, deliveryDate: '2026-12-10',
+      items: [{ itemId, soItemId, uomId, qty: 5, rate: 400 }],
+    }).expect(400);
+    expect(early.body.error.message).toMatch(/Delivery date 2026-12-10 is before the date of sales order/);
+    const dln = await post('/api/delivery-notes', {
+      customerId, salesOrderId: so.body.data.id, warehouseId, deliveryDate: '2026-12-18',
+      items: [{ itemId, soItemId, uomId, qty: 5, rate: 400 }],
+    }).expect(201);
+    const dlnItemId = dln.body.data.items[0].id as string;
+    await post(`/api/delivery-notes/${dln.body.data.id}/submit`).expect(200);
+    await post('/api/sales-returns', {
+      deliveryNoteId: dln.body.data.id, returnDate: '2026-12-17', items: [{ dlnItemId, qty: 1 }],
+    }).expect(400);
+
+    const si = await post('/api/sales-invoices', {
+      customerId, postingDate: '2026-12-18', items: [{ itemId, dlnItemId, uomId, qty: 5, rate: 400 }],
+    }).expect(201);
+    await post(`/api/sales-invoices/${si.body.data.id}/submit`).expect(200);
+    await worker.drain();
+    await post('/api/credit-notes', {
+      salesInvoiceId: si.body.data.id, postingDate: '2026-12-17', reason: 'x',
+      items: [{ siItemId: si.body.data.items[0].id, qty: 1 }],
+    }).expect(400);
+    const rec = await post('/api/customer-payments', {
+      customerId, postingDate: '2026-12-17', modeOfPayment: 'Cash', amount: 100,
+      allocations: [{ salesInvoiceId: si.body.data.id, allocatedAmount: 100 }],
+    }).expect(400);
+    expect(rec.body.error.message).toMatch(/Receipt date 2026-12-17 is before the date of SINV-/);
+  });
+
+  it('pick-lists can ask for one customer only', async () => {
+    await post('/api/sales-orders', {
+      customerId, orderDate: '2026-12-16', items: [{ itemId, uomId, qty: 1, rate: 400 }],
+    }).expect(201);
+    const mine = await get(`/api/sales-orders?partyId=${customerId}`).expect(200);
+    expect(mine.body.data).toHaveLength(1);
+    const other = await get('/api/sales-orders?partyId=3f2b6c1e-9d44-4c0e-8a55-0e2b1f6f7a10').expect(200);
+    expect(other.body.data).toHaveLength(0);
+    await get('/api/sales-orders?partyId=not-a-uuid').expect(400);
+  });
+
+  it('refuses a bank, cheque or UPI receipt without a reference number and date; cash needs none', async () => {
+    const base = {
+      customerId, postingDate: '2026-12-16', amount: 100,
+      allocations: [{ salesInvoiceId: '3f2b6c1e-9d44-4c0e-8a55-0e2b1f6f7a10', allocatedAmount: 100 }],
+    };
+    const res = await post('/api/customer-payments', {
+      ...base, modeOfPayment: 'Bank Transfer', bankAccountId,
+    }).expect(400);
+    expect(JSON.stringify(res.body.error)).toMatch(/needs a reference number/);
+    await post('/api/customer-payments', {
+      ...base, modeOfPayment: 'UPI', bankAccountId, referenceNo: '  ', referenceDate: '2026-12-16',
+    }).expect(400);
+  });
+
+  it('lets a receipt that accounting refused be corrected (mode, bank, reference) and sent again', async () => {
+    const si = await post('/api/sales-invoices', {
+      customerId, postingDate: '2026-12-16', items: [{ itemId, uomId, qty: 10, rate: 400 }],
+    }).expect(201);
+    await post(`/api/sales-invoices/${si.body.data.id}/submit`).expect(200);
+    await worker.drain();
+    const rec = await post('/api/customer-payments', {
+      customerId, postingDate: '2026-12-16', modeOfPayment: 'Bank Transfer', bankAccountId, amount: 1000,
+      referenceNo: 'WRONG-1', referenceDate: '2026-12-16',
+      allocations: [{ salesInvoiceId: si.body.data.id, allocatedAmount: 1000 }],
+    }).expect(201);
+    const id = rec.body.data.id;
+
+    // Nothing to correct while it has not failed.
+    await put(`/api/customer-payments/${id}/details`, { modeOfPayment: 'Cash' }).expect(409);
+
+    rejectPayments = true;
+    await post(`/api/customer-payments/${id}/submit`).expect(200);
+    await worker.drain();
+    expect((await get(`/api/customer-payments/${id}`).expect(200)).body.data.syncStatus).toBe('FAILED');
+
+    // The correction needs the same things a new receipt needs.
+    await put(`/api/customer-payments/${id}/details`, { modeOfPayment: 'UPI', bankAccountId }).expect(400);
+
+    rejectPayments = false;
+    await put(`/api/customer-payments/${id}/details`, {
+      modeOfPayment: 'UPI', bankAccountId, referenceNo: 'UPI-778899', referenceDate: '2026-12-17',
+    }).expect(200);
+    await worker.drain();
+    const after = (await get(`/api/customer-payments/${id}`).expect(200)).body.data;
+    expect(after.syncStatus).toBe('SUCCESS');
+    expect(after.modeOfPayment).toBe('UPI');
+    expect(after.referenceNo).toBe('UPI-778899');
+    // The amount and what it settles are untouched.
+    expect(after.amount).toBe(1000);
+    // Once accepted there is nothing left to correct.
+    await put(`/api/customer-payments/${id}/details`, { modeOfPayment: 'Cash' }).expect(409);
   });
 });

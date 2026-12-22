@@ -18,7 +18,8 @@ import { useCreateDoc } from '../hooks';
 import { isLive, num, todayIso } from '../lib';
 import { useLookups, useSourceDocs } from '../lookups';
 
-const MODES = ['Cash', 'Bank Transfer', 'Cheque', 'UPI'];
+export const PAYMENT_MODES = ['Cash', 'Bank Transfer', 'Cheque', 'UPI'];
+const MODES = PAYMENT_MODES;
 
 /** Supplier payment / customer receipt: choose the party, then split the money across their open bills. */
 export function PaymentDocForm({
@@ -33,7 +34,6 @@ export function PaymentDocForm({
   const side = kind.side;
   const purchase = side === 'purchase';
   const lk = useLookups(side);
-  const invoices = useSourceDocs(side, 'invoice');
   const create = useCreateDoc(kind);
 
   const [f, setF] = useState({
@@ -45,6 +45,8 @@ export function PaymentDocForm({
     refDate: '',
     notes: '',
   });
+  // The party's open invoices are fetched once the party is chosen.
+  const invoices = useSourceDocs(side, 'invoice', Boolean(f.partyId), f.partyId);
   const [alloc, setAlloc] = useState<Record<string, string>>({});
   const [tds, setTds] = useState<Record<string, string>>({});
   const [errs, setErrs] = useState<Record<string, string>>({});
@@ -121,6 +123,10 @@ export function PaymentDocForm({
     if (!f.partyId) errors.partyId = `Select a ${purchase ? 'supplier' : 'customer'}`;
     if (!f.date) errors.date = 'Enter the date';
     if (f.mode !== 'Cash' && !f.bankId) errors.bankId = 'Select the bank account';
+    if (f.mode !== 'Cash' && !f.ref.trim())
+      errors.ref = 'Enter the cheque number, UTR or UPI reference';
+    if (f.mode !== 'Cash' && !f.refDate)
+      errors.refDate = 'Enter the date on the cheque or transfer';
     const allocations: Record<string, unknown>[] = [];
     for (const inv of open_) {
       const a = (alloc[inv.id] ?? '').trim();
@@ -241,11 +247,18 @@ export function PaymentDocForm({
               <FormField
                 label="Reference no."
                 htmlFor="ref"
+                required={f.mode !== 'Cash'}
+                error={errs.ref}
                 description="Cheque no., UTR or UPI reference"
               >
                 <Input id="ref" value={f.ref} onChange={(e) => set('ref', e.target.value)} />
               </FormField>
-              <FormField label="Reference date" htmlFor="refDate">
+              <FormField
+                label="Reference date"
+                htmlFor="refDate"
+                required={f.mode !== 'Cash'}
+                error={errs.refDate}
+              >
                 <Input
                   id="refDate"
                   type="date"

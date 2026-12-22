@@ -1,10 +1,10 @@
-import { Body, Controller, Get, HttpCode, Patch, Post, Req } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Patch, Post, Put, Req } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Request } from 'express';
 import { CurrentUser, type AuthUser } from '../auth/auth-user.js';
 import { requestContext } from '../auth/request-context.js';
 import { CompaniesService } from './companies.service.js';
-import { CompanyContactDto, CreateCompanyDto } from './dto/company.dto.js';
+import { CompanyContactDto, CreateCompanyDto, ErpConnectionDto } from './dto/company.dto.js';
 import { ApiError, ApiNotFound, ApiSuccess } from '../common/api-responses.js';
 import { EX_COMPANY } from '../common/api-examples.js';
 
@@ -79,6 +79,40 @@ export class CompaniesController {
     @Req() req: Request,
   ) {
     return this.companies.updateContact(user.id, dto, requestContext(req));
+  }
+
+  @ApiOperation({
+    summary:
+      "Check a pasted ERPNext site and key before creating a company (REQ-COM-009). Saves nothing; the key is never stored or returned.",
+  })
+  @ApiSuccess(200, 'Result of each check', {
+    ok: true,
+    checks: [{ id: 'address', label: 'ERPNext address', ok: true, message: 'ERPNext answered' }],
+  })
+  @Post('connection/test')
+  @HttpCode(200)
+  testConnection(
+    @CurrentUser() user: AuthUser,
+    @Body() dto: ErpConnectionDto,
+    @Req() req: Request,
+  ) {
+    return this.companies.testConnection(user.id, dto, requestContext(req));
+  }
+
+  @ApiOperation({
+    summary:
+      "Replace the key of the company's own ERPNext site (REQ-COM-011). Same address and site only; the key is tested first.",
+  })
+  @ApiSuccess(200, 'Key replaced; anything that was waiting on the old key is retried', EX_COMPANY)
+  @ApiNotFound('Company (none set up yet)')
+  @ApiError(409, 'Company uses the shared site, or a different site was given', 'CONFLICT_STATE')
+  @Put('current/connection')
+  replaceConnection(
+    @CurrentUser() user: AuthUser,
+    @Body() dto: ErpConnectionDto,
+    @Req() req: Request,
+  ) {
+    return this.companies.replaceConnection(user.id, dto, requestContext(req));
   }
 
   @ApiOperation({ summary: 'Retry the company sync now after FAILED (REQ-COM-007)' })
