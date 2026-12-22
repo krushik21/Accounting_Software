@@ -106,6 +106,7 @@ describe('CompaniesService (Wrapper)', () => {
       'setup:Shree Krishna Textiles',
       'update:Company:Shree Krishna Textiles',
       'insert:Address:Address-1',
+      'insert:Account:TDS Receivable - SKT',
     ]);
     expect(erp.docs.get('Company')!.get('Shree Krishna Textiles')).toMatchObject({
       pan: DTO.pan,

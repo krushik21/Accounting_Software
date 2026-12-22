@@ -7,13 +7,15 @@ import {
   Param,
   ParseUUIDPipe,
   Post,
+  Put,
   Query,
   Req,
 } from '@nestjs/common';
+import { FixPaymentDetailsDto } from '../common/dto/payment-details.dto.js';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Request } from 'express';
 import { CurrentUser, type AuthUser } from '../auth/auth-user.js';
-import { DocPageQuery } from '../common/doc-page.js';
+import { DocPageQuery, PartyFilterQuery } from '../common/doc-page.js';
 import { CancelDocumentDto } from '../common/dto/cancel.dto.js';
 import { requestContext } from '../auth/request-context.js';
 import {
@@ -330,8 +332,8 @@ export class PurchaseInvoicesController {
   @ApiOperation({ summary: 'List purchase invoices' })
   @ApiSuccess(200, 'Purchase invoices', [EX_PI])
   @Get()
-  list() {
-    return this.acc.listInvoices();
+  list(@Query() q: PartyFilterQuery) {
+    return this.acc.listInvoices(q.partyId);
   }
 
   @ApiOperation({ summary: 'List purchase invoices - one page, with search and status filter' })
@@ -600,5 +602,18 @@ export class SupplierPaymentsController {
   @HttpCode(200)
   retrySync(@Param('id', uuid) id: string) {
     return this.acc.retryPaymentSync(id);
+  }
+
+  @ApiOperation({
+    summary:
+      'Correct the mode, bank account or reference of a payment that accounting did not accept, and send it again',
+  })
+  @ApiSuccess(200, 'The corrected payment, queued to send again', {})
+  @ApiValidationError()
+  @ApiNotFound('Supplier payment')
+  @ApiError(409, 'It is not a submitted payment with a failed sync', 'CONFLICT_STATE')
+  @Put(':id/details')
+  fixDetails(@Param('id', uuid) id: string, @Body() dto: FixPaymentDetailsDto) {
+    return this.acc.fixPaymentDetails(id, dto);
   }
 }

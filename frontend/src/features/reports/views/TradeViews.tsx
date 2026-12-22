@@ -1,5 +1,5 @@
 import { formatDate } from '@/lib/date';
-import type { DueRow, Outstanding, Register, RegisterRow } from '../types';
+import type { CreditRow, DueRow, Outstanding, Register, RegisterRow } from '../types';
 import { ReportTable, Tiles, type Col } from './ReportTable';
 
 /** What the registers and dues need to show one page of each of their two tables. */
@@ -118,6 +118,12 @@ export function RegisterView({
   );
 }
 
+const creditCols = (who: string): Col<CreditRow>[] => [
+  { h: who, v: (r) => (r.party ? `${r.party.name} (${r.party.code})` : '') },
+  { h: 'Bills / invoices', v: (r) => r.invoices, num: true },
+  { h: 'Credit', v: (r) => r.creditAmount, money: true },
+];
+
 export function OutstandingView({ data, pager }: { data: Outstanding; pager: TwoPager }) {
   const cols = (purchase: boolean): Col<DueRow>[] => [
     { h: 'Number', v: (r) => r.code },
@@ -139,6 +145,24 @@ export function OutstandingView({ data, pager }: { data: Outstanding; pager: Two
             value: data.totalReceivable - data.totalPayable,
             note: 'positive = more to receive',
           },
+          ...(data.totalSupplierCredit
+            ? [
+                {
+                  label: 'Credit with suppliers',
+                  value: data.totalSupplierCredit,
+                  note: 'they owe you (a note or payment was more than the bill)',
+                },
+              ]
+            : []),
+          ...(data.totalCustomerCredit
+            ? [
+                {
+                  label: 'Credit with customers',
+                  value: data.totalCustomerCredit,
+                  note: 'you owe them a refund or adjustment',
+                },
+              ]
+            : []),
         ]}
       />
       <ReportTable
@@ -171,6 +195,22 @@ export function OutstandingView({ data, pager }: { data: Outstanding; pager: Two
         }}
         loadAll={async () => ((await pager.loadAll()) as Outstanding).payables}
       />
+      {data.supplierCredits?.length ? (
+        <ReportTable
+          title="Credit with suppliers (they owe you)"
+          rows={data.supplierCredits}
+          cols={creditCols('Supplier')}
+          file="supplier-credit"
+        />
+      ) : null}
+      {data.customerCredits?.length ? (
+        <ReportTable
+          title="Credit with customers (you owe them)"
+          rows={data.customerCredits}
+          cols={creditCols('Customer')}
+          file="customer-credit"
+        />
+      ) : null}
     </div>
   );
 }

@@ -9,7 +9,7 @@ Tracks every requirement through business approval, development and testing. BRD
 | Module code | Module | Status |
 |---|---|---|
 | AUTH | Authentication | FIRST RELEASE, requirements recorded 2026-12-14 |
-| COM | Company management | FIRST RELEASE, requirements approved 2026-12-14 (REQ-COM-001..007) |
+| COM | Company management | FIRST RELEASE, requirements approved 2026-12-14 (REQ-COM-001..012) |
 | MST | Default masters | FIRST RELEASE, scope approved 2026-12-14 (REQ-MST-001..009) |
 | CUS | Customer management | FIRST RELEASE, REQ-CUS-001..008 CODE_COMPLETED & PASSED 2026-12-16 |
 | SUP | Supplier management | FIRST RELEASE, REQ-SUP-001..011 CODE_COMPLETED & PASSED 2026-12-16 |
@@ -57,6 +57,11 @@ Tracks every requirement through business approval, development and testing. BRD
 | REQ-COM-005 | Company | Books start fresh from a chosen date; no opening balances | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-14) | Owner decision cards 2026-12-14 |
 | REQ-COM-006 | Company | After setup only address, phone, email change; saved at once and synced to ERPNext in the background; other fields locked | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Owner decision cards 2026-12-14 |
 | REQ-COM-007 | Company | Temporary accounting failures retried automatically with backoff; permanent ones (or retries used up) FAILED with reason; admin can retry; never duplicated | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-14) | Owner decision cards 2026-12-14 |
+| REQ-COM-008 | Company | Every company has its own ERPNext site, so items, units, customers, suppliers, banks and TDS categories are never shared between companies | APPROVED | CODE_COMPLETED | Automated tests pass; not yet tried on a real second site | Owner 2026-12-22 |
+| REQ-COM-009 | Company | Create company asks for the company's ERPNext address, site name, API key and secret; "Test connection" shows plain pass/fail checks (address, key, permission, ERPNext 16 + India Compliance, site free); nothing is saved if a check fails | APPROVED | CODE_COMPLETED | Automated tests pass | Owner 2026-12-22 |
+| REQ-COM-010 | Company | The key and secret are kept only by the accounting service, encrypted; never in the main database, sync queue, logs or API answers (only the last 4 characters are shown) | APPROVED | CODE_COMPLETED | Automated tests pass | Owner 2026-12-22 |
+| REQ-COM-011 | Company | The admin can change a company's key later (same address and site only); anything that was waiting on the old key is retried | APPROVED | CODE_COMPLETED | Automated tests pass | Owner 2026-12-22 |
+| REQ-COM-012 | Company | Companies made before this change keep using the shared default site until they are moved (separate step); a new company can never use the shared site | APPROVED | CODE_COMPLETED | Automated tests pass | Owner 2026-12-22 |
 | REQ-MST-001 | Default masters | Read-only readiness check of what must exist before transactions | APPROVED | COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Owner decision card 2026-12-14 |
 | REQ-MST-002 | Default masters | Company bank accounts (bank, account no, IFSC, own ledger, one default) | APPROVED | COMPLETED | PENDING | Owner decision card 2026-12-14 |
 | REQ-MST-003 | Default masters | Payment modes Cash, Bank Transfer, Cheque, UPI linked to ledgers | APPROVED | CODE_COMPLETED | PASSED (iMac, real ERPNext, 2026-12-16) | Owner decision card 2026-12-14 |

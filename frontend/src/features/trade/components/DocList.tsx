@@ -15,15 +15,18 @@ import { useDebounce } from '@/hooks/useDebounce';
 import { usePagination } from '@/hooks/usePagination';
 import { formatINR } from '@/lib/currency';
 import { formatDate } from '@/lib/date';
+import { plainSyncError } from '@/lib/sync-error';
 import { ApiClientError } from '@/services/api/api-error';
 import type { DocKind } from '../config';
 import { useCancelDoc, useDeleteDoc, useDocPage, useRetryDoc, useSubmitDoc } from '../hooks';
 import {
+  billingState,
   canDeleteDraft,
   docAmount,
   docDate,
   draftIsInAccounting,
   draftNeedsAccounting,
+  isLive,
   partyOf,
 } from '../lib';
 import type { TradeDoc } from '../types';
@@ -31,13 +34,24 @@ import { BasicDocForm } from '../forms/BasicDocForm';
 import { PaymentDocForm } from '../forms/PaymentDocForm';
 import { SourceDocForm } from '../forms/SourceDocForm';
 import { CancelDialog } from './CancelDialog';
+import { FixPaymentDialog } from './FixPaymentDialog';
 import { DocViewDrawer } from './DocViewDrawer';
+
+const isSyncFailed = (d: TradeDoc) =>
+  d.syncStatus === 'FAILED' || d.syncStatus === 'RETRY_REQUIRED';
 
 /** An order that already has goods received / delivered cannot be cancelled: the server refuses, so do not offer it. */
 function canCancel(kind: DocKind, d: TradeDoc): boolean {
   if (d.status === 'CANCELLED') return false;
   if (kind.key === 'order') return d.status === 'DRAFT' || d.status === 'SUBMITTED';
   return true;
+}
+
+/** Whether a submitted bill or invoice is unpaid, partly paid or paid (null for anything else). */
+function paymentState(d: TradeDoc, kind: DocKind): 'PAID' | 'PARTIALLY_PAID' | 'UNPAID' | null {
+  if (kind.key !== 'invoice' || d.status !== 'SUBMITTED' || d.outstandingAmount == null) return null;
+  if (Number(d.outstandingAmount) <= 0) return 'PAID';
+  return Number(d.paidAmount ?? 0) > 0 ? 'PARTIALLY_PAID' : 'UNPAID';
 }
 
 /** The statuses a document of this kind can have (the list is filtered on the server). */
@@ -71,6 +85,7 @@ export function DocList({ kind }: { kind: DocKind }) {
   const [toSubmit, setToSubmit] = useState<TradeDoc | null>(null);
   const [toCancel, setToCancel] = useState<TradeDoc | null>(null);
   const [toDelete, setToDelete] = useState<TradeDoc | null>(null);
+  const [toFix, setToFix] = useState<TradeDoc | null>(null);
 
   const rows = data?.docs ?? [];
   const statuses = statusChoices(kind);
@@ -103,8 +118,30 @@ export function DocList({ kind }: { kind: DocKind }) {
       cell: ({ row }) => (
         <div className="flex flex-wrap items-center gap-1.5">
           <StatusBadge status={row.original.status} />
+          {paymentState(row.original, kind) ? <StatusBadge status={paymentState(row.original, kind)!} /> : null}
           {kind.syncs && row.original.syncStatus && row.original.status !== 'DRAFT' ? (
             <StatusBadge status={row.original.syncStatus} />
+          ) : null}
+          {(kind.key === 'order' || kind.key === 'movement') &&
+          isLive(row.original) &&
+          row.original.status !== 'DRAFT' &&
+          billingState(row.original, kind.side === 'sales') !== 'none' ? (
+            <span
+              className={`rounded-full border px-2 py-0.5 text-xs font-medium whitespace-nowrap ${
+                billingState(row.original, kind.side === 'sales') === 'billed'
+                  ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                  : 'border-amber-200 bg-amber-50 text-amber-700'
+              }`}
+            >
+              {billingState(row.original, kind.side === 'sales') === 'billed'
+                ? 'Billed'
+                : 'Partly billed'}
+            </span>
+          ) : null}
+          {kind.syncs && row.original.syncError && isSyncFailed(row.original) ? (
+            <p className="w-full max-w-xs text-xs text-red-600">
+              {plainSyncError(row.original.syncError)}
+            </p>
           ) : null}
         </div>
       ),
@@ -130,7 +167,12 @@ export function DocList({ kind }: { kind: DocKind }) {
                 Submit
               </Button>
             ) : null}
-            {kind.syncs && (d.syncStatus === 'FAILED' || d.syncStatus === 'RETRY_REQUIRED') ? (
+            {kind.key === 'payment' && isSyncFailed(d) && d.status === 'SUBMITTED' ? (
+              <Button size="sm" variant="outline" onClick={() => setToFix(d)}>
+                Correct
+              </Button>
+            ) : null}
+            {kind.syncs && isSyncFailed(d) ? (
               <Button
                 size="sm"
                 variant="outline"
@@ -234,15 +276,18 @@ export function DocList({ kind }: { kind: DocKind }) {
 
       {creating ? <Form kind={kind} open onClose={() => setCreating(false)} /> : null}
       <DocViewDrawer kind={kind} doc={viewing} onClose={() => setViewing(null)} />
+      {toFix ? <FixPaymentDialog kind={kind} doc={toFix} onClose={() => setToFix(null)} /> : null}
 
       <ConfirmDialog
         open={Boolean(toSubmit)}
         onClose={() => setToSubmit(null)}
         title={`Submit ${toSubmit?.code ?? ''}?`}
         description={
-          kind.key === 'order'
-            ? 'The order becomes final. You can still cancel it with a reason.'
-            : 'Once submitted it affects stock or accounts. To change it later you must cancel it with a reason (same day for bills and invoices) or issue a note.'
+          kind.key === 'note' && toSubmit?.excessOverOwed
+            ? `${formatINR(toSubmit.excessOverOwed)} of this note is more than what is still owed on its ${kind.side === 'purchase' ? 'bill' : 'invoice'}. That part is kept as credit with the ${kind.side === 'purchase' ? 'supplier' : 'customer'} and shows in the outstanding report. Submit?`
+            : kind.key === 'order'
+              ? 'The order becomes final. You can still cancel it with a reason.'
+              : 'Once submitted it affects stock or accounts. To change it later you must cancel it with a reason (same day for bills and invoices) or issue a note.'
         }
         confirmLabel="Submit"
         isLoading={submitM.isPending}

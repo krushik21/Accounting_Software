@@ -44,6 +44,19 @@ export const tradeApi = {
       browserApiClient.delete(`${base(kind)}/${id}`),
     );
   },
+  /** Correct how a refused receipt / payment was made, and send it again. */
+  fixDetails(
+    kind: Pick<DocKind, 'path'>,
+    id: string,
+    body: {
+      modeOfPayment: string;
+      bankAccountId?: string | null;
+      referenceNo?: string | null;
+      referenceDate?: string | null;
+    },
+  ) {
+    return unwrapApiResponse<TradeDoc>(browserApiClient.put(`${base(kind)}/${id}/details`, body));
+  },
   retry(kind: Pick<DocKind, 'path'>, id: string) {
     return unwrapApiResponse<TradeDoc>(browserApiClient.post(`${base(kind)}/${id}/retry-sync`));
   },

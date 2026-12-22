@@ -27,6 +27,12 @@ const COMPANY = {
   city: 'Surat',
   pincode: '395003',
   booksStartDate: '2026-12-01',
+  connection: {
+    baseUrl: 'http://erp.test',
+    siteName: 'e2e.localhost',
+    apiKey: 'e2e-key-1234',
+    apiSecret: 'e2e-secret',
+  },
 };
 
 describe.skipIf(!DB)('Reports & GST (e2e, real database)', () => {
@@ -48,6 +54,8 @@ describe.skipIf(!DB)('Reports & GST (e2e, real database)', () => {
       _ctx: CallContext,
       body: Record<string, unknown>,
     ) => {
+      if (path === '/connection')
+        return { baseUrl: 'http://erp.test', siteName: 'e2e.localhost', keyHint: '…1234' };
       if (path === '/companies') return { companyRef: body.companyName, status: 'READY' };
       if (path.startsWith('/masters/lists/')) return { erpName: body.name };
       if (path === '/masters/settings') return { applied: true };

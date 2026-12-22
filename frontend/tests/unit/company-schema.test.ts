@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   bankAccountSchema,
   createCompanySchema,
+  erpConnectionSchema,
   updateCompanyContactSchema,
 } from '@/features/companies/schemas/company.schema';
 
@@ -20,6 +21,12 @@ describe('createCompanySchema', () => {
       pincode: '395003',
       phone: '+91 98250 00000',
       email: 'accounts@example.com',
+      connection: {
+        baseUrl: 'https://erp.example.com',
+        siteName: 'acme.localhost',
+        apiKey: 'k',
+        apiSecret: 's',
+      },
     });
 
     expect(result.success).toBe(true);
@@ -150,5 +157,36 @@ describe('company GST rules', () => {
       booksStartDate: '2026-02-30',
     });
     expect(r.success).toBe(false);
+  });
+});
+
+describe('erpConnectionSchema', () => {
+  const ok = {
+    baseUrl: 'https://erp.example.com',
+    siteName: 'acme.localhost',
+    apiKey: 'k',
+    apiSecret: 's',
+  };
+
+  it('needs every field, in plain words', () => {
+    const r = erpConnectionSchema.safeParse({
+      baseUrl: '',
+      siteName: '',
+      apiKey: '',
+      apiSecret: '',
+    });
+    expect(r.success).toBe(false);
+    const msgs = r.success ? [] : r.error.issues.map((i) => i.message);
+    expect(msgs).toContain('Enter the ERPNext address');
+    expect(msgs).toContain('Enter the ERPNext site name');
+    expect(msgs).toContain('Paste the API key from ERPNext');
+    expect(msgs).toContain('Paste the API secret from ERPNext');
+  });
+
+  it('wants a web address', () => {
+    expect(erpConnectionSchema.safeParse({ ...ok, baseUrl: 'erp.example.com' }).success).toBe(
+      false,
+    );
+    expect(erpConnectionSchema.safeParse(ok).success).toBe(true);
   });
 });

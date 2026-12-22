@@ -7,13 +7,15 @@ import {
   Param,
   ParseUUIDPipe,
   Post,
+  Put,
   Query,
   Req,
 } from '@nestjs/common';
+import { FixPaymentDetailsDto } from '../common/dto/payment-details.dto.js';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Request } from 'express';
 import { CurrentUser, type AuthUser } from '../auth/auth-user.js';
-import { DocPageQuery } from '../common/doc-page.js';
+import { DocPageQuery, PartyFilterQuery } from '../common/doc-page.js';
 import { CancelDocumentDto } from '../common/dto/cancel.dto.js';
 import { requestContext } from '../auth/request-context.js';
 import { EX_CN, EX_DLN, EX_REC, EX_SINV, EX_SO, EX_SRET } from '../common/api-examples.js';
@@ -43,8 +45,8 @@ export class SalesOrdersController {
   @ApiOperation({ summary: 'List sales orders (app-only, ADR-017)' })
   @ApiSuccess(200, 'Sales orders', [EX_SO])
   @Get()
-  list() {
-    return this.docs.listOrders();
+  list(@Query() q: PartyFilterQuery) {
+    return this.docs.listOrders(q.partyId);
   }
 
   @ApiOperation({ summary: 'List sales orders (app-only, ADR-017) - one page, with search and status filter' })
@@ -119,8 +121,8 @@ export class DeliveryNotesController {
   @ApiOperation({ summary: 'List delivery notes (app-only, ADR-017)' })
   @ApiSuccess(200, 'Delivery notes', [EX_DLN])
   @Get()
-  list() {
-    return this.docs.listDeliveries();
+  list(@Query() q: PartyFilterQuery) {
+    return this.docs.listDeliveries(q.partyId);
   }
 
   @ApiOperation({ summary: 'List delivery notes (app-only, ADR-017) - one page, with search and status filter' })
@@ -286,8 +288,8 @@ export class SalesInvoicesController {
   @ApiOperation({ summary: 'List sales invoices' })
   @ApiSuccess(200, 'Sales invoices', [EX_SINV])
   @Get()
-  list() {
-    return this.acc.listInvoices();
+  list(@Query() q: PartyFilterQuery) {
+    return this.acc.listInvoices(q.partyId);
   }
 
   @ApiOperation({ summary: 'List sales invoices - one page, with search and status filter' })
@@ -553,5 +555,18 @@ export class CustomerPaymentsController {
   @HttpCode(200)
   retrySync(@Param('id', uuid) id: string) {
     return this.acc.retryPaymentSync(id);
+  }
+
+  @ApiOperation({
+    summary:
+      'Correct the mode, bank account or reference of a receipt that accounting did not accept, and send it again',
+  })
+  @ApiSuccess(200, 'The corrected receipt, queued to send again', {})
+  @ApiValidationError()
+  @ApiNotFound('Customer payment')
+  @ApiError(409, 'It is not a submitted receipt with a failed sync', 'CONFLICT_STATE')
+  @Put(':id/details')
+  fixDetails(@Param('id', uuid) id: string, @Body() dto: FixPaymentDetailsDto) {
+    return this.acc.fixPaymentDetails(id, dto);
   }
 }

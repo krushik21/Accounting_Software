@@ -1,7 +1,9 @@
-import { ConflictException, HttpStatus, Injectable, Logger } from '@nestjs/common';
+import { ConflictException, HttpStatus, Injectable, Logger, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { ErrorCode, WrapperError } from '../common/error-codes.js';
 import type { Env } from '../config/env.schema.js';
+import { callContext, type ErpConnection } from '../connections/connection.context.js';
+import { ConnectionStore } from '../connections/connection.store.js';
 
 /**
  * The ONLY place that knows ERPNext URLs and the ERPNext auth header (ADR-001).
@@ -11,7 +13,35 @@ import type { Env } from '../config/env.schema.js';
 export class ErpNextClient {
   private readonly logger = new Logger(ErpNextClient.name);
 
-  constructor(private readonly config: ConfigService<Env, true>) {}
+  constructor(
+    private readonly config: ConfigService<Env, true>,
+    @Optional() private readonly connections?: ConnectionStore,
+  ) {}
+
+  /**
+   * The site this call goes to: a connection being tried, else the company's own site, else (only for
+   * companies registered before own sites existed, and for calls with no company) the default site.
+   */
+  private async connection(): Promise<ErpConnection> {
+    const ctx = callContext.getStore();
+    if (ctx?.override) return ctx.override;
+    if (ctx?.tenantId && this.connections) {
+      const own = await this.connections.forTenant(ctx.tenantId);
+      if (own) return own;
+      if (!(await this.connections.usesSharedDefault(ctx.tenantId)))
+        throw new WrapperError(
+          ErrorCode.ENGINE_UNAVAILABLE,
+          'This company has no accounting connection yet. Add its ERPNext address and key first.',
+          HttpStatus.SERVICE_UNAVAILABLE,
+        );
+    }
+    return {
+      baseUrl: this.config.get('ERPNEXT_BASE_URL', { infer: true }).replace(/\/+$/, ''),
+      siteName: this.config.get('ERPNEXT_SITE_NAME', { infer: true }),
+      apiKey: this.config.get('ERPNEXT_API_KEY', { infer: true }),
+      apiSecret: this.config.get('ERPNEXT_API_SECRET', { infer: true }),
+    };
+  }
 
   /** Unauthenticated liveness check: GET /api/method/ping → { message: "pong" }. */
   async ping(): Promise<boolean> {
@@ -163,9 +193,10 @@ export class ErpNextClient {
     doctype?: string;
     docname?: string;
   }): Promise<string> {
-    const base = this.config.get('ERPNEXT_BASE_URL', { infer: true }).replace(/\/+$/, '');
-    const key = this.config.get('ERPNEXT_API_KEY', { infer: true });
-    const secret = this.config.get('ERPNEXT_API_SECRET', { infer: true });
+    const conn = await this.connection();
+    const base = conn.baseUrl.replace(/\/+$/, '');
+    const key = conn.apiKey;
+    const secret = conn.apiSecret;
     if (!key || !secret) {
       throw new WrapperError(
         ErrorCode.ENGINE_UNAVAILABLE,
@@ -187,9 +218,10 @@ export class ErpNextClient {
         method: 'POST',
         headers: {
           Accept: 'application/json',
-          'X-Frappe-Site-Name': this.config.get('ERPNEXT_SITE_NAME', { infer: true }),
+          'X-Frappe-Site-Name': conn.siteName,
           Authorization: `token ${key}:${secret}`,
         },
+        redirect: 'manual',
         body: form,
         signal: AbortSignal.timeout(this.config.get('ERPNEXT_TIMEOUT_MS', { infer: true })),
       });
@@ -207,7 +239,7 @@ export class ErpNextClient {
     if (!res.ok) {
       const detail = await res.text().catch(() => '');
       this.logger.warn(`ERPNext upload_file error ${res.status}: ${summariseErpNextError(detail)}`);
-      throw mapErpNextError(res.status);
+      throw mapErpNextError(res.status, detail);
     }
     const body = (await res.json()) as { message?: { file_url?: string } };
     if (!body.message?.file_url) throw new Error('ERPNext upload_file returned no file_url');
@@ -234,15 +266,16 @@ export class ErpNextClient {
     path: string,
     opts: { auth?: boolean; body?: unknown; timeoutMs?: number } = {},
   ): Promise<T> {
-    const base = this.config.get('ERPNEXT_BASE_URL', { infer: true }).replace(/\/+$/, '');
+    const conn = await this.connection();
+    const base = conn.baseUrl.replace(/\/+$/, '');
     const headers: Record<string, string> = {
       Accept: 'application/json',
-      // Frappe picks the site from the Host header when several sites share one server.
-      'X-Frappe-Site-Name': this.config.get('ERPNEXT_SITE_NAME', { infer: true }),
+      // Frappe picks the site from this header when several sites share one server.
+      'X-Frappe-Site-Name': conn.siteName,
     };
     if (opts.auth !== false) {
-      const key = this.config.get('ERPNEXT_API_KEY', { infer: true });
-      const secret = this.config.get('ERPNEXT_API_SECRET', { infer: true });
+      const key = conn.apiKey;
+      const secret = conn.apiSecret;
       if (!key || !secret) {
         throw new WrapperError(
           ErrorCode.ENGINE_UNAVAILABLE,
@@ -261,6 +294,7 @@ export class ErpNextClient {
         method,
         headers,
         body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
+        redirect: 'manual',
         signal: AbortSignal.timeout(
           opts.timeoutMs ?? this.config.get('ERPNEXT_TIMEOUT_MS', { infer: true }),
         ),
@@ -283,7 +317,7 @@ export class ErpNextClient {
       this.logger.warn(
         `ERPNext ${method} ${path} error ${res.status}: ${summariseErpNextError(detail)}`,
       );
-      throw mapErpNextError(res.status);
+      throw mapErpNextError(res.status, detail);
     }
     return (await res.json()) as T;
   }
@@ -316,8 +350,27 @@ export function summariseErpNextError(body: string): string {
   }
 }
 
+/**
+ * Reasons ERPNext gives that a person can act on, in plain words. ERPNext's own text is never
+ * passed through: only these fixed sentences, or a general one.
+ */
+const KNOWN_REASONS: [RegExp, string][] = [
+  [
+    /Reference No and Reference Date is mandatory/i,
+    'A bank, cheque or UPI payment needs a reference number and its date.',
+  ],
+];
+
+export function plainErpNextReason(detail: string): string {
+  const text = summariseErpNextError(detail);
+  return (
+    KNOWN_REASONS.find(([re]) => re.test(text))?.[1] ??
+    'The accounting side did not accept this document.'
+  );
+}
+
 /** Maps ERPNext HTTP failures to our codes. ERPNext's own message body is never passed through. */
-export function mapErpNextError(status: number): WrapperError {
+export function mapErpNextError(status: number, detail = ''): WrapperError {
   if (status === 401) {
     return new WrapperError(
       ErrorCode.ENGINE_UNAVAILABLE,
@@ -348,7 +401,7 @@ export function mapErpNextError(status: number): WrapperError {
   if (status === 417 || status === 400 || status === 422) {
     return new WrapperError(
       ErrorCode.ENGINE_VALIDATION_ERROR,
-      'Accounting engine rejected the request',
+      plainErpNextReason(detail),
       HttpStatus.UNPROCESSABLE_ENTITY,
     );
   }

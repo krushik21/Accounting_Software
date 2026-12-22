@@ -3,6 +3,7 @@ import { AccountingEngineClient } from '../accounting-engine/accounting-engine.c
 import type { RequestContext } from '../auth/auth.service.js';
 import { AppError, ErrorCode } from '../common/error-codes.js';
 import { ageBucket, tdsDepositDueDate, type AgeBucket } from '../common/cancel-rules.js';
+import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type {
   DateRangeQuery,
@@ -12,7 +13,7 @@ import type {
   RegisterQuery,
   StockSummaryQuery,
 } from './dto/reports.dto.js';
-import { selectedCompany } from '../common/company-context.js';
+import { selectedCompany, selectedCompanyId } from '../common/company-context.js';
 
 /** `skip`/`take` for page `page` of `pageSize`, or nothing when every row is wanted. */
 function window(all: boolean | undefined, page = 1, pageSize = 20): { skip?: number; take?: number } {
@@ -189,10 +190,13 @@ export class ReportsService {
         : this.prisma.purchaseInvoice.aggregate({ where: open, _sum: { outstandingAmount: true as const }, _count: true as const }),
     ]);
 
+    const credits = await this.partyCredits(q.partyType);
+
     return {
       page: q.page ?? 1,
       page2: q.page2 ?? 1,
       pageSize: q.pageSize ?? 20,
+      ...credits,
       receivablesCount: recvAgg?._count ?? 0,
       payablesCount: payAgg?._count ?? 0,
       totalReceivable: round2(Number(recvAgg?._sum.outstandingAmount ?? 0)),
@@ -216,6 +220,70 @@ export class ReportsService {
         paidAmount: Number(p.paidAmount),
         outstandingAmount: Number(p.outstandingAmount),
       })),
+    };
+  }
+
+  /**
+   * Money a party has in credit with us (a customer we owe a refund) or we have with a supplier: a
+   * submitted debit / credit note, or a payment, that is more than what the invoice still owed.
+   * Worked out from the invoice (paid + notes - what was payable), so it is always current and a
+   * cancelled note or payment takes it away again.
+   */
+  private async partyCredits(partyType?: string) {
+    const companyId = selectedCompanyId();
+    type Row = { party_id: string; credit: Prisma.Decimal; invoices: bigint };
+    const customerRows: Row[] =
+      partyType === 'SUPPLIER'
+        ? []
+        : await this.prisma.$queryRaw<Row[]>`
+            SELECT i.customer_id AS party_id,
+                   SUM(GREATEST(0, i.paid_amount + COALESCE(n.t, 0) - i.total_amount)) AS credit,
+                   COUNT(*) FILTER (WHERE i.paid_amount + COALESCE(n.t, 0) > i.total_amount) AS invoices
+            FROM sales_invoices i
+            LEFT JOIN (SELECT sales_invoice_id, SUM(total_amount) AS t FROM credit_notes
+                       WHERE status::text = 'SUBMITTED' GROUP BY 1) n ON n.sales_invoice_id = i.id
+            WHERE i.status::text = 'SUBMITTED' AND (${companyId}::uuid IS NULL OR i.company_id = ${companyId}::uuid)
+            GROUP BY i.customer_id
+            HAVING SUM(GREATEST(0, i.paid_amount + COALESCE(n.t, 0) - i.total_amount)) > 0`;
+    const supplierRows: Row[] =
+      partyType === 'CUSTOMER'
+        ? []
+        : await this.prisma.$queryRaw<Row[]>`
+            SELECT i.supplier_id AS party_id,
+                   SUM(GREATEST(0, i.paid_amount + COALESCE(n.t, 0) - (i.total_amount - i.tds_amount))) AS credit,
+                   COUNT(*) FILTER (WHERE i.paid_amount + COALESCE(n.t, 0) > i.total_amount - i.tds_amount) AS invoices
+            FROM purchase_invoices i
+            LEFT JOIN (SELECT purchase_invoice_id, SUM(total_amount) AS t FROM debit_notes
+                       WHERE status::text = 'SUBMITTED' GROUP BY 1) n ON n.purchase_invoice_id = i.id
+            WHERE i.status::text = 'SUBMITTED' AND (${companyId}::uuid IS NULL OR i.company_id = ${companyId}::uuid)
+            GROUP BY i.supplier_id
+            HAVING SUM(GREATEST(0, i.paid_amount + COALESCE(n.t, 0) - (i.total_amount - i.tds_amount))) > 0`;
+    const [customers, suppliers] = await Promise.all([
+      this.prisma.customer.findMany({
+        where: { id: { in: customerRows.map((r) => r.party_id) } },
+        select: { id: true, code: true, name: true },
+      }),
+      this.prisma.supplier.findMany({
+        where: { id: { in: supplierRows.map((r) => r.party_id) } },
+        select: { id: true, code: true, name: true },
+      }),
+    ]);
+    const shape = (rows: Row[], parties: { id: string; code: string; name: string }[]) =>
+      rows
+        .map((r) => ({
+          party: parties.find((p) => p.id === r.party_id) ?? null,
+          creditAmount: round2(Number(r.credit)),
+          invoices: Number(r.invoices),
+        }))
+        .filter((r) => r.party)
+        .sort((a, b) => b.creditAmount - a.creditAmount);
+    const customerCredits = shape(customerRows, customers);
+    const supplierCredits = shape(supplierRows, suppliers);
+    return {
+      customerCredits,
+      supplierCredits,
+      totalCustomerCredit: round2(customerCredits.reduce((s, r) => s + r.creditAmount, 0)),
+      totalSupplierCredit: round2(supplierCredits.reduce((s, r) => s + r.creditAmount, 0)),
     };
   }
 

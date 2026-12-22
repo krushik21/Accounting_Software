@@ -194,6 +194,40 @@ export interface paths {
     patch: operations['CompaniesController_updateContact'];
     trace?: never;
   };
+  '/api/companies/connection/test': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Check a pasted ERPNext site and key before creating a company (REQ-COM-009). Saves nothing; the key is never stored or returned. */
+    post: operations['CompaniesController_testConnection'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/companies/current/connection': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Replace the key of the company's own ERPNext site (REQ-COM-011). Same address and site only; the key is tested first. */
+    put: operations['CompaniesController_replaceConnection'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/companies/current/retry-sync': {
     parameters: {
       query?: never;
@@ -1787,6 +1821,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/supplier-payments/{id}/details': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Correct the mode, bank account or reference of a payment that accounting did not accept, and send it again */
+    put: operations['SupplierPaymentsController_fixDetails'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/sales-orders': {
     parameters: {
       query?: never;
@@ -2359,6 +2410,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/customer-payments/{id}/details': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Correct the mode, bank account or reference of a receipt that accounting did not accept, and send it again */
+    put: operations['CustomerPaymentsController_fixDetails'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/reports/purchase-register': {
     parameters: {
       query?: never;
@@ -2671,6 +2739,22 @@ export interface components {
       /** @description false disables the admin and ends all their sessions; true re-enables */
       isActive: boolean;
     };
+    ErpConnectionDto: {
+      /**
+       * @description Address of the ERPNext server
+       * @example https://erp.example.com
+       */
+      baseUrl: string;
+      /**
+       * @description ERPNext site name
+       * @example acme.localhost
+       */
+      siteName: string;
+      /** @description ERPNext API key (ERPNext: user settings → API Access → Generate Keys) */
+      apiKey: string;
+      /** @description ERPNext API secret, shown once by ERPNext */
+      apiSecret: string;
+    };
     CreateCompanyDto: {
       /** @example Plot 12, Ring Road */
       addressLine1: string;
@@ -2704,6 +2788,8 @@ export interface components {
        * @example 2026-04-01
        */
       booksStartDate: string;
+      /** @description The company's own ERPNext site: every company has a separate site (REQ-COM-008) */
+      connection: components['schemas']['ErpConnectionDto'];
     };
     CompanyContactDto: {
       /** @example Plot 12, Ring Road */
@@ -3500,6 +3586,19 @@ export interface components {
       notes?: string | null;
       allocations: components['schemas']['PaymentAllocationLineDto'][];
     };
+    FixPaymentDetailsDto: {
+      /**
+       * @example Bank Transfer
+       * @enum {string}
+       */
+      modeOfPayment: 'Cash' | 'Bank Transfer' | 'Cheque' | 'UPI';
+      /** @description Required unless Cash */
+      bankAccountId?: string | null;
+      /** @example UTR654321 */
+      referenceNo?: string | null;
+      /** @example 2026-12-16 */
+      referenceDate?: string | null;
+    };
     SalesLineDto: {
       itemId: string;
       uomId: string;
@@ -4280,6 +4379,100 @@ export interface operations {
       };
       /** @description Company (none set up yet) not found */
       404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+    };
+  };
+  CompaniesController_testConnection: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ErpConnectionDto'];
+      };
+    };
+    responses: {
+      /** @description Result of each check */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @example true */
+            success?: boolean;
+            data?: unknown;
+            meta?: components['schemas']['MetaDoc'];
+          };
+        };
+      };
+      /** @description Not logged in, or the access token has expired or was revoked */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+    };
+  };
+  CompaniesController_replaceConnection: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ErpConnectionDto'];
+      };
+    };
+    responses: {
+      /** @description Key replaced; anything that was waiting on the old key is retried */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @example true */
+            success?: boolean;
+            data?: unknown;
+            meta?: components['schemas']['MetaDoc'];
+          };
+        };
+      };
+      /** @description Not logged in, or the access token has expired or was revoked */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Company (none set up yet) not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Company uses the shared site, or a different site was given */
+      409: {
         headers: {
           [name: string]: unknown;
         };
@@ -8786,6 +8979,8 @@ export interface operations {
       query?: {
         /** @description Only this supplier */
         supplierId?: string;
+        /** @description Same as supplierId (used by pick-lists) */
+        partyId?: string;
         status?: 'DRAFT' | 'SUBMITTED' | 'PARTIALLY_RECEIVED' | 'RECEIVED' | 'CANCELLED';
         /** @description true = only orders that can still receive goods (submitted or partly received) */
         open?: boolean;
@@ -9176,6 +9371,8 @@ export interface operations {
       query?: {
         /** @description Only this supplier */
         supplierId?: string;
+        /** @description Same as supplierId (used by pick-lists) */
+        partyId?: string;
         /** @description Only receipts against this purchase order */
         purchaseOrderId?: string;
         /** @description true = only submitted receipts (what a bill can be raised against) */
@@ -10042,7 +10239,10 @@ export interface operations {
   };
   PurchaseInvoicesController_list: {
     parameters: {
-      query?: never;
+      query?: {
+        /** @description Only this customer or supplier */
+        partyId?: string;
+      };
       header?: never;
       path?: never;
       cookie?: never;
@@ -11327,9 +11527,79 @@ export interface operations {
       };
     };
   };
-  SalesOrdersController_list: {
+  SupplierPaymentsController_fixDetails: {
     parameters: {
       query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['FixPaymentDetailsDto'];
+      };
+    };
+    responses: {
+      /** @description The corrected payment, queued to send again */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @example true */
+            success?: boolean;
+            data?: unknown;
+            meta?: components['schemas']['MetaDoc'];
+          };
+        };
+      };
+      /** @description The request body or a parameter is not valid */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Not logged in, or the access token has expired or was revoked */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Supplier payment not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description It is not a submitted payment with a failed sync */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+    };
+  };
+  SalesOrdersController_list: {
+    parameters: {
+      query?: {
+        /** @description Only this customer or supplier */
+        partyId?: string;
+      };
       header?: never;
       path?: never;
       cookie?: never;
@@ -11713,7 +11983,10 @@ export interface operations {
   };
   DeliveryNotesController_list: {
     parameters: {
-      query?: never;
+      query?: {
+        /** @description Only this customer or supplier */
+        partyId?: string;
+      };
       header?: never;
       path?: never;
       cookie?: never;
@@ -12481,7 +12754,10 @@ export interface operations {
   };
   SalesInvoicesController_list: {
     parameters: {
-      query?: never;
+      query?: {
+        /** @description Only this customer or supplier */
+        partyId?: string;
+      };
       header?: never;
       path?: never;
       cookie?: never;
@@ -13756,6 +14032,73 @@ export interface operations {
         };
       };
       /** @description Nothing to retry: no failed sync for this record */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+    };
+  };
+  CustomerPaymentsController_fixDetails: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['FixPaymentDetailsDto'];
+      };
+    };
+    responses: {
+      /** @description The corrected receipt, queued to send again */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @example true */
+            success?: boolean;
+            data?: unknown;
+            meta?: components['schemas']['MetaDoc'];
+          };
+        };
+      };
+      /** @description The request body or a parameter is not valid */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Not logged in, or the access token has expired or was revoked */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Customer payment not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description It is not a submitted receipt with a failed sync */
       409: {
         headers: {
           [name: string]: unknown;

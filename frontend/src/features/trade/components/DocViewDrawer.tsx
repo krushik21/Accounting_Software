@@ -1,5 +1,6 @@
 'use client';
 
+import { plainSyncError } from '@/lib/sync-error';
 import { StatusBadge } from '@/components/common/StatusBadge';
 import { Drawer } from '@/components/ui/drawer';
 import { formatINR } from '@/lib/currency';
@@ -84,7 +85,7 @@ export function DocViewDrawer({
             {doc.syncError ? (
               <Row
                 label="Sync problem"
-                value={<span className="text-red-600">{doc.syncError}</span>}
+                value={<span className="text-red-600">{plainSyncError(doc.syncError)}</span>}
               />
             ) : null}
             <Row label={doc.supplier ? 'Supplier' : 'Customer'} value={partyOf(doc)} />

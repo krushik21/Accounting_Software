@@ -1,5 +1,6 @@
 'use client';
 
+import { plainSyncError } from '@/lib/sync-error';
 import { IconButton } from '@/components/ui/icon-button';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Download, Plus, RefreshCw, Tags, Trash2 } from 'lucide-react';
@@ -274,7 +275,7 @@ export function AttributesTab({ canEdit }: { canEdit: boolean }) {
                       : `Values: ${(attr.values ?? []).map((v) => `${v.value} (${v.abbreviation})`).join(', ') || 'None yet'}`}
                   </p>
                   {attr.syncStatus === 'FAILED' && attr.syncError ? (
-                    <p className="text-xs text-red-600">{attr.syncError}</p>
+                    <p className="text-xs text-red-600">{plainSyncError(attr.syncError)}</p>
                   ) : null}
                 </div>
                 {canEdit ? (

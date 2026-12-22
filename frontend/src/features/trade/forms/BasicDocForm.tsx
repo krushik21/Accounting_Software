@@ -16,7 +16,7 @@ import { toast } from '@/lib/toast';
 import { ApiClientError } from '@/services/api/api-error';
 import { KINDS, type DocKind } from '../config';
 import { useCreateDoc } from '../hooks';
-import { docDate, hasUnbilled, isLive, num, pendingQty, todayIso } from '../lib';
+import { billableQty, docDate, hasUnbilled, isLive, num, pendingQty, todayIso } from '../lib';
 import { stockOf, useLookups, useSourceDocs, useStockBalance } from '../lookups';
 import type { DocLine, TradeDoc } from '../types';
 import {
@@ -48,8 +48,6 @@ export function BasicDocForm({
   const moveKind = KINDS[side].find((k) => k.key === 'movement')!;
   const orderKind = KINDS[side].find((k) => k.key === 'order')!;
   const lk = useLookups(side, purchase && isInvoice);
-  const orders = useSourceDocs(side, 'order', !isOrder);
-  const moves = useSourceDocs(side, 'movement', isInvoice);
   const create = useCreateDoc(kind);
   // Sales orders show stock as a hint; deliveries must not ask for more than the warehouse holds.
   const showStock = !purchase && (isOrder || isMove);
@@ -75,6 +73,9 @@ export function BasicDocForm({
     reverseCharge: false,
   });
   const [lines, setLines] = useState<FormLine[]>([blankLine()]);
+  // Orders and receipts / deliveries load only once a party is chosen, and show only that party's.
+  const orders = useSourceDocs(side, 'order', !isOrder && Boolean(f.partyId), f.partyId);
+  const moves = useSourceDocs(side, 'movement', isInvoice && Boolean(f.partyId), f.partyId);
   const warehouseName = lk.warehouses.find((w) => w.id === f.warehouseId)?.name ?? '';
   const stockHint: StockHint | undefined = showStock
     ? {
@@ -130,6 +131,7 @@ export function BasicDocForm({
     () =>
       (orders.data ?? []).filter(
         (o) =>
+          Boolean(f.partyId) &&
           isLive(o) &&
           // a receipt / delivery only makes sense while goods are still pending; a bill can follow a fully received order
           (isInvoice || o.status === 'SUBMITTED' || o.status.startsWith('PARTIALLY_')) &&
@@ -143,8 +145,9 @@ export function BasicDocForm({
     () =>
       (moves.data ?? []).filter(
         (m) =>
+          Boolean(f.partyId) &&
           isLive(m) &&
-          hasUnbilled(m) &&
+          hasUnbilled(m, !purchase) &&
           (!f.partyId || (m.supplier ?? m.customer)?.id === f.partyId),
       ),
     [moves.data, f.partyId],
@@ -158,7 +161,10 @@ export function BasicDocForm({
       .map((l): FormLine => {
         // an order line is "pending" for a receipt by what was received; for a bill, by what was billed
         const pend =
-          srcKey === 'order' ? pendingQty(l, isInvoice ? billed : done) : pendingQty(l, billed);
+          srcKey === 'order'
+            ? pendingQty(l, isInvoice ? billed : done)
+            : // a sales invoice cannot take goods the customer sent back; a purchase bill may (the supplier's paper decides)
+              billableQty(l, !purchase);
         const links: Record<string, string> = {};
         if (srcKey === 'order') links[purchase ? 'poItemId' : 'soItemId'] = l.id;
         else {
@@ -168,15 +174,31 @@ export function BasicDocForm({
           ];
           if (orderLink) links[purchase ? 'poItemId' : 'soItemId'] = orderLink;
         }
+        // A bill / invoice line copied from a receipt / delivery is also counted on its order line,
+        // so it cannot take more than the order has left.
+        let max = pend;
+        // Purchase: the form starts at what was kept (received - returned - billed), but allows up to
+        // what was received, because the supplier's own bill may still show the full quantity.
+        const kept = srcKey === 'move' ? billableQty(l, true) : pend;
+        const soft = purchase && srcKey === 'move' && kept < pend ? kept : undefined;
+        const orderLineId = links[purchase ? 'poItemId' : 'soItemId'];
+        if (srcKey === 'move' && isInvoice && orderLineId) {
+          const orderLine = (orders.data ?? [])
+            .flatMap((o) => o.items ?? [])
+            .find((x) => x.id === orderLineId);
+          if (orderLine) max = Math.min(max, pendingQty(orderLine, billed));
+        }
         return {
           key: newKey(),
           itemId: l.itemId,
           uomId: l.uomId,
-          qty: pend > 0 ? String(pend) : '',
+          qty: (soft ?? max) > 0 ? String(Math.min(soft ?? max, max)) : '',
           rate: l.rate != null ? String(l.rate) : '',
+          srcRate: l.rate != null ? String(l.rate) : undefined,
+          soft,
           lotNumber: l.lotNumber ?? '',
           links,
-          max: pend,
+          max,
         };
       })
       .filter((l) => (l.max ?? 0) > 0);
@@ -190,9 +212,22 @@ export function BasicDocForm({
     const chosenOrders = orderIds
       .map((id) => openOrders.find((x) => x.id === id))
       .filter((o): o is TradeDoc => Boolean(o));
-    const next = picked.length
-      ? picked.flatMap((m) => linesFrom(m, 'move'))
-      : chosenOrders.flatMap((o) => linesFrom(o, 'order'));
+    // Ticked receipts / deliveries bring their own lines. A ticked order none of them came from
+    // brings its pending lines too, so no ticked order is left out.
+    const covered = new Set(
+      picked.flatMap((m) =>
+        (m.items ?? []).map(
+          (l) =>
+            (l as unknown as Record<string, string | null>)[purchase ? 'poItemId' : 'soItemId'],
+        ),
+      ),
+    );
+    const next = [
+      ...picked.flatMap((m) => linesFrom(m, 'move')),
+      ...chosenOrders
+        .filter((o) => !(o.items ?? []).some((l) => covered.has(l.id)))
+        .flatMap((o) => linesFrom(o, 'order')),
+    ];
     setLines(next.length ? next : [blankLine()]);
     setCopied(next.length > 0);
     if (!next.length && (picked.length || chosenOrders.length))

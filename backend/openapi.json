@@ -1713,6 +1713,250 @@
         ]
       }
     },
+    "/api/companies/connection/test": {
+      "post": {
+        "operationId": "CompaniesController_testConnection",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErpConnectionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Result of each check",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "data": {},
+                    "meta": {
+                      "$ref": "#/components/schemas/MetaDoc"
+                    }
+                  },
+                  "example": {
+                    "success": true,
+                    "data": {
+                      "ok": true,
+                      "checks": [
+                        {
+                          "id": "address",
+                          "label": "ERPNext address",
+                          "ok": true,
+                          "message": "ERPNext answered"
+                        }
+                      ]
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in, or the access token has expired or was revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelopeDoc"
+                    }
+                  ],
+                  "example": {
+                    "success": false,
+                    "error": {
+                      "code": "UNAUTHENTICATED",
+                      "message": "Not logged in, or the access token has expired or was revoked",
+                      "details": [],
+                      "retryable": false
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "user": []
+          }
+        ],
+        "summary": "Check a pasted ERPNext site and key before creating a company (REQ-COM-009). Saves nothing; the key is never stored or returned.",
+        "tags": [
+          "companies"
+        ]
+      }
+    },
+    "/api/companies/current/connection": {
+      "put": {
+        "operationId": "CompaniesController_replaceConnection",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErpConnectionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Key replaced; anything that was waiting on the old key is retried",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "data": {},
+                    "meta": {
+                      "$ref": "#/components/schemas/MetaDoc"
+                    }
+                  },
+                  "example": {
+                    "success": true,
+                    "data": {
+                      "id": "0b7c6f3e-2a51-4d8e-9f1a-6c2d4b8e1a90",
+                      "name": "Shree Krishna Textiles",
+                      "abbreviation": "SKT",
+                      "legalName": "Shree Krishna Textiles Private Limited",
+                      "gstin": "24AAPFU0939F1Z1",
+                      "pan": "AAPFU0939F",
+                      "stateCode": "24",
+                      "addressLine1": "Plot 12, Ring Road",
+                      "addressLine2": null,
+                      "city": "Surat",
+                      "pincode": "395003",
+                      "phone": "+91 98250 00000",
+                      "email": "accounts@example.com",
+                      "booksStartDate": "2026-12-01",
+                      "currency": "INR",
+                      "syncStatus": "SUCCESS",
+                      "syncError": null,
+                      "accountingReady": true,
+                      "accountingReadyAt": "2026-12-15T05:00:00.000Z",
+                      "createdAt": "2026-12-15T05:00:00.000Z",
+                      "updatedAt": "2026-12-15T05:00:00.000Z"
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in, or the access token has expired or was revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelopeDoc"
+                    }
+                  ],
+                  "example": {
+                    "success": false,
+                    "error": {
+                      "code": "UNAUTHENTICATED",
+                      "message": "Not logged in, or the access token has expired or was revoked",
+                      "details": [],
+                      "retryable": false
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Company (none set up yet) not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelopeDoc"
+                    }
+                  ],
+                  "example": {
+                    "success": false,
+                    "error": {
+                      "code": "NOT_FOUND",
+                      "message": "Company (none set up yet) not found",
+                      "details": [],
+                      "retryable": false
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Company uses the shared site, or a different site was given",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelopeDoc"
+                    }
+                  ],
+                  "example": {
+                    "success": false,
+                    "error": {
+                      "code": "CONFLICT_STATE",
+                      "message": "Company uses the shared site, or a different site was given",
+                      "details": [],
+                      "retryable": false
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "user": []
+          }
+        ],
+        "summary": "Replace the key of the company's own ERPNext site (REQ-COM-011). Same address and site only; the key is tested first.",
+        "tags": [
+          "companies"
+        ]
+      }
+    },
     "/api/companies/current/retry-sync": {
       "post": {
         "operationId": "CompaniesController_retry",
@@ -16175,6 +16419,15 @@
             }
           },
           {
+            "name": "partyId",
+            "required": false,
+            "in": "query",
+            "description": "Same as supplierId (used by pick-lists)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "status",
             "required": false,
             "in": "query",
@@ -17176,6 +17429,15 @@
             "required": false,
             "in": "query",
             "description": "Only this supplier",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "partyId",
+            "required": false,
+            "in": "query",
+            "description": "Same as supplierId (used by pick-lists)",
             "schema": {
               "type": "string"
             }
@@ -19400,7 +19662,17 @@
     "/api/purchase-invoices": {
       "get": {
         "operationId": "PurchaseInvoicesController_list",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "partyId",
+            "required": false,
+            "in": "query",
+            "description": "Only this customer or supplier",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Purchase invoices",
@@ -22798,10 +23070,187 @@
         ]
       }
     },
+    "/api/supplier-payments/{id}/details": {
+      "put": {
+        "operationId": "SupplierPaymentsController_fixDetails",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FixPaymentDetailsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The corrected payment, queued to send again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "data": {},
+                    "meta": {
+                      "$ref": "#/components/schemas/MetaDoc"
+                    }
+                  },
+                  "example": {
+                    "success": true,
+                    "data": {},
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request body or a parameter is not valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelopeDoc"
+                    }
+                  ],
+                  "example": {
+                    "success": false,
+                    "error": {
+                      "code": "VALIDATION_FAILED",
+                      "message": "The request body or a parameter is not valid",
+                      "details": [],
+                      "retryable": false
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in, or the access token has expired or was revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelopeDoc"
+                    }
+                  ],
+                  "example": {
+                    "success": false,
+                    "error": {
+                      "code": "UNAUTHENTICATED",
+                      "message": "Not logged in, or the access token has expired or was revoked",
+                      "details": [],
+                      "retryable": false
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Supplier payment not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelopeDoc"
+                    }
+                  ],
+                  "example": {
+                    "success": false,
+                    "error": {
+                      "code": "NOT_FOUND",
+                      "message": "Supplier payment not found",
+                      "details": [],
+                      "retryable": false
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "It is not a submitted payment with a failed sync",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelopeDoc"
+                    }
+                  ],
+                  "example": {
+                    "success": false,
+                    "error": {
+                      "code": "CONFLICT_STATE",
+                      "message": "It is not a submitted payment with a failed sync",
+                      "details": [],
+                      "retryable": false
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "user": []
+          }
+        ],
+        "summary": "Correct the mode, bank account or reference of a payment that accounting did not accept, and send it again",
+        "tags": [
+          "purchase"
+        ]
+      }
+    },
     "/api/sales-orders": {
       "get": {
         "operationId": "SalesOrdersController_list",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "partyId",
+            "required": false,
+            "in": "query",
+            "description": "Only this customer or supplier",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Sales orders",
@@ -23773,7 +24222,17 @@
     "/api/delivery-notes": {
       "get": {
         "operationId": "DeliveryNotesController_list",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "partyId",
+            "required": false,
+            "in": "query",
+            "description": "Only this customer or supplier",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Delivery notes",
@@ -25707,7 +26166,17 @@
     "/api/sales-invoices": {
       "get": {
         "operationId": "SalesInvoicesController_list",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "partyId",
+            "required": false,
+            "in": "query",
+            "description": "Only this customer or supplier",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Sales invoices",
@@ -29099,6 +29568,173 @@
         ]
       }
     },
+    "/api/customer-payments/{id}/details": {
+      "put": {
+        "operationId": "CustomerPaymentsController_fixDetails",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FixPaymentDetailsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The corrected receipt, queued to send again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "data": {},
+                    "meta": {
+                      "$ref": "#/components/schemas/MetaDoc"
+                    }
+                  },
+                  "example": {
+                    "success": true,
+                    "data": {},
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request body or a parameter is not valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelopeDoc"
+                    }
+                  ],
+                  "example": {
+                    "success": false,
+                    "error": {
+                      "code": "VALIDATION_FAILED",
+                      "message": "The request body or a parameter is not valid",
+                      "details": [],
+                      "retryable": false
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in, or the access token has expired or was revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelopeDoc"
+                    }
+                  ],
+                  "example": {
+                    "success": false,
+                    "error": {
+                      "code": "UNAUTHENTICATED",
+                      "message": "Not logged in, or the access token has expired or was revoked",
+                      "details": [],
+                      "retryable": false
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Customer payment not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelopeDoc"
+                    }
+                  ],
+                  "example": {
+                    "success": false,
+                    "error": {
+                      "code": "NOT_FOUND",
+                      "message": "Customer payment not found",
+                      "details": [],
+                      "retryable": false
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "It is not a submitted receipt with a failed sync",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelopeDoc"
+                    }
+                  ],
+                  "example": {
+                    "success": false,
+                    "error": {
+                      "code": "CONFLICT_STATE",
+                      "message": "It is not a submitted receipt with a failed sync",
+                      "details": [],
+                      "retryable": false
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "user": []
+          }
+        ],
+        "summary": "Correct the mode, bank account or reference of a receipt that accounting did not accept, and send it again",
+        "tags": [
+          "sales"
+        ]
+      }
+    },
     "/api/reports/purchase-register": {
       "get": {
         "operationId": "AccountingReportsController_purchaseRegister",
@@ -31445,6 +32081,35 @@
           "isActive"
         ]
       },
+      "ErpConnectionDto": {
+        "type": "object",
+        "properties": {
+          "baseUrl": {
+            "type": "string",
+            "example": "https://erp.example.com",
+            "description": "Address of the ERPNext server"
+          },
+          "siteName": {
+            "type": "string",
+            "example": "acme.localhost",
+            "description": "ERPNext site name"
+          },
+          "apiKey": {
+            "type": "string",
+            "description": "ERPNext API key (ERPNext: user settings → API Access → Generate Keys)"
+          },
+          "apiSecret": {
+            "type": "string",
+            "description": "ERPNext API secret, shown once by ERPNext"
+          }
+        },
+        "required": [
+          "baseUrl",
+          "siteName",
+          "apiKey",
+          "apiSecret"
+        ]
+      },
       "CreateCompanyDto": {
         "type": "object",
         "properties": {
@@ -31497,6 +32162,14 @@
             "type": "string",
             "example": "2026-04-01",
             "description": "Books start fresh from this date (no opening balances)"
+          },
+          "connection": {
+            "description": "The company's own ERPNext site: every company has a separate site (REQ-COM-008)",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ErpConnectionDto"
+              }
+            ]
           }
         },
         "required": [
@@ -31508,7 +32181,8 @@
           "legalName",
           "gstin",
           "stateCode",
-          "booksStartDate"
+          "booksStartDate",
+          "connection"
         ]
       },
       "CompanyContactDto": {
@@ -33295,6 +33969,39 @@
           "modeOfPayment",
           "amount",
           "allocations"
+        ]
+      },
+      "FixPaymentDetailsDto": {
+        "type": "object",
+        "properties": {
+          "modeOfPayment": {
+            "type": "string",
+            "enum": [
+              "Cash",
+              "Bank Transfer",
+              "Cheque",
+              "UPI"
+            ],
+            "example": "Bank Transfer"
+          },
+          "bankAccountId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Required unless Cash"
+          },
+          "referenceNo": {
+            "type": "string",
+            "nullable": true,
+            "example": "UTR654321"
+          },
+          "referenceDate": {
+            "type": "string",
+            "nullable": true,
+            "example": "2026-12-16"
+          }
+        },
+        "required": [
+          "modeOfPayment"
         ]
       },
       "SalesLineDto": {

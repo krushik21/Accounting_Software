@@ -398,6 +398,11 @@ export class PurchaseOrderListQuery {
   @IsUUID('4')
   supplierId?: string;
 
+  @ApiPropertyOptional({ description: 'Same as supplierId (used by pick-lists)' })
+  @IsOptional()
+  @IsUUID('4')
+  partyId?: string;
+
   @ApiPropertyOptional({
     enum: ['DRAFT', 'SUBMITTED', 'PARTIALLY_RECEIVED', 'RECEIVED', 'CANCELLED'],
   })
@@ -419,6 +424,11 @@ export class PurchaseReceiptListQuery {
   @IsOptional()
   @IsUUID('4')
   supplierId?: string;
+
+  @ApiPropertyOptional({ description: 'Same as supplierId (used by pick-lists)' })
+  @IsOptional()
+  @IsUUID('4')
+  partyId?: string;
 
   @ApiPropertyOptional({ description: 'Only receipts against this purchase order' })
   @IsOptional()

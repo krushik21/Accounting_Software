@@ -5,7 +5,9 @@ import type {
   Company,
   CompanyBankAccount,
   CreateBankAccountInput,
+  ConnectionTestResult,
   CreateCompanyInput,
+  ErpConnectionInput,
   UpdateBankAccountInput,
   UpdateCompanyContactInput,
 } from '../types/company.types';
@@ -59,6 +61,18 @@ export const companyApi = {
   updateContact(input: UpdateCompanyContactInput): Promise<Company> {
     return unwrapApiResponse<Company>(
       browserApiClient.patch(API_ENDPOINTS.COMPANIES.CURRENT, cleanOptionalFields(input)),
+    );
+  },
+
+  testConnection(input: ErpConnectionInput): Promise<ConnectionTestResult> {
+    return unwrapApiResponse<ConnectionTestResult>(
+      browserApiClient.post(API_ENDPOINTS.COMPANIES.CONNECTION_TEST, input),
+    );
+  },
+
+  replaceConnection(input: ErpConnectionInput): Promise<Company> {
+    return unwrapApiResponse<Company>(
+      browserApiClient.put(API_ENDPOINTS.COMPANIES.CONNECTION, input),
     );
   },
 
