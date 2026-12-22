@@ -149,3 +149,11 @@ export function returnableQty(line: DocLine): number {
 export function hasReturnable(d: TradeDoc): boolean {
   return (d.items ?? []).some((l) => returnableQty(l) > 0);
 }
+
+/** How much of a receipt / delivery went back by returns or by notes with goods ticked. */
+export function returnState(d: TradeDoc): 'none' | 'partly' | 'returned' {
+  const lines = d.items ?? [];
+  const returned = lines.reduce((n, l) => n + num(l.returnedQty), 0);
+  if (returned <= 0) return 'none';
+  return lines.every((l) => num(l.returnedQty) >= num(l.qty)) ? 'returned' : 'partly';
+}
