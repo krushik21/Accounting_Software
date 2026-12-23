@@ -383,6 +383,7 @@ export class ReportsService {
         where: {
           tdsAmount: { gt: 0 },
           customerPayment: {
+            ...ofSelectedCompany(),
             status: 'SUBMITTED',
             ...(dateFilter ? { postingDate: dateFilter } : {}),
           },
@@ -632,29 +633,27 @@ export class ReportsService {
     };
   }
 
+  /** By HSN code, net of credit and debit notes (each note counts in the period it is dated). */
   async hsnSummary(q: DateRangeQuery) {
     const dateFilter = dateRange(q.fromDate, q.toDate);
-    const [siLines, piLines] = await Promise.all([
-      this.prisma.salesInvoiceItem.findMany({
-        where: {
-          salesInvoice: { status: 'SUBMITTED', ...(dateFilter ? { postingDate: dateFilter } : {}) },
-        },
-        include: { item: { include: { hsnCode: true } }, uom: true },
-      }),
-      this.prisma.purchaseInvoiceItem.findMany({
-        where: {
-          purchaseInvoice: {
-            status: 'SUBMITTED',
-            ...(dateFilter ? { postingDate: dateFilter } : {}),
-          },
-        },
-        include: { item: { include: { hsnCode: true } }, uom: true },
-      }),
+    // Document lines have no company of their own, so it is asked of the document they belong to:
+    // without this every company's lines are added together.
+    const posted = {
+      ...ofSelectedCompany(),
+      status: 'SUBMITTED' as const,
+      ...(dateFilter ? { postingDate: dateFilter } : {}),
+    };
+    const include = { item: { include: { hsnCode: true } }, uom: true } as const;
+    const [siLines, cnLines, piLines, dnLines] = await Promise.all([
+      this.prisma.salesInvoiceItem.findMany({ where: { salesInvoice: posted }, include }),
+      this.prisma.creditNoteItem.findMany({ where: { creditNote: posted }, include }),
+      this.prisma.purchaseInvoiceItem.findMany({ where: { purchaseInvoice: posted }, include }),
+      this.prisma.debitNoteItem.findMany({ where: { debitNote: posted }, include }),
     ]);
 
     return {
-      outward: aggregateHsn(siLines),
-      inward: aggregateHsn(piLines),
+      outward: aggregateHsn(siLines, cnLines),
+      inward: aggregateHsn(piLines, dnLines),
     };
   }
 
@@ -724,17 +723,18 @@ export class ReportsService {
   }
 }
 
-function aggregateHsn(
-  lines: {
-    qty: unknown;
-    amount: unknown;
-    cgstAmount: unknown;
-    sgstAmount: unknown;
-    igstAmount: unknown;
-    item: { hsnCode: { code: string; description: string } };
-    uom: { name: string };
-  }[],
-) {
+interface HsnLine {
+  qty: unknown;
+  amount: unknown;
+  cgstAmount: unknown;
+  sgstAmount: unknown;
+  igstAmount: unknown;
+  item: { hsnCode: { code: string; description: string } };
+  uom: { name: string };
+}
+
+/** Adds up the invoice lines and takes the note lines off them. */
+function aggregateHsn(lines: HsnLine[], notes: HsnLine[]) {
   const map = new Map<
     string,
     {
@@ -748,7 +748,11 @@ function aggregateHsn(
       igst: number;
     }
   >();
-  for (const l of lines) {
+  const signed = [
+    ...lines.map((l) => ({ l, sign: 1 })),
+    ...notes.map((l) => ({ l, sign: -1 })),
+  ];
+  for (const { l, sign } of signed) {
     const code = l.item.hsnCode.code;
     const key = `${code}:${l.uom.name}`;
     const cur = map.get(key) ?? {
@@ -761,14 +765,20 @@ function aggregateHsn(
       sgst: 0,
       igst: 0,
     };
-    cur.totalQty = round3(cur.totalQty + Number(l.qty));
-    cur.taxableValue = round2(cur.taxableValue + Number(l.amount));
-    cur.cgst = round2(cur.cgst + Number(l.cgstAmount));
-    cur.sgst = round2(cur.sgst + Number(l.sgstAmount));
-    cur.igst = round2(cur.igst + Number(l.igstAmount));
+    cur.totalQty = round3(cur.totalQty + sign * Number(l.qty));
+    cur.taxableValue = round2(cur.taxableValue + sign * Number(l.amount));
+    cur.cgst = round2(cur.cgst + sign * Number(l.cgstAmount));
+    cur.sgst = round2(cur.sgst + sign * Number(l.sgstAmount));
+    cur.igst = round2(cur.igst + sign * Number(l.igstAmount));
     map.set(key, cur);
   }
   return [...map.values()];
+}
+
+/** A filter for tables reached through a relation, which the automatic company filter does not cover. */
+function ofSelectedCompany() {
+  const companyId = selectedCompanyId();
+  return companyId ? { companyId } : {};
 }
 
 function dateRange(fromDate?: string, toDate?: string) {

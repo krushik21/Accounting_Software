@@ -365,7 +365,8 @@ describe.skipIf(!DB)('Reports & GST (e2e, real database)', () => {
     expect(gstr3b.body.data.netTaxPayable.total).toBe(-350);
 
     const hsn = await get('/api/reports/gst/hsn-summary').expect(200);
-    expect(hsn.body.data.outward[0].taxableValue).toBe(20000);
+    // 50 sold less the 5 on the credit note
+    expect(hsn.body.data.outward[0]).toMatchObject({ totalQty: 45, taxableValue: 18000 });
     expect(hsn.body.data.inward[0].taxableValue).toBe(25000);
 
     const tb = await get('/api/reports/trial-balance').expect(200);
@@ -396,5 +397,35 @@ describe.skipIf(!DB)('Reports & GST (e2e, real database)', () => {
     expect(after.eligibleItc).toEqual(before.eligibleItc);
     expect(after.blockedItc.cgst).toBe(before.blockedItc.cgst + 625);
     expect(after.netTaxPayable.total).toBe(before.netTaxPayable.total);
+  });
+
+  it('HSN, GSTR-1 and TDS show only the selected company\u2019s lines', async () => {
+    const first = await db.company.findFirstOrThrow();
+    const invoice = await db.salesInvoice.findFirstOrThrow({ where: { status: 'SUBMITTED' } });
+    const pay = await post('/api/customer-payments', {
+      customerId,
+      postingDate: '2026-12-16',
+      modeOfPayment: 'Cash',
+      amount: 1000,
+      allocations: [{ salesInvoiceId: invoice.id, allocatedAmount: 1000 }],
+    }).expect(201);
+    await post(`/api/customer-payments/${pay.body.data.id}/submit`).expect(200);
+    await db.customerPaymentAllocation.updateMany({ data: { tdsAmount: 10 } });
+    const other = await post('/api/companies', {
+      ...COMPANY,
+      name: 'Another',
+      abbreviation: 'ANO',
+      gstin: '24AAPFU0939F2Z0',
+    }).expect(201);
+
+    const as = (id: string, url: string) => get(url).set('X-Company-Id', id).expect(200);
+    const mine = (await as(first.id, '/api/reports/tds')).body.data;
+    expect(mine.byCustomers).toHaveLength(1);
+
+    const theirs = other.body.data.id as string;
+    const hsn = (await as(theirs, '/api/reports/gst/hsn-summary')).body.data;
+    expect(hsn).toEqual({ outward: [], inward: [] });
+    expect((await as(theirs, '/api/reports/gst/gstr-1')).body.data.hsnSummary).toEqual([]);
+    expect((await as(theirs, '/api/reports/tds')).body.data.byCustomers).toEqual([]);
   });
 });

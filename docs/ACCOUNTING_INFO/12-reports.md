@@ -26,10 +26,13 @@ Sales register, purchase register, money to receive / to pay, ageing, TDS, GSTR-
 
 The app only shows what ERPNext calculates. The GST purchase register and HSN summary of purchases are asked for **by posting date**, not by the period in which the input credit is claimed.
 
+The **HSN summary** from our database is **net**: credit notes and debit notes are taken off, in the period the note is dated.
+
 Stock and order reports are **not** taken from ERPNext: the app sends it no orders, receipts, deliveries or stock.
 
 ## Confirm with your CA
 - Do the GST registers from the books agree with GSTR-1 and GSTR-3B for a month, before you file?
+- Should a credit or debit note reduce the HSN summary of the month it is dated (what the app does)?
 - Should the purchase register follow the posting date or the input credit claim period?
 
 Code: `erpnext-wrapper/src/reports/reports.service.ts` (`ERP_REPORTS`), `frontend/src/features/reports/config.ts`.
