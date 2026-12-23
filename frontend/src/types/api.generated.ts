@@ -168,7 +168,7 @@ export interface paths {
     /** All companies (for the company picker after sign-in) */
     get: operations['CompaniesController_list'];
     put?: never;
-    /** Set up the company (REQ-COM-001..005). Also creates it in accounting; check setupStatus (READY or FAILED). */
+    /** Save the company (REQ-COM-001..005, 013). Without a connection it is saved first (awaitingConnection true) and set up in accounting once its ERPNext key is added with PUT /companies/current/connection; with a connection it is set up in the background at once. */
     post: operations['CompaniesController_create'];
     delete?: never;
     options?: never;
@@ -187,7 +187,8 @@ export interface paths {
     get: operations['CompaniesController_current'];
     put?: never;
     post?: never;
-    delete?: never;
+    /** Delete the company being worked in (REQ-COM-014). Only a company with nothing saved in it can be deleted; the name is typed again to confirm. Only the app's copy goes: the ERPNext site is not touched. */
+    delete: operations['CompaniesController_remove'];
     options?: never;
     head?: never;
     /** Change address, phone, email only (REQ-COM-006). Saved at once; synced in the background. */
@@ -203,8 +204,25 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** Check a pasted ERPNext site and key before creating a company (REQ-COM-009). Saves nothing; the key is never stored or returned. */
+    /** Check a pasted ERPNext site and key before any company exists (REQ-COM-009). Saves nothing; the key is never stored or returned. For a company that exists, use POST /companies/current/connection/test. */
     post: operations['CompaniesController_testConnection'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/companies/current/connection/test': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Check a pasted ERPNext site and key for the company being worked in (REQ-COM-009). Saves nothing; the key is never stored or returned. A site that already belongs to this company is not reported as taken. */
+    post: operations['CompaniesController_testCurrentConnection'];
     delete?: never;
     options?: never;
     head?: never;
@@ -219,7 +237,7 @@ export interface paths {
       cookie?: never;
     };
     get?: never;
-    /** Replace the key of the company's own ERPNext site (REQ-COM-011). Same address and site only; the key is tested first. */
+    /** Save the company's ERPNext address and key. For a company still waiting for its connection (REQ-COM-013) the key is tested and kept, and setup in accounting starts now. Afterwards it only replaces the key of the same address and site (REQ-COM-011); the key is tested first. */
     put: operations['CompaniesController_replaceConnection'];
     post?: never;
     delete?: never;
@@ -2862,8 +2880,13 @@ export interface components {
        * @example 2026-04-01
        */
       booksStartDate: string;
-      /** @description The company's own ERPNext site: every company has a separate site (REQ-COM-008) */
-      connection: components['schemas']['ErpConnectionDto'];
+      /**
+       * @description The ERPNext site this company will use. Needed when no connection is given: the company is saved first and its ERPNext address and key are added on the next screen (REQ-COM-013).
+       * @example skt.example.com
+       */
+      erpSiteName?: string;
+      /** @description Optional: give the company's own ERPNext address and key now when they are already at hand. Leave it out to save the company first and connect it afterwards (every company has a separate site, REQ-COM-008). */
+      connection?: components['schemas']['ErpConnectionDto'];
     };
     CompanyContactDto: {
       /** @example Plot 12, Ring Road */
@@ -2877,6 +2900,13 @@ export interface components {
       phone?: string;
       /** @example accounts@example.com */
       email?: string;
+    };
+    DeleteCompanyDto: {
+      /**
+       * @description The name of the company being deleted, typed exactly as shown
+       * @example Shree Krishna Textiles
+       */
+      confirmName: string;
     };
     CreateBankAccountDto: {
       /** @example HDFC Bank */
@@ -4426,7 +4456,7 @@ export interface operations {
       };
     };
     responses: {
-      /** @description Company saved; it is set up in accounting in the background (syncStatus PENDING, then SUCCESS) */
+      /** @description Company saved. Waiting for its ERPNext connection (awaitingConnection true), or set up in accounting in the background (syncStatus PENDING, then SUCCESS) */
       201: {
         headers: {
           [name: string]: unknown;
@@ -4458,7 +4488,7 @@ export interface operations {
           'application/json': components['schemas']['ErrorEnvelopeDoc'];
         };
       };
-      /** @description The company name, GSTIN or short code is already used by another company */
+      /** @description The company name, GSTIN, short code or ERPNext site name is already used by another company */
       409: {
         headers: {
           [name: string]: unknown;
@@ -4503,6 +4533,71 @@ export interface operations {
       };
       /** @description Company (none set up yet) not found */
       404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+    };
+  };
+  CompaniesController_remove: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['DeleteCompanyDto'];
+      };
+    };
+    responses: {
+      /** @description Company deleted */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @example true */
+            success?: boolean;
+            data?: unknown;
+            meta?: components['schemas']['MetaDoc'];
+          };
+        };
+      };
+      /** @description The typed name is not the name of this company */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Not logged in, or the access token has expired or was revoked */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Company (none set up yet) not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description The company already has saved records, or is being sent to ERPNext right now */
+      409: {
         headers: {
           [name: string]: unknown;
         };
@@ -4606,7 +4701,7 @@ export interface operations {
       };
     };
   };
-  CompaniesController_replaceConnection: {
+  CompaniesController_testCurrentConnection: {
     parameters: {
       query?: never;
       header?: never;
@@ -4619,7 +4714,7 @@ export interface operations {
       };
     };
     responses: {
-      /** @description Key replaced; anything that was waiting on the old key is retried */
+      /** @description Result of each check */
       200: {
         headers: {
           [name: string]: unknown;
@@ -4651,7 +4746,63 @@ export interface operations {
           'application/json': components['schemas']['ErrorEnvelopeDoc'];
         };
       };
-      /** @description Company uses the shared site, or a different site was given */
+    };
+  };
+  CompaniesController_replaceConnection: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ErpConnectionDto'];
+      };
+    };
+    responses: {
+      /** @description Connection saved (setup in accounting starts), or key replaced (anything that was waiting on the old key is retried) */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @example true */
+            success?: boolean;
+            data?: unknown;
+            meta?: components['schemas']['MetaDoc'];
+          };
+        };
+      };
+      /** @description The address, site or key did not pass its checks (reasons in details) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Not logged in, or the access token has expired or was revoked */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Company (none set up yet) not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Company uses the shared site, a different site was given, or the site name belongs to another company */
       409: {
         headers: {
           [name: string]: unknown;

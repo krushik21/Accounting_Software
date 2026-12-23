@@ -52,6 +52,18 @@ export const companyApi = {
     await unwrapApiResponse(browserApiClient.post(API_ENDPOINTS.COMPANIES.SELECTED, { companyId }));
   },
 
+  /** Forget the chosen company in this browser (after it was deleted). */
+  async forgetSelected(): Promise<void> {
+    await unwrapApiResponse(browserApiClient.delete(API_ENDPOINTS.COMPANIES.SELECTED));
+  },
+
+  /** Delete the chosen company. Refused while anything is saved in it; the name is typed to confirm. */
+  deleteCurrent(confirmName: string): Promise<{ deleted: true; name: string }> {
+    return unwrapApiResponse<{ deleted: true; name: string }>(
+      browserApiClient.delete(API_ENDPOINTS.COMPANIES.CURRENT, { data: { confirmName } }),
+    );
+  },
+
   create(input: CreateCompanyInput): Promise<Company> {
     return unwrapApiResponse<Company>(
       browserApiClient.post(API_ENDPOINTS.COMPANIES.BASE, cleanOptionalFields(input)),
@@ -70,7 +82,11 @@ export const companyApi = {
     );
   },
 
-  replaceConnection(input: ErpConnectionInput): Promise<Company> {
+  /**
+   * Saves the company's ERPNext address and key. The first time (a company that was saved without
+   * them) this also starts its setup in accounting; later it only replaces the key.
+   */
+  saveConnection(input: ErpConnectionInput): Promise<Company> {
     return unwrapApiResponse<Company>(
       browserApiClient.put(API_ENDPOINTS.COMPANIES.CONNECTION, input),
     );

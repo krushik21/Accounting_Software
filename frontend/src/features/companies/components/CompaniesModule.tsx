@@ -1,6 +1,7 @@
 'use client';
 
 import { Building2 } from 'lucide-react';
+import { useRouter } from 'next/navigation';
 import { PageHeader } from '@/components/common/PageHeader';
 import { EmptyState } from '@/components/feedback/EmptyState';
 import { ErrorState } from '@/components/feedback/ErrorState';
@@ -11,8 +12,10 @@ import { ApiClientError } from '@/services/api/api-error';
 import { useCurrentCompany } from '../hooks/useCompany';
 import { CompanyDetailsView } from './CompanyDetailsView';
 import { CompanySetupForm } from './CompanySetupForm';
+import { setupRoute } from './CompanySetupFlow';
 
 export function CompaniesModule() {
+  const router = useRouter();
   const { user } = useAuthContext();
   const canManage = hasPermission(user?.role, 'company:manage');
   const { data: company, isLoading, error, refetch } = useCurrentCompany();
@@ -60,7 +63,7 @@ export function CompaniesModule() {
       {company ? (
         <CompanyDetailsView company={company} canEdit={canManage} />
       ) : canManage ? (
-        <CompanySetupForm />
+        <CompanySetupForm onCreated={(created) => router.push(setupRoute(created.id))} />
       ) : (
         <EmptyState
           icon={<Building2 className="h-5 w-5" />}

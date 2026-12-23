@@ -2,7 +2,7 @@
 
 import { Building2, CalendarDays, Check, MapPin, Plus } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { StatusBadge } from '@/components/common/StatusBadge';
 import { EmptyState } from '@/components/feedback/EmptyState';
 import { ErrorState } from '@/components/feedback/ErrorState';
@@ -19,9 +19,18 @@ import { companyApi } from '../services/company-api';
 import type { Company } from '../types/company.types';
 import { useCompanies, useSelectedCompanyId } from '../hooks/useCompany';
 import { CompanySetupForm } from './CompanySetupForm';
+import { setupRoute } from './CompanySetupFlow';
+
+/** What the card's button says: finishing a company that is not ready goes to its setup screens. */
+function buttonLabel(c: Company, current: boolean): string {
+  if (c.awaitingConnection) return 'Finish setup';
+  if (c.accountingReady) return current ? 'Continue' : 'Open';
+  return c.syncStatus === 'FAILED' ? 'Fix setup' : 'View progress';
+}
 
 /** What accounting setup looks like to a non-accountant. */
 function setupLabel(c: Company): { status: string; label: string } {
+  if (c.awaitingConnection) return { status: 'PENDING', label: 'Waiting for ERPNext connection' };
   if (c.accountingReady) return { status: 'READY', label: 'Ready' };
   if (c.syncStatus === 'FAILED') return { status: 'FAILED', label: 'Setup failed' };
   return { status: 'PENDING', label: 'Setting up in accounting' };
@@ -35,6 +44,10 @@ export function CompanyPicker() {
   const { data: selectedId } = useSelectedCompanyId();
   const [adding, setAdding] = useState(false);
   const [opening, setOpening] = useState<string | null>(null);
+
+  // A page you leave is kept (hidden) behind the next one, with everything it had on screen. Forget
+  // a half-done "Opening…" as it goes, or coming back with "Change company" finds every button off.
+  useEffect(() => () => setOpening(null), []);
 
   async function open(company: Company) {
     setOpening(company.id);
@@ -60,7 +73,14 @@ export function CompanyPicker() {
             any time.
           </p>
         </div>
-        <CompanySetupForm onCreated={() => setAdding(false)} onCancel={() => setAdding(false)} />
+        <CompanySetupForm
+          onCreated={(created) => {
+            // Leave the form behind: coming back to this list must show the list, not the form.
+            setAdding(false);
+            router.push(setupRoute(created.id));
+          }}
+          onCancel={() => setAdding(false)}
+        />
       </div>
     );
   }
@@ -142,10 +162,10 @@ export function CompanyPicker() {
               </div>
               <Button
                 variant={current ? 'outline' : 'default'}
-                onClick={() => void open(c)}
+                onClick={() => (c.accountingReady ? void open(c) : router.push(setupRoute(c.id)))}
                 disabled={opening !== null}
               >
-                {opening === c.id ? 'Opening…' : current ? 'Continue' : 'Open'}
+                {opening === c.id ? 'Opening…' : buttonLabel(c, current)}
               </Button>
             </div>
           );

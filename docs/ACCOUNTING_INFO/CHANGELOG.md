@@ -1,6 +1,7 @@
 
 | Date | Change |
 |---|---|
+| 2026-12-22 | New note 11-opening-balances.md: what opening balances are, what the app does today (nothing; books start fresh) and the options for clients who move over from other software (not decided). CA questions 28 to 31 added. No tax rule changed |
 | 2026-12-22 | Debit / credit notes can tick "goods went back / came back": the same step fixes the money and moves stock (counted with returns, so goods are never taken out twice). Return form says when only a note is needed. No tax rule changed |
 | 2026-12-22 | Documents dated after today are refused by the server. Dates only; no tax rule changed |
 | 2026-12-22 | A receipt / delivery note is refused for order goods a direct bill / invoice already moved in stock, and the reverse, so stock is never counted twice. Stock only; no tax rule changed |
@@ -26,3 +27,4 @@
 | 2026-12-21 | Bank, cheque and UPI payments and receipts now need a reference number and date (ERPNext refuses them otherwise); added to 08. No tax rule changed |
 | 2026-12-21 | A payment or receipt that accounting refused can be corrected (mode, bank, reference) and sent again; the reason shows on the list row. No tax rule changed |
 | 2026-12-22 | Second tax audit (BRD/TAX_FLOW_AUDIT.md §8). Supplier lower-deduction certificate (s.197); customer TCS and "customer deducts TDS" settings; notes on bills and invoices. 04 and 05 updated; CA_QUESTIONS rows 17-24 |
+| 2026-12-22 | Company setup flow: a company is saved first and connected to its ERPNext site afterwards; an admin can delete a company only while nothing is saved in it (books must be kept; retention periods are from secondary sources, CA_QUESTIONS row 32). Opening balances options added earlier (rows 28-31). No tax rule changed |

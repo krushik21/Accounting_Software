@@ -73,3 +73,12 @@ A document (order, receipt, delivery, return, bill, invoice, note, payment) cann
   the order, the app refuses it (and the other way round), so the goods are counted once. Confirm with your CA only if you value stock for the books (stock valuation is not built yet).
 - **Goods back on a direct bill / invoice:** the debit (credit) note's "goods went back / came back" tick also works on a direct bill (invoice). The goods leave from (return to) the warehouse the bill itself used, and
   only if the bill really put them into stock. Stock only; the money side is the same as any debit / credit note.
+
+## Deleting a company (built 2026-12-22)
+**In everyday words:** an admin can remove a company from the app, but only while **nothing has been saved in it**: no items, parties, documents, stock or other records. Once anything is saved the app refuses, and says what is in the company. The admin has to type the company name to confirm.
+
+**Why a business cares:** the books of a business have to be kept for years, whatever happens to the software. From general knowledge and secondary sources (**not checked against the law text or by a CA**): the Companies Act, 2013 (section 128) is usually quoted as keeping a company's books of account for at least 8 financial years, and the GST law (section 36 of the CGST Act) as keeping records for 72 months from the due date of the annual return for that year. Income-tax has its own period too. So a delete that could remove real books by a slip would be a risk for the client, and the app does not allow it.
+
+**What the app does:** refuses to delete when any table that belongs to the company has rows, checked in every such table, so a table added later is covered too. A company with nothing saved is removed with its own settings, bank accounts, payment terms, lists and queued jobs, and the accounting service forgets its saved key. **The ERPNext site is not touched** (its books, if any, stay there until whoever looks after ERPNext removes the site).
+
+**Confirm with your CA:** whether a company's books may ever be permanently deleted (for example by an admin for a client that has closed), or must always be kept or archived for a fixed number of years. The answer decides whether a stronger delete or an "archive" is ever built (CA question 32, `docs/PENDING.md` item 16).
