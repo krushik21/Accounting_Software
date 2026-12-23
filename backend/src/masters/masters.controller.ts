@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   Param,
@@ -399,7 +400,7 @@ export class MastersController {
   }
 
   @ApiOperation({
-    summary: 'Disable or enable an entry; units: whole numbers only. The name cannot change.',
+    summary: 'Disable or enable an entry; units: whole numbers only. Rename only if it failed to sync.',
   })
   @ApiSuccess(200, 'Saved; sent to accounting in the background (not for warehouses)', {
     ...EX_LIST_ENTRY,
@@ -429,5 +430,15 @@ export class MastersController {
   @HttpCode(200)
   retryEntry(@Param('type', listType) type: ListTypeParam, @Param('id', uuid) id: string) {
     return this.lists.retryEntry(type, id);
+  }
+
+  @ApiOperation({ summary: 'Delete an entry that failed to reach accounting' })
+  @ApiSuccess(200, 'Deleted', { id: EX_LIST_ENTRY.id })
+  @ApiValidationError()
+  @ApiNotFound('List entry')
+  @ApiError(409, 'Only an entry that failed to reach accounting can be deleted', 'CONFLICT_STATE')
+  @Delete('lists/:type/:id')
+  deleteEntry(@Param('type', listType) type: ListTypeParam, @Param('id', uuid) id: string) {
+    return this.lists.remove(type, id);
   }
 }

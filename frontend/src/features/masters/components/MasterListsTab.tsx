@@ -3,10 +3,11 @@
 import { plainSyncError } from '@/lib/sync-error';
 import { ErrorBanner } from '@/components/forms/ErrorBanner';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Layers, Plus, RefreshCw } from 'lucide-react';
+import { Layers, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { StatusBadge } from '@/components/common/StatusBadge';
+import { ConfirmDialog } from '@/components/feedback/ConfirmDialog';
 import { EmptyState } from '@/components/feedback/EmptyState';
 import { ErrorState } from '@/components/feedback/ErrorState';
 import { LoadingState } from '@/components/feedback/LoadingState';
@@ -21,12 +22,13 @@ import { cn } from '@/lib/utils';
 import { ApiClientError } from '@/services/api/api-error';
 import {
   useCreateMasterListEntry,
+  useDeleteMasterListEntry,
   useMasterList,
   useRetryMasterListEntrySync,
   useUpdateMasterListEntry,
 } from '../hooks/useMasters';
 import { listEntrySchema, type ListEntryFormValues } from '../schemas/masters.schema';
-import type { MasterListType } from '../types/masters.types';
+import type { MasterListEntry, MasterListType } from '../types/masters.types';
 
 const LIST_TABS: { type: MasterListType; label: string }[] = [
   { type: 'CUSTOMER_GROUP', label: 'Customer Groups' },
@@ -40,11 +42,14 @@ const LIST_TABS: { type: MasterListType; label: string }[] = [
 export function MasterListsTab({ canEdit }: { canEdit: boolean }) {
   const [activeType, setActiveType] = useState<MasterListType>('CUSTOMER_GROUP');
   const [modalOpen, setModalOpen] = useState(false);
+  const [editing, setEditing] = useState<MasterListEntry | null>(null);
+  const [deleting, setDeleting] = useState<MasterListEntry | null>(null);
 
   const { data: entries, isLoading, error, refetch } = useMasterList(activeType);
   const createMutation = useCreateMasterListEntry(activeType);
   const updateMutation = useUpdateMasterListEntry(activeType);
   const retryMutation = useRetryMasterListEntrySync(activeType);
+  const deleteMutation = useDeleteMasterListEntry(activeType);
 
   const {
     register,
@@ -56,19 +61,24 @@ export function MasterListsTab({ canEdit }: { canEdit: boolean }) {
     defaultValues: { name: '', wholeNumberOnly: false },
   });
 
-  const openModal = () => {
+  const openModal = (entry: MasterListEntry | null = null) => {
     createMutation.reset();
-    reset({ name: '', wholeNumberOnly: false });
+    updateMutation.reset();
+    reset({ name: entry?.name ?? '', wholeNumberOnly: entry?.wholeNumberOnly ?? false });
+    setEditing(entry);
     setModalOpen(true);
   };
 
   const onSubmit = (values: ListEntryFormValues) => {
-    createMutation.mutate(activeType === 'UOM' ? values : { name: values.name }, {
-      onSuccess: () => setModalOpen(false),
-    });
+    const input = activeType === 'UOM' ? values : { name: values.name };
+    const done = { onSuccess: () => setModalOpen(false) };
+    if (editing) updateMutation.mutate({ id: editing.id, input }, done);
+    else createMutation.mutate(input, done);
   };
 
-  const modalError = createMutation.error instanceof ApiClientError ? createMutation.error : null;
+  const saveError = editing ? updateMutation.error : createMutation.error;
+  const modalError = saveError instanceof ApiClientError ? saveError : null;
+  const deleteError = deleteMutation.error instanceof ApiClientError ? deleteMutation.error : null;
 
   return (
     <Card>
@@ -87,7 +97,7 @@ export function MasterListsTab({ canEdit }: { canEdit: boolean }) {
           </div>
 
           {canEdit ? (
-            <Button size="sm" onClick={openModal}>
+            <Button size="sm" onClick={() => openModal()}>
               <Plus className="h-4 w-4" />
               Add {LIST_TABS.find((t) => t.type === activeType)?.label.replace(/s$/, '')}
             </Button>
@@ -114,6 +124,7 @@ export function MasterListsTab({ canEdit }: { canEdit: boolean }) {
       </CardHeader>
 
       <CardContent>
+        <ErrorBanner error={deleteError} />
         {isLoading ? (
           <LoadingState label="Loading entries..." className="border-0 py-8" />
         ) : error ? (
@@ -163,6 +174,18 @@ export function MasterListsTab({ canEdit }: { canEdit: boolean }) {
                         Retry Sync
                       </Button>
                     ) : null}
+                    {entry.syncStatus === 'FAILED' && !entry.erpName ? (
+                      <>
+                        <Button variant="outline" size="sm" onClick={() => openModal(entry)}>
+                          <Pencil className="h-3.5 w-3.5" />
+                          Edit
+                        </Button>
+                        <Button variant="outline" size="sm" onClick={() => setDeleting(entry)}>
+                          <Trash2 className="h-3.5 w-3.5" />
+                          Delete
+                        </Button>
+                      </>
+                    ) : null}
                     <Button
                       variant="outline"
                       size="sm"
@@ -188,7 +211,7 @@ export function MasterListsTab({ canEdit }: { canEdit: boolean }) {
         isDirty={isDirty}
         open={modalOpen}
         onClose={() => setModalOpen(false)}
-        title={`Add ${LIST_TABS.find((t) => t.type === activeType)?.label ?? 'Entry'}`}
+        title={`${editing ? 'Edit' : 'Add'} ${LIST_TABS.find((t) => t.type === activeType)?.label.replace(/s$/, '') ?? 'Entry'}`}
       >
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
           <ErrorBanner error={modalError} />
@@ -209,11 +232,24 @@ export function MasterListsTab({ canEdit }: { canEdit: boolean }) {
 
           <FormActions
             onCancel={() => setModalOpen(false)}
-            submitLabel="Add Entry"
-            isSubmitting={createMutation.isPending}
+            submitLabel={editing ? 'Save' : 'Add Entry'}
+            isSubmitting={createMutation.isPending || updateMutation.isPending}
           />
         </form>
       </Dialog>
+
+      <ConfirmDialog
+        open={!!deleting}
+        onClose={() => setDeleting(null)}
+        onConfirm={() => {
+          if (deleting) deleteMutation.mutate(deleting.id, { onSettled: () => setDeleting(null) });
+        }}
+        title={`Delete "${deleting?.name ?? ''}"?`}
+        description="It never reached accounting. This cannot be undone."
+        confirmLabel="Delete"
+        destructive
+        isLoading={deleteMutation.isPending}
+      />
     </Card>
   );
 }

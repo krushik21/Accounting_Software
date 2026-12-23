@@ -159,6 +159,11 @@ export class CreateListEntryDto {
 }
 
 export class UpdateListEntryDto {
+  @ApiPropertyOptional({ description: 'Only for an entry that failed to reach accounting' })
+  @IsOptional()
+  @Transform(trim)
+  @Matches(/^[^<>"\\/]{1,80}$/, { message: 'name must be 1–80 characters without < > " \\ /' })
+  name?: string;
   @ApiPropertyOptional({ description: 'Units only' })
   @IsOptional()
   @IsBoolean()

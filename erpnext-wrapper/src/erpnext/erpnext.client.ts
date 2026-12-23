@@ -375,6 +375,13 @@ export function plainErpNextReason(detail: string): string {
   );
 }
 
+/** ERPNext does not let a customer and a customer group share a name. */
+function conflictReason(detail: string): string {
+  return /exists with the same name/i.test(summariseErpNextError(detail))
+    ? 'A customer and a customer group cannot have the same name. Use a different name.'
+    : 'Accounting engine reported a conflict';
+}
+
 /** Maps ERPNext HTTP failures to our codes. ERPNext's own message body is never passed through. */
 export function mapErpNextError(status: number, detail = ''): WrapperError {
   if (status === 401) {
@@ -401,7 +408,7 @@ export function mapErpNextError(status: number, detail = ''): WrapperError {
   if (status === 409)
     return new WrapperError(
       ErrorCode.CONFLICT_STATE,
-      'Accounting engine reported a conflict',
+      conflictReason(detail),
       HttpStatus.CONFLICT,
     );
   if (status === 417 || status === 400 || status === 422) {

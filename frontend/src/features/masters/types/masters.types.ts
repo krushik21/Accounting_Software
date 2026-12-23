@@ -63,6 +63,7 @@ export interface CreateListEntryInput {
 }
 
 export interface UpdateListEntryInput {
+  name?: string;
   isActive?: boolean;
   wholeNumberOnly?: boolean;
 }
