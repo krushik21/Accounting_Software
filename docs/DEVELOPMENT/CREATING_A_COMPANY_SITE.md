@@ -4,7 +4,7 @@ Every company in the app has **its own ERPNext site** (decision ADR-004, 2026-12
 
 1. The admin **saves the company** in the app with its site name (section 2). The company waits as "Waiting for ERPNext connection".
 2. Someone **makes the site** with that exact name (section 1).
-3. The admin **connects the company**: opens ERPNext, makes the key and pastes it in the app (section 3). Setup in ERPNext then runs by itself (section 4).
+3. The admin **connects the company** by pasting the key and secret made with the site (section 3). Setup in ERPNext then runs by itself (section 4).
 
 The site can be made before or after the company is saved; the company only needs it when it is connected.
 
@@ -14,10 +14,14 @@ On the ERPNext server, with the same ERPNext image the other sites use (ERPNext 
 
 ```bash
 cd erpnext
-./scripts/create-site.sh        # uses SITE_NAME from erpnext/.env; edit it to the new company's site name first
+./scripts/create-site.sh acme.localhost   # the new company's site name
 ```
 
-That creates the site and installs ERPNext and India Compliance. Use one site name per company, for example `acme.localhost` in development or `acme.erp.example.com` in production, and the same name in the app. One ERPNext server can host many sites; the app tells ERPNext which site a call is for by name.
+That creates the site, installs ERPNext and India Compliance, makes the service user the app signs in as, and **prints the site name, API key and API secret**. Give the key and secret to the company's admin safely (they are not saved anywhere and are not shown again). Without a name the script makes the server's default site (`SITE_NAME` in `erpnext/.env`). Use one site name per company, for example `acme.localhost` in development or `acme.erp.example.com` in production, and the same name in the app. One ERPNext server can host many sites; the app tells ERPNext which site a call is for by name.
+
+If the key is lost, `./scripts/site-key.sh acme.localhost` makes a new secret. A company already connected to that site then needs it (**Change Key**).
+
+Do **not** run ERPNext's setup wizard by hand. A new site sends everyone who signs in to that wizard, which is also why the key is made here and not in ERPNext's screens: the app runs the setup itself, with the company's details.
 
 ## 2. Save the company in the app
 
@@ -29,13 +33,11 @@ The next screen is **Connect to ERPNext**. A company that was left half-way show
 
 | Field | What to put |
 |---|---|
-| ERPNext Address | the address ERPNext is opened on, e.g. `https://erp.example.com` (local development: `http://localhost:8080`, needs `ALLOW_PRIVATE_ERPNEXT_URLS=true` on the accounting service) |
+| ERPNext Address | the address ERPNext is reached on, e.g. `https://erp.example.com`. Local development: the site's own name, `http://acme.localhost:8080` (not `http://localhost:8080`; needs `ALLOW_PRIVATE_ERPNEXT_URLS=true` on the accounting service) |
 | Site Name | filled in from step 2 |
-| API Key / API Secret | made in ERPNext: press **Open ERPNext** (opens the Administrator's user page in a new tab; sign in as **Administrator** or a System Manager), scroll to **API Access**, click **Generate Keys**, and copy the **API Secret** at once: ERPNext shows it only once |
+| API Key / API Secret | the two values printed when the site was made (section 1) |
 
 **Test Connection** checks the address, the key, the user's permission, that ERPNext 16 and India Compliance are installed, and that no other company in the app uses this site. **Save & Set Up Company** runs the same checks first; the key is not kept unless they pass.
-
-The "Open ERPNext" address (`<address>/app/user/Administrator`) is the page where ERPNext shows API Access; it has **not been checked on our ERPNext 16 site yet** (`docs/PENDING.md` item 10).
 
 ## 4. Setup runs by itself
 

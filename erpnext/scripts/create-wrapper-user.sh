@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Creates (or updates) the ERPNext user that the ERPNext Wrapper signs in as, with the roles it needs.
-# Safe to run again: existing roles are kept, missing ones are added. Never prints or stores API keys:
-# generate them afterwards in ERPNext (User -> Settings -> API Access -> Generate Keys) and put them
-# only in erpnext-wrapper/.env.
+# Safe to run again: existing roles are kept, missing ones are added. Never prints or stores API keys
+# (site-key.sh makes those).
+# Usage: ./scripts/create-wrapper-user.sh [site-name]
 # shellcheck source=erpnext/scripts/_common.sh
 source "$(dirname "$0")/_common.sh"
 
-WRAPPER_USER="${WRAPPER_USER:-erpnext-wrapper@accounting.local}"
+SITE_NAME="$(target_site "${1:-}")"
 # System Manager: settings and site-level masters. The managers below are needed by ERPNext's
 # one-time setup (run by the Wrapper on the first company) and by the masters/flows that follow.
 ROLES=("System Manager" "Accounts Manager" "Stock Manager" "Sales Manager" "Sales Master Manager" "Purchase Manager" "Purchase Master Manager" "Item Manager")
@@ -28,4 +28,3 @@ else
   echo "Updated roles of $WRAPPER_USER"
 fi
 echo "Roles: ${ROLES[*]}"
-echo "Next: generate API keys for $WRAPPER_USER in ERPNext and put them in erpnext-wrapper/.env."
