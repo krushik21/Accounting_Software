@@ -1,6 +1,7 @@
 
 | Date | Change |
 |---|---|
+| 2026-12-23 | Noted that profit and the balance sheet do not count unsold stock. Note 12, CA question 41 |
 | 2026-12-23 | GSTR-1 now comes from the accounting books (GST sales register and HSN report). B2C and interstate sales not yet compared on real entries. Notes 10, 12 |
 | 2026-12-23 | GSTR-3B now comes from the accounting books, one month at a time. Blocked credit and reverse charge not yet compared on real entries. Notes 02, 12, CA question 40 |
 | 2026-12-23 | Registers, dues, ageing and HSN summary now come from the accounting books; GSTR-1, GSTR-3B and TDS stay on our database. Note 12 |

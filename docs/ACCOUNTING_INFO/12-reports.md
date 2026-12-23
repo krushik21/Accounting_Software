@@ -9,6 +9,12 @@ The app has two sources:
 
 A document that is still waiting to sync, or failed, is in our database but **not** in the books. An entry made directly in ERPNext is in the books but not in our database. That is why two similar reports can differ.
 
+## Read profit and the balance sheet with care
+- **Unsold stock is not counted.** Every purchase is booked as a cost when the bill is entered, and stock is kept outside the books. Until closing stock is entered, profit is too low by the value of what you still hold, and the balance sheet does not show that stock.
+- **Cash or bank below zero** usually means the starting balances were never entered in the books.
+
+Confirm with your CA (questions 30 and 41).
+
 ## From our database
 Only **TDS**. It stays here until ERPNext's version is shown to give the same figures. Stock is on its own screen. The dashboard's sales figures also still come from our database.
 
