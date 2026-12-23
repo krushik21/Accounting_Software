@@ -27,6 +27,17 @@ interface RawList {
 }
 
 export const partiesApi = {
+  /** Testing only: whether the server offers demo data. */
+  demoStatus(): Promise<{ enabled: boolean }> {
+    return unwrapApiResponse(browserApiClient.get(API_ENDPOINTS.DEMO_PARTIES));
+  },
+
+  addDemoData(): Promise<{ customers: number; suppliers: number; items: number }> {
+    return unwrapApiResponse(
+      browserApiClient.post(API_ENDPOINTS.DEMO_PARTIES, undefined, { timeout: 120_000 }),
+    );
+  },
+
   async list(kind: PartyKind, params: ListPartiesParams): Promise<PaginatedParties> {
     const q = new URLSearchParams();
     if (params.page) q.set('page', String(params.page));

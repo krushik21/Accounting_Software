@@ -10,6 +10,8 @@ export const envSchema = z.object({
     .transform((v) => v === 'true'),
   PORT: z.coerce.number().int().positive().default(3001),
   DATABASE_URL: z.string().startsWith('postgresql://'),
+  // Testing only: shows the "Add Demo Data" button. Ignored when NODE_ENV is production.
+  DEMO_DATA: z.enum(['true', 'false']).default('false'),
   ACCOUNTING_ENGINE_URL: z.url(),
   ACCOUNTING_ENGINE_TIMEOUT_MS: z.coerce.number().int().positive().default(20000),
   // Company setup may run ERPNext's first-time setup (a few minutes); must exceed the Wrapper's ERPNEXT_SETUP_TIMEOUT_MS.

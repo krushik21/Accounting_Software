@@ -54,6 +54,7 @@ export const API_ENDPOINTS = {
     BY_ID: (id: string) => `/proxy/item-attributes/${id}`,
     RETRY_SYNC: (id: string) => `/proxy/item-attributes/${id}/retry-sync`,
   },
+  DEMO_PARTIES: '/proxy/demo/parties',
   SUPPLIERS: {
     BASE: '/proxy/suppliers',
     BY_ID: (id: string) => `/proxy/suppliers/${id}`,
