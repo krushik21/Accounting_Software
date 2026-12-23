@@ -33,7 +33,7 @@ const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? val
 const trimUpper = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim().toUpperCase() : value;
 
-export const CUSTOMER_TYPES = ['COMPANY', 'INDIVIDUAL', 'PARTNERSHIP', 'PROPRIETORSHIP'] as const;
+export const CUSTOMER_TYPES = ['COMPANY', 'INDIVIDUAL', 'PARTNERSHIP'] as const;
 export type CustomerTypeParam = (typeof CUSTOMER_TYPES)[number];
 
 const IFSC = /^[A-Z]{4}0[A-Z0-9]{6}$/;

@@ -1,7 +1,7 @@
 import { HttpStatus, Injectable, OnModuleInit } from '@nestjs/common';
 import type { AccountingEngineClient } from '../accounting-engine/accounting-engine.client.js';
 import { AppError, ErrorCode } from '../common/error-codes.js';
-import { GST_CATEGORY_ERP, type GstCategory } from '../common/party/party-rules.js';
+import { GST_CATEGORY_ERP, PARTY_TYPE_ERP, type GstCategory } from '../common/party/party-rules.js';
 import type { Prisma, SyncJob } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { SyncRegistry } from '../sync/sync.registry.js';
@@ -12,13 +12,6 @@ export const CUSTOMER_BANK_ENTITY = 'CUSTOMER_BANK_ACCOUNT';
 export const CUSTOMER_UPSERT = 'UPSERT';
 
 type Tx = Prisma.TransactionClient;
-
-const CUSTOMER_TYPE_ERP: Record<string, string> = {
-  COMPANY: 'Company',
-  INDIVIDUAL: 'Individual',
-  PARTNERSHIP: 'Partnership',
-  PROPRIETORSHIP: 'Proprietorship',
-};
 
 function ctxOf(job: SyncJob) {
   return {
@@ -75,7 +68,7 @@ export class CustomerSyncHandler implements SyncHandler, OnModuleInit {
     }>('PUT', `/customers/${c.id}`, ctxOf(job), {
       erpName: c.erpName,
       name: c.name,
-      customerType: CUSTOMER_TYPE_ERP[c.customerType],
+      customerType: PARTY_TYPE_ERP[c.customerType],
       customerGroup: c.customerGroup.erpName,
       territory: c.territory.erpName,
       gstCategory: GST_CATEGORY_ERP[c.gstCategory as GstCategory],

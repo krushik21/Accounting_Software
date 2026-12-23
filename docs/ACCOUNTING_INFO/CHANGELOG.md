@@ -1,6 +1,7 @@
 
 | Date | Change |
 |---|---|
+| 2026-12-23 | Choices now match ERPNext: party types are Company, Individual, Partnership (no Proprietorship); GST rates 0.25%, 3% and 40% removed until ERPNext has templates; notes 01 and 08, CA questions 7, 34, 35 |
 | 2026-12-23 | Testing-only button adds demo items with HSN 540752, 540761, 520852, 500720, 54023300 at 5% GST. The rate is from general knowledge, not a checked notification (CA question 33). Never available in production |
 | 2026-12-22 | New note 11-opening-balances.md: what opening balances are, what the app does today (nothing; books start fresh) and the options for clients who move over from other software (not decided). CA questions 28 to 31 added. No tax rule changed |
 | 2026-12-22 | Debit / credit notes can tick "goods went back / came back": the same step fixes the money and moves stock (counted with returns, so goods are never taken out twice). Return form says when only a note is needed. No tax rule changed |

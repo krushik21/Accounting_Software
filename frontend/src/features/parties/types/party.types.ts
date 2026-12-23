@@ -1,6 +1,6 @@
 export type PartyKind = 'customer' | 'supplier';
 
-export type PartyType = 'COMPANY' | 'INDIVIDUAL' | 'PARTNERSHIP' | 'PROPRIETORSHIP';
+export type PartyType = 'COMPANY' | 'INDIVIDUAL' | 'PARTNERSHIP';
 
 export type GstCategory =
   | 'REGISTERED_REGULAR'

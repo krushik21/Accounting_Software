@@ -3136,7 +3136,7 @@ export interface components {
        * @example 5
        * @enum {number}
        */
-      gstRate: 0 | 0.25 | 3 | 5 | 12 | 18 | 28 | 40;
+      gstRate: 0 | 5 | 12 | 18 | 28;
       /**
        * @example TAXABLE
        * @enum {string}
@@ -3346,7 +3346,7 @@ export interface components {
        * @example COMPANY
        * @enum {string}
        */
-      supplierType: 'COMPANY' | 'INDIVIDUAL' | 'PARTNERSHIP' | 'PROPRIETORSHIP';
+      supplierType: 'COMPANY' | 'INDIVIDUAL' | 'PARTNERSHIP';
       /** @description Supplier group (SUPPLIER_GROUP list entry) */
       supplierGroupId: string;
       /**
@@ -3408,7 +3408,7 @@ export interface components {
        * @description Locked once used
        * @enum {string}
        */
-      supplierType?: 'COMPANY' | 'INDIVIDUAL' | 'PARTNERSHIP' | 'PROPRIETORSHIP';
+      supplierType?: 'COMPANY' | 'INDIVIDUAL' | 'PARTNERSHIP';
       supplierGroupId?: string;
       /**
        * @description Locked once used
@@ -3502,7 +3502,7 @@ export interface components {
        * @example COMPANY
        * @enum {string}
        */
-      customerType: 'COMPANY' | 'INDIVIDUAL' | 'PARTNERSHIP' | 'PROPRIETORSHIP';
+      customerType: 'COMPANY' | 'INDIVIDUAL' | 'PARTNERSHIP';
       /** @description Customer group (CUSTOMER_GROUP list entry; defaults to company setting) */
       customerGroupId?: string;
       /** @description Territory (TERRITORY list entry; defaults to company setting) */
@@ -3566,7 +3566,7 @@ export interface components {
     UpdateCustomerDto: {
       name?: string;
       /** @enum {string} */
-      customerType?: 'COMPANY' | 'INDIVIDUAL' | 'PARTNERSHIP' | 'PROPRIETORSHIP';
+      customerType?: 'COMPANY' | 'INDIVIDUAL' | 'PARTNERSHIP';
       customerGroupId?: string;
       territoryId?: string;
       /** @enum {string} */

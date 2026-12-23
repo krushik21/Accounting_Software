@@ -154,7 +154,7 @@ Company setup (COM), item groups and units (REQ-MST-005), sync outbox (ADR-007),
 2. Changing a main item's name renames its variants ("Cotton Shirt FS - Red - M"); group, unit, HSN, description, buy/sell, lots and extra units on a main item are copied to all its variants and each is re-sent.
 3. Up to 500 variants per call; combinations that already exist are skipped and listed.
 4. Price bands include both ends, so the higher band starts just above the lower one (0–2,500 at 5%, 2,500.01 and above at 18%).
-5. In accounting, each rate row uses the company's India Compliance item tax template with the same GST rate and treatment. If the company has no such template (e.g. 40%), the item sync FAILS with that message and the admin retries after creating it.
+5. In accounting, each rate row uses the company's India Compliance item tax template with the same GST rate and treatment. Only rates that have a template can be chosen (0, 5, 18, and 12/28 for old dates; owner, 2026-12-23). If the company has no such template, the item sync FAILS with that message and the admin retries after creating it.
 6. A variant (or an item using an option) waits until its main item and options are in accounting; meanwhile it shows RETRY_REQUIRED with "Waiting for … to reach accounting" and is retried automatically.
 7. Editing an HSN description re-sends its items (the description is stored on the ERPNext GST HSN Code only when the code is missing there).
 8. Allowed GST rates on a row: 0, 5, 18, 40 (as in §8). Old 12% / 28% templates in ERPNext are left unused.

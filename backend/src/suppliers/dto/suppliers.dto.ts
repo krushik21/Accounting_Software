@@ -29,7 +29,7 @@ const trimUpper = ({ value }: { value: unknown }) =>
 const trimLower = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim().toLowerCase() : value;
 
-export const SUPPLIER_TYPES = ['COMPANY', 'INDIVIDUAL', 'PARTNERSHIP', 'PROPRIETORSHIP'] as const;
+export const SUPPLIER_TYPES = ['COMPANY', 'INDIVIDUAL', 'PARTNERSHIP'] as const;
 export type SupplierTypeParam = (typeof SUPPLIER_TYPES)[number];
 
 export const MSME_TYPES = ['NONE', 'MICRO', 'SMALL', 'MEDIUM'] as const;

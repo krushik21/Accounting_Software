@@ -103,12 +103,11 @@ describe('dates, money, masking', () => {
 });
 
 describe('GST 2.0 rates', () => {
-  it('12% and 28% only before 22 Sep 2025; 40% only from it', () => {
+  it('12% and 28% only before 22 Sep 2025; only rates accounting has', () => {
     expect(gstRateProblem(12, '2025-09-22')).toMatch(/withdrawn/);
     expect(gstRateProblem(12, '2025-09-21')).toBeNull();
-    expect(gstRateProblem(40, '2025-09-21')).toMatch(/only from/);
-    expect(gstRatesFor('2026-01-01')).toEqual([0, 0.25, 3, 5, 18, 40]);
-    expect(gstRatesFor('2025-04-01')).toEqual([0, 0.25, 3, 5, 12, 18, 28]);
+    expect(gstRatesFor('2026-01-01')).toEqual([0, 5, 18]);
+    expect(gstRatesFor('2025-04-01')).toEqual([0, 5, 12, 18, 28]);
   });
   it('treatment vs rate', () => {
     expect(gstTreatmentProblem('TAXABLE', 0)).not.toBeNull();
