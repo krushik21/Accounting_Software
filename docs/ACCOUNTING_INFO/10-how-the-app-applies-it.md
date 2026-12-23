@@ -21,4 +21,15 @@
 | GSTR-1, GSTR-3B and HSN reports | `backend/src/reports/reports.service.ts` → `gstr1`, `gstr3b`, `hsnSummary`; screen `frontend/src/features/reports` |
 
 ## Known gaps (not built)
-E-invoice and e-way bill; lower-deduction certificate rate applied automatically (the certificate is stored and shown as a note); TCS calculation and booking; MSME-only ageing report (the general ageing report exists); TDS deposit tracking (the TDS report shows what is due, not what was paid); imports from overseas suppliers; TDS base excluding GST check; invoice quantity matching against PO / receipt; cancel and amend of submitted documents (ADR-010).
+Checked against the code on 2026-12-23.
+
+- E-invoice and e-way bill.
+- Lower-deduction certificate rate is not applied automatically (the certificate is stored and shown as a warning).
+- TCS is not calculated or booked (the app warns you).
+- No MSME-only ageing report (the general ageing report exists, and a 45-day warning).
+- TDS deposits are not tracked: the TDS report shows what is due, not what was paid.
+- Imports from overseas suppliers (such bills are refused).
+- Not verified: that TDS is worked out on the value without GST (ERPNext calculates it).
+- A submitted document cannot be amended: cancel it and make a new one (ADR-010).
+
+Built since this list was first written: bill quantity matching against order / receipt, and cancelling submitted documents.

@@ -77,6 +77,7 @@ describe.skipIf(!DB)('Suppliers (e2e, real database)', () => {
       if (path.startsWith('/masters/payment-terms/')) return { erpName: body.name };
       if (path === '/tds-sections') {
         return {
+          payableAccount: 'TDS Payable - SKT',
           sections: [
             {
               name: '194C - Individual/HUF',
@@ -222,6 +223,17 @@ describe.skipIf(!DB)('Suppliers (e2e, real database)', () => {
     expect(list.body.data.tdsPayableLedger).toBe('TDS Payable - SKT');
     expect(list.body.data.sections).toHaveLength(2);
     expect(list.body.data.sections[0].rates).toHaveLength(1);
+  });
+
+  it('loads TDS sections and the TDS Payable ledger by itself on first use', async () => {
+    const list = await get('/api/tds-sections').expect(200);
+    expect(list.body.data.tdsPayableLedger).toBe('TDS Payable - SKT');
+    expect(list.body.data.sections.length).toBeGreaterThanOrEqual(2);
+    // A ledger the company chose is not replaced.
+    await put('/api/tds-sections/ledger', { tdsPayableLedger: 'My TDS - SKT' }).expect(200);
+    expect((await get('/api/tds-sections').expect(200)).body.data.tdsPayableLedger).toBe(
+      'My TDS - SKT',
+    );
   });
 
   it('stores a lower-deduction certificate (s.197) and rejects incomplete or section-less ones', async () => {

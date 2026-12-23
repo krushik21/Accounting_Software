@@ -35,50 +35,41 @@ export class TdsSectionsService {
       { correlationId: ctx.correlationId ?? 'tds-import', tenantId: company.id },
     );
 
-    const existing = new Set(
-      (
-        await this.prisma.masterListEntry.findMany({
-          where: { companyId: company.id, listType: 'TDS_CATEGORY' },
-          select: { name: true },
-        })
-      ).map((r) => r.name),
-    );
-    const missing = sections.filter((s) => !existing.has(s.name));
-    if (missing.length) {
-      await this.prisma.masterListEntry.createMany({
-        data: missing.map((s) => ({
-          companyId: company.id,
-          listType: 'TDS_CATEGORY' as const,
-          name: s.name,
-          origin: 'ERPNEXT_DEFAULT' as const,
-          isActive: true,
-          erpName: s.name,
-          syncStatus: 'SUCCESS' as const,
-        })),
-        skipDuplicates: true,
-      });
-    }
+    const imported = await this.addMissing(company.id, sections);
     this.logger.log(
-      `TDS_SECTIONS_IMPORTED total=${sections.length} imported=${missing.length} correlationId=${ctx.correlationId ?? '-'}`,
+      `TDS_SECTIONS_IMPORTED total=${sections.length} imported=${imported} correlationId=${ctx.correlationId ?? '-'}`,
     );
-    return { total: sections.length, imported: missing.length };
+    return { total: sections.length, imported };
   }
 
+  /**
+   * Also loads what the company is missing (sections, the TDS Payable ledger), so that nobody has to
+   * press an import button before the first bill with TDS. A ledger already chosen is kept.
+   */
   async listSections(ctx: RequestContext) {
     const company = await this.readyCompany();
-    const [entries, settings, live] = await Promise.all([
-      this.prisma.masterListEntry.findMany({
-        where: { companyId: company.id, listType: 'TDS_CATEGORY' },
-        orderBy: [{ isActive: 'desc' }, { name: 'asc' }],
-      }),
-      this.prisma.companySettings.findUnique({ where: { companyId: company.id } }),
-      this.engine
-        .request<{ sections: WrapperTdsSection[] }>('GET', '/tds-sections', {
-          correlationId: ctx.correlationId ?? 'tds-list',
-          tenantId: company.id,
-        })
-        .catch(() => ({ sections: [] as WrapperTdsSection[] })),
-    ]);
+    const live = await this.engine
+      .request<{ sections: WrapperTdsSection[]; payableAccount?: string | null }>(
+        'GET',
+        '/tds-sections',
+        { correlationId: ctx.correlationId ?? 'tds-list', tenantId: company.id },
+      )
+      .catch(() => ({ sections: [] as WrapperTdsSection[], payableAccount: null }));
+    await this.addMissing(company.id, live.sections);
+    let settings = await this.prisma.companySettings.findUnique({
+      where: { companyId: company.id },
+    });
+    if (!settings?.tdsPayableLedger && live.payableAccount) {
+      settings = await this.prisma.companySettings.upsert({
+        where: { companyId: company.id },
+        create: { companyId: company.id, tdsPayableLedger: live.payableAccount },
+        update: { tdsPayableLedger: live.payableAccount },
+      });
+    }
+    const entries = await this.prisma.masterListEntry.findMany({
+      where: { companyId: company.id, listType: 'TDS_CATEGORY' },
+      orderBy: [{ isActive: 'desc' }, { name: 'asc' }],
+    });
     const rateMap = new Map(live.sections.map((s) => [s.name, s.rates]));
     return {
       tdsPayableLedger: settings?.tdsPayableLedger ?? null,
@@ -107,6 +98,23 @@ export class TdsSectionsService {
       `TDS_LEDGER_SET ledger=${dto.tdsPayableLedger} actor=${actorId} correlationId=${ctx.correlationId ?? '-'}`,
     );
     return { tdsPayableLedger: row.tdsPayableLedger };
+  }
+
+  private async addMissing(companyId: string, sections: WrapperTdsSection[]): Promise<number> {
+    if (!sections.length) return 0;
+    const { count } = await this.prisma.masterListEntry.createMany({
+      data: sections.map((s) => ({
+        companyId,
+        listType: 'TDS_CATEGORY' as const,
+        name: s.name,
+        origin: 'ERPNEXT_DEFAULT' as const,
+        isActive: true,
+        erpName: s.name,
+        syncStatus: 'SUCCESS' as const,
+      })),
+      skipDuplicates: true,
+    });
+    return count;
   }
 
   private async readyCompany() {

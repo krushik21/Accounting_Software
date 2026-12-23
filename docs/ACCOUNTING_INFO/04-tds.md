@@ -36,6 +36,8 @@ Most trading purchases of goods do **not** need TDS unless 194Q applies. Job wor
 - On a purchase bill, TDS defaults **on** when the supplier has a section; the user may switch it off, which creates a warning. A supplier without PAN also creates a warning.
 - The TDS amount reduces what is payable to the supplier and is a liability to the government until deposited.
 
+**Where the section list comes from:** the app copies the sections from ERPNext the first time TDS is used in a company, and picks that company's **TDS Payable** account (the account that holds tax you deducted and still owe the government). You can change the account; a chosen one is never replaced.
+
 ## Confirm with your CA
 - Which section applies to each supplier type you use (job work, transport, commission).
 - Whether 194Q applies to your company (turnover over ₹10 crore) and the exact rate and limits for this year.

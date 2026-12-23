@@ -1,6 +1,8 @@
 
 | Date | Change |
 |---|---|
+| 2026-12-23 | Known gaps list brought up to date with the code (note 10) |
+| 2026-12-23 | TDS sections and the TDS Payable account now load from ERPNext by themselves the first time TDS is used; TDS note |
 | 2026-12-23 | Choices now match ERPNext: party types are Company, Individual, Partnership (no Proprietorship); GST rates 0.25%, 3% and 40% removed until ERPNext has templates; notes 01 and 08, CA questions 7, 34, 35 |
 | 2026-12-23 | Testing-only button adds demo items with HSN 540752, 540761, 520852, 500720, 54023300 at 5% GST. The rate is from general knowledge, not a checked notification (CA question 33). Never available in production |
 | 2026-12-22 | New note 11-opening-balances.md: what opening balances are, what the app does today (nothing; books start fresh) and the options for clients who move over from other software (not decided). CA questions 28 to 31 added. No tax rule changed |

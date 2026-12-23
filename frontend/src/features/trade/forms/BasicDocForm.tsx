@@ -680,6 +680,12 @@ export function BasicDocForm({
                         </option>
                       ))}
                     </Select>
+                    {!lk.tdsLoading && !lk.tdsSections.length ? (
+                      <p className="text-xs text-amber-700">
+                        No TDS sections could be loaded from accounting. Close this form and open it again in
+                        a minute, or untick Deduct TDS.
+                      </p>
+                    ) : null}
                   </FormField>
                 ) : null}
               </div>
