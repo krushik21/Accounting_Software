@@ -194,7 +194,9 @@ export function CompanyBankAccountsSection({ canEdit }: CompanyBankAccountsSecti
                     <p className="text-xs text-slate-500">Ledger: {account.erpLedger}</p>
                   ) : null}
                   {account.syncStatus === 'FAILED' && account.syncError ? (
-                    <p className="text-xs text-red-600">Sync problem: {plainSyncError(account.syncError)}</p>
+                    <p className="text-xs text-red-600">
+                      Sync problem: {plainSyncError(account.syncError)}
+                    </p>
                   ) : null}
                 </div>
 

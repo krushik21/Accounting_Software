@@ -1,6 +1,6 @@
 # Plan: every company has its own ERPNext site (fully separate companies)
 
-Status: **BUILT with the manual-site flow; the flow below (section 8) is a PENDING DECISION.** Written 2026-12-22 after the owner decided: "we have to create a new company fully separate, not share".
+Status: **BUILT, including the save-first, connect-after flow of section 8.1 (2026-12-22, with the manual-site Option A). Who makes the site (Option A or B) is still a PENDING DECISION.** Written 2026-12-22 after the owner decided: "we have to create a new company fully separate, not share".
 Resolves the pending ADR-004 (tenant mapping) and part of ADR-015 (who provisions a business). To be built in **one pull request**.
 
 ## 1. Why
@@ -91,7 +91,7 @@ Automatic site creation (we run `bench new-site` ourselves) is **not** in this P
 - Handling secrets: must follow section 3.1 exactly (encrypted, wrapper only, never logged).
 - Per-site cost: each site adds its own database and takes minutes for first-time setup.
 
-## 8. PENDING DECISION (recorded 2026-12-22, owner has not decided yet): how the site and its key come to exist
+## 8. How the site and its key come to exist (flow confirmed 2026-12-22 in section 8.1; who makes the site is still open)
 
 **Fact (web search, not tested on our server):** self-hosted ERPNext has no web call that creates a site. A site is made by a server command (`bench new-site`). The setup wizard *is* a web call and the wrapper already runs it, but only on an existing site with a key. So the chain is: site (server command) → key → wizard (web call) → company.
 
@@ -104,3 +104,24 @@ Automatic site creation (we run `bench new-site` ourselves) is **not** in this P
 - **Option B, automatic:** a small provisioning helper on the ERPNext server (the only thing allowed to run `bench new-site`, install ERPNext + India Compliance and generate the key; holds the database root password; reachable only by the wrapper with its signed service token) returns the key to the wrapper, which stores it encrypted and runs the wizard. The admin fills one form and sees a progress screen; no key page. Keep an "I already have a site" paste path. Needs a production hosting design; in development it would drive the Docker setup. A site takes a minute or two to create, first-time setup a few more.
 
 **Not decided:** A or B; whether the connection moves out of the create form into a second page (flow above); where the helper runs in production; who runs backups and upgrades per site.
+
+### 8.1 Flow the owner confirmed in discussion (2026-12-22): save first, connect after
+
+1. **Create company** (admin): the company details and the ERPNext site name. The company is saved at once as "Waiting for ERPNext connection"; nothing is sent to ERPNext yet.
+2. **The ERPNext site is made** by operations with the existing script (Option A, built first), using that site name. Later a helper (Option B) can do this step and could also make the key; the paste path
+   would then stay only for clients who bring their own ERPNext.
+3. **Connection page** (admin): the ERPNext address, an "Open ERPNext" button (opens the site; to check whether it can open the page with Generate Keys directly), fields for the key and secret, and Test
+   connection. The company picker shows "Finish setup" until this is done.
+4. **Setup runs by itself** once the key is saved: key stored encrypted in the wrapper, ERPNext first-time setup, the company with the India chart of accounts, the April–March year, the address with
+   GSTIN and the TDS Receivable ledger. A progress screen ends on the dashboard.
+5. **Finish business setup** (admin, `docs/PENDING.md` item 14): bank account, default payment terms, default customer group. The rest of Default Masters (import defaults, payment modes, readiness) runs by
+   itself so the Accounting Readiness card is green on arrival.
+
+**Built before this change:** the key stored encrypted, Test connection, Change Key, the background ERPNext company setup. **Changed by this flow:** the company can be saved before the connection exists (until now
+nothing was saved unless the test passed), the waiting state, the connection page, "Finish setup" in the picker, the progress screen, the business-setup step.
+
+**Built 2026-12-22 (branch `feat/company-setup-flow`):** the company is saved with its site name and waits (`awaitingConnection` is worked out from "no address, but a site name", so no database change); the connection page with "Open ERPNext", Test connection and Save & Set Up Company; the first key saved queues the one `COMPANY_SETUP` job; the company list says Finish setup / View progress / Fix setup; the progress screen with plain reasons, Retry Setup and Change Key; the optional business-setup step with Skip for now (step 5 is optional, not automatic: the owner said it can be skipped and done later under Default Masters); a Settings panel on the sidebar card with Change company, Log out and Delete company. Delete refuses any company that has saved records (found in every table with a company column, so a table added later is covered), asks for the name to be typed, and makes the accounting service forget the saved key; the ERPNext site is never touched.
+
+**Not yet seen:** any of this in a browser on a real second site; whether `<address>/app/user/Administrator` is the page that shows API Access on our ERPNext 16 (the "Open ERPNext" button opens it).
+
+**Still undecided:** who makes the site (Option A by hand, or B a helper); where the helper would run in production; who runs backups and upgrades per site (`docs/PENDING.md` item 5); whether Delete company should ever remove a company that has records (`docs/ACCOUNTING_INFO/CA_QUESTIONS.md` row 32).

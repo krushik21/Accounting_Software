@@ -94,7 +94,7 @@ export function DashboardOverview() {
   const gst = useQuery({
     queryKey: ['dash', 'gst', monthStart],
     queryFn: () =>
-      reportsApi.get<Gstr3b>('gstr-3b', { fromDate: monthStart.from, toDate: monthStart.to }),
+      reportsApi.get<Gstr3b>('gst/gstr-3b', { fromDate: monthStart.from, toDate: monthStart.to }),
   });
 
   const chart = useMemo(() => {

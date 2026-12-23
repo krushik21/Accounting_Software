@@ -1,6 +1,12 @@
 # Creating a company's ERPNext site and key
 
-Every company in the app has **its own ERPNext site** (decision ADR-004, 2026-12-22). Before an admin can create a company in the app, someone must make the site and a key for it. The app does not create sites itself (that may come later).
+Every company in the app has **its own ERPNext site** (decision ADR-004, 2026-12-22). The app does not create the site itself yet (see `PLAN_COMPANY_OWN_ERPNEXT_SITE.md` section 8, Option B), so someone makes the site and a key for it, in this order of events:
+
+1. The admin **saves the company** in the app with its site name (section 2). The company waits as "Waiting for ERPNext connection".
+2. Someone **makes the site** with that exact name (section 1).
+3. The admin **connects the company**: opens ERPNext, makes the key and pastes it in the app (section 3). Setup in ERPNext then runs by itself (section 4).
+
+The site can be made before or after the company is saved; the company only needs it when it is connected.
 
 ## 1. Make the site (whoever looks after the ERPNext server)
 
@@ -11,26 +17,37 @@ cd erpnext
 ./scripts/create-site.sh        # uses SITE_NAME from erpnext/.env; edit it to the new company's site name first
 ```
 
-That creates the site and installs ERPNext and India Compliance. Use one site name per company, for example `acme.localhost` in development or `acme.erp.example.com` in production. One ERPNext server can host many sites; the app tells ERPNext which site a call is for by name.
+That creates the site and installs ERPNext and India Compliance. Use one site name per company, for example `acme.localhost` in development or `acme.erp.example.com` in production, and the same name in the app. One ERPNext server can host many sites; the app tells ERPNext which site a call is for by name.
 
-## 2. Make the key (in ERPNext)
+## 2. Save the company in the app
 
-1. Open the new site in a browser and sign in as **Administrator** (or a user with the System Manager role).
-2. Click your picture at the top right, then **My Settings**.
-3. Scroll to **API Access** and click **Generate Keys**.
-4. Copy the **API Secret** at once: ERPNext shows it only once. The **API Key** stays on the page.
+**Company list → Add company** (the list is shown after signing in, and from **Settings → Change company** in the sidebar). Fill in the company details and the **ERPNext Site**, then **Save Company & Continue**. Nothing is sent to ERPNext yet. The site name must be used by no other company (any letter case); the app says which company has it.
 
-## 3. Create the company in the app
+## 3. Connect the company (admin)
 
-**Companies → New company.** Fill in the company details, then **Accounting Connection**:
+The next screen is **Connect to ERPNext**. A company that was left half-way shows **Finish setup** on the company list and returns here.
 
 | Field | What to put |
 |---|---|
 | ERPNext Address | the address ERPNext is opened on, e.g. `https://erp.example.com` (local development: `http://localhost:8080`, needs `ALLOW_PRIVATE_ERPNEXT_URLS=true` on the accounting service) |
-| Site Name | the site's name, e.g. `acme.localhost` |
-| API Key / API Secret | from step 2 |
+| Site Name | filled in from step 2 |
+| API Key / API Secret | made in ERPNext: press **Open ERPNext** (opens the Administrator's user page in a new tab; sign in as **Administrator** or a System Manager), scroll to **API Access**, click **Generate Keys**, and copy the **API Secret** at once: ERPNext shows it only once |
 
-**Test Connection** checks the address, the key, the user's permission, that ERPNext 16 and India Compliance are installed, and that no other company in the app uses this site. Creating the company runs the same test first; nothing is saved if a check fails.
+**Test Connection** checks the address, the key, the user's permission, that ERPNext 16 and India Compliance are installed, and that no other company in the app uses this site. **Save & Set Up Company** runs the same checks first; the key is not kept unless they pass.
+
+The "Open ERPNext" address (`<address>/app/user/Administrator`) is the page where ERPNext shows API Access; it has **not been checked on our ERPNext 16 site yet** (`docs/PENDING.md` item 10).
+
+## 4. Setup runs by itself
+
+Once the key is saved the app sets up the company in ERPNext: the first-time wizard, the company, the India chart of accounts, the April-March year, the address with the GSTIN and the TDS Receivable ledger. A progress screen says what is being made; a short ERPNext outage shows "trying again by itself", and a real refusal shows a plain reason with **Retry Setup** and **Change Key**.
+
+## 5. Finish business setup (optional)
+
+When the books are ready, an optional step offers a **bank account**, **payment terms** (Net 30 filled in) and the **default customer group and territory**. Every part can stay empty, and **Skip for now** goes straight to the dashboard; the same things are on **Company** and **Default Masters**. Opening the step copies ERPNext's standard groups, territories and units into the app. Saving puts the bank account first, then the payment terms, waits until ERPNext has the bank account, and only then saves the sales defaults, so the payment modes can be linked to that bank. A brand-new company starts with the GST accounts, the default ledgers and "stock kept out of accounting" green and the bank account, payment modes, payment terms and sales defaults missing (read from the code, not yet seen on a new site).
+
+## Deleting a company
+
+**Settings (company card at the bottom of the sidebar) → Delete company.** The company name must be typed again. The app refuses while **anything is saved in the company** (items, parties, documents, stock; the refusal lists what is there), so books are never thrown away by a slip. A company with nothing saved is removed with its settings and queued jobs, and the accounting service forgets its saved key. **Its ERPNext site is not touched**: whoever looks after ERPNext removes the site if it is not needed. The retention rules behind this are `docs/ACCOUNTING_INFO/CA_QUESTIONS.md` row 32.
 
 ## Where the key lives
 

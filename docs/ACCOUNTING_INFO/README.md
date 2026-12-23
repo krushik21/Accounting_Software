@@ -18,6 +18,7 @@ This folder explains the accounting and tax ideas behind the software, in plain 
 | [08-documents-and-books.md](08-documents-and-books.md) | PO, receipt, invoice, credit / debit note, payment; debit and credit basics; what goes to ERPNext |
 | [09-glossary.md](09-glossary.md) | Short meanings: GSTIN, PAN, TAN, HSN, SAC, GSTR-1, 3B, 2B, e-invoice, e-way bill... |
 | [10-how-the-app-applies-it.md](10-how-the-app-applies-it.md) | Which code decides what (file pointers) |
+| [11-opening-balances.md](11-opening-balances.md) | Opening balances for a client moving over from other software: what they are, what the app does today (nothing), options |
 | [CHANGELOG.md](CHANGELOG.md) | What changed in these notes and when |
 
 ## The rule (for every developer and for Claude)

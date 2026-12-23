@@ -1,8 +1,11 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useRouter } from 'next/navigation';
+import { APP_ROUTES } from '@/constants/routes';
 import { companyApi } from '../services/company-api';
 import type {
+  Company,
   CreateBankAccountInput,
   ErpConnectionInput,
   CreateCompanyInput,
@@ -21,9 +24,16 @@ export function useCurrentCompany(enabled = true) {
     enabled,
     refetchInterval: (query) => {
       const company = query.state.data;
-      return company && company.syncStatus === 'PENDING' ? 3000 : false;
+      return company && isSettingUp(company) ? 3000 : false;
     },
   });
+}
+
+/** Being set up in accounting right now (not waiting for its connection, not finished, not stuck). */
+export function isSettingUp(
+  c: Pick<Company, 'awaitingConnection' | 'accountingReady' | 'syncStatus'>,
+) {
+  return !c.awaitingConnection && !c.accountingReady && c.syncStatus !== 'FAILED';
 }
 
 /** Every company, for the picker shown after sign-in. */
@@ -31,8 +41,7 @@ export function useCompanies() {
   return useQuery({
     queryKey: COMPANIES_QUERY_KEY,
     queryFn: () => companyApi.list(),
-    refetchInterval: (query) =>
-      query.state.data?.some((c) => c.syncStatus === 'PENDING') ? 3000 : false,
+    refetchInterval: (query) => (query.state.data?.some(isSettingUp) ? 3000 : false),
   });
 }
 
@@ -48,9 +57,29 @@ export function useCreateCompany() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (input: CreateCompanyInput) => companyApi.create(input),
-    meta: { successMessage: 'Company created. It is being set up in accounting.' },
+    meta: { successMessage: 'Company saved. Next, connect it to its ERPNext site.' },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: COMPANIES_QUERY_KEY });
+    },
+  });
+}
+
+/** Deletes the company being worked in, then goes back to the company list. */
+export function useDeleteCompany() {
+  const router = useRouter();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (confirmName: string) => {
+      const result = await companyApi.deleteCurrent(confirmName);
+      // The company is gone: this browser must not keep asking for it.
+      await companyApi.forgetSelected().catch(() => undefined);
+      return result;
+    },
+    meta: { successMessage: 'Company deleted.' },
+    onSuccess: () => {
+      queryClient.clear();
+      router.replace(APP_ROUTES.COMPANIES);
+      router.refresh();
     },
   });
 }
@@ -62,10 +91,23 @@ export function useTestConnection() {
   });
 }
 
+/** The first connection of a saved company: its setup in accounting starts when this succeeds. */
+export function useConnectCompany() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: ErpConnectionInput) => companyApi.saveConnection(input),
+    meta: { successMessage: 'Connected. Setting up the company in ERPNext now.' },
+    onSuccess: (company) => {
+      queryClient.setQueryData(COMPANY_QUERY_KEY, company);
+      void queryClient.invalidateQueries({ queryKey: COMPANIES_QUERY_KEY });
+    },
+  });
+}
+
 export function useReplaceConnection() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (input: ErpConnectionInput) => companyApi.replaceConnection(input),
+    mutationFn: (input: ErpConnectionInput) => companyApi.saveConnection(input),
     meta: { successMessage: 'Key changed. Anything that was waiting is being sent again.' },
     onSuccess: (company) => {
       queryClient.setQueryData(COMPANY_QUERY_KEY, company);

@@ -108,10 +108,11 @@ export function useRetrySettingsSync() {
   });
 }
 
-export function useMasterList(type: MasterListType) {
+export function useMasterList(type: MasterListType, enabled = true) {
   return useQuery({
     queryKey: MASTERS_KEYS.list(type),
     queryFn: () => mastersApi.listEntries(type),
+    enabled,
     refetchInterval: (q) =>
       q.state.data?.some((item) => item.syncStatus === 'PENDING') ? 3000 : false,
   });
