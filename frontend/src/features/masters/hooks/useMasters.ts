@@ -151,6 +151,17 @@ export function useUpdateMasterListEntry(type: MasterListType) {
   });
 }
 
+export function useDeleteMasterListEntry(type: MasterListType) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => mastersApi.deleteEntry(type, id),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: MASTERS_KEYS.list(type) });
+      void qc.invalidateQueries({ queryKey: MASTERS_KEYS.readiness });
+    },
+  });
+}
+
 export function useRetryMasterListEntrySync(type: MasterListType) {
   const qc = useQueryClient();
   return useMutation({

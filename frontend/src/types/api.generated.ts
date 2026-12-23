@@ -501,10 +501,11 @@ export interface paths {
     get?: never;
     put?: never;
     post?: never;
-    delete?: never;
+    /** Delete an entry that failed to reach accounting */
+    delete: operations['MastersController_deleteEntry'];
     options?: never;
     head?: never;
-    /** Disable or enable an entry; units: whole numbers only. The name cannot change. */
+    /** Disable or enable an entry; units: whole numbers only. Rename only if it failed to sync. */
     patch: operations['MastersController_updateEntry'];
     trace?: never;
   };
@@ -3066,6 +3067,8 @@ export interface components {
       wholeNumberOnly?: boolean;
     };
     UpdateListEntryDto: {
+      /** @description Only for an entry that failed to reach accounting */
+      name?: string;
       /** @description Units only */
       wholeNumberOnly?: boolean;
       /** @description false disables it (not allowed while it is a sales default) */
@@ -5988,6 +5991,69 @@ export interface operations {
        *
        *     The name exists already in this list
        */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+    };
+  };
+  MastersController_deleteEntry: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Deleted */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @example true */
+            success?: boolean;
+            data?: unknown;
+            meta?: components['schemas']['MetaDoc'];
+          };
+        };
+      };
+      /** @description The request body or a parameter is not valid */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Not logged in, or the access token has expired or was revoked */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description List entry not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Only an entry that failed to reach accounting can be deleted */
       409: {
         headers: {
           [name: string]: unknown;

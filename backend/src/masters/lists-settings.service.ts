@@ -97,6 +97,7 @@ export class ListsSettingsService {
       throw invalid('wholeNumberOnly', 'only units have this setting');
     const local = LOCAL_ONLY.includes(type);
     const row = await this.write(async (tx) => {
+      await this.refuseCustomerName(tx, type, dto.name);
       const created = await tx.masterListEntry.create({
         data: {
           companyId: company.id,
@@ -132,17 +133,42 @@ export class ListsSettingsService {
         });
         if (used) throw conflict('This entry is a sales default: choose another default first');
       }
+      if (dto.name !== undefined && dto.name !== current.name) {
+        // Accounting knows a synced entry by its name, so only one it never took can be renamed.
+        if (current.erpName !== null || current.syncStatus !== 'FAILED')
+          throw conflict('Only an entry that failed to reach accounting can be renamed');
+        await this.refuseCustomerName(tx, type, dto.name);
+      }
       const updated = await tx.masterListEntry.update({
         where: { id: current.id },
         data: {
+          ...(dto.name !== undefined ? { name: dto.name } : {}),
           ...(dto.wholeNumberOnly !== undefined ? { wholeNumberOnly: dto.wholeNumberOnly } : {}),
           ...(dto.isActive !== undefined ? { isActive: dto.isActive } : {}),
         },
       });
       return LOCAL_ONLY.includes(type) ? updated : this.enqueueEntry(tx, updated, actorId, ctx);
-    });
+    }, `"${dto.name}" already exists in this list`);
     this.worker.nudge();
     return row;
+  }
+
+  /** Removes an entry that accounting refused. One that reached accounting is disabled instead. */
+  async remove(type: ListTypeParam, id: string): Promise<{ id: string }> {
+    try {
+      await this.prisma.$transaction(async (tx) => {
+        const entry = await this.requireEntry(tx, type, id);
+        if (entry.erpName !== null || entry.syncStatus !== 'FAILED')
+          throw conflict('Only an entry that failed to reach accounting can be deleted');
+        await tx.syncJob.deleteMany({ where: { entityType: LIST_ENTRY_ENTITY, entityId: id } });
+        await tx.masterListEntry.delete({ where: { id } });
+      });
+    } catch (e) {
+      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2003')
+        throw conflict('This entry is in use, so it cannot be deleted');
+      throw e;
+    }
+    return { id };
   }
 
   async retryEntry(type: ListTypeParam, id: string) {
@@ -425,6 +451,16 @@ export class ListsSettingsService {
     });
     const s = await headStatus(tx, LIST_ENTRY_ENTITY, e.id);
     return tx.masterListEntry.update({ where: { id: e.id }, data: s });
+  }
+
+  /** Accounting refuses a customer group named like a customer. */
+  private async refuseCustomerName(tx: Tx, type: MasterListType, name: string) {
+    if (type !== 'CUSTOMER_GROUP') return;
+    const customer = await tx.customer.findFirst({
+      where: { name: { equals: name, mode: 'insensitive' } },
+    });
+    if (customer)
+      throw conflict(`A customer is already called "${customer.name}". Use a different name.`);
   }
 
   private async requireEntry(db: Tx | PrismaService, type: MasterListType, id: string) {

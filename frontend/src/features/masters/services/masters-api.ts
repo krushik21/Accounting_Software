@@ -99,6 +99,12 @@ export const mastersApi = {
     );
   },
 
+  deleteEntry(type: MasterListType, id: string): Promise<{ id: string }> {
+    return unwrapApiResponse<{ id: string }>(
+      browserApiClient.delete(API_ENDPOINTS.MASTERS.LIST_ENTRY_BY_ID(type, id)),
+    );
+  },
+
   retryEntrySync(type: MasterListType, id: string): Promise<MasterListEntry> {
     return unwrapApiResponse<MasterListEntry>(
       browserApiClient.post(API_ENDPOINTS.MASTERS.LIST_ENTRY_RETRY_SYNC(type, id)),

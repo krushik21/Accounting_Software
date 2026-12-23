@@ -345,6 +345,29 @@ describe.skipIf(!DB)('Default masters (e2e, real database)', () => {
   });
 
   describe('REQ-MST-005 lists', () => {
+    it('deletes only an entry that failed to reach accounting', async () => {
+      const made = (await post('/api/masters/lists/CUSTOMER_GROUP', { name: 'Refused' })).body.data;
+      const url = `/api/masters/lists/CUSTOMER_GROUP/${made.id}`;
+      await db.masterListEntry.update({
+        where: { id: made.id },
+        data: { syncStatus: 'SUCCESS', erpName: 'Refused' },
+      });
+      await http().delete(url).set('Authorization', auth).expect(409);
+      const patch = () => http().patch(url).set('Authorization', auth).send({ name: 'Renamed' });
+      await patch().expect(409);
+      await db.masterListEntry.update({
+        where: { id: made.id },
+        data: { syncStatus: 'FAILED', erpName: null },
+      });
+      expect((await patch().expect(200)).body.data.name).toBe('Renamed');
+      await db.masterListEntry.update({
+        where: { id: made.id },
+        data: { syncStatus: 'FAILED', erpName: null },
+      });
+      await http().delete(url).set('Authorization', auth).expect(200);
+      expect(await db.masterListEntry.findUnique({ where: { id: made.id } })).toBeNull();
+    });
+
     it('imports accounting defaults once (safe to repeat) as already synced', async () => {
       const r = await post('/api/masters/lists/import-defaults', {}).expect(200);
       expect(r.body.data.imported).toMatchObject({ CUSTOMER_GROUP: 2, TERRITORY: 1, UOM: 2 });

@@ -126,6 +126,7 @@ export class CustomersService {
       if (dto.paymentTermsId) await this.requireActiveTerms(tx, dto.paymentTermsId);
 
       const code = await this.nextCode(tx, company.id);
+      await this.refuseGroupName(tx, dto.name);
       const customer = await tx.customer.create({
         data: {
           companyId: company.id,
@@ -185,6 +186,8 @@ export class CustomersService {
     const company = await this.readyCompany();
     const updated = await this.write(async (tx) => {
       const cur = await this.requireCustomer(tx, id);
+      if (dto.name !== undefined && dto.name !== cur.name)
+        await this.refuseGroupName(tx, dto.name);
       if (cur.isUsed) {
         const locked = (['customerType', 'gstCategory', 'gstin', 'pan'] as const).filter(
           (f) => dto[f] !== undefined && dto[f] !== cur[f],
@@ -606,6 +609,15 @@ export class CustomersService {
     });
     if (!jobs.length) throw conflict('Nothing to retry: no failed sync for this record');
     for (const j of jobs) await this.worker.retry(j.id);
+  }
+
+  /** Accounting refuses a customer named like a customer group. */
+  private async refuseGroupName(tx: Tx, name: string) {
+    const group = await tx.masterListEntry.findFirst({
+      where: { listType: 'CUSTOMER_GROUP', name: { equals: name, mode: 'insensitive' } },
+    });
+    if (group)
+      throw conflict(`A customer group is already called "${group.name}". Use a different name.`);
   }
 
   private async write<T>(fn: (tx: Tx) => Promise<T>, duplicateMessage?: string): Promise<T> {
