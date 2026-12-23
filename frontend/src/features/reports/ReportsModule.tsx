@@ -15,7 +15,7 @@ import { ApiClientError } from '@/services/api/api-error';
 import { reportsApi } from './api';
 import { UnsyncedWarning } from './UnsyncedWarning';
 import { GROUPS, REPORTS, type ReportDef } from './config';
-import { financialYear, PRESETS, presetRange, type Range } from './dates';
+import { financialYear, monthRange, PRESETS, presetRange, thisMonth, type Range } from './dates';
 import type {
   ErpReport,
   Gstr1,
@@ -84,13 +84,17 @@ export function ReportsModule() {
   const [reportId, setReportId] = useState(REPORTS[0]!.id);
   const [range, setRange] = useState<Range>(financialYear());
   const [party, setParty] = useState<LedgerParty>({ type: '', id: '' });
+  const [month, setMonth] = useState(thisMonth);
 
   const inGroup = REPORTS.filter((r) => r.group === group);
   const def = REPORTS.find((r) => r.id === reportId) ?? inGroup[0]!;
-  const rangeOk = !def.dates || (range.from !== '' && range.to !== '' && range.from <= range.to);
+  const rangeOk = def.month
+    ? month !== ''
+    : !def.dates || (range.from !== '' && range.to !== '' && range.from <= range.to);
+  const period = def.month && month ? monthRange(month) : def.dates ? range : null;
 
   const baseParams = {
-    ...(def.dates ? { fromDate: range.from, toDate: range.to } : {}),
+    ...(period ? { fromDate: period.from, toDate: period.to } : {}),
     ...(def.id === 'general-ledger' && party.type
       ? { partyType: party.type, partyId: party.id || undefined }
       : {}),
@@ -99,7 +103,7 @@ export function ReportsModule() {
     queryKey: [
       'report',
       def.id,
-      def.dates ? range : null,
+      period,
       def.id === 'general-ledger' ? party : null,
     ],
     queryFn: () => reportsApi.get<unknown>(def.path, baseParams),
@@ -161,6 +165,22 @@ export function ReportsModule() {
           </p>
         ) : null}
       </div>
+
+      {def.month ? (
+        <div className="flex flex-wrap items-end gap-3 rounded-xl border border-slate-200 bg-white p-3">
+          <FormField
+            label="Month"
+            htmlFor="month"
+            className="w-52"
+            error={rangeOk ? undefined : 'Pick a month'}
+          >
+            <Input id="month" type="month" value={month} onChange={(e) => setMonth(e.target.value)} />
+          </FormField>
+          {isFetching && !isLoading ? (
+            <span className="pb-2 text-xs text-slate-500">Updating…</span>
+          ) : null}
+        </div>
+      ) : null}
 
       {def.dates ? (
         <div className="flex flex-wrap items-end gap-3 rounded-xl border border-slate-200 bg-white p-3">

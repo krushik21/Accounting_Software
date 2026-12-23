@@ -9,6 +9,8 @@ export interface ReportDef {
   path: string;
   /** Shows the From / To dates. */
   dates: boolean;
+  /** A monthly return: one month is picked in place of the dates. */
+  month?: boolean;
   /** Shown when the report cannot be relied on blindly. */
   caution?: string;
 }
@@ -118,10 +120,12 @@ export const REPORTS: ReportDef[] = [
     group: 'gst',
     title: 'GSTR-3B (tax payable)',
     path: 'gst/gstr-3b',
-    dates: true,
-    caution: GST_CAUTION,
+    dates: false,
+    month: true,
     about:
-      'The summary return: GST you collected on sales, minus the GST you paid on purchases that you may claim back (input credit), gives what you pay.',
+      'The GST to pay for one month: tax on sales less the input credit, worked out by the accounting books.',
+    caution:
+      'Comes from the accounting books: a document that is still waiting to sync, or failed, is not in it. Check with your CA before you pay or file.',
   },
   {
     id: 'gst-hsn-outward',

@@ -1,7 +1,7 @@
 import { Controller, Get, Headers, NotFoundException, Param, Query } from '@nestjs/common';
 import { ApiHeader, ApiOperation, ApiParam, ApiSecurity, ApiTags } from '@nestjs/swagger';
 import { ApiError, ApiSuccess } from '../common/api-responses.js';
-import { AccountingReportQuery } from './dto/reports.dto.js';
+import { AccountingReportQuery, MonthQuery } from './dto/reports.dto.js';
 import { ERP_REPORTS, isErpReportKind, ReportsService } from './reports.service.js';
 
 const EX_REPORT = { columns: [{ label: 'Account', fieldname: 'account' }], result: [] };
@@ -48,6 +48,18 @@ export class ReportsController {
   @Get('general-ledger')
   generalLedger(@Headers('x-tenant-id') tenantId: string, @Query() q: AccountingReportQuery) {
     return this.reports.generalLedger(tenantId, q);
+  }
+
+  @ApiOperation({ summary: 'GSTR-3B of one month, worked out by India Compliance' })
+  @ApiSuccess(200, 'GSTR-3B figures', {
+    outwardSupplies: { taxableValue: 1000, cgst: 25, sgst: 25, igst: 0 },
+    eligibleItc: { cgst: 10, sgst: 10, igst: 0 },
+  })
+  @ApiError(400, 'Invalid query', 'VALIDATION_FAILED')
+  @ApiError(404, 'Tenant not found', 'TENANT_NOT_FOUND')
+  @Get('gstr-3b')
+  gstr3b(@Headers('x-tenant-id') tenantId: string, @Query() q: MonthQuery) {
+    return this.reports.gstr3b(tenantId, q.month);
   }
 
   @ApiOperation({ summary: 'Run one of the other ERPNext reports (day book, cash flow, registers, GST)' })

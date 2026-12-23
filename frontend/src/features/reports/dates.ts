@@ -29,3 +29,10 @@ export function presetRange(preset: Preset, today = new Date()): Range {
   }
   return financialYear(today);
 }
+
+/** This month as "2026-12", and the first and last day of such a month. */
+export const thisMonth = () => new Intl.DateTimeFormat('en-CA').format(new Date()).slice(0, 7);
+export function monthRange(month: string): Range {
+  const [y, m] = month.split('-').map(Number);
+  return { from: `${month}-01`, to: `${month}-${new Date(Date.UTC(y!, m!, 0)).getUTCDate()}` };
+}

@@ -28,6 +28,30 @@ interface ErpTable {
 /** Report columns that hold the books' name of a document. */
 const DOCUMENT_FIELDS = ['voucher_no', 'invoice', 'invoice_no'];
 
+type Gst = { cgst: number; sgst: number; igst: number };
+interface BooksGstr3b {
+  outwardSupplies: Gst & { taxableValue: number };
+  eligibleItc: Gst;
+  blockedItc: Gst;
+  inwardReverseCharge: Gst & { taxableValue: number };
+}
+
+/** "2026-12" when the two dates are the first and last day of December 2026. */
+function returnMonth(from?: string, to?: string): string {
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+  const month = (from ?? to ?? today).slice(0, 7);
+  const [y, m] = month.split('-').map(Number);
+  const last = `${month}-${new Date(Date.UTC(y!, m!, 0)).getUTCDate()}`;
+  if ((from && from.slice(0, 10) !== `${month}-01`) || (to && to.slice(0, 10) !== last)) {
+    throw new AppError(
+      ErrorCode.VALIDATION_FAILED,
+      'GSTR-3B is a monthly return: pick one whole month',
+      HttpStatus.BAD_REQUEST,
+    );
+  }
+  return month;
+}
+
 @Injectable()
 export class ReportsService {
   constructor(
@@ -564,79 +588,28 @@ export class ReportsService {
     };
   }
 
-  async gstr3b(q: DateRangeQuery) {
-    const dateFilter = dateRange(q.fromDate, q.toDate);
-    const [salesInvoices, creditNotes, purchaseInvoices, debitNotes] = await Promise.all([
-      this.prisma.salesInvoice.findMany({
-        where: { status: 'SUBMITTED', ...(dateFilter ? { postingDate: dateFilter } : {}) },
-      }),
-      this.prisma.creditNote.findMany({
-        where: { status: 'SUBMITTED', ...(dateFilter ? { postingDate: dateFilter } : {}) },
-      }),
-      this.prisma.purchaseInvoice.findMany({
-        where: { status: 'SUBMITTED', ...(dateFilter ? { postingDate: dateFilter } : {}) },
-        include: { items: true },
-      }),
-      this.prisma.debitNote.findMany({
-        where: { status: 'SUBMITTED', ...(dateFilter ? { postingDate: dateFilter } : {}) },
-        include: { items: { include: { piItem: { select: { itcEligible: true } } } } },
-      }),
-    ]);
-
-    const sum = (rows: { [k: string]: unknown }[], key: string) =>
-      round2(rows.reduce((t, x) => t + Number(x[key]), 0));
-    const outTaxable = round2(sum(salesInvoices, 'subtotal') - sum(creditNotes, 'subtotal'));
-    const outCgst = round2(sum(salesInvoices, 'cgstAmount') - sum(creditNotes, 'cgstAmount'));
-    const outSgst = round2(sum(salesInvoices, 'sgstAmount') - sum(creditNotes, 'sgstAmount'));
-    const outIgst = round2(sum(salesInvoices, 'igstAmount') - sum(creditNotes, 'igstAmount'));
-
-    // Input credit: only lines marked claimable (itcEligible). A debit note takes back the credit of the
-    // line it corrects. GST on a blocked line is a cost, so it is shown apart and never offsets output tax.
-    const piLines = purchaseInvoices.flatMap((p) => p.items);
-    const dnLines = debitNotes.flatMap((d) => d.items);
-    const itc = (tax: 'cgstAmount' | 'sgstAmount' | 'igstAmount', eligible: boolean) =>
-      round2(
-        sum(
-          piLines.filter((l) => l.itcEligible === eligible),
-          tax,
-        ) -
-          sum(
-            dnLines.filter((l) => l.piItem.itcEligible === eligible),
-            tax,
-          ),
-      );
-    const itcCgst = itc('cgstAmount', true);
-    const itcSgst = itc('sgstAmount', true);
-    const itcIgst = itc('igstAmount', true);
-
-    // Reverse charge is a property of the bill (not of the supplier): the company pays that GST itself, in cash.
-    const rcm = purchaseInvoices.filter((p) => p.isReverseCharge);
-    const rcmCgst = sum(rcm, 'cgstAmount');
-    const rcmSgst = sum(rcm, 'sgstAmount');
-    const rcmIgst = sum(rcm, 'igstAmount');
-
+  /**
+   * GSTR-3B as the accounting books work it out. It is a monthly return, so the dates must be
+   * one whole month; with no dates, the current month.
+   */
+  async gstr3b(q: DateRangeQuery, ctx: RequestContext) {
+    const month = returnMonth(q.fromDate, q.toDate);
+    const co = await this.readyCompany();
+    const books = await this.engine.request<BooksGstr3b>(
+      'GET',
+      `/reports/accounting/gstr-3b?month=${month}`,
+      { correlationId: ctx.correlationId ?? 'rpt-gstr-3b', tenantId: co.id },
+    );
+    const { outwardSupplies: out, eligibleItc: itc, inwardReverseCharge: rcm } = books;
     return {
-      outwardSupplies: { taxableValue: outTaxable, cgst: outCgst, sgst: outSgst, igst: outIgst },
-      eligibleItc: { cgst: itcCgst, sgst: itcSgst, igst: itcIgst },
-      blockedItc: {
-        cgst: itc('cgstAmount', false),
-        sgst: itc('sgstAmount', false),
-        igst: itc('igstAmount', false),
-      },
-      inwardReverseCharge: {
-        taxableValue: sum(rcm, 'subtotal'),
-        count: rcm.length,
-        cgst: rcmCgst,
-        sgst: rcmSgst,
-        igst: rcmIgst,
-      },
+      ...books,
       netTaxPayable: {
-        cgst: round2(outCgst - itcCgst),
-        sgst: round2(outSgst - itcSgst),
-        igst: round2(outIgst - itcIgst),
-        total: round2(outCgst + outSgst + outIgst - (itcCgst + itcSgst + itcIgst)),
+        cgst: round2(out.cgst - itc.cgst),
+        sgst: round2(out.sgst - itc.sgst),
+        igst: round2(out.igst - itc.igst),
+        total: round2(out.cgst + out.sgst + out.igst - (itc.cgst + itc.sgst + itc.igst)),
       },
-      reverseChargePayableInCash: round2(rcmCgst + rcmSgst + rcmIgst),
+      reverseChargePayableInCash: round2(rcm.cgst + rcm.sgst + rcm.igst),
     };
   }
 

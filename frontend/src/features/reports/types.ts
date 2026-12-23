@@ -154,7 +154,7 @@ export interface Gstr3b {
   outwardSupplies: Tax3 & { taxableValue: number };
   eligibleItc: Tax3;
   blockedItc?: Tax3;
-  inwardReverseCharge: { taxableValue: number; count: number } & Partial<Tax3>;
+  inwardReverseCharge: { taxableValue: number } & Partial<Tax3>;
   netTaxPayable: Tax3 & { total: number };
   reverseChargePayableInCash?: number;
 }

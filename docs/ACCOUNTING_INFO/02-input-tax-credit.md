@@ -25,9 +25,13 @@ Never add GST into an item's cost unless the line is ineligible. Mixing the two 
 
 ## How the GSTR-3B report treats credit (Reports > GST)
 
-- **Credit you can claim** counts only purchase-bill lines marked claimable. GST on a line marked "blocked" is a cost: the report shows it separately ("GST you cannot claim") and it never reduces the tax you pay.
-- A **debit note** takes back the credit of the bill line it corrects.
-- **Reverse charge** is read from the bill itself (the "Reverse charge" tick), not from the supplier. The GST on those bills is shown as "Reverse-charge GST to pay in cash" and is not set off against the credit; the matching credit, if allowed, is in "credit you can claim".
-- If credit is more than the sales GST the net is negative: "credit left over", carried to the next period.
+The figures come from the accounting books (India Compliance's "GSTR 3B Report"), one month at a time.
 
-The report is a working figure from this app's own records. It does not check the GSTR-2B statement, the time limit for claiming, or the rule-42/43 reversals. **Confirm with your CA** before filing (questions 14 and 15 in CA_QUESTIONS.md).
+- **Credit you can claim** leaves out GST on lines marked "blocked": the report shows that separately ("GST you cannot claim") and it never reduces the tax you pay.
+- A **debit note** takes back credit.
+- **Reverse charge** is read from the bill's "Reverse charge" tick. That GST is shown as "Reverse-charge GST to pay in cash" and is not set off against the credit; the matching credit, if allowed, is in "credit you can claim".
+- If credit is more than the sales GST the net is negative: "credit left over", carried to the next period.
+- A bill or invoice that has not reached the books (waiting or failed) is **not** in the figures.
+- To work the figures out, the books keep one "GSTR 3B Report" record per month. It holds figures only and posts nothing; opening the report again recalculates it.
+
+So far these figures have been matched with the app's own documents for ordinary sales and purchases only. Blocked credit, reverse charge and credit notes have **not** been compared on real entries. It does not check the GSTR-2B statement or the time limit for claiming. **Confirm with your CA** before filing (questions 14, 15 and 40 in CA_QUESTIONS.md).

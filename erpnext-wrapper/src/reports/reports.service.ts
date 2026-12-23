@@ -40,6 +40,47 @@ function dues(company: string, partyType: 'Customer' | 'Supplier') {
   };
 }
 
+const MONTHS = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December',
+];
+
+interface Gstr3bDoc {
+  json_output?: string;
+}
+type Amounts = Partial<Record<'txval' | 'iamt' | 'camt' | 'samt', number>> & { ty?: string };
+
+/** The parts of the return this app shows, out of the JSON the GST portal takes. */
+export function readGstr3b(doc: Gstr3bDoc) {
+  if (!doc.json_output) {
+    throw new WrapperError(
+      ErrorCode.ENGINE_VALIDATION_ERROR,
+      'The accounting books did not return a GSTR-3B',
+      502,
+    );
+  }
+  const r = JSON.parse(doc.json_output) as {
+    sup_details: Record<'osup_det' | 'osup_zero' | 'osup_nil_exmp' | 'isup_rev', Amounts>;
+    itc_elg: { itc_net: Amounts; itc_rev?: Amounts[]; itc_inelg?: Amounts[] };
+  };
+  const sum = (rows: (Amounts | undefined)[]) => {
+    const add = (k: 'txval' | 'iamt' | 'camt' | 'samt') =>
+      Math.round(rows.reduce((t, x) => t + Number(x?.[k] ?? 0), 0) * 100) / 100;
+    return { taxableValue: add('txval'), cgst: add('camt'), sgst: add('samt'), igst: add('iamt') };
+  };
+  const tax = ({ cgst, sgst, igst }: ReturnType<typeof sum>) => ({ cgst, sgst, igst });
+  const { osup_det, osup_zero, osup_nil_exmp, isup_rev } = r.sup_details;
+  return {
+    outwardSupplies: sum([osup_det, osup_zero, osup_nil_exmp]),
+    eligibleItc: tax(sum([r.itc_elg.itc_net])),
+    // credit not allowed: section 17(5) and rules 42/43 (RUL), and place-of-supply limits
+    blockedItc: tax(
+      sum([...(r.itc_elg.itc_rev ?? []).filter((x) => x.ty === 'RUL'), ...(r.itc_elg.itc_inelg ?? [])]),
+    ),
+    inwardReverseCharge: sum([isup_rev]),
+  };
+}
+
 @Injectable()
 export class ReportsService {
   constructor(
@@ -99,6 +140,41 @@ export class ReportsService {
       ...(q.party ? { party: [q.party] } : {}),
       group_by: 'Group by Voucher (Consolidated)',
     });
+  }
+
+  /**
+   * GSTR-3B of one month, worked out by India Compliance. It only does so when its
+   * "GSTR 3B Report" document is saved, so the month's document is made once and saved again
+   * (which recalculates it) every time after. It holds figures only and posts nothing.
+   */
+  async gstr3b(tenantId: string, month: string) {
+    const company = await this.company(tenantId);
+    const gstin = await this.companyGstin(company);
+    const [year, no] = month.split('-').map(Number);
+    const monthName = MONTHS[no! - 1]!;
+    const doc = {
+      company,
+      company_gstin: gstin,
+      year: String(year),
+      month_or_quarter: monthName,
+      // our screens date everything by posting date, not by the month credit was claimed in
+      filter_by: 'Posting Date',
+      enqueue_report: 0,
+    };
+    const name = `GSTR3B-${monthName}-${year}-${gstin}`;
+    const save = () => this.erp.updateDoc<Gstr3bDoc>('GSTR 3B Report', name, doc);
+    let saved: Gstr3bDoc;
+    if (await this.erp.getDoc('GSTR 3B Report', name)) saved = await save();
+    else {
+      try {
+        saved = await this.erp.insertDoc<Gstr3bDoc>('GSTR 3B Report', doc);
+      } catch (err) {
+        // someone else made it a moment ago
+        if (!(await this.erp.getDoc('GSTR 3B Report', name))) throw err;
+        saved = await save();
+      }
+    }
+    return readGstr3b(saved);
   }
 
   async erpReport(tenantId: string, kind: ErpReportKind, q: AccountingReportQuery) {

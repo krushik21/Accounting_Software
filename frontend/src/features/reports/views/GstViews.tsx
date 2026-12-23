@@ -115,7 +115,7 @@ export function Gstr3bView({ data }: { data: Gstr3b }) {
           {
             label: 'Reverse-charge GST to pay in cash',
             value: data.reverseChargePayableInCash ?? 0,
-            note: `${rc.count} bill${rc.count === 1 ? '' : 's'} where you pay the GST yourself`,
+            note: 'on purchases where you pay the GST yourself',
           },
           {
             label: 'GST you cannot claim',
@@ -126,9 +126,8 @@ export function Gstr3bView({ data }: { data: Gstr3b }) {
       />
       <ReportTable title="Summary" rows={lines} cols={cols} file="gstr3b" />
       <p className="text-sm text-slate-600">
-        Reverse charge: GST on {rc.count} bill{rc.count === 1 ? '' : 's'} (
-        {formatINR(rc.taxableValue)} taxable) is paid by you directly, in cash, and is not set off
-        against the credit above. The matching credit, if allowed, is already in &quot;Input credit
+        Reverse charge: GST on {formatINR(rc.taxableValue)} of purchases is paid by you directly, in
+        cash, and is not set off against the credit above. The matching credit, if allowed, is already in &quot;Input credit
         you can claim&quot;.
       </p>
     </div>

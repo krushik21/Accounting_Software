@@ -10,7 +10,7 @@ const DATA: Record<string, unknown> = {
     outwardSupplies: { taxableValue: 18000, cgst: 450, sgst: 450, igst: 0 },
     eligibleItc: { cgst: 625, sgst: 625, igst: 0 },
     blockedItc: { cgst: 100, sgst: 100, igst: 0 },
-    inwardReverseCharge: { taxableValue: 5000, count: 2, cgst: 90, sgst: 90, igst: 0 },
+    inwardReverseCharge: { taxableValue: 5000, cgst: 90, sgst: 90, igst: 0 },
     netTaxPayable: { cgst: -175, sgst: -175, igst: 0, total: -350 },
     reverseChargePayableInCash: 180,
   },
@@ -110,9 +110,12 @@ describe('Reports screen', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'GST' }));
     fireEvent.click(await screen.findByRole('button', { name: 'GSTR-3B (tax payable)' }));
     expect(await screen.findByText('Credit left over')).toBeInTheDocument();
-    expect(screen.getByText(/Check with your CA before you file/)).toBeInTheDocument();
+    expect(screen.getByText(/Check with your CA before you pay or file/)).toBeInTheDocument();
     expect(screen.getByText('Reverse-charge GST to pay in cash')).toBeInTheDocument();
-    expect(urls.some((u) => u.startsWith('/proxy/reports/gst/gstr-3b'))).toBe(true);
+    // one whole month is asked for
+    expect(urls.find((u) => u.includes('gstr-3b'))).toMatch(
+      /fromDate=\d{4}-\d{2}-01&toDate=\d{4}-\d{2}-(28|29|30|31)$/,
+    );
   });
 
   it('shows an accounting-engine report from its own columns, skipping empty rows', async () => {

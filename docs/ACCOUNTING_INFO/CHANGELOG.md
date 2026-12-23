@@ -1,6 +1,7 @@
 
 | Date | Change |
 |---|---|
+| 2026-12-23 | GSTR-3B now comes from the accounting books, one month at a time. Blocked credit, reverse charge and credit notes not yet compared on real entries. Notes 02, 12, CA question 40 |
 | 2026-12-23 | Registers, dues, ageing and HSN summary now come from the accounting books; GSTR-1, GSTR-3B and TDS stay on our database. Note 12 |
 | 2026-12-23 | Reports warn while documents have not reached the accounting books. CA question 39 (rounding of bill totals) |
 | 2026-12-23 | Fixed: HSN summary (also inside GSTR-1) and TDS taken by customers showed every company's lines; HSN summary is now net of credit and debit notes. Note 12, CA question 38 |

@@ -193,9 +193,12 @@ export class GstReportsController {
   @ApiOperation({ summary: 'GSTR-3B Summary (Output GST, Input ITC, Reverse Charge, Net Payable)' })
   @ApiSuccess(200, 'GSTR-3B', EX_GSTR3B)
   @ApiValidationError()
+  @ApiNotFound('Company')
+  @ApiError(409, 'Company not ready', 'CONFLICT_STATE')
+  @ApiError(502, 'Accounting engine error', 'ACCOUNTING_ENGINE_ERROR')
   @Get('gstr-3b')
-  gstr3b(@Query() q: DateRangeQuery) {
-    return this.reports.gstr3b(q);
+  gstr3b(@Query() q: DateRangeQuery, @Req() req: Request) {
+    return this.reports.gstr3b(q, requestContext(req));
   }
 
   @ApiOperation({ summary: 'HSN-wise Outward and Inward GST Summary' })
