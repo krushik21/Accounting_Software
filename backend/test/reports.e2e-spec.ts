@@ -467,7 +467,8 @@ describe.skipIf(!DB)('Reports & GST (e2e, real database)', () => {
         { fieldname: 'amount', label: 'Amount', fieldtype: 'Currency' },
       ],
       result: [{ voucher_no: 'PINV-26-00014', amount: 26250 }, ['Total', 26250]],
-    });
+      // the stand-in's type is that of its other answers
+    } as never);
     const data = (await get('/api/reports/erp/purchase-register').expect(200)).body.data;
     expect(data.columns.map((c: { fieldname: string }) => c.fieldname)).toEqual([
       'voucher_no',
