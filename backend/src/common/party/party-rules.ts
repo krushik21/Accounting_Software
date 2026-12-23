@@ -16,6 +16,17 @@ export const GST_CATEGORIES = [
 export type GstCategory = (typeof GST_CATEGORIES)[number];
 
 /** Our value → India Compliance's gst_category text in ERPNext. */
+/**
+ * ERPNext knows three party types only. A proprietorship is the owner trading in their own name,
+ * so it goes as Individual; the app keeps showing Proprietorship.
+ */
+export const PARTY_TYPE_ERP: Record<string, string> = {
+  COMPANY: 'Company',
+  INDIVIDUAL: 'Individual',
+  PARTNERSHIP: 'Partnership',
+  PROPRIETORSHIP: 'Individual',
+};
+
 export const GST_CATEGORY_ERP: Record<GstCategory, string> = {
   REGISTERED_REGULAR: 'Registered Regular',
   REGISTERED_COMPOSITION: 'Registered Composition',

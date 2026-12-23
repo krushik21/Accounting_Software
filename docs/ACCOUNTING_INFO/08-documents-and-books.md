@@ -58,6 +58,15 @@ A document (order, receipt, delivery, return, bill, invoice, note, payment) cann
 - Use whole paise for arithmetic (`frontend/src/lib/money.ts`). Never add rupee floats.
 - Round GST **per line to 2 decimals**; totals are the sum of the rounded lines.
 
+## Type of customer or supplier
+**In everyday words:** the legal shape of the business you deal with: a company, a partnership firm, a proprietorship (one owner trading under a business name) or a private individual.
+
+**Why a business cares:** it matters for TDS rates and paperwork. The PAN shows it too (its 4th letter).
+
+**What the app does:** ERPNext knows only Company, Individual and Partnership. A proprietorship is sent there as **Individual**, because in law it is the owner personally; the app still shows Proprietorship. The app works out tax from the PAN and the settings you choose, not from this ERPNext field.
+
+**Confirm with your CA** that recording a proprietorship as Individual in the books is right.
+
 ## Confirm with your CA
 - How you want mistakes corrected: cancel and re-enter, or reverse with a credit / debit note.
 - How closing stock is valued and posted (FIFO or weighted average; monthly or yearly).
