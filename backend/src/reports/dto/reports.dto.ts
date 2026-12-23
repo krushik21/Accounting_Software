@@ -73,6 +73,13 @@ export class StockSummaryQuery {
 
 /** ERPNext reports passed through as they are (the accounting service runs them). */
 export const ERP_REPORT_KINDS = [
+  'sales-register',
+  'purchase-register',
+  'receivables',
+  'payables',
+  'receivables-ageing',
+  'payables-ageing',
+  'gst-hsn-outward',
   'cash-flow',
   'day-book',
   'customer-ledger-summary',

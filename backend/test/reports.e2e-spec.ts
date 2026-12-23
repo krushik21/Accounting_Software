@@ -1,7 +1,7 @@
 /**
  * Accounting & GST Reports end-to-end against real PostgreSQL (REQ-RPT-001..003, REQ-GST-001..002).
  */
-import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest';
 import { HttpStatus, INestApplication, ValidationPipe } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { PrismaPg } from '@prisma/adapter-pg';
@@ -456,5 +456,26 @@ describe.skipIf(!DB)('Reports & GST (e2e, real database)', () => {
       .set('X-Company-Id', other.body.data.id as string)
       .expect(200);
     expect(theirs.body.data.total).toBe(0);
+  });
+
+  it('puts this app\u2019s document number beside the one the books use', async () => {
+    const bill = await db.purchaseInvoice.findFirstOrThrow({ where: { status: 'SUBMITTED' } });
+    await db.purchaseInvoice.update({ where: { id: bill.id }, data: { erpName: 'PINV-26-00014' } });
+    vi.spyOn(engine, 'request').mockResolvedValueOnce({
+      columns: [
+        { fieldname: 'voucher_no', label: 'Voucher', fieldtype: 'Data' },
+        { fieldname: 'amount', label: 'Amount', fieldtype: 'Currency' },
+      ],
+      result: [{ voucher_no: 'PINV-26-00014', amount: 26250 }, ['Total', 26250]],
+    });
+    const data = (await get('/api/reports/erp/purchase-register').expect(200)).body.data;
+    expect(data.columns.map((c: { fieldname: string }) => c.fieldname)).toEqual([
+      'voucher_no',
+      'app_code',
+      'amount',
+    ]);
+    expect(data.result[0]).toMatchObject({ app_code: bill.code });
+    // the Total line goes by position, so it got the same empty place
+    expect(data.result[1]).toEqual(['Total', null, 26250]);
   });
 });

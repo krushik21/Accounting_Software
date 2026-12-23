@@ -10,19 +10,26 @@ The app has two sources:
 A document that is still waiting to sync, or failed, is in our database but **not** in the books. An entry made directly in ERPNext is in the books but not in our database. That is why two similar reports can differ.
 
 ## From our database
-Sales register, purchase register, money to receive / to pay, ageing, TDS, GSTR-1, GSTR-3B, HSN summary. Stock is on its own screen.
+Only the two GST return summaries and TDS: **GSTR-1, GSTR-3B, TDS**. They stay here until ERPNext's versions are shown to give the same figures. Stock is on its own screen. The dashboard's sales figures also still come from our database.
 
 ## From the accounting books
 | Report | What it answers |
 |---|---|
+| Sales register / purchase register | Every invoice, bill and note with its GST |
+| Money to receive / money to pay | Each unpaid document and how old it is |
+| Ageing: customers / suppliers | What is owed, by age |
+| HSN summary of sales / of purchases | Quantity, value and GST by product tax code |
 | Trial balance, profit and loss, balance sheet, general ledger | The books themselves |
 | Day book | Every entry, date by date |
 | Cash flow | Where money came from and went |
 | Customer balances / supplier balances | Start balance, billed, paid, returned, still owed |
 | Item-wise sales / purchases | Every item line with rate and tax |
-| GST sales register / GST purchase register | Each line as used for GST: GSTIN, place of supply, HSN, taxable value, tax |
-| HSN summary of purchases | Purchases grouped by product tax code |
+| GST sales register / GST purchase register | Each line as used for GST |
 | GST account balances | Input credit held and tax owed, account by account |
+
+Where a report names a document, the app adds **Our number** (for example PINV-0001) beside the books' own number (PINV-26-00014).
+
+**Dues differ by paise:** the books round each invoice to whole rupees, the Sales and Purchases screens do not.
 
 The app only shows what ERPNext calculates. The GST purchase register and HSN summary of purchases are asked for **by posting date**, not by the period in which the input credit is claimed.
 

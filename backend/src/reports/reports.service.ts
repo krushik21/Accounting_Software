@@ -21,6 +21,13 @@ function window(all: boolean | undefined, page = 1, pageSize = 20): { skip?: num
   return all ? {} : { skip: (page - 1) * pageSize, take: pageSize };
 }
 
+interface ErpTable {
+  columns: unknown[];
+  result: unknown[];
+}
+/** Report columns that hold the books' name of a document. */
+const DOCUMENT_FIELDS = ['voucher_no', 'invoice', 'invoice_no'];
+
 @Injectable()
 export class ReportsService {
   constructor(
@@ -736,10 +743,58 @@ export class ReportsService {
     }
     if (q.partyType) qs.set('partyType', q.partyType);
     if (party) qs.set('party', party);
-    return this.engine.request('GET', `/reports/accounting/${kind}?${qs.toString()}`, {
-      correlationId: ctx.correlationId ?? `rpt-${kind}`,
-      tenantId: co.id,
-    });
+    const report = await this.engine.request<ErpTable>(
+      'GET',
+      `/reports/accounting/${kind}?${qs.toString()}`,
+      { correlationId: ctx.correlationId ?? `rpt-${kind}`, tenantId: co.id },
+    );
+    return this.withOurNumbers(report);
+  }
+
+  /**
+   * The books name documents their own way (PINV-26-00014). Puts this app's number (PINV-0001)
+   * beside it, so a row can be found on the Sales and Purchases screens.
+   */
+  private async withOurNumbers(report: ErpTable): Promise<ErpTable> {
+    const columns = report?.columns ?? [];
+    const at = columns.findIndex((c) =>
+      DOCUMENT_FIELDS.includes((c as { fieldname?: string } | null)?.fieldname ?? ''),
+    );
+    if (at < 0) return report;
+    const field = (columns[at] as { fieldname: string }).fieldname;
+    const nameOf = (row: unknown) =>
+      Array.isArray(row) ? undefined : (row as Record<string, unknown>)?.[field];
+    const names = [...new Set(report.result.map(nameOf).filter((n) => typeof n === 'string'))];
+    if (!names.length) return report;
+
+    const args = {
+      where: { erpName: { in: names as string[] } },
+      select: { code: true, erpName: true },
+    };
+    const found = await Promise.all([
+      this.prisma.salesInvoice.findMany(args),
+      this.prisma.creditNote.findMany(args),
+      this.prisma.customerPayment.findMany(args),
+      this.prisma.purchaseInvoice.findMany(args),
+      this.prisma.debitNote.findMany(args),
+      this.prisma.supplierPayment.findMany(args),
+    ]);
+    const codes = new Map(found.flat().map((d) => [d.erpName, d.code]));
+    if (!codes.size) return report;
+
+    return {
+      columns: columns.toSpliced(at + 1, 0, {
+        fieldname: 'app_code',
+        label: 'Our number',
+        fieldtype: 'Data',
+      }),
+      // list rows (the Total line) go by position, so they need the same extra place
+      result: report.result.map((row) =>
+        Array.isArray(row)
+          ? row.toSpliced(at + 1, 0, null)
+          : { ...(row as object), app_code: codes.get(nameOf(row) as string) ?? '' },
+      ),
+    };
   }
 
   private async readyCompany() {

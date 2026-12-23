@@ -1,50 +1,6 @@
 import { formatDate } from '@/lib/date';
-import type { AgeRow, Ageing, TdsByCustomer, TdsDeducted, TdsReport } from '../types';
+import type { TdsByCustomer, TdsDeducted, TdsReport } from '../types';
 import { ReportTable, Tiles, type Col } from './ReportTable';
-
-const ageCols = (who: string): Col<AgeRow>[] => [
-  { h: who, v: (r) => `${r.party.name} (${r.party.code})` },
-  { h: '0–30 days', v: (r) => r.current, money: true },
-  { h: '31–60 days', v: (r) => r.days31to60, money: true },
-  { h: '61–90 days', v: (r) => r.days61to90, money: true },
-  { h: 'Over 90 days', v: (r) => r.over90, money: true },
-  { h: 'Total due', v: (r) => r.total, money: true },
-];
-
-export function AgeingView({ data }: { data: Ageing }) {
-  const r = data.receivables.totals;
-  const p = data.payables.totals;
-  return (
-    <div className="space-y-6">
-      <Tiles
-        items={[
-          { label: 'Customers owe you', value: r.total },
-          { label: 'Customers owe, over 90 days old', value: r.over90, note: 'chase these first' },
-          { label: 'You owe suppliers', value: p.total },
-          { label: 'You owe, over 90 days old', value: p.over90, note: 'long overdue' },
-        ]}
-      />
-      <p className="text-xs text-slate-500">
-        Age = days from the invoice date up to {formatDate(data.asOn)}. Amounts are what is still
-        unpaid today.
-      </p>
-      <ReportTable
-        title="Customers: what they owe, by age"
-        rows={data.receivables.rows}
-        cols={ageCols('Customer')}
-        file="ageing-receivables"
-        emptyText="No customer owes you anything."
-      />
-      <ReportTable
-        title="Suppliers: what you owe, by age"
-        rows={data.payables.rows}
-        cols={ageCols('Supplier')}
-        file="ageing-payables"
-        emptyText="You owe no supplier anything."
-      />
-    </div>
-  );
-}
 
 export function TdsView({ data }: { data: TdsReport }) {
   const deducted: Col<TdsDeducted>[] = [

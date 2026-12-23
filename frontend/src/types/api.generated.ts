@@ -15902,6 +15902,13 @@ export interface operations {
       header?: never;
       path: {
         kind:
+          | 'sales-register'
+          | 'purchase-register'
+          | 'receivables'
+          | 'payables'
+          | 'receivables-ageing'
+          | 'payables-ageing'
+          | 'gst-hsn-outward'
           | 'cash-flow'
           | 'day-book'
           | 'customer-ledger-summary'

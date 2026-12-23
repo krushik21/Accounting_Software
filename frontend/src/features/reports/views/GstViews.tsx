@@ -1,6 +1,6 @@
 import { formatDate } from '@/lib/date';
 import { formatINR } from '@/lib/currency';
-import type { Gstr1, Gstr3b, GstRow, HsnRow, HsnSummary } from '../types';
+import type { Gstr1, Gstr3b, GstRow, HsnRow } from '../types';
 import { ReportTable, Tiles, type Col } from './ReportTable';
 
 const hsnCols: Col<HsnRow>[] = [
@@ -13,20 +13,6 @@ const hsnCols: Col<HsnRow>[] = [
   { h: 'SGST', v: (r) => r.sgst, money: true },
   { h: 'IGST', v: (r) => r.igst, money: true },
 ];
-
-export function HsnView({ data }: { data: HsnSummary }) {
-  return (
-    <div className="space-y-6">
-      <ReportTable title="Sales by HSN" rows={data.outward} cols={hsnCols} file="hsn-sales" />
-      <ReportTable
-        title="Purchases by HSN"
-        rows={data.inward}
-        cols={hsnCols}
-        file="hsn-purchases"
-      />
-    </div>
-  );
-}
 
 export function Gstr1View({ data }: { data: Gstr1 }) {
   const cols = (note: boolean, gstin: boolean): Col<GstRow>[] => [
