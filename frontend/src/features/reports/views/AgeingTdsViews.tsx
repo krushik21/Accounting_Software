@@ -19,9 +19,9 @@ export function AgeingView({ data }: { data: Ageing }) {
       <Tiles
         items={[
           { label: 'Customers owe you', value: r.total },
-          { label: 'Of that, over 90 days old', value: r.over90, note: 'chase these first' },
+          { label: 'Customers owe, over 90 days old', value: r.over90, note: 'chase these first' },
           { label: 'You owe suppliers', value: p.total },
-          { label: 'Of that, over 90 days old', value: p.over90, note: 'long overdue' },
+          { label: 'You owe, over 90 days old', value: p.over90, note: 'long overdue' },
         ]}
       />
       <p className="text-xs text-slate-500">
