@@ -580,6 +580,7 @@ export class CustomersService {
       entityId: customerId,
       operation: CUSTOMER_UPSERT,
       payload: {},
+      coalesce: true,
       createdById: actorId,
       correlationId: ctx.correlationId,
     });
@@ -592,6 +593,7 @@ export class CustomersService {
       entityId: bankAccountId,
       operation: CUSTOMER_UPSERT,
       payload: {},
+      coalesce: true,
       createdById: actorId,
       correlationId: ctx.correlationId,
     });
