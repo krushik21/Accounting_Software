@@ -1,8 +1,25 @@
 import { Injectable } from '@nestjs/common';
+import { ErrorCode, WrapperError } from '../common/error-codes.js';
 import { ErpNextClient } from '../erpnext/erpnext.client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { requireActiveTenant } from '../tenants/active-tenant.js';
 import type { AccountingReportQuery } from './dto/reports.dto.js';
+
+/** ERPNext reports we pass through as they are: our name for it, and the filters each one needs. */
+export const ERP_REPORTS = {
+  'cash-flow': 'Cash Flow',
+  'day-book': 'Day Book',
+  'customer-ledger-summary': 'Customer Ledger Summary',
+  'supplier-ledger-summary': 'Supplier Ledger Summary',
+  'item-sales-register': 'Item-wise Sales Register',
+  'item-purchase-register': 'Item-wise Purchase Register',
+  'gst-sales-register': 'GST Sales Register',
+  'gst-purchase-register': 'GST Purchase Register',
+  'gst-hsn-inward': 'HSN-wise-summary of inward supplies',
+  'gst-balance': 'GST Balance',
+} as const;
+export type ErpReportKind = keyof typeof ERP_REPORTS;
+export const isErpReportKind = (k: string): k is ErpReportKind => Object.hasOwn(ERP_REPORTS, k);
 
 @Injectable()
 export class ReportsService {
@@ -63,6 +80,54 @@ export class ReportsService {
       ...(q.party ? { party: [q.party] } : {}),
       group_by: 'Group by Voucher (Consolidated)',
     });
+  }
+
+  async erpReport(tenantId: string, kind: ErpReportKind, q: AccountingReportQuery) {
+    const company = await this.company(tenantId);
+    return this.erp.runReport(ERP_REPORTS[kind], await this.filtersFor(kind, company, q));
+  }
+
+  private async filtersFor(
+    kind: ErpReportKind,
+    company: string,
+    q: AccountingReportQuery,
+  ): Promise<Record<string, unknown>> {
+    const range = { company, from_date: q.fromDate, to_date: q.toDate };
+    // the India Compliance registers take the two dates as one range
+    const gstRange = { ...range, date_range: [q.fromDate, q.toDate] };
+    switch (kind) {
+      case 'cash-flow':
+        return {
+          company,
+          filter_based_on: 'Date Range',
+          period_start_date: q.fromDate,
+          period_end_date: q.toDate,
+          from_fiscal_year: await this.fiscalYear(q.fromDate),
+          to_fiscal_year: await this.fiscalYear(q.toDate),
+          periodicity: 'Yearly',
+        };
+      case 'gst-sales-register':
+        return { ...gstRange, summary_by: 'Summary by Item' };
+      case 'gst-purchase-register':
+        // section 4 = input tax credit; by posting date, so it lines up with our other reports
+        return { ...gstRange, summary_by: 'Summary by Item', sub_section: '4', filter_by: 'Posting Date' };
+      case 'gst-hsn-inward':
+        return { ...range, company_gstin: await this.companyGstin(company), filter_by: 'Posting Date' };
+      default:
+        return range;
+    }
+  }
+
+  private async companyGstin(company: string): Promise<string> {
+    const doc = await this.erp.getDoc<{ gstin?: string }>('Company', company);
+    if (!doc?.gstin) {
+      throw new WrapperError(
+        ErrorCode.VALIDATION_FAILED,
+        'The company has no GSTIN in accounting, so this GST report cannot be prepared',
+        400,
+      );
+    }
+    return doc.gstin;
   }
 
   private async fiscalYear(fromDate: string): Promise<string> {

@@ -1,5 +1,5 @@
-import { Controller, Get, Query, Req } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { Controller, Get, Param, ParseEnumPipe, Query, Req } from '@nestjs/common';
+import { ApiBearerAuth, ApiOperation, ApiParam, ApiTags } from '@nestjs/swagger';
 import type { Request } from 'express';
 import { requestContext } from '../auth/request-context.js';
 import {
@@ -13,6 +13,8 @@ import { ApiError, ApiNotFound, ApiSuccess, ApiValidationError } from '../common
 import {
   AgeingQuery,
   DateRangeQuery,
+  ERP_REPORT_KINDS,
+  type ErpReportKind,
   GeneralLedgerQuery,
   OutstandingPageQuery,
   RegisterQuery,
@@ -140,6 +142,24 @@ export class AccountingReportsController {
   @Get('general-ledger')
   generalLedger(@Query() q: GeneralLedgerQuery, @Req() req: Request) {
     return this.reports.erpFinancialReport('general-ledger', q, requestContext(req));
+  }
+
+  @ApiOperation({
+    summary: 'Day book, cash flow, ledger summaries, item-wise and GST registers from ERPNext',
+  })
+  @ApiParam({ name: 'kind', enum: ERP_REPORT_KINDS })
+  @ApiSuccess(200, 'Report table', EX_REPORT_TABLE)
+  @ApiValidationError()
+  @ApiNotFound('Company')
+  @ApiError(409, 'Company not ready', 'CONFLICT_STATE')
+  @ApiError(502, 'Accounting engine error', 'ACCOUNTING_ENGINE_ERROR')
+  @Get('erp/:kind')
+  erpReport(
+    @Param('kind', new ParseEnumPipe(ERP_REPORT_KINDS)) kind: ErpReportKind,
+    @Query() q: DateRangeQuery,
+    @Req() req: Request,
+  ) {
+    return this.reports.erpFinancialReport(kind, q, requestContext(req));
   }
 }
 

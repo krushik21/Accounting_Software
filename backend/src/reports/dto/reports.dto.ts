@@ -71,6 +71,21 @@ export class StockSummaryQuery {
   warehouseId?: string;
 }
 
+/** ERPNext reports passed through as they are (the accounting service runs them). */
+export const ERP_REPORT_KINDS = [
+  'cash-flow',
+  'day-book',
+  'customer-ledger-summary',
+  'supplier-ledger-summary',
+  'item-sales-register',
+  'item-purchase-register',
+  'gst-sales-register',
+  'gst-purchase-register',
+  'gst-hsn-inward',
+  'gst-balance',
+] as const;
+export type ErpReportKind = (typeof ERP_REPORT_KINDS)[number];
+
 export class GeneralLedgerQuery {
   @ApiPropertyOptional({ example: '2026-04-01' })
   @IsOptional()

@@ -2708,6 +2708,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/reports/erp/{kind}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Day book, cash flow, ledger summaries, item-wise and GST registers from ERPNext */
+    get: operations['AccountingReportsController_erpReport'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/reports/gst/gstr-1': {
     parameters: {
       query?: never;
@@ -15765,6 +15782,91 @@ export interface operations {
     requestBody?: never;
     responses: {
       /** @description General Ledger */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @example true */
+            success?: boolean;
+            data?: unknown;
+            meta?: components['schemas']['MetaDoc'];
+          };
+        };
+      };
+      /** @description The request body or a parameter is not valid */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Not logged in, or the access token has expired or was revoked */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Company not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Company not ready */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Accounting engine error */
+      502: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+    };
+  };
+  AccountingReportsController_erpReport: {
+    parameters: {
+      query?: {
+        fromDate?: string;
+        toDate?: string;
+      };
+      header?: never;
+      path: {
+        kind:
+          | 'cash-flow'
+          | 'day-book'
+          | 'customer-ledger-summary'
+          | 'supplier-ledger-summary'
+          | 'item-sales-register'
+          | 'item-purchase-register'
+          | 'gst-sales-register'
+          | 'gst-purchase-register'
+          | 'gst-hsn-inward'
+          | 'gst-balance';
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Report table */
       200: {
         headers: {
           [name: string]: unknown;

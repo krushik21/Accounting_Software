@@ -6,6 +6,8 @@ interface ErpColumn {
   label: string;
   field: string;
   numeric: 'money' | 'num' | null;
+  /** ERPNext tick boxes arrive as 1 / 0. */
+  yesNo?: boolean;
 }
 interface Row {
   cells: Record<string, unknown>;
@@ -38,7 +40,8 @@ function normaliseColumns(columns: unknown[]): ErpColumn[] {
         {
           label: o.label ?? o.fieldname ?? '',
           field: o.fieldname ?? String(i),
-          numeric: ft === 'Currency' ? 'money' : /^(Float|Int)/.test(ft) ? 'num' : null,
+          numeric: ft === 'Currency' ? 'money' : /^(Float|Int|Percent)/.test(ft) ? 'num' : null,
+          yesNo: ft === 'Check',
         },
       ];
     }
@@ -46,16 +49,25 @@ function normaliseColumns(columns: unknown[]): ErpColumn[] {
   });
 }
 
+/** The key each cell of a row has, in ERPNext's own column order (hidden columns included). */
+function fieldAt(column: unknown, i: number): string {
+  if (column && typeof column === 'object') {
+    return (column as { fieldname?: string }).fieldname ?? String(i);
+  }
+  return String(i);
+}
+
+/** Rows come as objects, or as lists in column order (ERPNext adds its "Total" row that way). */
 function normaliseRows(result: unknown[], columns: unknown[]): Row[] {
   return result.flatMap((r): Row[] => {
     if (Array.isArray(r)) {
-      return [{ cells: Object.fromEntries(r.map((v, i) => [String(i), v])), indent: 0 }];
+      const cells = Object.fromEntries(r.map((v, i) => [fieldAt(columns[i], i), v]));
+      return [{ cells, indent: 0 }];
     }
     if (r && typeof r === 'object') {
       const o = r as Record<string, unknown>;
       return [{ cells: o, indent: typeof o.indent === 'number' ? o.indent : 0 }];
     }
-    void columns;
     return [];
   });
 }
@@ -89,8 +101,11 @@ export function ErpReportView({ data, file }: { data: ErpReport; file: string })
     num: c.numeric === 'num',
     v: (r) => {
       const v = r.cells[c.field];
+      if (c.yesNo) return v ? 'Yes' : 'No';
       if (v === null || v === undefined || v === '') return c.numeric ? 0 : '';
-      const text = typeof v === 'object' ? JSON.stringify(v) : (v as string | number);
+      let text = typeof v === 'object' ? JSON.stringify(v) : (v as string | number);
+      // ERPNext wraps its own headings in quotes: 'Profit for the year'
+      if (typeof text === 'string') text = text.replace(/^'(.*)'$/, '$1');
       return i === 0 && r.indent ? `${'\u00A0\u00A0'.repeat(r.indent)}${text}` : text;
     },
   }));
