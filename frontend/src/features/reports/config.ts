@@ -22,8 +22,6 @@ export const GROUPS: { id: ReportGroup; label: string }[] = [
   { id: 'books', label: 'Books of account' },
 ];
 
-const GST_CAUTION =
-  'Worked out from the invoices and notes in this app. Check with your CA before you file a return.';
 
 const BOOKS_NOTE =
   'Comes from the accounting books: a document that is still waiting to sync, or failed, is not in it.';
@@ -111,7 +109,8 @@ export const REPORTS: ReportDef[] = [
     title: 'GSTR-1 (sales return)',
     path: 'gst/gstr-1',
     dates: true,
-    caution: GST_CAUTION,
+    caution:
+      'Comes from the accounting books: a document that is still waiting to sync, or failed, is not in it. The list of document numbers used is not included. Check with your CA before you file.',
     about:
       'The details of your sales that you report to the government each month or quarter: sales to GST-registered buyers (B2B), to everyone else (B2C), credit notes and the HSN summary.',
   },

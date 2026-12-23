@@ -10,7 +10,7 @@ The app has two sources:
 A document that is still waiting to sync, or failed, is in our database but **not** in the books. An entry made directly in ERPNext is in the books but not in our database. That is why two similar reports can differ.
 
 ## From our database
-Only GSTR-1 and TDS: **GSTR-1, TDS**. They stay here until ERPNext's versions are shown to give the same figures. Stock is on its own screen. The dashboard's sales figures also still come from our database.
+Only **TDS**. It stays here until ERPNext's version is shown to give the same figures. Stock is on its own screen. The dashboard's sales figures also still come from our database.
 
 ## From the accounting books
 | Report | What it answers |
@@ -19,6 +19,7 @@ Only GSTR-1 and TDS: **GSTR-1, TDS**. They stay here until ERPNext's versions ar
 | Money to receive / money to pay | Each unpaid document and how old it is |
 | Ageing: customers / suppliers | What is owed, by age |
 | HSN summary of sales / of purchases | Quantity, value and GST by product tax code |
+| GSTR-1 | Your sales split into the parts of the return (B2B, B2C, credit notes, HSN). The list of document numbers used is not included |
 | GSTR-3B (one month) | Tax on sales less input credit: what to pay. Note 02 |
 | Trial balance, profit and loss, balance sheet, general ledger | The books themselves |
 | Day book | Every entry, date by date |

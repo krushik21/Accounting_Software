@@ -118,6 +118,8 @@ export interface GstRow {
   customerName: string;
   gstin?: string | null;
   againstInvoice?: string;
+  /** B2C rows: which part of the return, e.g. B2C (Others). */
+  section?: string;
   taxableValue: number;
   cgst: number;
   sgst: number;

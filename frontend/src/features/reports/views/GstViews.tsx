@@ -20,6 +20,7 @@ export function Gstr1View({ data }: { data: Gstr1 }) {
     ...(note ? [{ h: 'Against invoice', v: (r: GstRow) => r.againstInvoice }] : []),
     { h: 'Date', v: (r) => formatDate(r.postingDate) },
     { h: 'Customer', v: (r) => r.customerName },
+    ...(!gstin && !note ? [{ h: 'Section', v: (r: GstRow) => r.section }] : []),
     ...(gstin ? [{ h: 'GSTIN', v: (r: GstRow) => r.gstin }] : []),
     { h: 'Taxable value', v: (r) => r.taxableValue, money: true },
     { h: 'CGST', v: (r) => r.cgst, money: true },
