@@ -657,6 +657,44 @@ export class ReportsService {
     };
   }
 
+  /**
+   * Documents the books do not have yet: submitted ones still waiting or failed, and cancelled
+   * ones whose cancellation has not reached accounting. Reports are incomplete while any exist.
+   */
+  async unsynced() {
+    const args = {
+      where: {
+        syncStatus: { not: 'SUCCESS' as const },
+        OR: [
+          { status: 'SUBMITTED' as const },
+          { status: 'CANCELLED' as const, erpName: { not: null } },
+        ],
+      },
+      select: { code: true, syncStatus: true },
+      orderBy: { code: 'asc' as const },
+    };
+    const groups = await Promise.all([
+      this.prisma.salesInvoice.findMany(args).then((r) => ({ type: 'Sales invoice', side: 'sales', r })),
+      this.prisma.creditNote.findMany(args).then((r) => ({ type: 'Credit note', side: 'sales', r })),
+      this.prisma.customerPayment.findMany(args).then((r) => ({ type: 'Receipt', side: 'sales', r })),
+      this.prisma.purchaseInvoice.findMany(args).then((r) => ({ type: 'Purchase bill', side: 'purchase', r })),
+      this.prisma.debitNote.findMany(args).then((r) => ({ type: 'Debit note', side: 'purchase', r })),
+      this.prisma.supplierPayment.findMany(args).then((r) => ({ type: 'Payment', side: 'purchase', r })),
+    ]);
+    const all = groups.flatMap((g) =>
+      g.r.map((d) => ({
+        type: g.type,
+        side: g.side,
+        code: d.code,
+        failed: d.syncStatus === 'FAILED',
+      })),
+    );
+    // the failed ones first: they need someone to act
+    all.sort((a, b) => Number(b.failed) - Number(a.failed));
+    const failed = all.filter((d) => d.failed).length;
+    return { total: all.length, failed, waiting: all.length - failed, documents: all.slice(0, 10) };
+  }
+
   async erpFinancialReport(
     kind: 'trial-balance' | 'profit-and-loss' | 'balance-sheet' | 'general-ledger' | ErpReportKind,
     q: GeneralLedgerQuery,

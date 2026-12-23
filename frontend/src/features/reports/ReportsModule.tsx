@@ -13,6 +13,7 @@ import { Select } from '@/components/ui/select';
 import { cn } from '@/lib/utils';
 import { ApiClientError } from '@/services/api/api-error';
 import { reportsApi } from './api';
+import { UnsyncedWarning } from './UnsyncedWarning';
 import { GROUPS, REPORTS, type ReportDef } from './config';
 import { financialYear, PRESETS, presetRange, type Range } from './dates';
 import type {
@@ -161,6 +162,8 @@ export function ReportsModule() {
         title="Reports"
         description="Registers, dues, GST returns and the books, worked out from your documents. Each table can be downloaded as a CSV for Excel."
       />
+
+      <UnsyncedWarning />
 
       <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-3">
         {GROUPS.map((g) => (

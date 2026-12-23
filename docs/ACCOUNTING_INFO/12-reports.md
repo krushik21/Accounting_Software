@@ -28,6 +28,9 @@ The app only shows what ERPNext calculates. The GST purchase register and HSN su
 
 The **HSN summary** from our database is **net**: credit notes and debit notes are taken off, in the period the note is dated.
 
+## Warning when the books are behind
+While a submitted or cancelled invoice, bill, note, receipt or payment has not reached accounting, the Reports screen lists it in a warning. Figures from the books are short until it syncs. A failed one needs **Retry sync** on the document.
+
 Stock and order reports are **not** taken from ERPNext: the app sends it no orders, receipts, deliveries or stock.
 
 ## Confirm with your CA

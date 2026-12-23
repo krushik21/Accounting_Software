@@ -131,7 +131,8 @@ describe('Reports screen', () => {
     renderIt();
     expect(await screen.findByText('SINV-0001')).toBeInTheDocument();
     expect(screen.getByText('Shah Garments')).toBeInTheDocument();
-    expect(urls[0]).toMatch(
+    // the page also asks whether anything is still unsynced
+    expect(urls.find((u) => u.includes('sales-register'))).toMatch(
       /^\/proxy\/reports\/sales-register\?fromDate=\d{4}-04-01&toDate=\d{4}-03-31&page=1&page2=1&pageSize=25$/,
     );
   });

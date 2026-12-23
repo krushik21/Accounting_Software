@@ -428,4 +428,33 @@ describe.skipIf(!DB)('Reports & GST (e2e, real database)', () => {
     expect((await as(theirs, '/api/reports/gst/gstr-1')).body.data.hsnSummary).toEqual([]);
     expect((await as(theirs, '/api/reports/tds')).body.data.byCustomers).toEqual([]);
   });
+
+  it('lists the documents the books do not have, only for the selected company', async () => {
+    const clean = (await get('/api/reports/unsynced').expect(200)).body.data;
+    expect(clean).toMatchObject({ total: 0, documents: [] });
+
+    const bill = await db.purchaseInvoice.findFirstOrThrow({ where: { status: 'SUBMITTED' } });
+    await db.purchaseInvoice.update({ where: { id: bill.id }, data: { syncStatus: 'FAILED' } });
+    const invoice = await db.salesInvoice.findFirstOrThrow({ where: { status: 'SUBMITTED' } });
+    await db.salesInvoice.update({ where: { id: invoice.id }, data: { syncStatus: 'PENDING' } });
+    const two = (await get('/api/reports/unsynced').expect(200)).body.data;
+    expect(two).toMatchObject({ total: 2, failed: 1, waiting: 1 });
+    expect(two.documents[0]).toEqual({
+      type: 'Purchase bill',
+      side: 'purchase',
+      code: bill.code,
+      failed: true,
+    });
+
+    const other = await post('/api/companies', {
+      ...COMPANY,
+      name: 'Another',
+      abbreviation: 'ANO',
+      gstin: '24AAPFU0939F2Z0',
+    }).expect(201);
+    const theirs = await get('/api/reports/unsynced')
+      .set('X-Company-Id', other.body.data.id as string)
+      .expect(200);
+    expect(theirs.body.data.total).toBe(0);
+  });
 });
