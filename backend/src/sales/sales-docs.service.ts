@@ -1,3 +1,4 @@
+import { requireInAccounting } from '../common/party/party-ready.js';
 import { reverseStock } from '../common/stock-reversal.js';
 import { assertNotBefore, assertNotFuture } from '../common/date-order.js';
 import { pageWhere, pageWindow, type DocPage, type DocPageQuery } from '../common/doc-page.js';
@@ -179,6 +180,10 @@ export class SalesDocsService {
     const row = await this.prisma.salesOrder.findUnique({ where: { id } });
     if (!row) throw notFound('Sales order');
     if (row.status !== 'DRAFT') throw conflict('Only DRAFT sales orders can be submitted');
+    requireInAccounting(
+      'Customer',
+      await this.prisma.customer.findUniqueOrThrow({ where: { id: row.customerId } }),
+    );
     const updated = await this.prisma.salesOrder.update({
       where: { id },
       data: { status: 'SUBMITTED' },
@@ -341,6 +346,10 @@ export class SalesDocsService {
       const dln = await tx.deliveryNote.findUnique({ where: { id }, include: { items: true } });
       if (!dln) throw notFound('Delivery note');
       if (dln.status !== 'DRAFT') throw conflict('Only DRAFT delivery notes can be submitted');
+      requireInAccounting(
+        'Customer',
+        await tx.customer.findUniqueOrThrow({ where: { id: dln.customerId } }),
+      );
       const settings = await tx.companySettings.findUnique({ where: { companyId: dln.companyId } });
       const tolerance = Number(settings?.deliveryQtyTolerancePercent ?? 0);
 
@@ -712,6 +721,7 @@ export class SalesDocsService {
     const c = await tx.customer.findUnique({ where: { id } });
     if (!c) throw notFound('Customer');
     if (!c.isActive) throw conflict(`Customer "${c.name}" is disabled`);
+    requireInAccounting('Customer', c);
     return c;
   }
 

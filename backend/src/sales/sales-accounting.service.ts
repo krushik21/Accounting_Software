@@ -1,3 +1,4 @@
+import { requireInAccounting } from '../common/party/party-ready.js';
 import { customerTdsProblem, decideSalesGst, salesPartyTaxWarnings } from '../common/tax/tax-rules.js';
 import { assertNotBefore, assertNotFuture } from '../common/date-order.js';
 import type { FixPaymentDetailsDto } from '../common/dto/payment-details.dto.js';
@@ -123,6 +124,7 @@ export class SalesAccountingService {
       });
       if (!cust) throw notFound('Customer');
       if (!cust.isActive) throw conflict(`Customer "${cust.name}" is disabled`);
+      requireInAccounting('Customer', cust);
       warnings.push(
         ...salesPartyTaxWarnings({
           tcsApplicable: cust.tcsApplicable,
@@ -421,6 +423,7 @@ export class SalesAccountingService {
 
       // Other drafts may have been submitted since this one was saved: check the limit again.
       const cust = await tx.customer.findUniqueOrThrow({ where: { id: inv.customerId } });
+      requireInAccounting('Customer', cust);
       await this.assertWithinCreditLimit(tx, cust, Number(inv.totalAmount), inv.id);
 
       await tx.customer.update({ where: { id: inv.customerId }, data: { isUsed: true } });
@@ -841,6 +844,7 @@ export class SalesAccountingService {
       const cust = await tx.customer.findUnique({ where: { id: dto.customerId } });
       if (!cust) throw notFound('Customer');
       if (!cust.isActive) throw conflict(`Customer "${cust.name}" is disabled`);
+      requireInAccounting('Customer', cust);
 
       if (dto.modeOfPayment !== 'Cash') {
         if (!dto.bankAccountId) throw invalid(`bankAccountId is required for ${dto.modeOfPayment}`);
@@ -922,6 +926,10 @@ export class SalesAccountingService {
       });
       if (!pay) throw notFound('Customer payment');
       if (pay.status !== 'DRAFT') throw conflict('Only DRAFT payments can be submitted');
+      requireInAccounting(
+        'Customer',
+        await tx.customer.findUniqueOrThrow({ where: { id: pay.customerId } }),
+      );
 
       for (const a of pay.allocations) {
         const settled = round2(Number(a.allocatedAmount) + Number(a.tdsAmount));
