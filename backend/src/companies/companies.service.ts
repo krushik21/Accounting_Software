@@ -58,6 +58,21 @@ export interface CompanyView {
   updatedAt: Date;
 }
 
+export interface SiteStatus {
+  /** False when this server cannot create sites: the admin pastes a key instead. */
+  available: boolean;
+  state: 'none' | 'creating' | 'ready' | 'failed' | 'connected';
+}
+
+interface SavedConnection {
+  baseUrl: string;
+  siteName: string;
+  keyHint: string;
+}
+
+/** ERPNext site names are created in lower case. */
+const siteNameOf = (company: Company) => (company.erpSiteName ?? '').toLowerCase();
+
 /**
  * Company setup (REQ-COM-001..007). Changes are saved at once together with a sync job (outbox,
  * ADR-007 / REQ-ARC-014); the sync worker sends them to accounting in the background.
@@ -314,6 +329,68 @@ export class CompaniesService {
       { correlationId: ctx.correlationId ?? randomUUID(), tenantId: company.id, actingUserId: actorId },
       dto,
     );
+    return this.startSetup(actorId, company, saved, ctx);
+  }
+
+  /** Where creating the company's ERPNext site stands (REQ-COM-017). */
+  async siteStatus(actorId: string, ctx: RequestContext): Promise<SiteStatus> {
+    const company = await this.requireAwaiting();
+    return this.engine.request<SiteStatus>(
+      'GET',
+      `/connection/site?siteName=${encodeURIComponent(siteNameOf(company))}`,
+      { correlationId: ctx.correlationId ?? randomUUID(), tenantId: company.id, actingUserId: actorId },
+    );
+  }
+
+  /**
+   * REQ-COM-017: create the company's ERPNext site from the app. Called to start, and again when the
+   * site is ready: the accounting service then keeps the new key (it never comes here) and setup
+   * starts, exactly as if a key had been pasted.
+   */
+  async createSite(actorId: string, ctx: RequestContext): Promise<SiteStatus> {
+    const company = await this.requireAwaiting();
+    const result = await this.engine.request<SiteStatus & { connection?: SavedConnection }>(
+      'POST',
+      '/connection/site',
+      {
+        correlationId: ctx.correlationId ?? randomUUID(),
+        tenantId: company.id,
+        actingUserId: actorId,
+        // Making the key and checking it takes longer than an ordinary call.
+        timeoutMs: 180_000,
+      },
+      { siteName: siteNameOf(company) },
+    );
+    if (result.state === 'connected' && result.connection)
+      await this.startSetup(actorId, company, result.connection, ctx);
+    else
+      this.audit.record({
+        action: AuditAction.COMPANY_SITE_REQUESTED,
+        actorUserId: actorId,
+        correlationId: ctx.correlationId,
+        details: { companyId: company.id },
+      });
+    return { available: result.available, state: result.state };
+  }
+
+  private async requireAwaiting(): Promise<Company> {
+    const company = await this.require();
+    if (!awaitingConnection(company))
+      throw new AppError(
+        ErrorCode.CONFLICT_STATE,
+        'This company already has its ERPNext connection',
+        HttpStatus.CONFLICT,
+      );
+    return company;
+  }
+
+  /** Records the company's connection and queues its setup in accounting, once. */
+  private async startSetup(
+    actorId: string,
+    company: Company,
+    saved: SavedConnection,
+    ctx: RequestContext,
+  ): Promise<CompanyView> {
     const updated = await this.prisma.$transaction(async (tx) => {
       // Only the first save starts the setup: a second click finds the address already stored.
       const claimed = await tx.company.updateMany({

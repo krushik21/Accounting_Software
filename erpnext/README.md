@@ -59,6 +59,24 @@ Do **not** run ERPNext's setup wizard by hand: the Wrapper runs it once, with th
 
 To add another company's site: `./scripts/create-site.sh acme.localhost`.
 
+## Site helper (the "Create ERPNext Site" button)
+`erpnext/helper/` is a small program that runs on the ERPNext server and lets the app create a company's site: only this machine may create sites, so the web app never runs commands here. It can create a site and make a key for a site **it created, for the company it created it for**. It cannot delete, and takes no commands from the caller.
+
+```bash
+./scripts/setup-site-helper.sh   # once: a shared token in erpnext/.env and erpnext-wrapper/.env
+node helper/server.mjs           # keep it running; then restart the accounting service
+node --test helper/*.test.mjs    # its tests
+```
+
+| Setting (`erpnext/.env` or environment) | Default | |
+|---|---|---|
+| `SITE_HELPER_TOKEN` | none (required, 32+ characters) | the accounting service sends the same value |
+| `SITE_HELPER_HOST`, `SITE_HELPER_PORT` | `127.0.0.1`, `3003` | keep it off the public network |
+| `SITE_HELPER_SITE_URL` | `http://{site}:8080` | the address a new site is reached on |
+| `SITE_HELPER_SUFFIX` | `.localhost` | site names must end with this; set your domain in production |
+
+It remembers which sites it made in `helper/.sites.json` (no keys in it): back it up with the server. In production the accounting service must reach it over a private network or TLS.
+
 ## Notes
 - `FRAPPE_DOCKER_REF` is pinned to frappe_docker commit `630d412` (verified in SETUP-004: frappe 16.65.0, ERPNext 16.63.0, India Compliance 16.12.0). Change it only through a PR, after testing.
 - MariaDB is never accessed by our applications (REQ-ARC-003).

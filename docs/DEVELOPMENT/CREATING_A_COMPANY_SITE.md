@@ -8,6 +8,10 @@ Every company in the app has **its own ERPNext site** (decision ADR-004, 2026-12
 
 The site can be made before or after the company is saved; the company only needs it when it is connected.
 
+## The one-button way
+
+Where the **site helper** runs on the ERPNext server (`erpnext/README.md`, "Site helper"), nobody runs commands: the admin saves the company (section 2), presses **Create ERPNext Site** on the next screen, waits a few minutes, and the books are set up. The key is never shown. The site name must be lower case and end with the helper's allowed ending (locally `.localhost`). The sections below are the by-hand way, for a server without the helper or a site made elsewhere ("I already have a site and its key").
+
 ## 1. Make the site (whoever looks after the ERPNext server)
 
 On the ERPNext server, with the same ERPNext image the other sites use (ERPNext 16 + India Compliance):

@@ -66,6 +66,13 @@ export interface ConnectionTestResult {
   checks: ConnectionCheck[];
 }
 
+/** Where creating the company's ERPNext site from the app stands. */
+export interface SiteStatus {
+  /** False when this server cannot create sites: a key is pasted instead. */
+  available: boolean;
+  state: 'none' | 'creating' | 'ready' | 'failed' | 'connected';
+}
+
 export interface CreateCompanyInput extends UpdateCompanyContactInput {
   /** The ERPNext site this company will use; its address and key are added on the next screen. */
   erpSiteName: string;

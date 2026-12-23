@@ -10,12 +10,18 @@ SITE="$(target_site "${1:-}")"
 default_flag=()
 if [[ "$SITE" == "$SITE_NAME" ]]; then default_flag=(--set-default); fi
 
-compose exec -T backend bench new-site "$SITE" \
-  --mariadb-user-host-login-scope='%' \
-  --db-root-password "$DB_PASSWORD" \
-  --admin-password "$ADMIN_PASSWORD" \
-  --install-app erpnext \
-  ${default_flag[@]+"${default_flag[@]}"}
+# The site helper sets RESUME=1 to finish a creation of its own that stopped half way.
+if [[ -n "${RESUME:-}" ]] && compose exec -T backend test -f "sites/$SITE/site_config.json"; then
+  compose exec -T backend bench --site "$SITE" install-app erpnext
+else
+  compose exec -T backend bench new-site "$SITE" \
+    --mariadb-user-host-login-scope='%' \
+    --db-root-password "$DB_PASSWORD" \
+    --admin-password "$ADMIN_PASSWORD" \
+    --install-app erpnext \
+    ${default_flag[@]+"${default_flag[@]}"}
+fi
 compose exec -T backend bench --site "$SITE" install-app india_compliance
 compose exec -T backend bench --site "$SITE" list-apps
-"$(dirname "$0")/site-key.sh" "$SITE"
+# The site helper asks for the key separately (SKIP_KEY=1), so it is not printed into its output.
+if [[ -z "${SKIP_KEY:-}" ]]; then "$(dirname "$0")/site-key.sh" "$SITE"; fi

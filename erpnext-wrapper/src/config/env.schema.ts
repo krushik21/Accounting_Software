@@ -21,6 +21,10 @@ export const envSchema = z.object({
     .enum(['true', 'false'])
     .default('false')
     .transform((v) => v === 'true'),
+  // The site helper on the ERPNext server (erpnext/helper): lets the app create a company's site.
+  // Leave both empty to turn that off; the admin then pastes a key by hand.
+  SITE_HELPER_URL: z.union([z.literal(''), z.url()]).default(''),
+  SITE_HELPER_TOKEN: z.string().default(''),
   ERPNEXT_TIMEOUT_MS: z.coerce.number().int().positive().default(15000),
   // ERPNext's first-time setup builds the chart of accounts and masters: allow longer than a normal call.
   ERPNEXT_SETUP_TIMEOUT_MS: z.coerce.number().int().positive().default(300000),

@@ -166,6 +166,36 @@ export class CompaniesController {
   }
 
   @ApiOperation({
+    summary: "Where creating the company's ERPNext site stands (REQ-COM-017)",
+  })
+  @ApiSuccess(200, 'available is false when this server cannot create sites', {
+    available: true,
+    state: 'creating',
+  })
+  @ApiNotFound('Company (none set up yet)')
+  @ApiError(409, 'The company already has its connection', 'CONFLICT_STATE')
+  @Get('current/site')
+  siteStatus(@CurrentUser() user: AuthUser, @Req() req: Request) {
+    return this.companies.siteStatus(user.id, requestContext(req));
+  }
+
+  @ApiOperation({
+    summary:
+      "Create the company's ERPNext site (REQ-COM-017). Call to start, and again once the state is ready: the key is then kept by the accounting service and setup starts.",
+  })
+  @ApiSuccess(200, 'Creating, failed, or connected (setup has started)', {
+    available: true,
+    state: 'creating',
+  })
+  @ApiNotFound('Company (none set up yet)')
+  @ApiError(409, 'Already connected, the site name is taken, or sites cannot be created here', 'CONFLICT_STATE')
+  @Post('current/site')
+  @HttpCode(200)
+  createSite(@CurrentUser() user: AuthUser, @Req() req: Request) {
+    return this.companies.createSite(user.id, requestContext(req));
+  }
+
+  @ApiOperation({
     summary:
       'Delete the company being worked in (REQ-COM-014). Only a company with nothing saved in it can be deleted; the name is typed again to confirm. Only the app\'s copy goes: the ERPNext site is not touched.',
   })
