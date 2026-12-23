@@ -34,4 +34,4 @@ The figures come from the accounting books (India Compliance's "GSTR 3B Report")
 - A bill or invoice that has not reached the books (waiting or failed) is **not** in the figures.
 - To work the figures out, the books keep one "GSTR 3B Report" record per month. It holds figures only and posts nothing; opening the report again recalculates it.
 
-So far these figures have been matched with the app's own documents for ordinary sales and purchases only. Blocked credit, reverse charge and credit notes have **not** been compared on real entries. It does not check the GSTR-2B statement or the time limit for claiming. **Confirm with your CA** before filing (questions 14, 15 and 40 in CA_QUESTIONS.md).
+So far these figures have been matched with the app's own documents for sales, sales credit notes and purchases. Blocked credit and reverse charge have **not** been compared on real entries. It does not check the GSTR-2B statement or the time limit for claiming. **Confirm with your CA** before filing (questions 14, 15 and 40 in CA_QUESTIONS.md).
