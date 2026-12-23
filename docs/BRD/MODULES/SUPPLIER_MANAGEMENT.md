@@ -29,7 +29,7 @@ Admins only (release 1, as in AUTH). Every create/edit/disable is written to the
 ## 5. Functional requirements
 | ID | Title | Description | BRD Status |
 |---|---|---|---|
-| REQ-SUP-001 | Suppliers | An admin creates, edits, lists, searches and disables suppliers: code, name, supplier type (Company / Individual / Partnership / Proprietorship), supplier group, GST category, GSTIN, PAN, notes. | APPROVED |
+| REQ-SUP-001 | Suppliers | An admin creates, edits, lists, searches and disables suppliers: code, name, supplier type (Company / Individual / Partnership, the types ERPNext has; owner, 2026-12-23), supplier group, GST category, GSTIN, PAN, notes. | APPROVED |
 | REQ-SUP-002 | Supplier addresses | **SHARED** (owner, 09:17 UTC): one main billing address plus any number of extra billing/shipping addresses. Each address has its own GST state and, for registered suppliers, GSTIN. | APPROVED |
 | REQ-SUP-003 | Supplier contacts | **SHARED**: contact people with name, email, mobile, phone; one primary. | APPROVED |
 | REQ-SUP-004 | Supplier bank accounts | Owner (09:17 UTC): one or more bank accounts per supplier (bank name, account holder name, account number, IFSC, branch), one marked default. Shown when paying the supplier. | APPROVED |

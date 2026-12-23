@@ -27,7 +27,6 @@ export const GST_CATEGORY_OPTIONS: { value: GstCategory; label: string }[] = [
 export const PARTY_TYPE_OPTIONS: { value: PartyType; label: string }[] = [
   { value: 'COMPANY', label: 'Company' },
   { value: 'PARTNERSHIP', label: 'Partnership / LLP' },
-  { value: 'PROPRIETORSHIP', label: 'Proprietorship' },
   { value: 'INDIVIDUAL', label: 'Individual' },
 ];
 
@@ -72,7 +71,7 @@ export const partyFormShape = {
     .min(2, 'Name must be at least 2 characters')
     .max(140, 'Name must be at most 140 characters')
     .regex(SAFE_TEXT, 'Name cannot contain < > " \\'),
-  partyType: z.enum(['COMPANY', 'INDIVIDUAL', 'PARTNERSHIP', 'PROPRIETORSHIP']),
+  partyType: z.enum(['COMPANY', 'INDIVIDUAL', 'PARTNERSHIP']),
   groupId: z.string(),
   territoryId: z.string(),
   gstCategory: z.enum([

@@ -63,7 +63,7 @@ A document (order, receipt, delivery, return, bill, invoice, note, payment) cann
 
 **Why a business cares:** it matters for TDS rates and paperwork. The PAN shows it too (its 4th letter).
 
-**What the app does:** ERPNext knows only Company, Individual and Partnership. A proprietorship is sent there as **Individual**, because in law it is the owner personally; the app still shows Proprietorship. The app works out tax from the PAN and the settings you choose, not from this ERPNext field.
+**What the app does:** it offers only the types ERPNext has: **Company, Individual and Partnership**. For a proprietorship choose **Individual**, because in law it is the owner personally. The app works out tax from the PAN and the settings you choose, not from this field.
 
 **Confirm with your CA** that recording a proprietorship as Individual in the books is right.
 

@@ -180,24 +180,18 @@ export function isValidMoneyInput(value: string): boolean {
 // ---------------------------------------------------------------------------
 
 export const GST_RATE_CUTOFF = '2025-09-22';
-export const GST_RATE_OPTIONS = [0, 0.25, 3, 5, 12, 18, 28, 40] as const;
+export const GST_RATE_OPTIONS = [0, 5, 12, 18, 28] as const;
 const LEGACY_GST_RATES: readonly number[] = [12, 28];
-const NEW_GST_RATES: readonly number[] = [40];
 
-/** Rates selectable for bills dated `validFrom`: 12/28 only before the cutoff, 40 only from it. */
+/** Rates selectable for bills dated `validFrom`: 12/28 only before the cutoff. */
 export function gstRatesFor(validFrom: string): number[] {
   const afterCutoff = validFrom >= GST_RATE_CUTOFF;
-  return GST_RATE_OPTIONS.filter((r) =>
-    afterCutoff ? !LEGACY_GST_RATES.includes(r) : !NEW_GST_RATES.includes(r),
-  );
+  return GST_RATE_OPTIONS.filter((r) => !afterCutoff || !LEGACY_GST_RATES.includes(r));
 }
 
 export function gstRateProblem(rate: number, validFrom: string): string | null {
   if (LEGACY_GST_RATES.includes(rate) && validFrom >= GST_RATE_CUTOFF) {
-    return `${rate}% was withdrawn from 22 Sep 2025 (GST 2.0). Use 5%, 18% or 40% for later dates`;
-  }
-  if (NEW_GST_RATES.includes(rate) && validFrom < GST_RATE_CUTOFF) {
-    return `${rate}% applies only from 22 Sep 2025`;
+    return `${rate}% was withdrawn from 22 Sep 2025 (GST 2.0). Use 5% or 18% for later dates`;
   }
   return null;
 }
