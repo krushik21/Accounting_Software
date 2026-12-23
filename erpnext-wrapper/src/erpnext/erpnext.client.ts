@@ -359,6 +359,12 @@ const KNOWN_REASONS: [RegExp, string][] = [
     /Reference No and Reference Date is mandatory/i,
     'A bank, cheque or UPI payment needs a reference number and its date.',
   ],
+  [
+    /(postal code|pin ?code)/i,
+    'The PIN code does not belong to the state chosen in the address. Correct the PIN code or the state.',
+  ],
+  [/GSTIN/i, 'The GSTIN was not accepted. Check it against the registration certificate and the state.'],
+  [/\bPAN\b/, 'The PAN was not accepted. Check it against the PAN card.'],
 ];
 
 export function plainErpNextReason(detail: string): string {

@@ -11,6 +11,7 @@ import { GST_STATES, maskAccountNumber } from '@/lib/validators/india';
 import { useParty, usePartyChildMutation, useRetryBankSync } from '../hooks/useParties';
 import type { PartyAddress, PartyBankAccount, PartyContact, PartyKind } from '../types/party.types';
 
+import { syncProblem } from './SyncProblem';
 import { AddressDrawer, BankDrawer, ContactDrawer, asError } from './PartyChildDrawers';
 
 // ---------------- The details drawer ----------------
@@ -94,6 +95,19 @@ export function PartyDetailsDrawer({
         <div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-6 py-5">
           {isLoading || !party ? <p className="text-sm text-slate-500">Loading…</p> : null}
           <ErrorBanner error={toggleError} />
+          {party && syncProblem(party) ? (
+            <div
+              role="alert"
+              className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
+            >
+              <p className="font-medium">Not saved in accounting yet</p>
+              <p>{syncProblem(party)}</p>
+              <p className="mt-1 text-red-600">
+                Correct it (the address is below, other details with the pencil in the list) and it
+                is sent again.
+              </p>
+            </div>
+          ) : null}
           {party ? (
             <>
               <section className="space-y-2">
