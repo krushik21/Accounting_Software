@@ -7,21 +7,44 @@ import { useForm } from 'react-hook-form';
 import { ErrorBanner } from '@/components/forms/ErrorBanner';
 import { FormActions } from '@/components/forms/FormActions';
 import { FormField } from '@/components/forms/FormField';
+import { LoadingState } from '@/components/feedback/LoadingState';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { ApiClientError } from '@/services/api/api-error';
-import { useConnectCompany, useTestConnection } from '../hooks/useCompany';
+import { useConnectCompany, useSiteStatus, useTestConnection } from '../hooks/useCompany';
 import { erpConnectionSchema, type ConnectCompanyFormValues } from '../schemas/company.schema';
 import type { Company, ConnectionTestResult } from '../types/company.types';
 import { ConnectionChecklist } from './ConnectionChecklist';
+import { CreateSiteCard } from './CreateSiteCard';
 
 /**
- * Step 2 of adding a company: the company is saved, now it gets its ERPNext address and key. Whoever
- * makes the site makes the key with it (a brand-new site cannot show ERPNext's own key page before
- * its setup, which this app does), so the person only pastes it here. Saving starts the setup.
+ * Step 2 of adding a company: the company is saved, now it gets its ERPNext site. Where the server can
+ * create sites, one button does it all; pasting a key stays for sites made elsewhere.
  */
 export function ConnectCompanyStep({ company }: { company: Company }) {
+  const site = useSiteStatus(company.id);
+  if (site.isLoading) return <LoadingState label="Checking the ERPNext server..." />;
+  if (!site.data?.available) return <PasteKeyForm company={company} />;
+  return (
+    <div className="space-y-6">
+      <CreateSiteCard company={company} status={site.data} />
+      {site.data.state === 'none' ? (
+        <details className="space-y-4">
+          <summary className="cursor-pointer text-sm font-medium text-blue-700">
+            I already have a site and its key
+          </summary>
+          <div className="mt-4">
+            <PasteKeyForm company={company} />
+          </div>
+        </details>
+      ) : null}
+    </div>
+  );
+}
+
+/** For a site made on the ERPNext server by hand: its address, key and secret are typed here. */
+function PasteKeyForm({ company }: { company: Company }) {
   const testMutation = useTestConnection();
   const connectMutation = useConnectCompany();
   // The last test: which values it was for, and how it went. A changed value makes it stale.

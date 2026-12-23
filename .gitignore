@@ -37,3 +37,6 @@ erpnext/compose.generated.yaml
 
 # Python build artifacts
 *.whl
+
+# Which sites the site helper made (local)
+erpnext/helper/.sites.json*

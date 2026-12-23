@@ -55,6 +55,8 @@ describe.skipIf(!DB)('Company setup + background sync (e2e, real database)', () 
   /** Calls about the company's ERPNext connection (kept apart from setup calls). */
   const connectionCalls: Call[] = [];
   let connectionOk = true;
+  /** How far the engine says the creation of a company's site has got. */
+  let siteState: 'creating' | 'connected' = 'creating';
   /** What the engine does next: 'ok', 'down' (temporary) or 'reject' (permanent). */
   let mode: 'ok' | 'down' | 'reject' = 'ok';
 
@@ -71,6 +73,18 @@ describe.skipIf(!DB)('Company setup + background sync (e2e, real database)', () 
         if (!connectionOk)
           throw new AppError(ErrorCode.VALIDATION_FAILED, 'Could not reach ERPNext at this address and site name', 400);
         if (path === '/connection/test') return { ok: true, checks: [] };
+        if (path.startsWith('/connection/site'))
+          return siteState === 'connected' && method === 'POST'
+            ? {
+                available: true,
+                state: 'connected',
+                connection: {
+                  baseUrl: 'http://skt.localhost:8080',
+                  siteName: 'skt.localhost',
+                  keyHint: '…1234',
+                },
+              }
+            : { available: true, state: 'creating' };
         return {
           baseUrl: (body?.baseUrl as string | undefined) ?? 'http://erp.test',
           siteName: (body?.siteName as string | undefined) ?? 'skt.localhost',
@@ -758,6 +772,48 @@ describe.skipIf(!DB)('Company setup + background sync (e2e, real database)', () 
       await db.company.updateMany({ data: { erpBaseUrl: null, erpSiteName: null } });
       const r = await http().get('/api/companies/current').set('Authorization', auth).expect(200);
       expect(r.body.data.awaitingConnection).toBe(false);
+    });
+  });
+
+  describe('REQ-COM-017: create the ERPNext site from the app', () => {
+    const WAITING = { ...COMPANY, connection: undefined, erpSiteName: 'SKT.localhost' };
+    const site = () => http().post('/api/companies/current/site').set('Authorization', auth);
+
+    beforeEach(() => {
+      siteState = 'creating';
+    });
+
+    it("asks for the company's own site, in lower case, and waits while it is made", async () => {
+      await create(WAITING).expect(201);
+      const res = await site().expect(200);
+      expect(res.body.data).toEqual({ available: true, state: 'creating' });
+      const call = connectionCalls.at(-1)!;
+      expect(call).toMatchObject({ method: 'POST', path: '/connection/site' });
+      expect(call.body).toEqual({ siteName: 'skt.localhost' });
+      expect(call.ctx.tenantId).toBe((await company()).id);
+      expect(await db.syncJob.count()).toBe(0);
+
+      const status = await http()
+        .get('/api/companies/current/site')
+        .set('Authorization', auth)
+        .expect(200);
+      expect(status.body.data).toEqual({ available: true, state: 'creating' });
+    });
+
+    it('starts setup once the key is kept, without the key ever passing through here', async () => {
+      await create(WAITING).expect(201);
+      siteState = 'connected';
+      const res = await site().expect(200);
+      expect(res.body.data).toEqual({ available: true, state: 'connected' });
+      expect(await company()).toMatchObject({
+        erpBaseUrl: 'http://skt.localhost:8080',
+        erpSiteName: 'skt.localhost',
+        erpKeyHint: '…1234',
+      });
+      expect((await jobs()).map((j) => j.operation)).toEqual(['COMPANY_SETUP']);
+      // Connected now: there is nothing left to create.
+      await site().expect(409);
+      expect(await db.syncJob.count()).toBe(1);
     });
   });
 

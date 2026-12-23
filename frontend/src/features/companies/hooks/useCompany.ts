@@ -104,6 +104,32 @@ export function useConnectCompany() {
   });
 }
 
+const siteKey = (companyId: string) => ['company', companyId, 'site'] as const;
+
+/** Whether the app can create this company's ERPNext site, and how far it has got. */
+export function useSiteStatus(companyId: string) {
+  return useQuery({
+    queryKey: siteKey(companyId),
+    queryFn: () => companyApi.siteStatus(),
+    refetchInterval: (query) => (query.state.data?.state === 'creating' ? 5000 : false),
+  });
+}
+
+export function useCreateSite(companyId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => companyApi.createSite(),
+    onSuccess: (status) => {
+      queryClient.setQueryData(siteKey(companyId), status);
+      // Connected: the company now has its address and setup has started.
+      if (status.state === 'connected') {
+        void queryClient.invalidateQueries({ queryKey: COMPANIES_QUERY_KEY });
+        void queryClient.invalidateQueries({ queryKey: COMPANY_QUERY_KEY });
+      }
+    },
+  });
+}
+
 export function useReplaceConnection() {
   const queryClient = useQueryClient();
   return useMutation({
