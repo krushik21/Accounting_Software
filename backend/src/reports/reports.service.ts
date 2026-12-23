@@ -21,6 +21,13 @@ function window(all: boolean | undefined, page = 1, pageSize = 20): { skip?: num
   return all ? {} : { skip: (page - 1) * pageSize, take: pageSize };
 }
 
+interface ErpTable {
+  columns: unknown[];
+  result: unknown[];
+}
+/** Report columns that hold the books' name of a document. */
+const DOCUMENT_FIELDS = ['voucher_no', 'invoice', 'invoice_no'];
+
 @Injectable()
 export class ReportsService {
   constructor(
@@ -383,6 +390,7 @@ export class ReportsService {
         where: {
           tdsAmount: { gt: 0 },
           customerPayment: {
+            ...ofSelectedCompany(),
             status: 'SUBMITTED',
             ...(dateFilter ? { postingDate: dateFilter } : {}),
           },
@@ -632,30 +640,66 @@ export class ReportsService {
     };
   }
 
+  /** By HSN code, net of credit and debit notes (each note counts in the period it is dated). */
   async hsnSummary(q: DateRangeQuery) {
     const dateFilter = dateRange(q.fromDate, q.toDate);
-    const [siLines, piLines] = await Promise.all([
-      this.prisma.salesInvoiceItem.findMany({
-        where: {
-          salesInvoice: { status: 'SUBMITTED', ...(dateFilter ? { postingDate: dateFilter } : {}) },
-        },
-        include: { item: { include: { hsnCode: true } }, uom: true },
-      }),
-      this.prisma.purchaseInvoiceItem.findMany({
-        where: {
-          purchaseInvoice: {
-            status: 'SUBMITTED',
-            ...(dateFilter ? { postingDate: dateFilter } : {}),
-          },
-        },
-        include: { item: { include: { hsnCode: true } }, uom: true },
-      }),
+    // Document lines have no company of their own, so it is asked of the document they belong to:
+    // without this every company's lines are added together.
+    const posted = {
+      ...ofSelectedCompany(),
+      status: 'SUBMITTED' as const,
+      ...(dateFilter ? { postingDate: dateFilter } : {}),
+    };
+    const include = { item: { include: { hsnCode: true } }, uom: true } as const;
+    const [siLines, cnLines, piLines, dnLines] = await Promise.all([
+      this.prisma.salesInvoiceItem.findMany({ where: { salesInvoice: posted }, include }),
+      this.prisma.creditNoteItem.findMany({ where: { creditNote: posted }, include }),
+      this.prisma.purchaseInvoiceItem.findMany({ where: { purchaseInvoice: posted }, include }),
+      this.prisma.debitNoteItem.findMany({ where: { debitNote: posted }, include }),
     ]);
 
     return {
-      outward: aggregateHsn(siLines),
-      inward: aggregateHsn(piLines),
+      outward: aggregateHsn(siLines, cnLines),
+      inward: aggregateHsn(piLines, dnLines),
     };
+  }
+
+  /**
+   * Documents the books do not have yet: submitted ones still waiting or failed, and cancelled
+   * ones whose cancellation has not reached accounting. Reports are incomplete while any exist.
+   */
+  async unsynced() {
+    const args = {
+      where: {
+        syncStatus: { not: 'SUCCESS' as const },
+        OR: [
+          { status: 'SUBMITTED' as const },
+          { status: 'CANCELLED' as const, erpName: { not: null } },
+        ],
+      },
+      select: { code: true, syncStatus: true },
+      orderBy: { code: 'asc' as const },
+    };
+    const groups = await Promise.all([
+      this.prisma.salesInvoice.findMany(args).then((r) => ({ type: 'Sales invoice', side: 'sales', r })),
+      this.prisma.creditNote.findMany(args).then((r) => ({ type: 'Credit note', side: 'sales', r })),
+      this.prisma.customerPayment.findMany(args).then((r) => ({ type: 'Receipt', side: 'sales', r })),
+      this.prisma.purchaseInvoice.findMany(args).then((r) => ({ type: 'Purchase bill', side: 'purchase', r })),
+      this.prisma.debitNote.findMany(args).then((r) => ({ type: 'Debit note', side: 'purchase', r })),
+      this.prisma.supplierPayment.findMany(args).then((r) => ({ type: 'Payment', side: 'purchase', r })),
+    ]);
+    const all = groups.flatMap((g) =>
+      g.r.map((d) => ({
+        type: g.type,
+        side: g.side,
+        code: d.code,
+        failed: d.syncStatus === 'FAILED',
+      })),
+    );
+    // the failed ones first: they need someone to act
+    all.sort((a, b) => Number(b.failed) - Number(a.failed));
+    const failed = all.filter((d) => d.failed).length;
+    return { total: all.length, failed, waiting: all.length - failed, documents: all.slice(0, 10) };
   }
 
   async erpFinancialReport(
@@ -699,10 +743,58 @@ export class ReportsService {
     }
     if (q.partyType) qs.set('partyType', q.partyType);
     if (party) qs.set('party', party);
-    return this.engine.request('GET', `/reports/accounting/${kind}?${qs.toString()}`, {
-      correlationId: ctx.correlationId ?? `rpt-${kind}`,
-      tenantId: co.id,
-    });
+    const report = await this.engine.request<ErpTable>(
+      'GET',
+      `/reports/accounting/${kind}?${qs.toString()}`,
+      { correlationId: ctx.correlationId ?? `rpt-${kind}`, tenantId: co.id },
+    );
+    return this.withOurNumbers(report);
+  }
+
+  /**
+   * The books name documents their own way (PINV-26-00014). Puts this app's number (PINV-0001)
+   * beside it, so a row can be found on the Sales and Purchases screens.
+   */
+  private async withOurNumbers(report: ErpTable): Promise<ErpTable> {
+    const columns = report?.columns ?? [];
+    const at = columns.findIndex((c) =>
+      DOCUMENT_FIELDS.includes((c as { fieldname?: string } | null)?.fieldname ?? ''),
+    );
+    if (at < 0) return report;
+    const field = (columns[at] as { fieldname: string }).fieldname;
+    const nameOf = (row: unknown) =>
+      Array.isArray(row) ? undefined : (row as Record<string, unknown>)?.[field];
+    const names = [...new Set(report.result.map(nameOf).filter((n) => typeof n === 'string'))];
+    if (!names.length) return report;
+
+    const args = {
+      where: { erpName: { in: names as string[] } },
+      select: { code: true, erpName: true },
+    };
+    const found = await Promise.all([
+      this.prisma.salesInvoice.findMany(args),
+      this.prisma.creditNote.findMany(args),
+      this.prisma.customerPayment.findMany(args),
+      this.prisma.purchaseInvoice.findMany(args),
+      this.prisma.debitNote.findMany(args),
+      this.prisma.supplierPayment.findMany(args),
+    ]);
+    const codes = new Map(found.flat().map((d) => [d.erpName, d.code]));
+    if (!codes.size) return report;
+
+    return {
+      columns: columns.toSpliced(at + 1, 0, {
+        fieldname: 'app_code',
+        label: 'Our number',
+        fieldtype: 'Data',
+      }),
+      // list rows (the Total line) go by position, so they need the same extra place
+      result: report.result.map((row) =>
+        Array.isArray(row)
+          ? row.toSpliced(at + 1, 0, null)
+          : { ...(row as object), app_code: codes.get(nameOf(row) as string) ?? '' },
+      ),
+    };
   }
 
   private async readyCompany() {
@@ -724,17 +816,18 @@ export class ReportsService {
   }
 }
 
-function aggregateHsn(
-  lines: {
-    qty: unknown;
-    amount: unknown;
-    cgstAmount: unknown;
-    sgstAmount: unknown;
-    igstAmount: unknown;
-    item: { hsnCode: { code: string; description: string } };
-    uom: { name: string };
-  }[],
-) {
+interface HsnLine {
+  qty: unknown;
+  amount: unknown;
+  cgstAmount: unknown;
+  sgstAmount: unknown;
+  igstAmount: unknown;
+  item: { hsnCode: { code: string; description: string } };
+  uom: { name: string };
+}
+
+/** Adds up the invoice lines and takes the note lines off them. */
+function aggregateHsn(lines: HsnLine[], notes: HsnLine[]) {
   const map = new Map<
     string,
     {
@@ -748,7 +841,11 @@ function aggregateHsn(
       igst: number;
     }
   >();
-  for (const l of lines) {
+  const signed = [
+    ...lines.map((l) => ({ l, sign: 1 })),
+    ...notes.map((l) => ({ l, sign: -1 })),
+  ];
+  for (const { l, sign } of signed) {
     const code = l.item.hsnCode.code;
     const key = `${code}:${l.uom.name}`;
     const cur = map.get(key) ?? {
@@ -761,14 +858,20 @@ function aggregateHsn(
       sgst: 0,
       igst: 0,
     };
-    cur.totalQty = round3(cur.totalQty + Number(l.qty));
-    cur.taxableValue = round2(cur.taxableValue + Number(l.amount));
-    cur.cgst = round2(cur.cgst + Number(l.cgstAmount));
-    cur.sgst = round2(cur.sgst + Number(l.sgstAmount));
-    cur.igst = round2(cur.igst + Number(l.igstAmount));
+    cur.totalQty = round3(cur.totalQty + sign * Number(l.qty));
+    cur.taxableValue = round2(cur.taxableValue + sign * Number(l.amount));
+    cur.cgst = round2(cur.cgst + sign * Number(l.cgstAmount));
+    cur.sgst = round2(cur.sgst + sign * Number(l.sgstAmount));
+    cur.igst = round2(cur.igst + sign * Number(l.igstAmount));
     map.set(key, cur);
   }
   return [...map.values()];
+}
+
+/** A filter for tables reached through a relation, which the automatic company filter does not cover. */
+function ofSelectedCompany() {
+  const companyId = selectedCompanyId();
+  return companyId ? { companyId } : {};
 }
 
 function dateRange(fromDate?: string, toDate?: string) {

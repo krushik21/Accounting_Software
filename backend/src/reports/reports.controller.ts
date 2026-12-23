@@ -100,6 +100,18 @@ export class AccountingReportsController {
     return this.reports.stockSummary(q);
   }
 
+  @ApiOperation({ summary: 'Documents that have not reached accounting yet (reports are incomplete)' })
+  @ApiSuccess(200, 'Unsynced documents', {
+    total: 1,
+    failed: 1,
+    waiting: 0,
+    documents: [{ type: 'Purchase bill', side: 'purchase', code: 'PINV-0001', failed: true }],
+  })
+  @Get('unsynced')
+  unsynced() {
+    return this.reports.unsynced();
+  }
+
   @ApiOperation({ summary: 'Trial Balance from ERPNext accounting engine' })
   @ApiSuccess(200, 'Trial Balance', EX_REPORT_TABLE)
   @ApiValidationError()

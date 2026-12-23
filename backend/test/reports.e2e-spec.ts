@@ -1,7 +1,7 @@
 /**
  * Accounting & GST Reports end-to-end against real PostgreSQL (REQ-RPT-001..003, REQ-GST-001..002).
  */
-import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest';
 import { HttpStatus, INestApplication, ValidationPipe } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { PrismaPg } from '@prisma/adapter-pg';
@@ -365,7 +365,8 @@ describe.skipIf(!DB)('Reports & GST (e2e, real database)', () => {
     expect(gstr3b.body.data.netTaxPayable.total).toBe(-350);
 
     const hsn = await get('/api/reports/gst/hsn-summary').expect(200);
-    expect(hsn.body.data.outward[0].taxableValue).toBe(20000);
+    // 50 sold less the 5 on the credit note
+    expect(hsn.body.data.outward[0]).toMatchObject({ totalQty: 45, taxableValue: 18000 });
     expect(hsn.body.data.inward[0].taxableValue).toBe(25000);
 
     const tb = await get('/api/reports/trial-balance').expect(200);
@@ -396,5 +397,86 @@ describe.skipIf(!DB)('Reports & GST (e2e, real database)', () => {
     expect(after.eligibleItc).toEqual(before.eligibleItc);
     expect(after.blockedItc.cgst).toBe(before.blockedItc.cgst + 625);
     expect(after.netTaxPayable.total).toBe(before.netTaxPayable.total);
+  });
+
+  it('HSN, GSTR-1 and TDS show only the selected company\u2019s lines', async () => {
+    const first = await db.company.findFirstOrThrow();
+    const invoice = await db.salesInvoice.findFirstOrThrow({ where: { status: 'SUBMITTED' } });
+    const pay = await post('/api/customer-payments', {
+      customerId,
+      postingDate: '2026-12-16',
+      modeOfPayment: 'Cash',
+      amount: 1000,
+      allocations: [{ salesInvoiceId: invoice.id, allocatedAmount: 1000 }],
+    }).expect(201);
+    await post(`/api/customer-payments/${pay.body.data.id}/submit`).expect(200);
+    await db.customerPaymentAllocation.updateMany({ data: { tdsAmount: 10 } });
+    const other = await post('/api/companies', {
+      ...COMPANY,
+      name: 'Another',
+      abbreviation: 'ANO',
+      gstin: '24AAPFU0939F2Z0',
+    }).expect(201);
+
+    const as = (id: string, url: string) => get(url).set('X-Company-Id', id).expect(200);
+    const mine = (await as(first.id, '/api/reports/tds')).body.data;
+    expect(mine.byCustomers).toHaveLength(1);
+
+    const theirs = other.body.data.id as string;
+    const hsn = (await as(theirs, '/api/reports/gst/hsn-summary')).body.data;
+    expect(hsn).toEqual({ outward: [], inward: [] });
+    expect((await as(theirs, '/api/reports/gst/gstr-1')).body.data.hsnSummary).toEqual([]);
+    expect((await as(theirs, '/api/reports/tds')).body.data.byCustomers).toEqual([]);
+  });
+
+  it('lists the documents the books do not have, only for the selected company', async () => {
+    const clean = (await get('/api/reports/unsynced').expect(200)).body.data;
+    expect(clean).toMatchObject({ total: 0, documents: [] });
+
+    const bill = await db.purchaseInvoice.findFirstOrThrow({ where: { status: 'SUBMITTED' } });
+    await db.purchaseInvoice.update({ where: { id: bill.id }, data: { syncStatus: 'FAILED' } });
+    const invoice = await db.salesInvoice.findFirstOrThrow({ where: { status: 'SUBMITTED' } });
+    await db.salesInvoice.update({ where: { id: invoice.id }, data: { syncStatus: 'PENDING' } });
+    const two = (await get('/api/reports/unsynced').expect(200)).body.data;
+    expect(two).toMatchObject({ total: 2, failed: 1, waiting: 1 });
+    expect(two.documents[0]).toEqual({
+      type: 'Purchase bill',
+      side: 'purchase',
+      code: bill.code,
+      failed: true,
+    });
+
+    const other = await post('/api/companies', {
+      ...COMPANY,
+      name: 'Another',
+      abbreviation: 'ANO',
+      gstin: '24AAPFU0939F2Z0',
+    }).expect(201);
+    const theirs = await get('/api/reports/unsynced')
+      .set('X-Company-Id', other.body.data.id as string)
+      .expect(200);
+    expect(theirs.body.data.total).toBe(0);
+  });
+
+  it('puts this app\u2019s document number beside the one the books use', async () => {
+    const bill = await db.purchaseInvoice.findFirstOrThrow({ where: { status: 'SUBMITTED' } });
+    await db.purchaseInvoice.update({ where: { id: bill.id }, data: { erpName: 'PINV-26-00014' } });
+    vi.spyOn(engine, 'request').mockResolvedValueOnce({
+      columns: [
+        { fieldname: 'voucher_no', label: 'Voucher', fieldtype: 'Data' },
+        { fieldname: 'amount', label: 'Amount', fieldtype: 'Currency' },
+      ],
+      result: [{ voucher_no: 'PINV-26-00014', amount: 26250 }, ['Total', 26250]],
+      // the stand-in's type is that of its other answers
+    } as never);
+    const data = (await get('/api/reports/erp/purchase-register').expect(200)).body.data;
+    expect(data.columns.map((c: { fieldname: string }) => c.fieldname)).toEqual([
+      'voucher_no',
+      'app_code',
+      'amount',
+    ]);
+    expect(data.result[0]).toMatchObject({ app_code: bill.code });
+    // the Total line goes by position, so it got the same empty place
+    expect(data.result[1]).toEqual(['Total', null, 26250]);
   });
 });

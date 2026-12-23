@@ -32884,6 +32884,88 @@
         ]
       }
     },
+    "/api/reports/unsynced": {
+      "get": {
+        "operationId": "AccountingReportsController_unsynced",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Unsynced documents",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "data": {},
+                    "meta": {
+                      "$ref": "#/components/schemas/MetaDoc"
+                    }
+                  },
+                  "example": {
+                    "success": true,
+                    "data": {
+                      "total": 1,
+                      "failed": 1,
+                      "waiting": 0,
+                      "documents": [
+                        {
+                          "type": "Purchase bill",
+                          "side": "purchase",
+                          "code": "PINV-0001",
+                          "failed": true
+                        }
+                      ]
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in, or the access token has expired or was revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelopeDoc"
+                    }
+                  ],
+                  "example": {
+                    "success": false,
+                    "error": {
+                      "code": "UNAUTHENTICATED",
+                      "message": "Not logged in, or the access token has expired or was revoked",
+                      "details": [],
+                      "retryable": false
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "user": []
+          }
+        ],
+        "summary": "Documents that have not reached accounting yet (reports are incomplete)",
+        "tags": [
+          "reports"
+        ]
+      }
+    },
     "/api/reports/trial-balance": {
       "get": {
         "operationId": "AccountingReportsController_trialBalance",
@@ -33745,6 +33827,13 @@
             "in": "path",
             "schema": {
               "enum": [
+                "sales-register",
+                "purchase-register",
+                "receivables",
+                "payables",
+                "receivables-ageing",
+                "payables-ageing",
+                "gst-hsn-outward",
                 "cash-flow",
                 "day-book",
                 "customer-ledger-summary",

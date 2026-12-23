@@ -7,6 +7,13 @@ import type { AccountingReportQuery } from './dto/reports.dto.js';
 
 /** ERPNext reports we pass through as they are: our name for it, and the filters each one needs. */
 export const ERP_REPORTS = {
+  'sales-register': 'Sales Register',
+  'purchase-register': 'Purchase Register',
+  receivables: 'Accounts Receivable',
+  payables: 'Accounts Payable',
+  'receivables-ageing': 'Accounts Receivable Summary',
+  'payables-ageing': 'Accounts Payable Summary',
+  'gst-hsn-outward': 'HSN-wise-summary of outward supplies',
   'cash-flow': 'Cash Flow',
   'day-book': 'Day Book',
   'customer-ledger-summary': 'Customer Ledger Summary',
@@ -20,6 +27,18 @@ export const ERP_REPORTS = {
 } as const;
 export type ErpReportKind = keyof typeof ERP_REPORTS;
 export const isErpReportKind = (k: string): k is ErpReportKind => Object.hasOwn(ERP_REPORTS, k);
+
+/** Filters of the dues reports: what is owed today, aged from the invoice date (0-30, 31-60...). */
+function dues(company: string, partyType: 'Customer' | 'Supplier') {
+  return {
+    company,
+    party_type: partyType,
+    // the business's calendar day, not the server's UTC one
+    report_date: new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date()),
+    ageing_based_on: 'Posting Date',
+    range: '30, 60, 90',
+  };
+}
 
 @Injectable()
 export class ReportsService {
@@ -96,6 +115,14 @@ export class ReportsService {
     // the India Compliance registers take the two dates as one range
     const gstRange = { ...range, date_range: [q.fromDate, q.toDate] };
     switch (kind) {
+      case 'receivables':
+      case 'receivables-ageing':
+        return dues(company, 'Customer');
+      case 'payables':
+      case 'payables-ageing':
+        return dues(company, 'Supplier');
+      case 'gst-hsn-outward':
+        return { ...range, company_gstin: await this.companyGstin(company) };
       case 'cash-flow':
         return {
           company,

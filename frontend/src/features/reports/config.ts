@@ -28,41 +28,69 @@ const BOOKS_NOTE =
 const GST_BOOKS_CAUTION =
   'Comes from the accounting books. Compare it with GSTR-1 / GSTR-3B here and check with your CA before you file.';
 
+const DUES_NOTE =
+  'Comes from the accounting books, which round each invoice to whole rupees. A document still waiting to sync, or failed, is not in it.';
+
 export const REPORTS: ReportDef[] = [
   {
     id: 'sales-register',
     group: 'trade',
     title: 'Sales register',
-    path: 'sales-register',
+    path: 'erp/sales-register',
     dates: true,
+    caution: BOOKS_NOTE,
     about:
-      'Every sales invoice and credit note in the period, with the GST on each. Net sales = invoices minus credit notes.',
+      'Every sales invoice and credit note in the period with its GST, from the accounting books.',
   },
   {
     id: 'purchase-register',
     group: 'trade',
     title: 'Purchase register',
-    path: 'purchase-register',
+    path: 'erp/purchase-register',
     dates: true,
-    about: 'Every supplier bill and debit note in the period, with the GST and TDS on each.',
+    caution: BOOKS_NOTE,
+    about:
+      'Every supplier bill and debit note in the period with its GST, from the accounting books.',
   },
   {
-    id: 'party-outstanding',
+    id: 'receivables',
     group: 'trade',
-    title: 'Money to receive / to pay',
-    path: 'party-outstanding',
+    title: 'Money to receive',
+    path: 'erp/receivables',
     dates: false,
+    caution: DUES_NOTE,
     about:
-      'Invoices not fully paid yet: what customers owe you, and what you owe suppliers, as of today.',
+      'Each customer invoice not fully paid: what is still owed to you as of today, and how old it is.',
   },
   {
-    id: 'ageing',
+    id: 'payables',
     group: 'trade',
-    title: 'Ageing: how old is what is owed',
-    path: 'ageing',
+    title: 'Money to pay',
+    path: 'erp/payables',
     dates: false,
+    caution: DUES_NOTE,
     about:
-      'The same unpaid invoices as above, grouped by how many days old they are (0–30, 31–60, 61–90, over 90). Old amounts are the ones to chase first, or to pay before the supplier asks.',
+      'Each supplier bill not fully paid: what you still owe as of today, and how old it is.',
+  },
+  {
+    id: 'receivables-ageing',
+    group: 'trade',
+    title: 'Ageing: customers',
+    path: 'erp/receivables-ageing',
+    dates: false,
+    caution: DUES_NOTE,
+    about:
+      'What each customer owes, grouped by how many days old it is (0–30, 31–60, 61–90, over 90).',
+  },
+  {
+    id: 'payables-ageing',
+    group: 'trade',
+    title: 'Ageing: suppliers',
+    path: 'erp/payables-ageing',
+    dates: false,
+    caution: DUES_NOTE,
+    about:
+      'What you owe each supplier, grouped by how many days old it is (0–30, 31–60, 61–90, over 90).',
   },
   {
     id: 'tds',
@@ -96,14 +124,14 @@ export const REPORTS: ReportDef[] = [
       'The summary return: GST you collected on sales, minus the GST you paid on purchases that you may claim back (input credit), gives what you pay.',
   },
   {
-    id: 'hsn-summary',
+    id: 'gst-hsn-outward',
     group: 'gst',
-    title: 'HSN summary',
-    path: 'gst/hsn-summary',
+    title: 'HSN summary of sales',
+    path: 'erp/gst-hsn-outward',
     dates: true,
-    caution: GST_CAUTION,
+    caution: GST_BOOKS_CAUTION,
     about:
-      'Quantity, value and GST grouped by HSN code (the product tax code), for sales and for purchases.',
+      'Quantity, value and GST of what you sold, grouped by HSN code, net of credit notes, from the accounting books.',
   },
   {
     id: 'trial-balance',
