@@ -449,6 +449,7 @@ describe.skipIf(!DB)('Purchase (e2e, real database)', () => {
       gstCategory: 'UNREGISTERED',
       addresses: [{ addressType: 'BILLING', line1: '1 Main Road', city: 'Surat', stateCode: '24', pincode: '395002', isPrimary: true }],
     }).expect(201);
+    await worker.drain();
     await post('/api/purchase-receipts', {
       supplierId: other.body.data.id, purchaseOrderId: poId, warehouseId, receiptDate: '2026-12-17',
       items: [{ itemId, uomId, qty: 5, rate: 250, poItemId }],

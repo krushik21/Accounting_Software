@@ -1,3 +1,4 @@
+import { requireInAccounting, requireItemInAccounting } from '../common/party/party-ready.js';
 import { reverseStock } from '../common/stock-reversal.js';
 import { assertNotBefore, assertNotFuture } from '../common/date-order.js';
 import { pageWhere, pageWindow, type DocPage, type DocPageQuery } from '../common/doc-page.js';
@@ -190,6 +191,10 @@ export class PurchaseDocsService {
     const row = await this.prisma.purchaseOrder.findUnique({ where: { id } });
     if (!row) throw notFound('Purchase order');
     if (row.status !== 'DRAFT') throw conflict('Only DRAFT purchase orders can be submitted');
+    requireInAccounting(
+      'Supplier',
+      await this.prisma.supplier.findUniqueOrThrow({ where: { id: row.supplierId } }),
+    );
     const updated = await this.prisma.purchaseOrder.update({
       where: { id },
       data: { status: 'SUBMITTED' },
@@ -351,6 +356,10 @@ export class PurchaseDocsService {
       const pr = await tx.purchaseReceipt.findUnique({ where: { id }, include: { items: true } });
       if (!pr) throw notFound('Purchase receipt');
       if (pr.status !== 'DRAFT') throw conflict('Only DRAFT purchase receipts can be submitted');
+      requireInAccounting(
+        'Supplier',
+        await tx.supplier.findUniqueOrThrow({ where: { id: pr.supplierId } }),
+      );
       const settings = await tx.companySettings.findUnique({ where: { companyId: pr.companyId } });
       const tolerance = Number(settings?.receiptQtyTolerancePercent ?? 0);
 
@@ -784,6 +793,7 @@ export class PurchaseDocsService {
     const s = await tx.supplier.findUnique({ where: { id } });
     if (!s) throw notFound('Supplier');
     if (!s.isActive) throw conflict(`Supplier "${s.name}" is disabled`);
+    requireInAccounting('Supplier', s);
     return s;
   }
 
@@ -895,6 +905,7 @@ export class PurchaseDocsService {
       const item = await tx.item.findUnique({ where: { id: l.itemId } });
       if (!item) throw notFound('Item');
       if (!item.isActive) throw conflict(`Item "${item.itemCode}" is disabled`);
+      requireItemInAccounting(item);
       const uom = await tx.masterListEntry.findUnique({ where: { id: l.uomId } });
       if (!uom || uom.listType !== 'UOM') throw notFound('Unit');
       out.push({

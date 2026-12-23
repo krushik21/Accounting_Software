@@ -13,6 +13,16 @@ export class OutboxService {
     input: import('./sync.types.js').EnqueueInput,
   ): Promise<SyncJob> {
     if (input.coalesce) {
+      // A full-record send replaces one that failed: otherwise the failed job holds the queue
+      // and the corrected record waits behind it for ever.
+      await tx.syncJob.deleteMany({
+        where: {
+          entityType: input.entityType,
+          entityId: input.entityId,
+          operation: input.operation,
+          status: 'FAILED',
+        },
+      });
       const waiting = await tx.syncJob.findFirst({
         where: {
           entityType: input.entityType,
