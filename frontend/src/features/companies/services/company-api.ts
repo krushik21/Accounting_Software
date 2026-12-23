@@ -8,6 +8,7 @@ import type {
   ConnectionTestResult,
   CreateCompanyInput,
   ErpConnectionInput,
+  SiteStatus,
   UpdateBankAccountInput,
   UpdateCompanyContactInput,
 } from '../types/company.types';
@@ -89,6 +90,21 @@ export const companyApi = {
   saveConnection(input: ErpConnectionInput): Promise<Company> {
     return unwrapApiResponse<Company>(
       browserApiClient.put(API_ENDPOINTS.COMPANIES.CONNECTION, input),
+    );
+  },
+
+  siteStatus(): Promise<SiteStatus> {
+    return unwrapApiResponse<SiteStatus>(browserApiClient.get(API_ENDPOINTS.COMPANIES.SITE));
+  },
+
+  /**
+   * Creates the company's ERPNext site; called again once it is ready, which saves its key and starts
+   * setup. The key stays on the server.
+   */
+  createSite(): Promise<SiteStatus> {
+    return unwrapApiResponse<SiteStatus>(
+      // Making and checking the key takes longer than an ordinary request.
+      browserApiClient.post(API_ENDPOINTS.COMPANIES.SITE, undefined, { timeout: 190_000 }),
     );
   },
 

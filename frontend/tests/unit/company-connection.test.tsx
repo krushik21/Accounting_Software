@@ -4,6 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const calls = vi.hoisted(() => [] as { method: string; url: string; body: unknown }[]);
 const mode = vi.hoisted(() => ({ passes: true }));
+/** What the server says about creating sites; null means it cannot. */
+const site = vi.hoisted(() => ({ state: null as string | null, afterCreate: 'creating' }));
 
 const RESULT_OK = {
   ok: true,
@@ -25,11 +27,21 @@ const RESULT_BAD = {
 vi.mock('@/services/api/client/browser-api-client', () => ({
   unwrapApiResponse: <T,>(p: Promise<T>) => p,
   browserApiClient: {
-    get: () => Promise.resolve([]),
+    get: (url: string) =>
+      url.endsWith('/current/site')
+        ? Promise.resolve(
+            site.state
+              ? { available: true, state: site.state }
+              : { available: false, state: 'none' },
+          )
+        : Promise.resolve([]),
     post: (url: string, body: unknown) => {
       calls.push({ method: 'POST', url, body });
       if (url.endsWith('/connection/test'))
         return Promise.resolve(mode.passes ? RESULT_OK : RESULT_BAD);
+      if (url.endsWith('/current/site')) {
+        return Promise.resolve({ available: true, state: site.afterCreate });
+      }
       return Promise.resolve({ id: 'c9' });
     },
     put: (url: string, body: unknown) => {
@@ -62,6 +74,8 @@ describe('Add a company: save first, connect after', () => {
   beforeEach(() => {
     calls.length = 0;
     mode.passes = true;
+    site.state = null;
+    site.afterCreate = 'creating';
   });
   afterEach(cleanup);
 
@@ -158,27 +172,33 @@ describe('Connect a saved company to its ERPNext site', () => {
     vi.unstubAllGlobals();
   });
 
-  const renderStep = () =>
+  const mount = () =>
     render(
       <QueryClientProvider client={client()}>
         <ConnectCompanyStep company={WAITING} />
       </QueryClientProvider>,
     );
 
-  it('shows the planned site name, hides the secret, and says where the key comes from', () => {
-    renderStep();
+  /** Waits past "Checking the ERPNext server" to the paste form. */
+  const renderStep = async () => {
+    mount();
+    await screen.findByLabelText(/^Site Name/);
+  };
+
+  it('shows the planned site name, hides the secret, and says where the key comes from', async () => {
+    await renderStep();
     expect((screen.getByLabelText(/^Site Name/) as HTMLInputElement).value).toBe('tst.example.com');
     expect((screen.getByLabelText(/^API Secret/) as HTMLInputElement).type).toBe('password');
     expect(screen.getByText(/Ask the same person for them/)).toBeTruthy();
   });
 
-  it('does not send the person to ERPNext, whose key page a new site cannot show yet', () => {
-    renderStep();
+  it('does not send the person to ERPNext, whose key page a new site cannot show yet', async () => {
+    await renderStep();
     expect(screen.queryByRole('button', { name: /Open ERPNext/ })).toBeNull();
   });
 
   it('tests the connection for this company on its own and lists each check', async () => {
-    renderStep();
+    await renderStep();
     fillConnection();
     fireEvent.click(screen.getByRole('button', { name: 'Test Connection' }));
     await screen.findByText(/ERPNext answered/);
@@ -186,7 +206,7 @@ describe('Connect a saved company to its ERPNext site', () => {
   });
 
   it('tests, then saves the connection, which starts the setup', async () => {
-    renderStep();
+    await renderStep();
     fillConnection();
     fireEvent.click(screen.getByRole('button', { name: /Save & Set Up Company/ }));
     await waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true));
@@ -203,7 +223,7 @@ describe('Connect a saved company to its ERPNext site', () => {
 
   it('saves nothing when a check fails, and says why', async () => {
     mode.passes = false;
-    renderStep();
+    await renderStep();
     fillConnection();
     fireEvent.click(screen.getByRole('button', { name: /Save & Set Up Company/ }));
     await screen.findByText(/did not accept this key and secret/);
@@ -212,10 +232,39 @@ describe('Connect a saved company to its ERPNext site', () => {
   });
 
   it('asks for the fields in plain words when they are empty', async () => {
-    renderStep();
+    await renderStep();
     fireEvent.click(screen.getByRole('button', { name: /Save & Set Up Company/ }));
     await screen.findByText('Enter the ERPNext address');
     expect(screen.getByText('Paste the API secret from ERPNext')).toBeTruthy();
     expect(calls).toHaveLength(0);
+  });
+
+  it('offers one button where the server can create sites, with pasting a key kept aside', async () => {
+    site.state = 'none';
+    mount();
+    fireEvent.click(await screen.findByRole('button', { name: 'Create ERPNext Site' }));
+    await screen.findByText(/usually takes a few minutes/);
+    expect(calls.map((c) => [c.method, c.url])).toEqual([
+      ['POST', '/proxy/companies/current/site'],
+    ]);
+    // Nothing secret is sent or asked for.
+    expect(calls[0].body).toBeUndefined();
+    expect(screen.queryByText(/I already have a site/)).toBeNull();
+  });
+
+  it('once the site is ready, connects it by itself, asking only once', async () => {
+    site.state = 'ready';
+    site.afterCreate = 'connected';
+    mount();
+    await waitFor(() => expect(calls).toHaveLength(1));
+    expect(calls[0]).toMatchObject({ method: 'POST', url: '/proxy/companies/current/site' });
+  });
+
+  it('says when creating failed and lets the person try again', async () => {
+    site.state = 'failed';
+    mount();
+    expect((await screen.findByRole('alert')).textContent).toMatch(/could not be created/);
+    fireEvent.click(screen.getByRole('button', { name: 'Try Again' }));
+    await waitFor(() => expect(calls).toHaveLength(1));
   });
 });

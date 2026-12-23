@@ -24,3 +24,11 @@ export class ConnectionDto {
   @Length(1, 200)
   apiSecret!: string;
 }
+
+/** The company's planned site, to be created by the site helper. */
+export class SiteDto {
+  @ApiProperty({ example: 'acme.localhost', description: 'ERPNext site name' })
+  @IsString()
+  @Length(1, 100)
+  siteName!: string;
+}

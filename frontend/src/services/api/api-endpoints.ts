@@ -12,6 +12,7 @@ export const API_ENDPOINTS = {
     RETRY_SYNC: '/proxy/companies/current/retry-sync',
     CONNECTION_TEST: '/proxy/companies/current/connection/test',
     CONNECTION: '/proxy/companies/current/connection',
+    SITE: '/proxy/companies/current/site',
   },
   MASTERS: {
     BASE: '/proxy/masters',

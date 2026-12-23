@@ -1,10 +1,11 @@
-import { Body, Controller, Delete, Get, HttpCode, Post, Put, Req } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Post, Put, Query, Req } from '@nestjs/common';
 import { ApiBearerAuth, ApiHeader, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { ApiServiceAuth, ApiSuccess, ApiTenantErrors } from '../common/api-responses.js';
 import type { AuthedRequest } from '../auth/service-auth.guard.js';
 import { tenantOf } from '../companies/companies.controller.js';
-import { ConnectionDto } from './connections.dto.js';
+import { ConnectionDto, SiteDto } from './connections.dto.js';
 import { ConnectionsService } from './connections.service.js';
+import { SiteService } from './site.service.js';
 
 @ApiTags('connection')
 @ApiBearerAuth('service')
@@ -13,7 +14,39 @@ import { ConnectionsService } from './connections.service.js';
 @ApiTenantErrors()
 @Controller('connection')
 export class ConnectionsController {
-  constructor(private readonly connections: ConnectionsService) {}
+  constructor(
+    private readonly connections: ConnectionsService,
+    private readonly sites: SiteService,
+  ) {}
+
+  @ApiOperation({ summary: "Where the creation of the company's ERPNext site stands" })
+  @ApiSuccess(200, 'available is false when no site helper is set up', {
+    available: true,
+    state: 'creating',
+  })
+  @Get('site')
+  siteStatus(@Req() req: AuthedRequest, @Query() dto: SiteDto) {
+    return this.sites.status(tenantOf(req), dto.siteName);
+  }
+
+  @ApiOperation({
+    summary:
+      "Create the company's ERPNext site, or, once created, take its key and save the connection. The key is never returned.",
+  })
+  @ApiSuccess(200, 'Creating, failed, or connected', {
+    available: true,
+    state: 'connected',
+    connection: {
+      baseUrl: 'http://acme.localhost:8080',
+      siteName: 'acme.localhost',
+      keyHint: '…a1b2',
+    },
+  })
+  @HttpCode(200)
+  @Post('site')
+  createSite(@Req() req: AuthedRequest, @Body() dto: SiteDto) {
+    return this.sites.create(tenantOf(req), dto.siteName);
+  }
 
   @ApiOperation({ summary: 'Check a pasted ERPNext site and key (saves nothing)' })
   @ApiSuccess(200, 'Result of each check', {
