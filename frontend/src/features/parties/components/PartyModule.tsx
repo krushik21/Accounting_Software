@@ -22,6 +22,7 @@ import { ApiClientError } from '@/services/api/api-error';
 import { useParties, useRetryPartySync, useTogglePartyActive } from '../hooks/useParties';
 import { GST_CATEGORY_OPTIONS } from '../schemas/party.schema';
 import type { GstCategory, Party, PartyKind } from '../types/party.types';
+import { DemoDataButton } from './DemoDataButton';
 import { PartyDetailsDrawer } from './PartyDetailsDrawer';
 import { PartyFormDrawer } from './PartyFormDrawer';
 
@@ -225,7 +226,11 @@ export function PartyModule({ kind }: { kind: PartyKind }) {
 
   return (
     <div className="space-y-6">
-      <PageHeader title={copy.title} description={copy.description} />
+      <PageHeader
+        title={copy.title}
+        description={copy.description}
+        actions={canEdit ? <DemoDataButton /> : null}
+      />
 
       <ErrorBanner error={actionErr} />
 

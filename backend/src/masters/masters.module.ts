@@ -16,6 +16,7 @@ import { ReadinessService } from './readiness.service.js';
 @Module({
   imports: [AccountingEngineModule],
   controllers: [MastersController],
+  exports: [ListsSettingsService],
   providers: [
     MastersService,
     BankAccountUsage,
