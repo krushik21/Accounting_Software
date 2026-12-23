@@ -13,6 +13,7 @@ import type {
   RegisterQuery,
   StockSummaryQuery,
 } from './dto/reports.dto.js';
+import type { ErpReportKind } from './dto/reports.dto.js';
 import { selectedCompany, selectedCompanyId } from '../common/company-context.js';
 
 /** `skip`/`take` for page `page` of `pageSize`, or nothing when every row is wanted. */
@@ -658,7 +659,7 @@ export class ReportsService {
   }
 
   async erpFinancialReport(
-    kind: 'trial-balance' | 'profit-and-loss' | 'balance-sheet' | 'general-ledger',
+    kind: 'trial-balance' | 'profit-and-loss' | 'balance-sheet' | 'general-ledger' | ErpReportKind,
     q: GeneralLedgerQuery,
     ctx: RequestContext,
   ) {

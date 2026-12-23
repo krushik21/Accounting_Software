@@ -23,6 +23,11 @@ export const GROUPS: { id: ReportGroup; label: string }[] = [
 const GST_CAUTION =
   'Worked out from the invoices and notes in this app. Check with your CA before you file a return.';
 
+const BOOKS_NOTE =
+  'Comes from the accounting books: a document that is still waiting to sync, or failed, is not in it.';
+const GST_BOOKS_CAUTION =
+  'Comes from the accounting books. Compare it with GSTR-1 / GSTR-3B here and check with your CA before you file.';
+
 export const REPORTS: ReportDef[] = [
   {
     id: 'sales-register',
@@ -133,5 +138,101 @@ export const REPORTS: ReportDef[] = [
     path: 'general-ledger',
     dates: true,
     about: 'Every accounting entry, account by account, for the period.',
+  },
+  {
+    id: 'item-sales-register',
+    group: 'trade',
+    title: 'Item-wise sales',
+    path: 'erp/item-sales-register',
+    dates: true,
+    caution: BOOKS_NOTE,
+    about:
+      'Every item line on your sales invoices, with its rate, amount and tax, from the accounting books.',
+  },
+  {
+    id: 'item-purchase-register',
+    group: 'trade',
+    title: 'Item-wise purchases',
+    path: 'erp/item-purchase-register',
+    dates: true,
+    caution: BOOKS_NOTE,
+    about:
+      'Every item line on your supplier bills, with its rate, amount and tax, from the accounting books.',
+  },
+  {
+    id: 'gst-sales-register',
+    group: 'gst',
+    title: 'GST sales register',
+    path: 'erp/gst-sales-register',
+    dates: true,
+    caution: GST_BOOKS_CAUTION,
+    about:
+      'Your sales line by line as the accounting books see them for GST: GSTIN, place of supply, HSN, taxable value and tax.',
+  },
+  {
+    id: 'gst-purchase-register',
+    group: 'gst',
+    title: 'GST purchase register',
+    path: 'erp/gst-purchase-register',
+    dates: true,
+    caution: GST_BOOKS_CAUTION,
+    about:
+      'Your purchases line by line with the GST you may claim back (input credit), from the accounting books.',
+  },
+  {
+    id: 'gst-hsn-inward',
+    group: 'gst',
+    title: 'HSN summary of purchases',
+    path: 'erp/gst-hsn-inward',
+    dates: true,
+    caution: GST_BOOKS_CAUTION,
+    about:
+      'Quantity, value and GST of what you bought, grouped by HSN code, from the accounting books.',
+  },
+  {
+    id: 'gst-balance',
+    group: 'gst',
+    title: 'GST account balances',
+    path: 'erp/gst-balance',
+    dates: true,
+    caution: GST_BOOKS_CAUTION,
+    about:
+      'What is in each GST account: input credit you hold and tax you owe, at the start and end of the period.',
+  },
+  {
+    id: 'day-book',
+    group: 'books',
+    title: 'Day book',
+    path: 'erp/day-book',
+    dates: true,
+    about:
+      'Every accounting entry in date order: what was recorded on each day.',
+  },
+  {
+    id: 'cash-flow',
+    group: 'books',
+    title: 'Cash flow',
+    path: 'erp/cash-flow',
+    dates: true,
+    about:
+      'Where money came from and where it went: day-to-day business, assets bought or sold, and loans or capital.',
+  },
+  {
+    id: 'customer-ledger-summary',
+    group: 'books',
+    title: 'Customer balances',
+    path: 'erp/customer-ledger-summary',
+    dates: true,
+    about:
+      'For each customer: balance at the start, invoiced, paid, returned and still owed.',
+  },
+  {
+    id: 'supplier-ledger-summary',
+    group: 'books',
+    title: 'Supplier balances',
+    path: 'erp/supplier-ledger-summary',
+    dates: true,
+    about:
+      'For each supplier: balance at the start, billed, paid, returned and still to pay.',
   },
 ];

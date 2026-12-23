@@ -1,8 +1,8 @@
-import { Controller, Get, Headers, Query } from '@nestjs/common';
-import { ApiHeader, ApiOperation, ApiSecurity, ApiTags } from '@nestjs/swagger';
+import { Controller, Get, Headers, NotFoundException, Param, Query } from '@nestjs/common';
+import { ApiHeader, ApiOperation, ApiParam, ApiSecurity, ApiTags } from '@nestjs/swagger';
 import { ApiError, ApiSuccess } from '../common/api-responses.js';
 import { AccountingReportQuery } from './dto/reports.dto.js';
-import { ReportsService } from './reports.service.js';
+import { ERP_REPORTS, isErpReportKind, ReportsService } from './reports.service.js';
 
 const EX_REPORT = { columns: [{ label: 'Account', fieldname: 'account' }], result: [] };
 
@@ -48,5 +48,20 @@ export class ReportsController {
   @Get('general-ledger')
   generalLedger(@Headers('x-tenant-id') tenantId: string, @Query() q: AccountingReportQuery) {
     return this.reports.generalLedger(tenantId, q);
+  }
+
+  @ApiOperation({ summary: 'Run one of the other ERPNext reports (day book, cash flow, registers, GST)' })
+  @ApiParam({ name: 'kind', enum: Object.keys(ERP_REPORTS) })
+  @ApiSuccess(200, 'Report table', EX_REPORT)
+  @ApiError(400, 'Invalid query', 'VALIDATION_FAILED')
+  @ApiError(404, 'Tenant not found or unknown report', 'NOT_FOUND')
+  @Get(':kind')
+  erpReport(
+    @Headers('x-tenant-id') tenantId: string,
+    @Param('kind') kind: string,
+    @Query() q: AccountingReportQuery,
+  ) {
+    if (!isErpReportKind(kind)) throw new NotFoundException(`Unknown report: ${kind}`);
+    return this.reports.erpReport(tenantId, kind, q);
   }
 }
