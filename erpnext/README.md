@@ -39,12 +39,12 @@ cp .env.example .env              # set DB_PASSWORD and ADMIN_PASSWORD
 docker compose -p accounting-erpnext -f compose.generated.yaml up -d
 
 # 4. Create the site
-./scripts/create-site.sh
+./scripts/create-site.sh   # prints the API key and secret at the end
 ```
 Open http://accounting.localhost:8080 (or http://localhost:8080) and log in as Administrator.
 
 ## API user for the ERPNext Wrapper
-After the site exists, run `./scripts/create-wrapper-user.sh`. It creates `WRAPPER_USER` (default `erpnext-wrapper@accounting.local`) with these roles, or adds any that are missing:
+`create-site.sh` makes this user and its key. To repeat it for a site, run `./scripts/site-key.sh <site-name>` (a new secret replaces the old one). It creates `WRAPPER_USER` (default `erpnext-wrapper@accounting.local`) with these roles, or adds any that are missing:
 
 | Role | Why |
 |---|---|
@@ -55,7 +55,9 @@ After the site exists, run `./scripts/create-wrapper-user.sh`. It creates `WRAPP
 | Sales Master Manager, Purchase Master Manager | Customer Group, Territory, Supplier Group, Customer, and Supplier masters |
 | Item Manager | Setup (item groups, UOMs); later items |
 
-Do **not** run ERPNext's setup wizard by hand: the Wrapper runs it once, with the company's details, when the first company is created. Then generate keys: *User → Settings → API Access → Generate Keys*. The key and secret go only into `erpnext-wrapper/.env`, never into the Main Backend or frontend.
+Do **not** run ERPNext's setup wizard by hand: the Wrapper runs it once, with the company's details, when the company is set up. For the default site the printed key and secret go only into `erpnext-wrapper/.env`; for a company's own site they are pasted on the app's "Connect to ERPNext" screen (`docs/DEVELOPMENT/CREATING_A_COMPANY_SITE.md`).
+
+To add another company's site: `./scripts/create-site.sh acme.localhost`.
 
 ## Notes
 - `FRAPPE_DOCKER_REF` is pinned to frappe_docker commit `630d412` (verified in SETUP-004: frappe 16.65.0, ERPNext 16.63.0, India Compliance 16.12.0). Change it only through a PR, after testing.
