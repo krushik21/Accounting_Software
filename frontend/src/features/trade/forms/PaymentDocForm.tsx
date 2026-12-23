@@ -205,8 +205,8 @@ export function PaymentDocForm({
                 >
                   <option value="">Select {party}</option>
                   {lk.parties.map((p) => (
-                    <option key={p.id} value={p.id} disabled={p.erpName === null}>
-                      {p.name} ({p.code}){p.erpName === null ? ' - not in accounting yet' : ''}
+                    <option key={p.id} value={p.id}>
+                      {p.name} ({p.code})
                     </option>
                   ))}
                 </Select>

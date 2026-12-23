@@ -1,4 +1,4 @@
-import { requireInAccounting } from '../common/party/party-ready.js';
+import { requireInAccounting, requireItemInAccounting } from '../common/party/party-ready.js';
 import { reverseStock } from '../common/stock-reversal.js';
 import { assertNotBefore, assertNotFuture } from '../common/date-order.js';
 import { pageWhere, pageWindow, type DocPage, type DocPageQuery } from '../common/doc-page.js';
@@ -832,6 +832,7 @@ export class SalesDocsService {
       const item = await tx.item.findUnique({ where: { id: l.itemId } });
       if (!item) throw notFound('Item');
       if (!item.isActive) throw conflict(`Item "${item.itemCode}" is disabled`);
+      requireItemInAccounting(item);
       const uom = await tx.masterListEntry.findUnique({ where: { id: l.uomId } });
       if (!uom || uom.listType !== 'UOM') throw notFound('Unit');
       out.push({

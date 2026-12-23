@@ -1,4 +1,4 @@
-import { requireInAccounting } from '../common/party/party-ready.js';
+import { requireInAccounting, requireItemInAccounting } from '../common/party/party-ready.js';
 import { customerTdsProblem, decideSalesGst, salesPartyTaxWarnings } from '../common/tax/tax-rules.js';
 import { assertNotBefore, assertNotFuture } from '../common/date-order.js';
 import type { FixPaymentDetailsDto } from '../common/dto/payment-details.dto.js';
@@ -203,6 +203,7 @@ export class SalesAccountingService {
         });
         if (!item) throw notFound('Item');
         if (!item.isActive) throw conflict(`Item "${item.itemCode}" is disabled`);
+        requireItemInAccounting(item);
         const uom = await tx.masterListEntry.findUnique({ where: { id: l.uomId } });
         if (!uom || uom.listType !== 'UOM') throw notFound('Unit');
 

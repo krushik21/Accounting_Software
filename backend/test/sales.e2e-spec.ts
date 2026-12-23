@@ -625,6 +625,19 @@ describe.skipIf(!DB)('Sales (e2e, real database)', () => {
     expect(submitted.body.error.message).toMatch(/not in accounting yet/);
   });
 
+  it('takes no order line for an item accounting does not have', async () => {
+    const item = await db.item.findUniqueOrThrow({ where: { id: itemId } });
+    await db.item.update({ where: { id: itemId }, data: { erpName: null } });
+    const refused = await post('/api/sales-orders', {
+      customerId,
+      orderDate: '2026-12-18',
+      items: [{ itemId, uomId, qty: 1, rate: 100 }],
+    });
+    await db.item.update({ where: { id: itemId }, data: { erpName: item.erpName } });
+    expect(refused.status).toBe(409);
+    expect(refused.body.error.message).toMatch(/not in accounting yet/);
+  });
+
   it('keeps no draft invoice without accounting numbers, and will not submit an unconfirmed draft', async () => {
     const body = {
       warehouseId,

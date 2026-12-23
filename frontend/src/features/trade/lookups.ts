@@ -25,8 +25,9 @@ export function useLookups(side: Side, withTds = false) {
   const tds = useTdsSections(withTds);
   const settings = useMasterSettings();
   return {
-    parties: parties.data?.parties ?? [],
-    items: (items.data?.items ?? []).filter((i) => i.isActive),
+    // Only what accounting already has can go on a document.
+    parties: (parties.data?.parties ?? []).filter((p) => p.erpName !== null),
+    items: (items.data?.items ?? []).filter((i) => i.isActive && i.erpName !== null),
     uoms: (uoms.data ?? []).filter((u) => u.isActive),
     warehouses: (warehouses.data ?? []).filter((w) => w.isActive),
     terms: terms.data ?? [],

@@ -16,3 +16,13 @@ export function requireInAccounting(
     HttpStatus.CONFLICT,
   );
 }
+
+/** The same rule for items: no new document line for one accounting does not have yet. */
+export function requireItemInAccounting(item: { itemCode: string; erpName: string | null }): void {
+  if (item.erpName) return;
+  throw new AppError(
+    ErrorCode.CONFLICT_STATE,
+    `Item "${item.itemCode}" is not in accounting yet: wait until it shows Synced, or correct the error shown on it`,
+    HttpStatus.CONFLICT,
+  );
+}
