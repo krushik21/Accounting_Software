@@ -25,6 +25,7 @@ import type { GstCategory, Party, PartyKind } from '../types/party.types';
 import { DemoDataButton } from './DemoDataButton';
 import { PartyDetailsDrawer } from './PartyDetailsDrawer';
 import { PartyFormDrawer } from './PartyFormDrawer';
+import { syncProblem } from './SyncProblem';
 
 const COPY: Record<PartyKind, { title: string; description: string; noun: string; empty: string }> =
   {
@@ -85,7 +86,13 @@ export function PartyModule({ kind }: { kind: PartyKind }) {
       header: copy.noun,
       cell: ({ row }) => (
         <div>
-          <p className="font-medium text-slate-900">{row.original.name}</p>
+          <button
+            type="button"
+            className="text-left font-medium text-slate-900 hover:underline"
+            onClick={() => setDetailsId(row.original.id)}
+          >
+            {row.original.name}
+          </button>
           <p className="font-mono text-[11px] text-slate-500">{row.original.code}</p>
         </div>
       ),
@@ -161,9 +168,14 @@ export function PartyModule({ kind }: { kind: PartyKind }) {
       accessorKey: 'syncStatus',
       header: 'Status',
       cell: ({ row }) => (
-        <div className="flex flex-wrap gap-1">
-          <StatusBadge status={row.original.syncStatus} />
-          {!row.original.isActive ? <StatusBadge status="INACTIVE" /> : null}
+        <div className="space-y-1">
+          <div className="flex flex-wrap gap-1">
+            <StatusBadge status={row.original.syncStatus} />
+            {!row.original.isActive ? <StatusBadge status="INACTIVE" /> : null}
+          </div>
+          {syncProblem(row.original) ? (
+            <p className="max-w-xs text-xs text-red-600">{syncProblem(row.original)}</p>
+          ) : null}
         </div>
       ),
     },

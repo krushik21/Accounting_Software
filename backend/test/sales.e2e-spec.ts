@@ -613,6 +613,31 @@ describe.skipIf(!DB)('Sales (e2e, real database)', () => {
     }
   });
 
+  it('makes no order or submits a draft for a customer accounting does not have', async () => {
+    const body = { customerId, orderDate: '2026-12-18', items: [{ itemId, uomId, qty: 1, rate: 100 }] };
+    const draft = await post('/api/sales-orders', body).expect(201);
+    const cust = await db.customer.findUniqueOrThrow({ where: { id: customerId } });
+    await db.customer.update({ where: { id: customerId }, data: { erpName: null } });
+    const created = await post('/api/sales-orders', body);
+    const submitted = await post(`/api/sales-orders/${draft.body.data.id}/submit`);
+    await db.customer.update({ where: { id: customerId }, data: { erpName: cust.erpName } });
+    expect([created.status, submitted.status]).toEqual([409, 409]);
+    expect(submitted.body.error.message).toMatch(/not in accounting yet/);
+  });
+
+  it('takes no order line for an item accounting does not have', async () => {
+    const item = await db.item.findUniqueOrThrow({ where: { id: itemId } });
+    await db.item.update({ where: { id: itemId }, data: { erpName: null } });
+    const refused = await post('/api/sales-orders', {
+      customerId,
+      orderDate: '2026-12-18',
+      items: [{ itemId, uomId, qty: 1, rate: 100 }],
+    });
+    await db.item.update({ where: { id: itemId }, data: { erpName: item.erpName } });
+    expect(refused.status).toBe(409);
+    expect(refused.body.error.message).toMatch(/not in accounting yet/);
+  });
+
   it('keeps no draft invoice without accounting numbers, and will not submit an unconfirmed draft', async () => {
     const body = {
       warehouseId,
@@ -628,7 +653,7 @@ describe.skipIf(!DB)('Sales (e2e, real database)', () => {
     const refused = await post('/api/sales-invoices', body);
     await db.customer.update({ where: { id: customerId }, data: { erpName: cust.erpName } });
     expect(refused.status).toBe(409);
-    expect(refused.body.error.message).toMatch(/not set up in accounting yet/);
+    expect(refused.body.error.message).toMatch(/not in accounting yet/);
     expect(await db.salesInvoice.count()).toBe(countBefore);
 
     // A draft accounting has not confirmed cannot be submitted.

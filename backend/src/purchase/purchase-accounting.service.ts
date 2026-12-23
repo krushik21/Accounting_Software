@@ -1,3 +1,4 @@
+import { requireInAccounting, requireItemInAccounting } from '../common/party/party-ready.js';
 import {
   decidePurchaseGst,
   decideTds,
@@ -134,6 +135,7 @@ export class PurchaseAccountingService {
       });
       if (!sup) throw notFound('Supplier');
       if (!sup.isActive) throw conflict(`Supplier "${sup.name}" is disabled`);
+      requireInAccounting('Supplier', sup);
 
       const settings = await tx.companySettings.findUnique({ where: { companyId: co.id } });
       if (
@@ -211,6 +213,7 @@ export class PurchaseAccountingService {
         });
         if (!item) throw notFound('Item');
         if (!item.isActive) throw conflict(`Item "${item.itemCode}" is disabled`);
+        requireItemInAccounting(item);
         const uom = await tx.masterListEntry.findUnique({ where: { id: l.uomId } });
         if (!uom || uom.listType !== 'UOM') throw notFound('Unit');
 
@@ -484,6 +487,10 @@ export class PurchaseAccountingService {
       if (inv.status !== 'DRAFT') throw conflict('Only DRAFT purchase invoices can be submitted');
       if (inv.syncStatus !== 'SUCCESS') throw conflict(DRAFT_NOT_CONFIRMED);
 
+      requireInAccounting(
+        'Supplier',
+        await tx.supplier.findUniqueOrThrow({ where: { id: inv.supplierId } }),
+      );
       await tx.supplier.update({ where: { id: inv.supplierId }, data: { isUsed: true } });
       for (const l of inv.items) {
         await tx.item.update({ where: { id: l.itemId }, data: { isUsed: true } });
@@ -913,6 +920,7 @@ export class PurchaseAccountingService {
       const sup = await tx.supplier.findUnique({ where: { id: dto.supplierId } });
       if (!sup) throw notFound('Supplier');
       if (!sup.isActive) throw conflict(`Supplier "${sup.name}" is disabled`);
+      requireInAccounting('Supplier', sup);
 
       if (dto.modeOfPayment !== 'Cash') {
         if (!dto.bankAccountId) throw invalid(`bankAccountId is required for ${dto.modeOfPayment}`);
@@ -982,6 +990,10 @@ export class PurchaseAccountingService {
       });
       if (!pay) throw notFound('Supplier payment');
       if (pay.status !== 'DRAFT') throw conflict('Only DRAFT payments can be submitted');
+      requireInAccounting(
+        'Supplier',
+        await tx.supplier.findUniqueOrThrow({ where: { id: pay.supplierId } }),
+      );
 
       for (const a of pay.allocations) {
         // Atomic decrement first, then check: two payments submitted at once cannot both pass.

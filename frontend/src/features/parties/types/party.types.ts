@@ -76,6 +76,8 @@ export interface Party {
   isActive: boolean;
   syncStatus: PartySyncStatus;
   syncError: string | null;
+  /** Name in accounting; null until the record has reached it. */
+  erpName: string | null;
   addresses: PartyAddress[];
   contacts: PartyContact[];
   bankAccounts: PartyBankAccount[];
