@@ -1,7 +1,7 @@
 'use client';
 
 import { zodResolver } from '@hookform/resolvers/zod';
-import { ExternalLink, PlugZap } from 'lucide-react';
+import { PlugZap } from 'lucide-react';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { ErrorBanner } from '@/components/forms/ErrorBanner';
@@ -16,15 +16,10 @@ import { erpConnectionSchema, type ConnectCompanyFormValues } from '../schemas/c
 import type { Company, ConnectionTestResult } from '../types/company.types';
 import { ConnectionChecklist } from './ConnectionChecklist';
 
-/** Where ERPNext shows "My Settings", with the API Access section that makes the key and secret. */
-export function erpNextKeyPageUrl(address: string): string | null {
-  const base = address.trim().replace(/\/+$/, '');
-  return /^https?:\/\/[^\s/]+/i.test(base) ? `${base}/app/user/Administrator` : null;
-}
-
 /**
- * Step 2 of adding a company: the company is saved, now it gets its ERPNext address and key. The
- * person opens ERPNext from here, makes the key, and pastes it back. Saving starts the setup.
+ * Step 2 of adding a company: the company is saved, now it gets its ERPNext address and key. Whoever
+ * makes the site makes the key with it (a brand-new site cannot show ERPNext's own key page before
+ * its setup, which this app does), so the person only pastes it here. Saving starts the setup.
  */
 export function ConnectCompanyStep({ company }: { company: Company }) {
   const testMutation = useTestConnection();
@@ -49,8 +44,6 @@ export function ConnectCompanyStep({ company }: { company: Company }) {
     },
   });
 
-  const address = watch('baseUrl') ?? '';
-  const keyPage = erpNextKeyPageUrl(address);
   const shownTest = tested && tested.key === JSON.stringify(watch()) ? tested.result : null;
   const apiError = connectMutation.error instanceof ApiClientError ? connectMutation.error : null;
 
@@ -101,14 +94,10 @@ export function ConnectCompanyStep({ company }: { company: Company }) {
               ERPNext server creates it.
             </li>
             <li>
-              Type the ERPNext address below, then press <strong>Open ERPNext</strong>. Sign in as{' '}
-              <strong>Administrator</strong>, find <strong>API Access</strong> on the page that
-              opens, and press <strong>Generate Keys</strong>.
+              Making the site also gives an <strong>API key</strong> and <strong>API secret</strong>
+              . Ask the same person for them.
             </li>
-            <li>
-              ERPNext shows the <strong>API Secret once</strong>: copy it right away. Paste the key
-              and the secret here.
-            </li>
+            <li>Type the ERPNext address below, paste the key and the secret, and save.</li>
           </ol>
 
           <div className="grid gap-4 sm:grid-cols-2">
@@ -119,26 +108,12 @@ export function ConnectCompanyStep({ company }: { company: Company }) {
               error={errors.baseUrl?.message}
               description="For example https://erp.example.com"
             >
-              <div className="flex gap-2">
-                <Input
-                  id="erpBaseUrl"
-                  placeholder="https://erp.example.com"
-                  autoComplete="off"
-                  {...register('baseUrl')}
-                />
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="shrink-0"
-                  disabled={!keyPage}
-                  onClick={() => {
-                    if (keyPage) window.open(keyPage, '_blank', 'noopener,noreferrer');
-                  }}
-                >
-                  <ExternalLink className="h-4 w-4" />
-                  Open ERPNext
-                </Button>
-              </div>
+              <Input
+                id="erpBaseUrl"
+                placeholder="https://erp.example.com"
+                autoComplete="off"
+                {...register('baseUrl')}
+              />
             </FormField>
             <FormField
               label="Site Name"

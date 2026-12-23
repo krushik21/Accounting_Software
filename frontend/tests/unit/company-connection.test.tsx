@@ -165,27 +165,16 @@ describe('Connect a saved company to its ERPNext site', () => {
       </QueryClientProvider>,
     );
 
-  it('shows the planned site name, hides the secret, and explains how to get the key', () => {
+  it('shows the planned site name, hides the secret, and says where the key comes from', () => {
     renderStep();
     expect((screen.getByLabelText(/^Site Name/) as HTMLInputElement).value).toBe('tst.example.com');
     expect((screen.getByLabelText(/^API Secret/) as HTMLInputElement).type).toBe('password');
-    expect(screen.getByText(/Generate Keys/)).toBeTruthy();
+    expect(screen.getByText(/Ask the same person for them/)).toBeTruthy();
   });
 
-  it('Open ERPNext needs an address, then opens the key page of that address in a new tab', () => {
-    const open = vi.fn();
-    vi.stubGlobal('open', open);
+  it('does not send the person to ERPNext, whose key page a new site cannot show yet', () => {
     renderStep();
-    const button = screen.getByRole('button', { name: /Open ERPNext/ }) as HTMLButtonElement;
-    expect(button.disabled).toBe(true);
-    type(/^ERPNext Address/, 'https://erp.example.com/');
-    expect(button.disabled).toBe(false);
-    fireEvent.click(button);
-    expect(open).toHaveBeenCalledWith(
-      'https://erp.example.com/app/user/Administrator',
-      '_blank',
-      'noopener,noreferrer',
-    );
+    expect(screen.queryByRole('button', { name: /Open ERPNext/ })).toBeNull();
   });
 
   it('tests the connection for this company on its own and lists each check', async () => {

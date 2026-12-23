@@ -10,7 +10,7 @@ Newest first. Move an item out when it is built and merged.
 2. ~~Direct bill / invoice moves stock~~ — built 2026-12-22 (section 1). The double-count gap (receiving the same order after a direct bill) is blocked too.
 3. **Per-company HSN/SAC list.** Today one shared list for all companies (ADR-018). Decide: keep shared (recommended) or per company.
 4. ~~Company setup flow: save first, connect after~~ — **built 2026-12-22** (branch `feat/company-setup-flow`, Option A: operations make the ERPNext site). The admin saves the company with its site name
-   ("Waiting for ERPNext connection"), then a connection page has the ERPNext address, an "Open ERPNext" button and the key and secret (Test connection, Save & Set Up Company). The company list
+   ("Waiting for ERPNext connection"), then a connection page has the ERPNext address and the key and secret (printed when the site is made; the "Open ERPNext" button was removed 2026-12-23 because a new site only shows its setup wizard) (Test connection, Save & Set Up Company). The company list
    shows Finish setup / View progress / Fix setup and a progress screen ends on the next step. Setup starts only after the key is saved. A Settings panel on the sidebar card has Change company,
    Log out and Delete company (refused when anything is saved in the company). **Still undecided: who makes the ERPNext site itself** (Option B later: a helper on the ERPNext server).
    See `docs/DEVELOPMENT/PLAN_COMPANY_OWN_ERPNEXT_SITE.md` section 8. **Not yet seen in a browser on a real second site.**
@@ -19,7 +19,7 @@ Newest first. Move an item out when it is built and merged.
 7. **Using credit with a party** against the next bill or payment (needs a matching ERPNext payment entry).
 8. **Reopen an order quantity after a return** (optional "will replace" tick on the return form). Owner decided to leave as is for now.
 9. **Lot number** is enforced only in the form, not by the backend (a lot-tracked item with no lot, or a delivery naming a lot the warehouse does not hold, is accepted if sent straight to the server). Planned: refuse both on the server, for lot-tracked items only. ~~Future-date rule~~ built 2026-12-22 (documents dated after today are refused).
-10. **Not yet seen in a browser:** the whole new company flow (Add company, connect page, "Open ERPNext" link target, progress screen, business-setup step, Settings panel and Delete company), Change Key card on the company page, adding an item in a new company (HSN code and item created on that company's own site), the Unpaid / Partially paid / Paid badge.
+10. **Not yet seen in a browser:** the whole new company flow (Add company, connect page, progress screen, business-setup step, Settings panel and Delete company), Change Key card on the company page, adding an item in a new company (HSN code and item created on that company's own site), the Unpaid / Partially paid / Paid badge.
 11. **Old company TST** (test) still has its ERPNext company on the shared site; can be dropped and recreated.
 12. **Dependabot PRs** #96 to #105, #22 waiting; #21 and #23 are blocked for an unknown reason.
 13. Other: roles (a client's staff logins with limited rights; to be defined), e-invoice, stock valuation, Playwright tests, frontend CI, stale `docs/HANDOVER.md`.
