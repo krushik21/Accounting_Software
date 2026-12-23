@@ -147,6 +147,12 @@ describe('hsnFormSchema', () => {
       }).success,
     ).toBe(true);
     expect(
+      hsnFormSchema.safeParse({
+        code: '620520',
+        rates: [row({ gstRate: 40, validFrom: '2025-04-01' })],
+      }).success,
+    ).toBe(false);
+    expect(
       hsnFormSchema.safeParse({ code: '620520', rates: [row({ gstTreatment: 'EXEMPT' })] }).success,
     ).toBe(false);
     expect(

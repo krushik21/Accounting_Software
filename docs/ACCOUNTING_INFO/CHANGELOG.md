@@ -1,6 +1,7 @@
 
 | Date | Change |
 |---|---|
+| 2026-12-23 | 0.25%, 3% and 40% can be chosen again; their ERPNext tax templates are created automatically; note 01, CA questions 7 and 35 |
 | 2026-12-23 | Known gaps list brought up to date with the code (note 10) |
 | 2026-12-23 | TDS sections and the TDS Payable account now load from ERPNext by themselves the first time TDS is used; TDS note |
 | 2026-12-23 | Choices now match ERPNext: party types are Company, Individual, Partnership (no Proprietorship); GST rates 0.25%, 3% and 40% removed until ERPNext has templates; notes 01 and 08, CA questions 7, 34, 35 |

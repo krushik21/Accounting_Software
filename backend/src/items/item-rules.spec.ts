@@ -2,7 +2,6 @@ import { describe, it, expect } from 'vitest';
 import {
   combinations,
   findOverlap,
-  ALL_GST_RATES,
   gstRateProblem,
   numericAbbreviation,
   numericValues,
@@ -92,8 +91,9 @@ describe('GST 2.0 rate rules', () => {
     expect(gstRateProblem(12, '2025-09-21')).toBeNull();
     expect(gstRateProblem(28, '2024-04-01')).toBeNull();
   });
-  it('allows 0, 5 and 18 for any date, and no rate accounting has no template for', () => {
-    for (const r of [0, 5, 18]) expect(gstRateProblem(r, '2025-04-01')).toBeNull();
-    expect(ALL_GST_RATES).toEqual([0, 5, 12, 18, 28]);
+  it('allows 40% only from the cutoff, and 5/18/3/0.25/0 always', () => {
+    expect(gstRateProblem(40, '2025-09-21')).toMatch(/only from/);
+    expect(gstRateProblem(40, '2025-09-22')).toBeNull();
+    for (const r of [0, 0.25, 3, 5, 18]) expect(gstRateProblem(r, '2025-04-01')).toBeNull();
   });
 });

@@ -253,7 +253,36 @@ describe('ItemsService (Wrapper)', () => {
       expect(doc.has_variants).toBeUndefined();
     });
 
-    it('a rate with no GST template in the company is refused (not retried)', async () => {
+    it('makes the 40%, 3% or 0.25% template from the 18% one when it is first needed', async () => {
+    erp.docs.get('Item Tax Template')!.set('GST 18% - SKT', {
+      name: 'GST 18% - SKT',
+      company: CO,
+      gst_rate: 18,
+      gst_treatment: 'Taxable',
+      taxes: [
+        { tax_type: 'Output Tax CGST - SKT', tax_rate: 9 },
+        { tax_type: 'Output Tax IGST - SKT', tax_rate: 18 },
+        { tax_type: 'Output Tax IGST RCM - SKT', tax_rate: -18 },
+      ],
+    });
+    const gold: ItemDto = {
+      ...MAIN,
+      taxes: [
+        { validFrom: '2025-09-22', minNetRate: 0, maxNetRate: null, gstRate: 3, gstTreatment: 'TAXABLE' },
+      ],
+    };
+    await svc.upsertItem('t1', gold);
+    const made = [...erp.docs.get('Item Tax Template')!.values()].filter((t) => t.gst_rate === 3);
+    expect(made).toHaveLength(1);
+    expect(made[0]).toMatchObject({
+      company: CO,
+      taxes: [{ tax_rate: 1.5 }, { tax_rate: 3 }, { tax_rate: -3 }],
+    });
+    await svc.upsertItem('t1', gold);
+    expect([...erp.docs.get('Item Tax Template')!.values()].filter((t) => t.gst_rate === 3)).toHaveLength(1);
+  });
+
+  it('a rate with no GST template in the company is refused (not retried)', async () => {
       await expect(
         svc.upsertItem('t1', {
           ...MAIN,

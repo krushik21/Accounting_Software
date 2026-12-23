@@ -12,7 +12,7 @@ GST (Goods and Services Tax) is the sales tax India charges on almost every sale
 Only one of the two cases applies to an invoice, never both. The app decides with the [place of supply](06-place-of-supply-and-exports.md).
 
 ## Rates
-Rates depend on the **item** (its HSN code), and for some goods on the price. Since 22 Sep 2025 ("GST 2.0") the main rates are **0%, 5%, 18% and 40%**; two special rates, **0.25%** (rough diamonds) and **3%** (gold, silver), remain. The old 12% and 28% slabs were removed. **The app offers only 0%, 5% and 18% (and 12%/28% for older dates):** ERPNext as set up here has no tax template for 0.25%, 3% or 40%, so they cannot be chosen.
+Rates depend on the **item** (its HSN code), and for some goods on the price. Since 22 Sep 2025 ("GST 2.0") the main rates are **0%, 5%, 18% and 40%**; two special rates, **0.25%** (rough diamonds) and **3%** (gold, silver), remain. The old 12% and 28% slabs were removed. **In the app:** all of these can be chosen (12% and 28% only for dates before 22 Sep 2025). ERPNext's India app ships no template for 0.25%, 3% or 40%, so the accounting service creates one from the 18% template when an item first needs it.
 
 For textiles this matters: fabric and yarn are mostly 5%, while garments and made-ups can depend on the **selling price per piece** (a lower rate below a price limit, a higher one above). That is why an HSN code in this app has **rate rows with a net-rate band (min / max) and a start date** instead of one rate.
 
