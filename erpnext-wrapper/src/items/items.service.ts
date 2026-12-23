@@ -47,6 +47,13 @@ interface ErpTaxTemplate {
   gst_treatment?: string;
 }
 
+interface ErpTaxTemplateDoc extends ErpTaxTemplate {
+  taxes?: { tax_type: string; tax_rate?: number }[];
+}
+
+/** Legal GST rates for which India Compliance creates no template; we make them when first needed. */
+const RATES_WE_ADD = [0.25, 3, 40];
+
 /** Our GST treatment → India Compliance's gst_treatment on Item Tax Template (both spellings of exempt seen). */
 const TREATMENT: Record<string, string[]> = {
   TAXABLE: ['Taxable'],
@@ -197,6 +204,13 @@ export class ItemsService {
       fields: ['name', 'gst_rate', 'gst_treatment'],
       limit: 500,
     });
+    for (const r of rows) {
+      if (r.gstTreatment !== 'TAXABLE' || !RATES_WE_ADD.includes(r.gstRate)) continue;
+      const has = templates.some(
+        (t) => t.gst_treatment === 'Taxable' && Number(t.gst_rate ?? 0) === r.gstRate,
+      );
+      if (!has) await this.addTemplate(company, templates, r.gstRate);
+    }
     return rows.map((r) => {
       const match = templates
         .filter(
@@ -220,6 +234,30 @@ export class ItemsService {
         tax_category: '',
       };
     });
+  }
+
+  /**
+   * Copies the company's 18% template (same GST accounts, same signs) with every rate scaled to
+   * `rate`. Without an 18% template nothing is made and the usual "no template" message follows.
+   */
+  private async addTemplate(company: string, templates: ErpTaxTemplate[], rate: number) {
+    const base = templates.find(
+      (t) => t.gst_treatment === 'Taxable' && Number(t.gst_rate ?? 0) === 18,
+    );
+    if (!base) return;
+    const doc = await this.erp.getDoc<ErpTaxTemplateDoc>('Item Tax Template', base.name);
+    if (!doc?.taxes?.length) return;
+    const made = await this.erp.insertDoc<{ name: string }>('Item Tax Template', {
+      title: `GST ${rate}%`,
+      company,
+      gst_treatment: 'Taxable',
+      gst_rate: rate,
+      taxes: doc.taxes.map((t) => ({
+        tax_type: t.tax_type,
+        tax_rate: (Number(t.tax_rate ?? 0) * rate) / 18,
+      })),
+    });
+    templates.push({ name: made.name, gst_rate: rate, gst_treatment: 'Taxable' });
   }
 
   private async company(tenantId: string): Promise<string> {

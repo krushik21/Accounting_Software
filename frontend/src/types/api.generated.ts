@@ -3139,7 +3139,7 @@ export interface components {
        * @example 5
        * @enum {number}
        */
-      gstRate: 0 | 5 | 12 | 18 | 28;
+      gstRate: 0 | 0.25 | 3 | 5 | 12 | 18 | 28 | 40;
       /**
        * @example TAXABLE
        * @enum {string}

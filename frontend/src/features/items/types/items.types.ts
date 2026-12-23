@@ -27,8 +27,8 @@ export interface HsnCode {
   updatedAt: string;
 }
 
-/** The GST slabs the backend accepts (0, 5, 12, 18, 28). */
-export type GstRatePercent = 0 | 5 | 12 | 18 | 28;
+/** The GST slabs the backend accepts (0, 0.25, 3, 5, 12, 18, 28, 40). */
+export type GstRatePercent = 0 | 0.25 | 3 | 5 | 12 | 18 | 28 | 40;
 
 export interface RateRowInput {
   validFrom: string;
