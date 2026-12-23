@@ -22,6 +22,7 @@ import { ItemAttributeSyncHandler, ItemSyncHandler } from './items-sync.handler.
     HsnCodesController,
     ItemsController,
   ],
+  exports: [HsnService, ItemsService],
   providers: [
     ItemsSync,
     HsnCatalogService,
