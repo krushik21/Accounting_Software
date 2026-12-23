@@ -67,8 +67,19 @@ export class SuppliersService {
   ) {}
 
   /** REQ-SUP-007: list ERPNext's Tax Withholding Categories with their rates and thresholds. */
-  async listTdsSections(tenantId: string): Promise<{ sections: TdsSectionView[] }> {
-    await this.company(tenantId);
+  async listTdsSections(
+    tenantId: string,
+  ): Promise<{ sections: TdsSectionView[]; payableAccount: string | null }> {
+    const company = await this.company(tenantId);
+    const [payable] = await this.erp.listDocs<{ name: string }>('Account', {
+      filters: [
+        ['company', '=', company],
+        ['account_name', '=', 'TDS Payable'],
+        ['is_group', '=', 0],
+      ],
+      fields: ['name'],
+      limit: 1,
+    });
     const rows = await this.erp.listDocs<{ name: string }>('Tax Withholding Category', {
       fields: ['name'],
       limit: 500,
@@ -90,7 +101,7 @@ export class SuppliersService {
         })),
       });
     }
-    return { sections };
+    return { sections, payableAccount: payable?.name ?? null };
   }
 
   /** REQ-SUP-007: ensure the company's TDS payable ledger row exists on this Tax Withholding Category. */

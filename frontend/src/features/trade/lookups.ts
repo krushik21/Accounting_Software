@@ -33,6 +33,7 @@ export function useLookups(side: Side, withTds = false) {
     terms: terms.data ?? [],
     banks: (banks.data ?? []).filter((b) => b.isActive),
     tdsSections: (tds.data?.sections ?? []).filter((s) => s.isActive),
+    tdsLoading: tds.isLoading,
     settings: settings.data,
   };
 }
