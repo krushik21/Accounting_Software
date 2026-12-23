@@ -2,7 +2,7 @@
 
 **Purpose of this file:** let a new AI coding agent (or developer) understand this project and continue it without losing context.
 **Written:** 2026-12-15. **Repo:** https://github.com/krushik21/Accounting_Software
-**Working branch from now on:** `develop` (created from `main` at commit `fe4ed7a`). Do your work on branches cut from `develop` and open pull requests into `develop`. Do not push to `main`.
+**Working branch from now on:** `main` (owner, 2026-12-23; `develop` is no longer used). Do your work on branches cut from `main` and open pull requests into `main`. Do not push to `main` directly.
 
 > Read this file first, then the BRD. If this file and the BRD disagree, **the BRD wins**, and you should tell the owner.
 
@@ -137,12 +137,11 @@ cd ../backend && yarn install && yarn prisma:deploy && yarn start:dev
 ## 6. GitHub flow and CI
 
 - Repo: `krushik21/Accounting_Software`. Issues #1-10 = SETUP-001..010 (milestone "Phase 0 – Setup"); labels and five phase milestones exist.
-- **From now on:** branch from `develop`, PR into `develop`. `main` is protected (owner manages branch protection and merges `develop` → `main` when they decide).
+- **From now on** (owner, 2026-12-23): branch from `main`, PR into `main`. `main` is protected and needs the "CI result" check. The agent merges only when the owner says so.
 - Branch names: `feature/<MODULE>-<topic>`, `fix/<MODULE>-<topic>`, `docs/<MODULE>-<topic>` (see CONTRIBUTING.md).
 - Commits: `type(scope): ID short description`, e.g. `feat(backend): REQ-CUS-001 create customer`.
 - PRs: title `ID: summary`, fill `.github/pull_request_template.md`, update BRD / register / changelog / tech docs **in the same PR**. Squash merge.
 - **CI** (`.github/workflows/ci.yml`): runs on every pull request (and on push to `main`). Detects changed areas, then per app (backend, wrapper): install, lint, typecheck, unit tests, e2e tests (with a Postgres service); plus erpnext/infra config checks and docs checks. PRs must be green before merge.
-  - Note: CI does **not** run on a direct push to `develop` today. If the owner wants that, add `develop` to `on.push.branches` (ask first).
 
 ---
 
@@ -212,6 +211,6 @@ Q-001 who uses it (own / clients / SaaS) · Q-003/Q-004 user roles and permissio
 
 ## 13. How to start as a new agent
 
-1. Check out `develop`, read sections 1 and 9 above, then the BRD.
+1. Check out `main`, read sections 1 and 9 above, then the BRD.
 2. Ask the owner which step to take next (likely: iMac test of Items / MST part 2, or start the Customers BRD).
 3. For a new module: copy `_MODULE_TEMPLATE.md`, ask the owner questions one at a time, check official docs, write DRAFT requirements, get approval, then build the whole module in one PR into `develop` with Swagger docs and tests.
