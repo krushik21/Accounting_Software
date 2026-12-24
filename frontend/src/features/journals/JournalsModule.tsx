@@ -12,6 +12,7 @@ import { accountRows, accountsApi } from '@/features/accounts/accounts-api';
 import { hasPermission } from '@/lib/permissions';
 import { useAuthContext } from '@/providers/AuthProvider';
 import { ClosingStockDialog } from './ClosingStockDialog';
+import { GstPaymentDialog } from './GstPaymentDialog';
 import { JournalForm } from './JournalForm';
 import { JournalView } from './JournalView';
 import { journalsApi, syncing } from './journals-api';
@@ -28,11 +29,13 @@ export function JournalsModule() {
   const [filter, setFilter] = useState(NO_FILTER);
   const [page, setPage] = useState(1);
   const [counting, setCounting] = useState(false);
+  const [paying, setPaying] = useState(false);
   // Pages stay alive after leaving them: come back to the list, not to a half-finished panel.
   useEffect(
     () => () => {
       setOpen(null);
       setCounting(false);
+      setPaying(false);
     },
     [],
   );
@@ -62,6 +65,9 @@ export function JournalsModule() {
               <Button type="button" variant="outline" onClick={() => setCounting(true)}>
                 Closing stock
               </Button>
+              <Button type="button" variant="outline" onClick={() => setPaying(true)}>
+                GST payment
+              </Button>
               <Button type="button" onClick={() => setOpen('new')}>
                 New entry
               </Button>
@@ -75,6 +81,16 @@ export function JournalsModule() {
           onClose={() => setCounting(false)}
           onSaved={(id) => {
             setCounting(false);
+            setOpen({ id });
+          }}
+        />
+      ) : null}
+
+      {paying ? (
+        <GstPaymentDialog
+          onClose={() => setPaying(false)}
+          onSaved={(id) => {
+            setPaying(false);
             setOpen({ id });
           }}
         />

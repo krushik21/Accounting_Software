@@ -4,7 +4,7 @@
 
 **Why a business cares.** Without it the profit and the balance sheet are incomplete.
 
-**What the app does.** On the **Journal Entries** page an entry is saved as a **draft**, then **posted** to the books. A posted entry is never edited: it is **cancelled** (removed from its date, only while that period is not locked) or **reversed** (a new entry with debit and credit swapped, on a date you choose). Every step is recorded with who did it and when. Customer, supplier and GST accounts are refused: use bills and payments for those. The one exception is an **Opening** entry, which takes GST accounts (see below).
+**What the app does.** On the **Journal Entries** page an entry is saved as a **draft**, then **posted** to the books. A posted entry is never edited: it is **cancelled** (removed from its date, only while that period is not locked) or **reversed** (a new entry with debit and credit swapped, on a date you choose). Every step is recorded with who did it and when. Customer, supplier and GST accounts are refused: use bills and payments for those. The exceptions for GST accounts are an **Opening** entry and a **GST payment** entry (see below).
 
 ## Opening GST balances
 **In everyday words:** GST paid on old purchases and not yet used up (input tax credit) and GST collected on old sales and not yet paid are balances a business carries with it when it changes software.
@@ -14,6 +14,17 @@
 **What the app does:** in an Opening entry, a credit brought forward is a **debit** on the *Input Tax* account (CGST, SGST or IGST); GST still to be paid is a **credit** on the *Output Tax* account. They change the books only. The app's GSTR-3B is worked out from bills and invoices, so it does **not** set the old credit against this month's tax, and nothing is sent to the GST portal: the portal's own credit ledger is what you actually pay from.
 
 **Confirm with your CA** that the figures match the portal's credit ledger on the switch date (CA question 31).
+
+## Paying GST (GST payment and set-off)
+**In everyday words:** each month a business adds up the GST it collected on sales (*output tax*), subtracts the GST it already paid on purchases (*input tax credit*), and pays the government only the difference, usually by the 20th of the next month.
+
+**Why a business cares:** until this is recorded, the books keep showing GST as unpaid and the bank balance as too high.
+
+**What the app does:** **GST payment** on the Journal Entries page asks up to which date GST is due, when it was paid and from which account. It reads the GST accounts from the books and sets the credit off in this order: IGST credit first (against IGST, then CGST and SGST), then CGST credit against CGST and IGST, then SGST credit against SGST and IGST. CGST and SGST credit never pay each other. Reverse-charge GST is always paid in cash. The result is saved as a **draft** entry to check and post. GST entries already saved are taken into account, so the same dues are not suggested twice.
+
+**What it does not do:** nothing is sent to the GST portal and no challan is made. It does not handle refunds, the 1% cash rule for large taxpayers (rule 86B), or credit that must be reversed. Interest and late fees are added by hand to the entry (to an expense account). The portal asks for whole rupees; the books may keep a few paise.
+
+**Confirm with your CA** that the figures match your GSTR-3B before paying. The set-off order comes from our reading of the law and secondary sources, unconfirmed (CA question 59).
 
 ## Switching in the middle of a year
 **In everyday words:** a business that moves to the app on, say, 1 October has already earned and spent money since 1 April.

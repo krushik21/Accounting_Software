@@ -4160,8 +4160,18 @@ export interface components {
     };
     PaymentAllocationLineDto: {
       purchaseInvoiceId: string;
-      /** @example 10000 */
+      /**
+       * @description A minus amount uses credit held on that document
+       * @example 10000
+       */
       allocatedAmount: number;
+    };
+    SupplierAdvanceUseDto: {
+      /** @description The earlier receipt / payment that holds the advance */
+      advanceId: string;
+      purchaseInvoiceId: string;
+      /** @example 5000 */
+      amount: number;
     };
     CreateSupplierPaymentDto: {
       supplierId: string;
@@ -4182,6 +4192,15 @@ export interface components {
       referenceDate?: string | null;
       notes?: string | null;
       allocations: components['schemas']['PaymentAllocationLineDto'][];
+      /** @description Earlier advances set against bills */
+      advanceUses?: components['schemas']['SupplierAdvanceUseDto'][];
+      /** @description An advance brought from the old software: no money moves */
+      isOpening?: boolean;
+      /**
+       * @description Deduct TDS on an advance, under the supplier's TDS section. The amount is before TDS.
+       * @example true
+       */
+      advanceTds?: boolean;
     };
     FixPaymentDetailsDto: {
       /**
@@ -4295,13 +4314,23 @@ export interface components {
     };
     CustomerPaymentAllocationLineDto: {
       salesInvoiceId: string;
-      /** @example 10000 */
+      /**
+       * @description A minus amount uses credit held on that document
+       * @example 10000
+       */
       allocatedAmount: number;
       /**
        * @description TDS the customer deducted on this invoice. Settles the invoice but is not cash received: it is booked as TDS receivable (match it with Form 26AS).
        * @example 100
        */
       tdsAmount?: number;
+    };
+    CustomerAdvanceUseDto: {
+      /** @description The earlier receipt / payment that holds the advance */
+      advanceId: string;
+      salesInvoiceId: string;
+      /** @example 5000 */
+      amount: number;
     };
     CreateCustomerPaymentDto: {
       customerId: string;
@@ -4325,6 +4354,15 @@ export interface components {
       referenceDate?: string | null;
       notes?: string | null;
       allocations: components['schemas']['CustomerPaymentAllocationLineDto'][];
+      /** @description Earlier advances set against bills */
+      advanceUses?: components['schemas']['CustomerAdvanceUseDto'][];
+      /** @description An advance brought from the old software: no money moves */
+      isOpening?: boolean;
+      /**
+       * @description For an advance for a service (such as job work): the GST rate, taken as inside the amount
+       * @example 18
+       */
+      advanceGstRate?: number;
     };
     NewAccountDto: {
       /** @example HDFC Business Loan */
@@ -4366,7 +4404,7 @@ export interface components {
       /** @example 2026-12-24 */
       postingDate: string;
       /** @enum {string} */
-      kind: 'JOURNAL' | 'CONTRA' | 'DEPRECIATION' | 'OPENING';
+      kind: 'JOURNAL' | 'CONTRA' | 'DEPRECIATION' | 'OPENING' | 'GST_PAYMENT';
       /** @example December salary */
       narration: string;
       referenceNo?: string;
@@ -4380,7 +4418,7 @@ export interface components {
       /** @example 2026-12-24 */
       postingDate: string;
       /** @enum {string} */
-      kind: 'JOURNAL' | 'CONTRA' | 'DEPRECIATION' | 'OPENING';
+      kind: 'JOURNAL' | 'CONTRA' | 'DEPRECIATION' | 'OPENING' | 'GST_PAYMENT';
       /** @example December salary */
       narration: string;
       referenceNo?: string;
@@ -16935,7 +16973,7 @@ export interface operations {
         /** @description Part of the number or the note */
         search?: string;
         status?: 'DRAFT' | 'SUBMITTED' | 'CANCELLED';
-        kind?: 'JOURNAL' | 'CONTRA' | 'DEPRECIATION' | 'OPENING';
+        kind?: 'JOURNAL' | 'CONTRA' | 'DEPRECIATION' | 'OPENING' | 'GST_PAYMENT';
         from?: string;
         to?: string;
         /** @description Only entries with a line on this account */

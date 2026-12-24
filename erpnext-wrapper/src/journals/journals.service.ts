@@ -12,6 +12,7 @@ const VOUCHER_TYPE = {
   CONTRA: 'Contra Entry',
   DEPRECIATION: 'Depreciation Entry',
   OPENING: 'Opening Entry',
+  GST_PAYMENT: 'Journal Entry',
 } as const;
 
 const invalid = (message: string) =>

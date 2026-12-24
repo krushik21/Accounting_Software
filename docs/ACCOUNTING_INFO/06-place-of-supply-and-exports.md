@@ -22,7 +22,7 @@ The app supports option 1: an overseas customer invoice has no GST, `isExport = 
 Also needed in practice: shipping bill and bank realisation proof (FIRC / BRC). The app does not handle these.
 
 ## Imports (supplier outside India)
-Import has IGST at the border plus customs duty and its own accounting. **Not supported yet**; the app rejects overseas supplier bills.
+Import has IGST at the border plus customs duty and its own accounting. **Not supported yet**; for an overseas supplier the app refuses the purchase order, receipt, bill and advance payment, so goods cannot come in that could never be billed. An unpaid bill brought from old software can still be paid.
 
 ## Confirm with your CA
 - Whether you export, and whether you use LUT.

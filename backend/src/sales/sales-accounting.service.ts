@@ -434,6 +434,8 @@ export class SalesAccountingService {
       const inv = await tx.salesInvoice.findUnique({ where: { id }, include: { items: true } });
       if (!inv) throw notFound('Sales invoice');
       if (inv.status !== 'DRAFT') throw conflict('Only DRAFT sales invoices can be submitted');
+      // the books may have been locked since the draft was saved
+      await assertBooksOpen(tx, inv.companyId, inv.postingDate, 'Sales invoice');
       if (inv.syncStatus !== 'SUCCESS') throw conflict(DRAFT_NOT_CONFIRMED);
 
       // Other drafts may have been submitted since this one was saved: check the limit again.
@@ -785,6 +787,8 @@ export class SalesAccountingService {
       const cn = await tx.creditNote.findUnique({ where: { id } });
       if (!cn) throw notFound('Credit note');
       if (cn.status !== 'DRAFT') throw conflict('Only DRAFT credit notes can be submitted');
+      // the books may have been locked since the draft was saved
+      await assertBooksOpen(tx, cn.companyId, cn.postingDate, 'Credit note');
       if (cn.syncStatus !== 'SUCCESS') throw conflict(DRAFT_NOT_CONFIRMED);
 
       const si = await tx.salesInvoice.findUniqueOrThrow({ where: { id: cn.salesInvoiceId } });
@@ -999,6 +1003,8 @@ export class SalesAccountingService {
       });
       if (!pay) throw notFound('Customer payment');
       if (pay.status !== 'DRAFT') throw conflict('Only DRAFT payments can be submitted');
+      // the books may have been locked since the draft was saved
+      await assertBooksOpen(tx, pay.companyId, pay.postingDate, 'Customer receipt');
       requireInAccounting(
         'Customer',
         await tx.customer.findUniqueOrThrow({ where: { id: pay.customerId } }),
