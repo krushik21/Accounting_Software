@@ -183,6 +183,17 @@ export class ErpNextClient {
     );
   }
 
+  /**
+   * Runs a method of a document that is not saved, such as ERPNext's "Payment Reconciliation" tool,
+   * and returns the document as the method left it.
+   */
+  async runOnUnsavedDoc<T>(doc: object, method: string, args?: object): Promise<T> {
+    const body = await this.request<{ docs: T[] }>('POST', '/api/method/run_doc_method', {
+      body: { docs: JSON.stringify(doc), method, ...(args ? { args: JSON.stringify(args) } : {}) },
+    });
+    return body.docs[0]!;
+  }
+
   /** Frappe rename: every link to the old name is updated to the new one. */
   async renameDoc(doctype: string, oldName: string, newName: string): Promise<string> {
     const body = await this.request<{ message: string }>(

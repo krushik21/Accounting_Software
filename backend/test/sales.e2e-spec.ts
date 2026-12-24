@@ -1105,6 +1105,67 @@ describe.skipIf(!DB)('Sales (e2e, real database)', () => {
     expect(after.customerCredits.find((c: { party: { id: string } }) => c.party.id === customerId)).toBeUndefined();
   });
 
+  it('keeps money beyond the bills as an advance and sets it against a later invoice', async () => {
+    const rec = (body: object) =>
+      post('/api/customer-payments', {
+        customerId, postingDate: '2026-12-16', modeOfPayment: 'Cash', allocations: [], ...body,
+      });
+    const submit = async (id: string) => {
+      await post(`/api/customer-payments/${id}/submit`).expect(200);
+      await worker.drain();
+    };
+    const cancel = (id: string) =>
+      post(`/api/customer-payments/${id}/cancel`, { reason: 'Test' });
+    await rec({ amount: 0 }).expect(400); // nothing to record
+    const adv = await rec({ amount: 500 }).expect(201);
+    const advId = adv.body.data.id as string;
+    expect(adv.body.data.advanceAmount).toBe(500);
+    await submit(advId);
+
+    const si = await post('/api/sales-invoices', { warehouseId,
+      customerId, postingDate: '2026-12-16', items: [{ itemId, uomId, qty: 2, rate: 400 }],
+    }).expect(201);
+    const siId = si.body.data.id as string;
+    await post(`/api/sales-invoices/${siId}/submit`).expect(200);
+    await worker.drain();
+    const invoice = async () => (await get(`/api/sales-invoices/${siId}`).expect(200)).body.data;
+    const due = Number((await invoice()).outstandingAmount);
+
+    const use = (amount: number) =>
+      rec({ amount: 0, advanceUses: [{ advanceId: advId, salesInvoiceId: siId, amount }] });
+    await use(501).expect(400); // more than is left
+    const used = await use(300).expect(201);
+    await submit(used.body.data.id);
+    expect(Number((await invoice()).outstandingAmount)).toBe(due - 300);
+    await use(100).expect(409); // already set against this invoice
+    await cancel(advId).expect(409); // in use
+    await cancel(used.body.data.id).expect(200);
+    await worker.drain();
+    expect(Number((await invoice()).outstandingAmount)).toBe(due);
+    await cancel(advId).expect(200);
+    await worker.drain();
+
+    // from the old software: only an amount
+    const old = await rec({ amount: 900, isOpening: true, modeOfPayment: 'Bank Transfer' }).expect(201);
+    await submit(old.body.data.id);
+    expect((await get(`/api/customer-payments/${old.body.data.id}`).expect(200)).body.data.syncStatus).toBe('SUCCESS');
+    await cancel(old.body.data.id).expect(200);
+    await worker.drain();
+
+    // a service advance carries its GST, and can then be nothing but an advance
+    await rec({
+      amount: 1180, advanceGstRate: 18,
+      advanceUses: [{ advanceId: advId, salesInvoiceId: siId, amount: 1 }],
+    }).expect(400);
+    const service = await rec({ amount: 1180, advanceGstRate: 18 }).expect(201);
+    const before = calls.length;
+    await submit(service.body.data.id);
+    const sent = calls.slice(before).find((c) => c.path.startsWith('/customer-payments/'));
+    expect((sent?.body as { advanceGst?: { rate: number } }).advanceGst?.rate).toBe(18);
+    await cancel(service.body.data.id).expect(200);
+    await worker.drain();
+  });
+
   it('counts other draft invoices against the credit limit, and checks again on submit', async () => {
     // The mocked accounting side prices each invoice at about 20050, so use limits around that.
     const draft = () =>

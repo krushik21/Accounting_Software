@@ -1,4 +1,11 @@
 import { requireLots } from '../common/lot-check.js';
+import {
+  applyAdvanceUses,
+  checkAdvanceUses,
+  releaseBillAdvances,
+  setAdvancesOnBill,
+  undoAdvanceUses,
+} from '../common/advance.js';
 import { requireInAccounting, requireItemInAccounting } from '../common/party/party-ready.js';
 import {
   decidePurchaseGst,
@@ -55,6 +62,7 @@ const PI_INCLUDE = {
   supplier: { select: { id: true, code: true, name: true } },
   paymentTerms: { select: { id: true, name: true } },
   tdsCategory: { select: { id: true, name: true } },
+  billAdvances: { select: { amount: true, advance: { select: { code: true } } } },
   items: {
     include: {
       item: { select: { id: true, itemCode: true, itemName: true, itemType: true } },
@@ -77,6 +85,12 @@ const DN_INCLUDE = {
 const PAY_INCLUDE = {
   supplier: { select: { id: true, code: true, name: true } },
   bankAccount: { select: { id: true, accountName: true, bankName: true } },
+  advanceUses: {
+    include: {
+      advance: { select: { id: true, code: true } },
+      purchaseInvoice: { select: { id: true, code: true } },
+    },
+  },
   allocations: { include: { purchaseInvoice: { select: { id: true, code: true, billNo: true } } } },
 };
 
@@ -505,9 +519,27 @@ export class PurchaseAccountingService {
         await tx.item.update({ where: { id: l.itemId }, data: { isUsed: true } });
       }
       await this.putDirectGoodsIn(tx, inv);
+      const advance =
+        inv.applyTds && inv.tdsCategoryId && !inv.isOpening
+          ? await setAdvancesOnBill(tx, { ...inv, tdsCategoryId: inv.tdsCategoryId })
+          : 0;
       const res = await tx.purchaseInvoice.update({
         where: { id },
-        data: { status: 'SUBMITTED', syncStatus: 'PENDING', syncError: null },
+        data: {
+          status: 'SUBMITTED',
+          syncStatus: 'PENDING',
+          syncError: null,
+          ...(advance
+            ? {
+                paidAmount: { increment: advance },
+                // the draft's TDS still counts the advance's part; put right when accounting answers
+                outstandingAmount: Math.max(
+                  0,
+                  round2(Number(inv.totalAmount) - Number(inv.tdsAmount) - advance),
+                ),
+              }
+            : {}),
+        },
         include: PI_INCLUDE,
       });
       await this.enqueue(tx, co.id, PURCHASE_INVOICE_ENTITY, id, actorId, ctx);
@@ -932,7 +964,16 @@ export class PurchaseAccountingService {
       requireInAccounting('Supplier', sup);
 
       // nothing changes hands when credit covers it all, so there is no bank or reference to ask for
-      if (dto.modeOfPayment !== 'Cash' && dto.amount > 0) {
+      const uses = (dto.advanceUses ?? []).map((u) => ({
+        advanceId: u.advanceId,
+        billId: u.purchaseInvoiceId,
+        amount: u.amount,
+      }));
+      // an advance from the old software moved its money there: only the party balance is booked
+      if (dto.isOpening && (dto.allocations.length || uses.length || !dto.amount)) {
+        throw invalid('An advance from the old software has an amount and nothing else against it');
+      }
+      if (dto.modeOfPayment !== 'Cash' && dto.amount > 0 && !dto.isOpening) {
         if (!dto.bankAccountId) throw invalid(`bankAccountId is required for ${dto.modeOfPayment}`);
         // Accounting refuses a bank, cheque or UPI entry without these, so ask for them now.
         if (!dto.referenceNo?.trim() || !dto.referenceDate)
@@ -945,8 +986,26 @@ export class PurchaseAccountingService {
       }
 
       const sumAlloc = round2(dto.allocations.reduce((s, a) => s + a.allocatedAmount, 0));
-      if (sumAlloc !== round2(dto.amount)) {
-        throw invalid(`Sum of allocations (${sumAlloc}) must equal payment amount (${dto.amount})`);
+      if (sumAlloc > round2(dto.amount)) {
+        throw invalid(`Sum of allocations (${sumAlloc}) is more than the amount (${dto.amount})`);
+      }
+      // money beyond the bills is an advance
+      const advanceAmount = round2(dto.amount - sumAlloc);
+      if (advanceAmount > 0 && (uses.length || dto.allocations.some((a) => a.allocatedAmount < 0))) {
+        throw invalid('Use the credit or advance on its own bills first: it cannot add a new advance');
+      }
+      if (!advanceAmount && !dto.allocations.length && !uses.length) {
+        throw invalid('Enter what this settles, or an advance amount');
+      }
+
+      if (dto.advanceTds) {
+        // TDS comes out of the whole payment, so it cannot also settle bills (their TDS is on the bill)
+        if (!advanceAmount || dto.allocations.length || uses.length || dto.isOpening) {
+          throw invalid('TDS on an advance goes on a payment that is only an advance');
+        }
+        if (!sup.tdsCategoryId) {
+          throw invalid(`${sup.name} has no TDS section: add it on the supplier first`);
+        }
       }
 
       for (const a of dto.allocations) {
@@ -975,6 +1034,15 @@ export class PurchaseAccountingService {
         }
       }
 
+      await checkAdvanceUses(tx, 'purchase', {
+        partyId: dto.supplierId,
+        postingDate: dto.postingDate,
+        uses,
+        settledByMoney: new Map(
+          dto.allocations.map((a) => [a.purchaseInvoiceId, a.allocatedAmount + 0]),
+        ),
+      });
+
       await assertBooksOpen(tx, co.id, dto.postingDate, 'Supplier payment');
       assertNotFuture(dto.postingDate, 'Supplier payment');
       const code = await nextDocCode(tx, co.id, 'PAY');
@@ -985,7 +1053,17 @@ export class PurchaseAccountingService {
           supplierId: dto.supplierId,
           postingDate: new Date(dto.postingDate),
           modeOfPayment: dto.modeOfPayment,
-          bankAccountId: dto.amount > 0 ? (dto.bankAccountId ?? null) : null,
+          bankAccountId: dto.amount > 0 && !dto.isOpening ? (dto.bankAccountId ?? null) : null,
+          advanceAmount,
+          tdsCategoryId: dto.advanceTds ? sup.tdsCategoryId : null,
+          isOpening: dto.isOpening ?? false,
+          advanceUses: {
+            create: uses.map((u) => ({
+              advanceId: u.advanceId,
+              purchaseInvoiceId: u.billId,
+              amount: u.amount,
+            })),
+          },
           amount: dto.amount,
           referenceNo: dto.referenceNo ?? null,
           referenceDate: dto.referenceDate ? new Date(dto.referenceDate) : null,
@@ -1031,6 +1109,8 @@ export class PurchaseAccountingService {
           throw conflict(`Allocated amount exceeds remaining outstanding on ${pi.code}`);
         }
       }
+
+      await applyAdvanceUses(tx, 'purchase', id);
 
       const res = await tx.supplierPayment.update({
         where: { id },
@@ -1319,11 +1399,19 @@ export class PurchaseAccountingService {
         const notes = await tx.debitNote.count({
           where: { purchaseInvoiceId: id, status: { notIn: ['CANCELLED', 'DELETED'] } },
         });
+        // an advance set on the bill by itself is not a payment made against it: it is released here
+        const advance = await releaseBillAdvances(tx, id);
+        if (advance) {
+          await tx.purchaseInvoice.update({
+            where: { id },
+            data: { paidAmount: { decrement: advance } },
+          });
+        }
         const problem = directInvoiceCancelProblem({
           // an opening bill can have no credit or debit note, so a wrong one is cancelled on any day
           createdAt: inv.isOpening ? new Date() : inv.createdAt,
           now: new Date(),
-          hasPayment: Number(inv.paidAmount) > 0,
+          hasPayment: round2(Number(inv.paidAmount) - advance) > 0,
           hasNotes: notes > 0,
           noteName: 'debit note',
         });
@@ -1446,7 +1534,16 @@ export class PurchaseAccountingService {
       if (!pay) throw notFound('Supplier payment');
       if (pay.status === 'CANCELLED') throw conflict('Supplier payment is already cancelled');
       if (pay.status === 'SUBMITTED') {
+        if (Number(pay.advanceUsed) > 0) {
+          throw conflict('Its advance has been set against bills: cancel those bills or payments first');
+        }
+        await undoAdvanceUses(tx, 'purchase', id);
         await assertBooksOpen(tx, pay.companyId, pay.postingDate, 'Supplier payment');
+        if (Number(pay.tdsAmount) > 0 && tdsDepositWindowPassed(pay.postingDate, new Date())) {
+          throw conflict(
+            'Cannot cancel: TDS on this advance was due to the government by the 7th of the following month and may already be deposited. Ask your CA before reversing it',
+          );
+        }
         // TDS cut from this supplier's bills is due to the government by the 7th of the next month.
         // The app does not record deposits, so once that date has passed we assume it was deposited.
         const invs = await tx.purchaseInvoice.findMany({
@@ -1631,8 +1728,23 @@ function serDn<
   };
 }
 
-function serPay<T extends { amount: Prisma.Decimal }>(d: T) {
-  return { ...d, amount: Number(d.amount) };
+function serPay<
+  T extends {
+    amount: Prisma.Decimal;
+    tdsAmount: Prisma.Decimal;
+    advanceAmount: Prisma.Decimal;
+    advanceUsed: Prisma.Decimal;
+    advanceUses?: { amount: Prisma.Decimal }[];
+  },
+>(d: T) {
+  return {
+    ...d,
+    amount: Number(d.amount),
+    tdsAmount: Number(d.tdsAmount),
+    advanceAmount: Number(d.advanceAmount),
+    advanceUsed: Number(d.advanceUsed),
+    advanceUses: d.advanceUses?.map((u) => ({ ...u, amount: Number(u.amount) })),
+  };
 }
 
 function notFound(what: string): AppError {

@@ -4,7 +4,7 @@ import { ErpNextClient } from '../erpnext/erpnext.client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { requireActiveTenant } from '../tenants/active-tenant.js';
 import type { AccountingReportQuery } from './dto/reports.dto.js';
-import { gstr1Documents, gstr1Hsn, toReportTable } from './format.js';
+import { gstr1Advances, gstr1Documents, gstr1Hsn, toReportTable } from './format.js';
 
 /** ERPNext reports we pass through as they are: our name for it, and the filters each one needs. */
 export const ERP_REPORTS = {
@@ -249,8 +249,21 @@ export class ReportsService {
     const company = await this.company(tenantId);
     const run = async (kind: ErpReportKind) =>
       this.erp.runReport(ERP_REPORTS[kind], await this.filtersFor(kind, company, q));
-    const [register, hsn] = await Promise.all([run('gst-sales-register'), run('gst-hsn-outward')]);
-    return { documents: gstr1Documents(register), hsnSummary: gstr1Hsn(hsn) };
+    const [register, hsn, advances] = await Promise.all([
+      run('gst-sales-register'),
+      run('gst-hsn-outward'),
+      this.erp.runReport('GST Advance Detail', {
+        company,
+        from_date: q.fromDate,
+        to_date: q.toDate,
+        show_for_period: 1,
+      }),
+    ]);
+    return {
+      documents: gstr1Documents(register),
+      hsnSummary: gstr1Hsn(hsn),
+      advances: gstr1Advances(advances),
+    };
   }
 
   async erpReport(tenantId: string, kind: ErpReportKind, q: AccountingReportQuery) {

@@ -113,7 +113,12 @@ describe.skipIf(!DB)('Purchase (e2e, real database)', () => {
         };
       }
       if (path.startsWith('/debit-notes/')) return { erpName: `ACC-DN-${body.code}` };
-      if (path.startsWith('/supplier-payments/')) return { erpName: `ACC-PAY-${body.code}` };
+      if (path.startsWith('/supplier-payments/')) {
+        return {
+          erpName: `ACC-PAY-${body.code}`,
+          ...(body.tdsCategory ? { tdsAmount: Number(body.amount) / 10 } : {}),
+        };
+      }
       throw new AppError(ErrorCode.NOT_FOUND, `Unhandled mock ${path}`, HttpStatus.NOT_FOUND);
     },
   };
@@ -978,6 +983,50 @@ describe.skipIf(!DB)('Purchase (e2e, real database)', () => {
     // After the day it was made, an invoice can no longer be cancelled directly.
     await db.purchaseInvoice.update({ where: { id: c.id }, data: { createdAt: new Date(Date.now() - 2 * 86_400_000) } });
     await post(`/api/purchase-invoices/${c.id}/cancel`, { reason: 'Too late' }).expect(409);
+  });
+
+  it('cuts TDS on an advance and sets that advance against the next TDS bill', async () => {
+    const pay = async (body: object) => {
+      const r = await post('/api/supplier-payments', {
+        supplierId, postingDate: '2026-12-16', modeOfPayment: 'Cash', allocations: [], ...body,
+      });
+      return r;
+    };
+    const made = await pay({ amount: 1000, advanceTds: true }).then((r) => {
+      expect(r.status).toBe(201);
+      return r.body.data.id as string;
+    });
+    await post(`/api/supplier-payments/${made}/submit`).expect(200);
+    await worker.drain();
+    const advance = () => get(`/api/supplier-payments/${made}`).expect(200).then((r) => r.body.data);
+    expect((await advance()).tdsAmount).toBe(100);
+
+    const bill = await post('/api/purchase-invoices', { warehouseId,
+      supplierId, billNo: 'CX/ADV', billDate: '2026-12-16', postingDate: '2026-12-16', applyTds: true,
+      items: [{ itemId, uomId, qty: 10, rate: 100 }],
+    }).expect(201);
+    const billId = bill.body.data.id as string;
+    await worker.drain();
+    // one with TDS cut is never set against a bill by hand
+    expect((await pay({ amount: 0, advanceUses: [{ advanceId: made, purchaseInvoiceId: billId, amount: 1 }] })).status).toBe(400);
+    const before = calls.length;
+    await post(`/api/purchase-invoices/${billId}/submit`).expect(200);
+    await worker.drain();
+    const sent = calls.slice(before).find((c) => c.path.startsWith('/purchase-invoices/'));
+    expect((sent?.body as { advances?: unknown }).advances).toEqual([
+      { paymentErpName: expect.any(String), amount: 1000 },
+    ]);
+    const inv = () => get(`/api/purchase-invoices/${billId}`).expect(200).then((r) => r.body.data);
+    expect((await inv()).paidAmount).toBe(1000);
+    expect((await advance()).advanceUsed).toBe(1000);
+    await post(`/api/supplier-payments/${made}/cancel`, { reason: 'Test' }).expect(409);
+
+    // cancelling the bill gives the advance back
+    await post(`/api/purchase-invoices/${billId}/cancel`, { reason: 'Test' }).expect(200);
+    await worker.drain();
+    expect((await advance()).advanceUsed).toBe(0);
+    await post(`/api/supplier-payments/${made}/cancel`, { reason: 'Test' }).expect(200);
+    await worker.drain();
   });
 
   it('one bill can cover goods from two receipts, and neither receipt can then be cancelled', async () => {

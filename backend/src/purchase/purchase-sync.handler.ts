@@ -61,6 +61,7 @@ export class PurchaseInvoiceSyncHandler implements SyncHandler, OnModuleInit {
         supplier: true,
         paymentTerms: true,
         tdsCategory: true,
+        billAdvances: { include: { advance: true } },
         items: { include: { item: true, uom: true } },
       },
     });
@@ -101,6 +102,14 @@ export class PurchaseInvoiceSyncHandler implements SyncHandler, OnModuleInit {
       sgstAmount: Number(inv.sgstAmount),
       igstAmount: Number(inv.igstAmount),
       status: inv.status,
+      ...(inv.billAdvances.length
+        ? {
+            advances: inv.billAdvances.map((a) => ({
+              paymentErpName: a.advance.erpName!,
+              amount: Number(a.amount),
+            })),
+          }
+        : {}),
       // An unpaid bill from the old books: one amount against the opening account, no items or tax.
       ...(inv.isOpening
         ? {
@@ -127,6 +136,19 @@ export class PurchaseInvoiceSyncHandler implements SyncHandler, OnModuleInit {
         ...(res.totalAmount !== undefined ? { totalAmount: res.totalAmount } : {}),
       },
     });
+    // With an advance on the bill, TDS falls when it is submitted: what is still due changes with it.
+    if (inv.status === 'SUBMITTED' && inv.billAdvances.length && res.tdsAmount !== undefined) {
+      const now = await this.prisma.purchaseInvoice.findUniqueOrThrow({
+        where: { id: inv.id },
+        include: { debitNotes: { where: { status: 'SUBMITTED' } } },
+      });
+      const noted = now.debitNotes.reduce((t, n) => t + Number(n.totalAmount), 0);
+      const due = Number(now.totalAmount) - res.tdsAmount - Number(now.paidAmount) - noted;
+      await this.prisma.purchaseInvoice.update({
+        where: { id: inv.id },
+        data: { outstandingAmount: Math.max(0, Math.round(due * 100) / 100) },
+      });
+    }
     return res;
   }
 
@@ -242,6 +264,7 @@ export class SupplierPaymentSyncHandler implements SyncHandler, OnModuleInit {
         supplier: true,
         bankAccount: true,
         allocations: { include: { purchaseInvoice: true } },
+        advanceUses: { include: { advance: true, purchaseInvoice: true } },
       },
     });
     if (!pay || pay.status === 'DRAFT') return undefined;
@@ -250,6 +273,10 @@ export class SupplierPaymentSyncHandler implements SyncHandler, OnModuleInit {
     if (!pay.supplier.erpName) throw waiting(`supplier "${pay.supplier.name}"`);
     if (pay.bankAccount && !pay.bankAccount.erpLedger)
       throw waiting(`bank account "${pay.bankAccount.accountName}"`);
+    for (const u of pay.advanceUses) {
+      if (!u.advance.erpName || !u.purchaseInvoice.erpName) throw waiting(`advance ${u.advance.code}`);
+      if (u.purchaseInvoice.syncStatus !== 'SUCCESS') throw waitingToFinish(`invoice ${u.purchaseInvoice.code}`);
+    }
     for (const a of pay.allocations) {
       if (Number(a.allocatedAmount) < 0 && pay.status === 'SUBMITTED') {
         const unsent = await this.prisma.debitNote.findFirst({
@@ -262,7 +289,12 @@ export class SupplierPaymentSyncHandler implements SyncHandler, OnModuleInit {
         throw waitingToFinish(`bill ${a.purchaseInvoice.code}`);
     }
 
-    const res = await engine.request<{ erpName: string }>(
+    const tds = pay.tdsCategoryId
+      ? await this.prisma.masterListEntry.findFirst({ where: { id: pay.tdsCategoryId } })
+      : null;
+    if (tds && !tds.erpName) throw waiting(`TDS section "${tds.name}"`);
+
+    const res = await engine.request<{ erpName: string; tdsAmount?: number }>(
       'PUT',
       `/supplier-payments/${pay.id}`,
       ctxOf(job),
@@ -277,6 +309,14 @@ export class SupplierPaymentSyncHandler implements SyncHandler, OnModuleInit {
         referenceNo: pay.referenceNo,
         referenceDate: pay.referenceDate ? pay.referenceDate.toISOString().slice(0, 10) : null,
         status: pay.status,
+        isOpening: pay.isOpening,
+        ...(tds ? { tdsCategory: tds.erpName } : {}),
+        advances: pay.advanceUses.map((u) => ({
+          advanceErpName: u.advance.erpName!,
+          advanceType: u.advance.isOpening ? 'Journal Entry' : 'Payment Entry',
+          invoiceErpName: u.purchaseInvoice.erpName!,
+          amount: Number(u.amount),
+        })),
         allocations: pay.allocations.map((a) => ({
           invoiceErpName: a.purchaseInvoice.erpName!,
           allocatedAmount: Number(a.allocatedAmount),
@@ -285,7 +325,10 @@ export class SupplierPaymentSyncHandler implements SyncHandler, OnModuleInit {
     );
     await this.prisma.supplierPayment.update({
       where: { id: pay.id },
-      data: { erpName: res.erpName },
+      data: {
+        erpName: res.erpName,
+        ...(res.tdsAmount === undefined ? {} : { tdsAmount: res.tdsAmount }),
+      },
     });
     return res;
   }

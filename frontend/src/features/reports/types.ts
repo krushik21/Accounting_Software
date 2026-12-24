@@ -139,10 +139,21 @@ export interface HsnRow {
   igst: number;
 }
 
+export interface AdvanceGstRow {
+  code: string;
+  postingDate: string;
+  customerName: string;
+  received: number;
+  gstOnReceipt: number;
+  againstInvoice: string;
+  gstAdjusted: number;
+}
+
 export interface Gstr1 {
   b2b: GstRow[];
   b2c: GstRow[];
   cdnr: GstRow[];
+  advances?: AdvanceGstRow[];
   hsnSummary: HsnRow[];
 }
 

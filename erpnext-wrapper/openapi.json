@@ -10968,6 +10968,21 @@
           "isActive"
         ]
       },
+      "BillAdvanceDto": {
+        "type": "object",
+        "properties": {
+          "paymentErpName": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "paymentErpName",
+          "amount"
+        ]
+      },
       "OpeningBillDto": {
         "type": "object",
         "properties": {
@@ -11019,6 +11034,13 @@
       "PurchaseInvoiceDto": {
         "type": "object",
         "properties": {
+          "advances": {
+            "description": "Advances with TDS already cut, set against this bill as it is submitted",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BillAdvanceDto"
+            }
+          },
           "opening": {
             "description": "An unpaid bill from the old books",
             "allOf": [
@@ -11199,6 +11221,35 @@
           "allocatedAmount"
         ]
       },
+      "AdvanceUseDto": {
+        "type": "object",
+        "properties": {
+          "advanceErpName": {
+            "type": "string",
+            "example": "ACC-PAY-2026-00001"
+          },
+          "advanceType": {
+            "type": "string",
+            "enum": [
+              "Payment Entry",
+              "Journal Entry"
+            ]
+          },
+          "invoiceErpName": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "number",
+            "example": 5000
+          }
+        },
+        "required": [
+          "advanceErpName",
+          "advanceType",
+          "invoiceErpName",
+          "amount"
+        ]
+      },
       "SupplierPaymentDto": {
         "type": "object",
         "properties": {
@@ -11248,6 +11299,21 @@
             "items": {
               "$ref": "#/components/schemas/PaymentAllocationDto"
             }
+          },
+          "advances": {
+            "description": "Earlier advances to set against bills",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdvanceUseDto"
+            }
+          },
+          "tdsCategory": {
+            "type": "string",
+            "description": "Cut TDS on this advance under this Tax Withholding Category"
+          },
+          "isOpening": {
+            "type": "boolean",
+            "description": "An advance from the old software: no money moves"
           }
         },
         "required": [
@@ -11442,6 +11508,29 @@
           "allocatedAmount"
         ]
       },
+      "AdvanceGstDto": {
+        "type": "object",
+        "properties": {
+          "rate": {
+            "type": "number",
+            "example": 18
+          },
+          "interState": {
+            "type": "boolean",
+            "description": "IGST when true, else CGST and SGST"
+          },
+          "placeOfSupply": {
+            "type": "string",
+            "example": "24",
+            "description": "State code of the place of supply"
+          }
+        },
+        "required": [
+          "rate",
+          "interState",
+          "placeOfSupply"
+        ]
+      },
       "CustomerPaymentDto": {
         "type": "object",
         "properties": {
@@ -11494,6 +11583,20 @@
             "items": {
               "$ref": "#/components/schemas/CustomerPaymentAllocationDto"
             }
+          },
+          "advances": {
+            "description": "Earlier advances to set against bills",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdvanceUseDto"
+            }
+          },
+          "advanceGst": {
+            "$ref": "#/components/schemas/AdvanceGstDto"
+          },
+          "isOpening": {
+            "type": "boolean",
+            "description": "An advance from the old software: no money moves"
           }
         },
         "required": [

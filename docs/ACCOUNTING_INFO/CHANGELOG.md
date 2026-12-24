@@ -1,6 +1,8 @@
 
 | Date | Change |
 |---|---|
+| 2026-12-24 | Fixed: a bill with TDS showed less still to pay than it should (TDS was taken off twice). Note 04 |
+| 2026-12-24 | Advances paid and received, from the old software too; GST on service advances; TDS on supplier advances. New note 14, note 11, CA questions 53 to 56 |
 | 2026-12-24 | A party's credit (from a debit / credit note or extra payment) can be used against the next invoice or bill. Lot numbers are now checked by the server too. Note 08, CA question 52 |
 | 2026-12-24 | Income and expense so far can be brought over when switching mid-year; Closing stock entry. Notes 11 and 13, CA questions 50 and 51 |
 | 2026-12-24 | Opening entries take GST balances brought from old software. Notes 11 and 13, CA question 31 |

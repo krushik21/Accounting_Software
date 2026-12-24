@@ -24,7 +24,7 @@ The old **balances** come over; the old **history** does not. After the switch d
 | Capital, loans, assets and most other ledgers | Journal Entries, kind *Opening* (typed or imported) |
 | GST credit or GST payable | Journal Entries, kind *Opening* (note 13). In the books only: GSTR-3B does not use it |
 | Income and expense so far (switching mid-year) | Journal Entries, a second *Opening* entry holding only these (note 13) |
-| Advances paid or received | **Not possible yet** |
+| Advances paid or received | Receipts / supplier payments, ticked *from the old software* (note 14). GST or TDS already dealt with on them is not carried over |
 
 When everything has been entered and matches the old trial balance, *Temporary Opening* shows zero. A full migration has not been tried yet. Switching on **1 April** means there is no profit so far to enter. **Confirm with your CA.**
 

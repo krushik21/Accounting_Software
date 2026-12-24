@@ -332,6 +332,21 @@ export class PaymentAllocationLineDto {
   allocatedAmount!: number;
 }
 
+export class SupplierAdvanceUseDto {
+  @ApiProperty({ description: 'The earlier receipt / payment that holds the advance' })
+  @IsUUID('4')
+  advanceId!: string;
+
+  @ApiProperty()
+  @IsUUID('4')
+  purchaseInvoiceId!: string;
+
+  @ApiProperty({ example: 5000 })
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0.01)
+  amount!: number;
+}
+
 export class CreateSupplierPaymentDto {
   @ApiProperty()
   @IsUUID('4')
@@ -380,11 +395,30 @@ export class CreateSupplierPaymentDto {
 
   @ApiProperty({ type: [PaymentAllocationLineDto] })
   @IsArray()
-  @ArrayMinSize(1)
   @ArrayMaxSize(50)
   @ValidateNested({ each: true })
   @Type(() => PaymentAllocationLineDto)
   allocations!: PaymentAllocationLineDto[];
+
+  @ApiPropertyOptional({ type: [SupplierAdvanceUseDto], description: 'Earlier advances set against bills' })
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => SupplierAdvanceUseDto)
+  advanceUses?: SupplierAdvanceUseDto[];
+
+  @ApiPropertyOptional({ description: 'An advance brought from the old software: no money moves' })
+  @IsOptional()
+  @IsBoolean()
+  isOpening?: boolean;
+
+  @ApiPropertyOptional({
+    example: true,
+    description: "Deduct TDS on an advance, under the supplier's TDS section. The amount is before TDS.",
+  })
+  @IsOptional()
+  @IsBoolean()
+  advanceTds?: boolean;
 }
 
 export class StockBalanceQuery {

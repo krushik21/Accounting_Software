@@ -29,6 +29,15 @@ interface BooksTable {
   documentColumn: string | null;
 }
 interface BooksGstr1 {
+  advances?: {
+    ref: string;
+    postingDate: string;
+    customerName: string;
+    received: number;
+    gstOnReceipt: number;
+    againstRef: string | null;
+    gstAdjusted: number;
+  }[];
   documents: {
     ref: string;
     postingDate: string;
@@ -307,6 +316,32 @@ export class ReportsService {
             WHERE i.status::text = 'SUBMITTED' AND (${companyId}::uuid IS NULL OR i.company_id = ${companyId}::uuid)
             GROUP BY i.supplier_id
             HAVING SUM(GREATEST(0, i.paid_amount + COALESCE(n.t, 0) - (i.total_amount - i.tds_amount))) > 0`;
+    // advances not yet set against a bill are held for the party in the same way
+    const advances = {
+      where: { status: 'SUBMITTED' as const, advanceAmount: { gt: 0 }, ...(companyId ? { companyId } : {}) },
+      select: { advanceAmount: true, advanceUsed: true },
+    };
+    const addAdvance = (rows: Row[], partyId: string, amount: Prisma.Decimal, used: Prisma.Decimal) => {
+      const left = amount.minus(used);
+      if (left.lte(0)) return;
+      const row = rows.find((r) => r.party_id === partyId);
+      if (row) row.credit = row.credit.plus(left);
+      else rows.push({ party_id: partyId, credit: left, invoices: 0n });
+    };
+    if (partyType !== 'SUPPLIER') {
+      for (const p of await this.prisma.customerPayment.findMany({
+        ...advances,
+        select: { ...advances.select, customerId: true },
+      }))
+        addAdvance(customerRows, p.customerId, p.advanceAmount, p.advanceUsed);
+    }
+    if (partyType !== 'CUSTOMER') {
+      for (const p of await this.prisma.supplierPayment.findMany({
+        ...advances,
+        select: { ...advances.select, supplierId: true },
+      }))
+        addAdvance(supplierRows, p.supplierId, p.advanceAmount, p.advanceUsed);
+    }
     const [customers, suppliers] = await Promise.all([
       this.prisma.customer.findMany({
         where: { id: { in: customerRows.map((r) => r.party_id) } },
@@ -414,7 +449,7 @@ export class ReportsService {
   /** TDS we deducted from suppliers (to deposit) and TDS customers deducted from us (to claim). */
   async tdsReport(q: DateRangeQuery) {
     const dateFilter = dateRange(q.fromDate, q.toDate);
-    const [bills, customerCuts] = await Promise.all([
+    const [bills, customerCuts, advances] = await Promise.all([
       this.prisma.purchaseInvoice.findMany({
         where: {
           status: 'SUBMITTED',
@@ -448,9 +483,24 @@ export class ReportsService {
         },
         orderBy: { customerPayment: { postingDate: 'asc' } },
       }),
+      // TDS cut while paying an advance, before there was any bill
+      this.prisma.supplierPayment.findMany({
+        where: {
+          status: 'SUBMITTED',
+          tdsAmount: { gt: 0 },
+          ...(dateFilter ? { postingDate: dateFilter } : {}),
+        },
+        include: { supplier: { select: { id: true, code: true, name: true, pan: true } } },
+        orderBy: [{ postingDate: 'asc' }, { code: 'asc' }],
+      }),
     ]);
+    const sections = await this.prisma.masterListEntry.findMany({
+      where: { id: { in: advances.flatMap((a) => (a.tdsCategoryId ? [a.tdsCategoryId] : [])) } },
+      select: { id: true, name: true },
+    });
+    const sectionName = new Map(sections.map((s) => [s.id, s.name]));
 
-    const deducted = bills.map((b) => ({
+    const onBills = bills.map((b) => ({
       id: b.id,
       code: b.code,
       billNo: b.billNo,
@@ -462,6 +512,21 @@ export class ReportsService {
       tdsAmount: Number(b.tdsAmount),
       depositDueDate: tdsDepositDueDate(b.postingDate),
     }));
+    const onAdvances = advances.map((a) => ({
+      id: a.id,
+      code: a.code,
+      billNo: 'Advance',
+      postingDate: a.postingDate.toISOString().slice(0, 10),
+      supplier: { id: a.supplier.id, code: a.supplier.code, name: a.supplier.name },
+      pan: a.supplier.pan,
+      section: sectionName.get(a.tdsCategoryId ?? '') ?? 'Not set',
+      taxableValue: Number(a.amount),
+      tdsAmount: Number(a.tdsAmount),
+      depositDueDate: tdsDepositDueDate(a.postingDate),
+    }));
+    const deducted = [...onBills, ...onAdvances].sort((a, b) =>
+      a.postingDate.localeCompare(b.postingDate),
+    );
     const bySection = new Map<
       string,
       { section: string; bills: number; taxableValue: number; tdsAmount: number }
@@ -578,7 +643,26 @@ export class ReportsService {
       }
     }
 
-    return { b2b, b2c, cdnr, hsnSummary: books.hsnSummary };
+    const taxed = books.advances ?? [];
+    const [receipts, adjusted] = await Promise.all([
+      this.prisma.customerPayment.findMany({
+        where: { erpName: { in: taxed.map((a) => a.ref) } },
+        select: { code: true, erpName: true },
+      }),
+      this.prisma.salesInvoice.findMany({
+        where: { erpName: { in: taxed.flatMap((a) => (a.againstRef ? [a.againstRef] : [])) } },
+        select: { code: true, erpName: true },
+      }),
+    ]);
+    const receiptCodes = new Map(receipts.map((d) => [d.erpName, d.code]));
+    const invoiceCodes = new Map(adjusted.map((d) => [d.erpName, d.code]));
+    const advances = taxed.map(({ ref, againstRef, ...a }) => ({
+      ...a,
+      code: receiptCodes.get(ref) ?? ref,
+      againstInvoice: againstRef ? (invoiceCodes.get(againstRef) ?? againstRef) : '',
+    }));
+
+    return { b2b, b2c, cdnr, advances, hsnSummary: books.hsnSummary };
   }
 
   /**

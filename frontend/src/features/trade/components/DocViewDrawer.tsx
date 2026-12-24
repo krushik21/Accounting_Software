@@ -169,6 +169,51 @@ export function DocViewDrawer({
             </section>
           ) : null}
 
+          {num(doc.advanceAmount) > 0 ? (
+            <section>
+              <h3 className="mb-2 text-sm font-semibold text-slate-800">
+                Advance{doc.isOpening ? ' (from the old software)' : ''}
+              </h3>
+              <Row label="Amount" value={formatINR(num(doc.advanceAmount))} />
+              {doc.advanceGstRate ? (
+                <Row label="GST inside it" value={`${doc.advanceGstRate}%`} />
+              ) : null}
+              {num(doc.tdsAmount) > 0 ? (
+                <Row label="TDS cut from it" value={formatINR(num(doc.tdsAmount))} />
+              ) : null}
+              <Row
+                label="Left to use"
+                value={formatINR(num(doc.advanceAmount) - num(doc.advanceUsed))}
+              />
+            </section>
+          ) : null}
+
+          {doc.advanceUses?.length ? (
+            <section>
+              <h3 className="mb-2 text-sm font-semibold text-slate-800">Set from advance</h3>
+              {doc.advanceUses.map((u) => (
+                <Row
+                  key={u.id}
+                  label={`${(u.purchaseInvoice ?? u.salesInvoice)?.code ?? ''} from ${u.advance.code}`}
+                  value={formatINR(num(u.amount))}
+                />
+              ))}
+            </section>
+          ) : null}
+
+          {doc.billAdvances?.length ? (
+            <section>
+              <h3 className="mb-2 text-sm font-semibold text-slate-800">Set from advance</h3>
+              {doc.billAdvances.map((u) => (
+                <Row
+                  key={u.advance.code}
+                  label={`From ${u.advance.code} (TDS already cut)`}
+                  value={formatINR(num(u.amount))}
+                />
+              ))}
+            </section>
+          ) : null}
+
           {doc.allocations?.length ? (
             <section>
               <h3 className="mb-2 text-sm font-semibold text-slate-800">Settles</h3>

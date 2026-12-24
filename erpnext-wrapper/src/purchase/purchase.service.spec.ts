@@ -64,6 +64,21 @@ describe('PurchaseService (Wrapper unit)', () => {
     expect(erp.writes).toEqual([]);
   });
 
+  it('reports the full bill value on a TDS bill, though ERPNext totals it after TDS', async () => {
+    const { erp, svc } = makeService();
+    erp.docs.set(
+      'Purchase Invoice',
+      new Map([['PI-1', { name: 'PI-1', docstatus: 1, net_total: 1000, grand_total: 900, taxes_and_charges_deducted: 100 }]]),
+    );
+    const got = await svc.syncPurchaseInvoice('t1', {
+      erpName: 'PI-1', code: 'PINV-0009', supplierErpName: 'Ramesh Textiles', billNo: 'RT/9',
+      billDate: '2026-12-16', postingDate: '2026-12-16', applyTds: true, tdsCategory: '194C',
+      cgstAmount: 0, sgstAmount: 0, igstAmount: 0, status: 'SUBMITTED',
+      items: [{ itemCode: 'FAB-001', uom: 'Metre', qty: 10, rate: 100 }],
+    });
+    expect(got).toMatchObject({ totalAmount: 1000, tdsAmount: 100 });
+  });
+
   it('cancels a submitted PI (docstatus=2) and deletes a draft that was cancelled before posting', async () => {
     const { erp, svc } = makeService();
     const payload = {
