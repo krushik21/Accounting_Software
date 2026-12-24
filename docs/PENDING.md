@@ -23,11 +23,9 @@ Checked against the code on 2026-12-24. Item numbers stay the same because other
 
 | Item | Question |
 |---|---|
-| 3. HSN/SAC list | One shared list for all companies (today, ADR-018; recommended) or one per company. |
 | 4. Who makes the ERPNext site | In production. The **Create ERPNext Site** button works through a helper that still has to run as a service, with a site domain instead of `.localhost` and a private network to it. |
 | 5. Backups and upgrades | Who runs them for each company's ERPNext site and for our database, and where the software is hosted. |
 | 8. Order quantity after a return | Optional "will replace" tick on the return form. Owner decided to leave it as is for now. |
-| 16. Deleting a company with records | Today refused. Should an admin ever be able to (development-only wipe, or archive), and how long must books be kept? `docs/ACCOUNTING_INFO/CA_QUESTIONS.md` row 32. |
 | Journal entries | The three questions in section 14 of the journal entry plan. |
 
 ## To check
@@ -35,16 +33,18 @@ Checked against the code on 2026-12-24. Item numbers stay the same because other
 | Item | What |
 |---|---|
 | 10. Screens not confirmed in a browser | No record of a check for: Change Key on the company page, adding an item in a brand-new company, the Unpaid / Partially paid / Paid badge, the business-setup step on a new site. |
-| 11. Old test company TST | No longer in our database. Whether its ERPNext company is still on the shared site has not been checked. |
-| 13. `docs/HANDOVER.md` | Out of date. |
 
 ## Done
 
 - 2. A direct bill or invoice moves stock (section 1).
+- 3. HSN/SAC list: one shared by all companies (ADR-018; owner confirmed 2026-12-24).
 - 4. Company setup: save first, connect after (`docs/DEVELOPMENT/PLAN_COMPANY_OWN_ERPNEXT_SITE.md`).
+- 11. Old test company TST: gone from our database and from the shared ERPNext site (checked 2026-12-24).
 - 12. The waiting Dependabot pull requests (none are open).
+- 13. `docs/HANDOVER.md` rewritten.
 - 14. "Finish business setup" step when a company is created.
 - 15. Old books: spreadsheet import, unpaid bills, cash and bank, opening stock, and other balances (loans, assets, capital) as journal entries.
+- 16. A company with records can never be deleted (owner, 2026-12-24); the app already refuses it. How long books must be kept is still a CA question (row 32).
 - Debit / credit note larger than what is owed, credit limit, payment against an invoice not yet sent, date-order checks, future dates refused.
 
 ## 0. Advance payments (discussed 2026-12-22, to be designed as its own piece)
