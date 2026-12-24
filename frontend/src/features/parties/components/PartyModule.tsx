@@ -13,6 +13,7 @@ import { DataTable } from '@/components/tables/DataTable';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Select } from '@/components/ui/select';
+import { ImportButton } from '@/features/imports/ImportButton';
 import { useDebounce } from '@/hooks/useDebounce';
 import { usePagination } from '@/hooks/usePagination';
 import { hasPermission } from '@/lib/permissions';
@@ -241,7 +242,14 @@ export function PartyModule({ kind }: { kind: PartyKind }) {
       <PageHeader
         title={copy.title}
         description={copy.description}
-        actions={canEdit ? <DemoDataButton /> : null}
+        actions={
+          canEdit ? (
+            <>
+              <ImportButton kind={kind === 'customer' ? 'customers' : 'suppliers'} />
+              <DemoDataButton />
+            </>
+          ) : null
+        }
       />
 
       <ErrorBanner error={actionErr} />
