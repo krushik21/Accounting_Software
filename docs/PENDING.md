@@ -16,6 +16,23 @@ Checked against the code on 2026-12-24. Item numbers stay the same because other
 | Journal entry phases 2 and 3 | Templates, repeating entries, attachments; party lines, GST and TDS adjustments. See `docs/DEVELOPMENT/PLAN_JOURNAL_ENTRY.md`. |
 | Change history on bills and payments | Who changed what (journal entries have it). |
 
+## Known gaps to fix (found 2026-12-24)
+
+Found by reading the code while answering test-case questions. None has been reproduced by a test yet, so
+reproduce each one before fixing it. Q numbers point to the "Open questions" sheet of the test-case workbook.
+
+| Gap | What goes wrong | Likely fix | When |
+|---|---|---|---|
+| G1. Lock date not checked at submit (Q34) | A draft saved before the books were locked can still be submitted into the locked period. The order switch, bill number and over-quantity % are not checked again either. | Check the lock date on every submit. | Before real books |
+| G2. GST paid to the government cannot be recorded (Q14) | Journal entries refuse GST accounts (except opening entries), so after the first GST payment the bank balance or GST dues are wrong. | A "GST payment / set-off" entry. | Before real books |
+| G3. Overseas supplier stops at the bill (Q42) | Purchase order and receipt are allowed, the bill is refused, so the goods can never be billed. | Refuse it at the order, receipt and payment (imports are not built). | Before real books |
+| G4. TDS cut at exactly the limit (Q27) | ERPNext deducts when the amount equals the limit; we believe the law says "exceeds". | Ask the CA first (CA question 58). | After the CA answers |
+| G5. Customer TDS with an advance (Q29) | When an advance pays the whole invoice no money moves, so the customer's TDS cannot be entered and part of the invoice stays unpaid. | Let a receipt that only uses an advance carry TDS. | Before a client who needs it |
+| G6. Partly received order cannot be closed (Q32) | It stays open for ever. No money effect. | "Close order" button. | Can wait |
+
+Not yet tested, run these with the test cases: totals with paise, including paying a bill in full (Q11); GST
+half-rounding with round-off on (Q12); an advance used on an invoice with a different GST rate (Q44).
+
 ## To decide
 
 | Item | Question |
