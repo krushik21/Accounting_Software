@@ -56,10 +56,17 @@ export class JournalsService {
     });
     const roots = new Map(accounts.map((a) => [a.name, a.root_type]));
 
+    // ERPNext refuses income and expense in an opening entry: what a business earned and spent
+    // before it moved here goes in as an ordinary entry
+    const profitSoFar = dto.lines.some((l) =>
+      ['Income', 'Expense'].includes(roots.get(l.account) ?? ''),
+    );
+    const kind = dto.kind === 'OPENING' && profitSoFar ? 'JOURNAL' : dto.kind;
+
     await ensureFiscalYear(this.erp, dto.postingDate);
     const doc = await this.erp.insertDoc<{ name: string }>('Journal Entry', {
-      voucher_type: VOUCHER_TYPE[dto.kind],
-      is_opening: dto.kind === 'OPENING' ? 'Yes' : 'No',
+      voucher_type: VOUCHER_TYPE[kind],
+      is_opening: kind === 'OPENING' ? 'Yes' : 'No',
       company: erpCompany,
       posting_date: dto.postingDate,
       user_remark: withAppRef(`${dto.code}: ${dto.narration}`, appRef),

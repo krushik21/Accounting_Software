@@ -157,7 +157,9 @@ export function JournalForm({
         <p className="text-xs text-slate-500">
           Enter only your old balances. The Temporary Opening side is added by itself. A GST credit
           brought forward is a debit on the Input Tax account; GST still to be paid is a credit on the
-          Output Tax account. The GSTR-3B report here does not count them.
+          Output Tax account. The GSTR-3B report here does not count them. Switching in the middle of a
+          year? Put the income and expense so far in a second opening entry, dated the day you
+          switch.
         </p>
       ) : (
         <p className="text-xs text-slate-500">

@@ -45,7 +45,7 @@ describe('journal rules', () => {
     ['JOURNAL', 'Old', 'disabled'],
     ['JOURNAL', 'Nothing', 'not found'],
     ['CONTRA', 'Salary', 'cash and bank only'],
-    ['OPENING', 'Salary', 'income or expense'],
+    ['OPENING', 'Salary', 'of their own'],
     ['OPENING', 'Savings', 'Opening Balances page'],
   ] as const)('%s refuses %s', (kind, name, words) => {
     expect(issues(kind, name, 'Cash').join(' ')).toContain(words);
@@ -54,6 +54,10 @@ describe('journal rules', () => {
   it('takes a GST balance in an opening entry, both ways round', () => {
     expect(issues('OPENING', 'Input Tax CGST', 'Temporary Opening')).toEqual([]);
     expect(issues('OPENING', 'Temporary Opening', 'Input Tax CGST')).toEqual([]);
+  });
+
+  it('takes income and expense so far, when the opening entry holds nothing else', () => {
+    expect(issues('OPENING', 'Salary', 'Temporary Opening')).toEqual([]);
   });
 
   it('refuses both sides or neither on a line', () => {

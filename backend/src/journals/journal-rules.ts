@@ -15,6 +15,9 @@ export interface CheckedLine {
 /** Money is compared in paise, so that 0.1 + 0.2 equals 0.3. */
 const paise = (n: number) => Math.round(n * 100);
 
+const isProfitAndLoss = (l: { rootType: string }) =>
+  l.rootType === 'Income' || l.rootType === 'Expense';
+
 const GST = /gst|input tax|output tax/i;
 const NOT_IN_OPENING = ['Receivable', 'Payable', 'Cash', 'Bank', 'Stock'];
 
@@ -41,8 +44,6 @@ export function checkLines(kind: Kind, lines: JournalLineDto[], accounts: Accoun
     if (kind === 'CONTRA' && a.accountType !== 'Cash' && a.accountType !== 'Bank')
       wrong('a contra entry moves money between cash and bank only');
     if (kind === 'OPENING') {
-      if (a.rootType === 'Income' || a.rootType === 'Expense')
-        wrong(`an opening entry cannot have the income or expense account "${a.label}"`);
       if (NOT_IN_OPENING.includes(a.accountType))
         wrong(`enter the opening "${a.label}" on the Opening Balances page`);
     } else if (a.accountType === 'Temporary') {
@@ -58,6 +59,16 @@ export function checkLines(kind: Kind, lines: JournalLineDto[], accounts: Accoun
       note: line.note?.trim() || null,
     });
   });
+  // the books take income and expense so far as an ordinary entry, so it cannot share one with
+  // balances, which go in as opening figures
+  if (kind === 'OPENING') {
+    const own = checked.filter((l) => l.accountType !== 'Temporary');
+    if (own.some(isProfitAndLoss) && !own.every(isProfitAndLoss))
+      problems.push({
+        field: 'lines',
+        issue: 'Put income and expense in an opening entry of their own, apart from the other balances',
+      });
+  }
   return { problems, lines: checked };
 }
 

@@ -51,6 +51,21 @@ describe('JournalsService', () => {
     expect(body.accounts[1]).not.toHaveProperty('cost_center');
   });
 
+  it('posts an opening entry with income or expense as an ordinary one', async () => {
+    const opening = { ...entry, kind: 'OPENING' as const };
+    const profit = service();
+    await profit.journals.sync('t', opening, 'ref-1');
+    expect(profit.erp.insertDoc.mock.calls[0]![1]).toMatchObject({ voucher_type: 'Journal Entry', is_opening: 'No' });
+
+    const balances = service();
+    await balances.journals.sync(
+      't',
+      { ...opening, lines: [{ account: 'Cash - M', debit: 100, credit: 0 }, { account: 'Cash - M', debit: 0, credit: 100 }] },
+      'ref-2',
+    );
+    expect(balances.erp.insertDoc.mock.calls[0]![1]).toMatchObject({ voucher_type: 'Opening Entry', is_opening: 'Yes' });
+  });
+
   it('makes no second entry when sent again', async () => {
     const { journals, erp } = service([{ name: 'JE-1', docstatus: 1 }]);
     await expect(journals.sync('t', entry, 'ref-1')).resolves.toEqual({ erpName: 'JE-1' });
