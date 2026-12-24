@@ -18,6 +18,7 @@ import { PrismaModule } from './prisma/prisma.module.js';
 import { PurchaseModule } from './purchase/purchase.module.js';
 import { ReportsModule } from './reports/reports.module.js';
 import { AccountsModule } from './accounts/accounts.module.js';
+import { JournalsModule } from './journals/journals.module.js';
 import { OpeningModule } from './opening/opening.module.js';
 import { SalesModule } from './sales/sales.module.js';
 import { SuppliersModule } from './suppliers/suppliers.module.js';
@@ -38,6 +39,7 @@ import { SuppliersModule } from './suppliers/suppliers.module.js';
     PurchaseModule,
     SalesModule,
     AccountsModule,
+    JournalsModule,
     OpeningModule,
     ReportsModule,
   ],

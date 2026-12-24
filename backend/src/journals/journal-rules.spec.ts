@@ -1,0 +1,63 @@
+import { describe, expect, it } from 'vitest';
+import type { Account } from '../accounts/accounts.service.js';
+import { checkLines, totals } from './journal-rules.js';
+
+const account = (name: string, over: Partial<Account> = {}): Account => ({
+  name,
+  label: name,
+  parent: 'x',
+  isGroup: false,
+  rootType: 'Asset',
+  accountType: '',
+  disabled: false,
+  ...over,
+});
+
+const accounts = [
+  account('Salary', { rootType: 'Expense' }),
+  account('Cash', { accountType: 'Cash' }),
+  account('Savings', { accountType: 'Bank' }),
+  account('Debtors', { accountType: 'Receivable' }),
+  account('Input Tax CGST', { accountType: 'Tax' }),
+  account('TDS Payable', { accountType: 'Tax' }),
+  account('Temporary Opening', { accountType: 'Temporary' }),
+  account('Loans', { isGroup: true }),
+  account('Old', { disabled: true }),
+];
+
+const issues = (kind: Parameters<typeof checkLines>[0], a: string, b: string) =>
+  checkLines(kind, [{ account: a, debit: 5 }, { account: b, credit: 5 }], accounts).problems.map(
+    (p) => p.issue,
+  );
+
+describe('journal rules', () => {
+  it('takes a normal entry, TDS included', () => {
+    expect(issues('JOURNAL', 'Salary', 'Cash')).toEqual([]);
+    expect(issues('JOURNAL', 'TDS Payable', 'Savings')).toEqual([]);
+    expect(issues('CONTRA', 'Cash', 'Savings')).toEqual([]);
+  });
+
+  it.each([
+    ['JOURNAL', 'Debtors', 'customer or supplier'],
+    ['JOURNAL', 'Input Tax CGST', 'GST account'],
+    ['JOURNAL', 'Temporary Opening', 'only for opening'],
+    ['JOURNAL', 'Loans', 'is a group'],
+    ['JOURNAL', 'Old', 'disabled'],
+    ['JOURNAL', 'Nothing', 'not found'],
+    ['CONTRA', 'Salary', 'cash and bank only'],
+    ['OPENING', 'Salary', 'income or expense'],
+    ['OPENING', 'Savings', 'Opening Balances page'],
+  ] as const)('%s refuses %s', (kind, name, words) => {
+    expect(issues(kind, name, 'Cash').join(' ')).toContain(words);
+  });
+
+  it('refuses both sides or neither on a line', () => {
+    const { problems } = checkLines('JOURNAL', [{ account: 'Cash', debit: 1, credit: 1 }, { account: 'Cash' }], accounts);
+    expect(problems).toHaveLength(2);
+  });
+
+  it('adds money without rounding errors', () => {
+    expect(totals([{ debit: 0.1, credit: 0 }, { debit: 0.2, credit: 0 }, { debit: 0, credit: 0.3 }]).balanced).toBe(true);
+    expect(totals([{ debit: 100, credit: 0 }, { debit: 0, credit: 99.99 }]).balanced).toBe(false);
+  });
+});

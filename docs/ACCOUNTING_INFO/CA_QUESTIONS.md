@@ -52,7 +52,7 @@ Every point in these notes that comes from secondary sources, or any rule the ap
 | 44 | Temporary Opening account | Opening bills, cash and bank are balanced against "Temporary Opening". How and when should what is left there be cleared (capital, other balances)? | Leaves it; nothing clears it. | Open | |
 | 45 | Advances and part-used credit | How should advances already received or paid, and unused credit notes, be brought over? | Not supported. | Open | |
 | 46 | Audit trail | Which of our clients must keep an audit trail (companies only?), what exactly must be recorded, and for how many years? (Secondary sources.) | Keeps who created and cancelled; no full change history. | Open | |
-| 47 | Cancel or reverse a journal | May a posted journal be cancelled while the period is open, or must it always be reversed? | Journal screen not built; plan allows both. | Open | |
+| 47 | Cancel or reverse a journal | May a posted journal be cancelled while the period is open, or must it always be reversed? | Allows both: cancel only while the period is not locked, or reverse on a chosen date. No screen yet. | Open | |
 | 48 | GST through journal entries | Which GST entries are made by journal (ITC reversal, payment, set-off, interest, late fee), and do they need to show in GSTR-3B? | Plan leaves GST accounts out of the first version. | Open | |
 | 49 | Expenses without a bill | Which expenses may be booked by journal, and what proof should be kept (and TDS checked)? | Not built. | Open | |
 | 50 | Closing stock entry | Against which account should the change in stock be booked (cost of goods sold or stock adjustment), and how often? | Not built. | Open | |
