@@ -88,7 +88,13 @@ export class FakeErpNext {
             (d.links as { link_name: string }[] | undefined)?.some(
               (l) => l.link_name === linkName,
             )) &&
-          plain.every((f) => (d[f[0] as string] ?? 0) === f[2]),
+          plain.every((f) => (d[f[0] as string] ?? 0) === f[2]) &&
+          filters
+            .filter((f) => f.length === 3 && f[1] === 'like')
+            .every((f) => String(d[f[0] as string] ?? '').includes(String(f[2]).replace(/%/g, ''))) &&
+          filters
+            .filter((f) => f.length === 3 && f[1] === '!=')
+            .every((f) => (d[f[0] as string] ?? 0) !== f[2]),
       )
       .sort((a, b) => (opts.orderBy ? a.name.localeCompare(b.name) : 0))
       .slice(opts.start ?? 0, (opts.start ?? 0) + (opts.limit ?? 1_000_000)) as T[];

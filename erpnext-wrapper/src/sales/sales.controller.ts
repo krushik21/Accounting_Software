@@ -27,10 +27,10 @@ export class SalesController {
   @Put('sales-invoices/:ref')
   syncInvoice(
     @Headers('x-tenant-id') tenantId: string,
-    @Param('ref') _ref: string,
+    @Param('ref') ref: string,
     @Body() dto: SalesInvoiceDto,
   ) {
-    return this.sales.syncSalesInvoice(tenantId, dto);
+    return this.sales.syncSalesInvoice(tenantId, dto, ref);
   }
 
   @ApiOperation({ summary: 'Delete a Sales Invoice draft in ERPNext (posted invoices are refused)' })
@@ -63,10 +63,10 @@ export class SalesController {
   @Put('credit-notes/:ref')
   syncCreditNote(
     @Headers('x-tenant-id') tenantId: string,
-    @Param('ref') _ref: string,
+    @Param('ref') ref: string,
     @Body() dto: CreditNoteDto,
   ) {
-    return this.sales.syncCreditNote(tenantId, dto);
+    return this.sales.syncCreditNote(tenantId, dto, ref);
   }
 
   @ApiOperation({ summary: 'Create/submit or cancel a Customer Payment Entry (Receive) in ERPNext' })
@@ -76,9 +76,9 @@ export class SalesController {
   @Put('customer-payments/:ref')
   syncPayment(
     @Headers('x-tenant-id') tenantId: string,
-    @Param('ref') _ref: string,
+    @Param('ref') ref: string,
     @Body() dto: CustomerPaymentDto,
   ) {
-    return this.sales.syncCustomerPayment(tenantId, dto);
+    return this.sales.syncCustomerPayment(tenantId, dto, ref);
   }
 }

@@ -1,3 +1,4 @@
+import { appRefTag, findPosted, withAppRef } from '../erpnext/app-ref.js';
 import { Injectable } from '@nestjs/common';
 import { ErpNextClient } from '../erpnext/erpnext.client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -52,11 +53,12 @@ export class PurchaseService {
 
   async syncPurchaseInvoice(
     tenantId: string,
-    dto: PurchaseInvoiceDto,
+    dto: PurchaseInvoiceDto, appRef?: string
   ): Promise<SyncedPurchaseInvoice> {
     const co = await this.companyDoc(tenantId);
-    if (dto.erpName) {
-      const cur = await this.erp.getDoc<ErpPurchaseInvoice>('Purchase Invoice', dto.erpName);
+    const known = dto.erpName || (await findPosted(this.erp, 'Purchase Invoice', co.name, appRef));
+    if (known) {
+      const cur = await this.erp.getDoc<ErpPurchaseInvoice>('Purchase Invoice', known);
       if (cur) {
         if (dto.status === 'CANCELLED' && cur.docstatus === 1) {
           await this.erp.updateDoc('Purchase Invoice', cur.name, { docstatus: 2 });
@@ -84,6 +86,7 @@ export class PurchaseService {
     const taxes = this.buildInputGstTaxes(co.abbr, dto.cgstAmount, dto.sgstAmount, dto.igstAmount);
     const pos = placeOfSupplyLabel(dto.placeOfSupply);
     const doc = await this.erp.insertDoc<ErpPurchaseInvoice>('Purchase Invoice', {
+      remarks: withAppRef(`${dto.code}, supplier bill ${dto.billNo}`, appRef),
       title: `${dto.code} - ${dto.supplierErpName}`,
       company: co.name,
       supplier: dto.supplierErpName,
@@ -119,10 +122,11 @@ export class PurchaseService {
     return this.extractPiTotals(fresh, dto);
   }
 
-  async syncDebitNote(tenantId: string, dto: DebitNoteDto): Promise<SyncedPurchaseInvoice> {
+  async syncDebitNote(tenantId: string, dto: DebitNoteDto, appRef?: string): Promise<SyncedPurchaseInvoice> {
     const co = await this.companyDoc(tenantId);
-    if (dto.erpName) {
-      const cur = await this.erp.getDoc<ErpPurchaseInvoice>('Purchase Invoice', dto.erpName);
+    const known = dto.erpName || (await findPosted(this.erp, 'Purchase Invoice', co.name, appRef));
+    if (known) {
+      const cur = await this.erp.getDoc<ErpPurchaseInvoice>('Purchase Invoice', known);
       if (cur) {
         if (dto.status === 'CANCELLED' && cur.docstatus === 1) {
           await this.erp.updateDoc('Purchase Invoice', cur.name, { docstatus: 2 });
@@ -169,7 +173,7 @@ export class PurchaseService {
       conversion_rate: 1,
       update_stock: 0,
       credit_to: co.default_payable_account || `Creditors - ${co.abbr}`,
-      remarks: dto.reason ?? undefined,
+      remarks: withAppRef(dto.reason, appRef),
       ...(dto.isReverseCharge ? { is_reverse_charge: 1 } : {}),
       ...(placeOfSupplyLabel(dto.placeOfSupply) ? { place_of_supply: placeOfSupplyLabel(dto.placeOfSupply) } : {}),
       items: dto.items.map((i) => {
@@ -193,11 +197,12 @@ export class PurchaseService {
 
   async syncSupplierPayment(
     tenantId: string,
-    dto: SupplierPaymentDto,
+    dto: SupplierPaymentDto, appRef?: string
   ): Promise<{ erpName: string }> {
     const co = await this.companyDoc(tenantId);
-    if (dto.erpName) {
-      const cur = await this.erp.getDoc<ErpVoucher>('Payment Entry', dto.erpName);
+    const known = dto.erpName || (await findPosted(this.erp, 'Payment Entry', co.name, appRef));
+    if (known) {
+      const cur = await this.erp.getDoc<ErpVoucher>('Payment Entry', known);
       if (cur) {
         if (dto.status === 'CANCELLED' && cur.docstatus === 1) {
           await this.erp.updateDoc('Payment Entry', cur.name, { docstatus: 2 });
@@ -217,6 +222,7 @@ export class PurchaseService {
       company: co.name,
       posting_date: dto.postingDate,
       mode_of_payment: dto.modeOfPayment,
+      ...(appRef ? { custom_remarks: 1, remarks: appRefTag(appRef) } : {}),
       party_type: 'Supplier',
       party: dto.supplierErpName,
       paid_from: paidFrom,

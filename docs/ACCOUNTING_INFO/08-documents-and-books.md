@@ -51,6 +51,9 @@ Stock is never deleted: a cancel writes opposite lines in the stock ledger, so t
 
 **Confirm with your CA:** that direct same-day cancel of an invoice is acceptable (e-invoice rules may differ if you are required to issue e-invoices: an IRN can only be cancelled within 24 hours on the portal), and the TDS rule above. These come from secondary sources.
 
+## One document, one entry in the books
+If the books save a bill, note or payment but the reply is lost (a timeout, a restart), the app sends it again. Each one now carries the app's own id in its remarks (`[app …]`), so the second attempt finds the posted entry and uses it instead of booking it twice. Documents made before this change have no id in their remarks. This is bookkeeping safety, not a tax rule.
+
 ## Dates
 A document (order, receipt, delivery, return, bill, invoice, note, payment) cannot be dated after **today** (India date); the server refuses it. Reason: a future-dated entry lands in a period that has not happened yet, so today's reports and GST month miss it. A supplier's bill date follows the same rule. Order delivery dates and payment due dates are meant for the future and stay free. Confirm with your CA if you ever need to record a post-dated cheque: it would be noted on the payment, not by dating the payment ahead.
 

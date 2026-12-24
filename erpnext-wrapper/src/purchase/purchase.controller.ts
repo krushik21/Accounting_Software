@@ -20,10 +20,10 @@ export class PurchaseController {
   @Put('purchase-invoices/:ref')
   syncInvoice(
     @Headers('x-tenant-id') tenantId: string,
-    @Param('ref') _ref: string,
+    @Param('ref') ref: string,
     @Body() dto: PurchaseInvoiceDto,
   ) {
-    return this.purchase.syncPurchaseInvoice(tenantId, dto);
+    return this.purchase.syncPurchaseInvoice(tenantId, dto, ref);
   }
 
   @ApiOperation({ summary: 'Delete a Purchase Invoice draft in ERPNext (posted invoices are refused)' })
@@ -49,10 +49,10 @@ export class PurchaseController {
   @Put('debit-notes/:ref')
   syncDebitNote(
     @Headers('x-tenant-id') tenantId: string,
-    @Param('ref') _ref: string,
+    @Param('ref') ref: string,
     @Body() dto: DebitNoteDto,
   ) {
-    return this.purchase.syncDebitNote(tenantId, dto);
+    return this.purchase.syncDebitNote(tenantId, dto, ref);
   }
 
   @ApiOperation({ summary: 'Create/submit or cancel a Supplier Payment Entry in ERPNext' })
@@ -62,9 +62,9 @@ export class PurchaseController {
   @Put('supplier-payments/:ref')
   syncPayment(
     @Headers('x-tenant-id') tenantId: string,
-    @Param('ref') _ref: string,
+    @Param('ref') ref: string,
     @Body() dto: SupplierPaymentDto,
   ) {
-    return this.purchase.syncSupplierPayment(tenantId, dto);
+    return this.purchase.syncSupplierPayment(tenantId, dto, ref);
   }
 }

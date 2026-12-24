@@ -1,3 +1,4 @@
+import { appRefTag, findPosted, withAppRef } from '../erpnext/app-ref.js';
 import { Injectable } from '@nestjs/common';
 import { ensureTdsReceivable } from '../companies/ledgers.js';
 import { ErpNextClient } from '../erpnext/erpnext.client.js';
@@ -50,10 +51,11 @@ export class SalesService {
     return { deleted: true };
   }
 
-  async syncSalesInvoice(tenantId: string, dto: SalesInvoiceDto): Promise<SyncedSalesInvoice> {
+  async syncSalesInvoice(tenantId: string, dto: SalesInvoiceDto, appRef?: string): Promise<SyncedSalesInvoice> {
     const co = await this.companyDoc(tenantId);
-    if (dto.erpName) {
-      const cur = await this.erp.getDoc<ErpSalesInvoice>('Sales Invoice', dto.erpName);
+    const known = dto.erpName || (await findPosted(this.erp, 'Sales Invoice', co.name, appRef));
+    if (known) {
+      const cur = await this.erp.getDoc<ErpSalesInvoice>('Sales Invoice', known);
       if (cur) {
         if (dto.status === 'CANCELLED' && cur.docstatus === 1) {
           await this.erp.updateDoc('Sales Invoice', cur.name, { docstatus: 2 });
@@ -82,6 +84,7 @@ export class SalesService {
     const taxes = this.buildOutputGstTaxes(co.abbr, dto.cgstAmount, dto.sgstAmount, dto.igstAmount);
     const pos = placeOfSupplyLabel(dto.placeOfSupply);
     const doc = await this.erp.insertDoc<ErpSalesInvoice>('Sales Invoice', {
+      remarks: withAppRef(dto.code, appRef),
       title: `${dto.code} - ${dto.customerErpName}`,
       company: co.name,
       customer: dto.customerErpName,
@@ -111,10 +114,11 @@ export class SalesService {
     return this.extractSiTotals(fresh, dto);
   }
 
-  async syncCreditNote(tenantId: string, dto: CreditNoteDto): Promise<SyncedSalesInvoice> {
+  async syncCreditNote(tenantId: string, dto: CreditNoteDto, appRef?: string): Promise<SyncedSalesInvoice> {
     const co = await this.companyDoc(tenantId);
-    if (dto.erpName) {
-      const cur = await this.erp.getDoc<ErpSalesInvoice>('Sales Invoice', dto.erpName);
+    const known = dto.erpName || (await findPosted(this.erp, 'Sales Invoice', co.name, appRef));
+    if (known) {
+      const cur = await this.erp.getDoc<ErpSalesInvoice>('Sales Invoice', known);
       if (cur) {
         if (dto.status === 'CANCELLED' && cur.docstatus === 1) {
           await this.erp.updateDoc('Sales Invoice', cur.name, { docstatus: 2 });
@@ -159,7 +163,7 @@ export class SalesService {
       conversion_rate: 1,
       update_stock: 0,
       debit_to: co.default_receivable_account || `Debtors - ${co.abbr}`,
-      remarks: dto.reason ?? undefined,
+      remarks: withAppRef(dto.reason, appRef),
       ...(placeOfSupplyLabel(dto.placeOfSupply) ? { place_of_supply: placeOfSupplyLabel(dto.placeOfSupply) } : {}),
       items: dto.items.map((i) => {
         const siRow = origSi?.items?.find((r) => r.item_code === i.itemCode);
@@ -182,11 +186,12 @@ export class SalesService {
 
   async syncCustomerPayment(
     tenantId: string,
-    dto: CustomerPaymentDto,
+    dto: CustomerPaymentDto, appRef?: string
   ): Promise<{ erpName: string }> {
     const co = await this.companyDoc(tenantId);
-    if (dto.erpName) {
-      const cur = await this.erp.getDoc<ErpVoucher>('Payment Entry', dto.erpName);
+    const known = dto.erpName || (await findPosted(this.erp, 'Payment Entry', co.name, appRef));
+    if (known) {
+      const cur = await this.erp.getDoc<ErpVoucher>('Payment Entry', known);
       if (cur) {
         if (dto.status === 'CANCELLED' && cur.docstatus === 1) {
           await this.erp.updateDoc('Payment Entry', cur.name, { docstatus: 2 });
@@ -207,6 +212,7 @@ export class SalesService {
       company: co.name,
       posting_date: dto.postingDate,
       mode_of_payment: dto.modeOfPayment,
+      ...(appRef ? { custom_remarks: 1, remarks: appRefTag(appRef) } : {}),
       party_type: 'Customer',
       party: dto.customerErpName,
       paid_from: paidFrom,

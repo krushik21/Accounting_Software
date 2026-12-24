@@ -99,4 +99,66 @@ describe('SalesService (Wrapper unit)', () => {
     expect(payDoc?.payment_type).toBe('Receive');
     expect(payDoc?.docstatus).toBe(1);
   });
+
+  describe('sent again after the reply was lost (no ERPNext name known)', () => {
+    const invoice = {
+      erpName: null,
+      code: 'SINV-0009',
+      customerErpName: 'Meera Garments',
+      postingDate: '2026-12-16',
+      cgstAmount: 250,
+      sgstAmount: 250,
+      igstAmount: 0,
+      status: 'SUBMITTED' as const,
+      items: [{ itemCode: 'FAB-001', uom: 'Metre', qty: 100, rate: 100 }],
+    };
+    const count = (erp: FakeErpNext, doctype: string) => erp.docs.get(doctype)?.size ?? 0;
+
+    it('uses the invoice already posted instead of making a second one', async () => {
+      const { erp, svc } = makeService();
+      const first = await svc.syncSalesInvoice('t1', invoice, 'id-1');
+      erp.writes = [];
+      const again = await svc.syncSalesInvoice('t1', invoice, 'id-1');
+      expect(again.erpName).toBe(first.erpName);
+      expect(erp.writes).toEqual([]);
+      expect(count(erp, 'Sales Invoice')).toBe(1);
+    });
+
+    it('replaces a draft left half way, with what the user has now', async () => {
+      const { erp, svc } = makeService();
+      await svc.syncSalesInvoice('t1', { ...invoice, status: 'DRAFT' as never }, 'id-1');
+      await svc.syncSalesInvoice(
+        't1',
+        { ...invoice, items: [{ ...invoice.items[0]!, qty: 40 }] },
+        'id-1',
+      );
+      const docs = [...erp.docs.get('Sales Invoice')!.values()];
+      expect(docs).toHaveLength(1);
+      expect(docs[0]).toMatchObject({ docstatus: 1, items: [{ qty: 40 }] });
+    });
+
+    it('keeps another document with the same code but a different app id apart', async () => {
+      const { erp, svc } = makeService();
+      await svc.syncSalesInvoice('t1', invoice, 'id-1');
+      await svc.syncSalesInvoice('t1', invoice, 'id-2');
+      expect(count(erp, 'Sales Invoice')).toBe(2);
+    });
+
+    it('does the same for a payment', async () => {
+      const { erp, svc } = makeService();
+      const payment = {
+        erpName: null,
+        code: 'RCPT-0001',
+        customerErpName: 'Meera Garments',
+        postingDate: '2026-12-16',
+        modeOfPayment: 'Cash',
+        amount: 500,
+        status: 'SUBMITTED' as const,
+        allocations: [],
+      };
+      const first = await svc.syncCustomerPayment('t1', payment, 'id-3');
+      expect(await svc.syncCustomerPayment('t1', payment, 'id-3')).toEqual(first);
+      expect(count(erp, 'Payment Entry')).toBe(1);
+    });
+  });
 });
