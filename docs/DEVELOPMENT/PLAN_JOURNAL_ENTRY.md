@@ -1,6 +1,6 @@
 # Plan: Journal Entry (JV) module
 
-Status: **steps 1 to 3 (accounts; database, API and posting; screens) built; import not built**. Written 2026-12-24.
+Status: **phase 1 built (steps 1 to 4)**. Written 2026-12-24.
 
 ## 1. What it is
 A journal entry records money moving between accounts when there is no bill, invoice, receipt or payment behind it: salary, bank charges, a loan taken or repaid, depreciation, money the owner puts in, closing stock, and old balances from previous software.
@@ -55,7 +55,8 @@ Data is only ever entered in our app. Flow: save here → queued → accounting 
 - **New entry:** date, kind, note, reference number and date (optional, both or neither); a table of lines (account, debit, credit, line note); running totals and the difference; "Save draft" and "Post".
 - **View:** the lines, history (created, changed, posted, cancelled, by whom), "Cancel", "Reverse".
 - **Accounts:** pick-list grouped by type, with "Add account" (name, parent group, type), "Add group" (name, parent group) and "Make this a group".
-- **Import:** columns `Entry, Date, Account, Debit, Credit, Note`. Rows with the same `Entry` value make one entry; an entry is saved whole or not at all.
+- **Import:** columns `Entry, Date, Account, Debit, Credit, Note` and an optional `Kind`. Rows with the same `Entry` value make one entry; an entry is saved whole or not at all, as a draft. The first note of an entry is also the entry's note.
+- **Opening entry:** the *Temporary Opening* side is added by the app, on screen and in an import.
 
 ## 6. Rules
 
@@ -157,7 +158,7 @@ Same as the rest of the app: signed-in user, `X-Company-Id`, standard success an
 | `POST /journals/:id/cancel` | `{ version, reason }` | entry | 409 still syncing, has a reversal, or date locked |
 | `POST /journals/:id/reverse` | `{ clientRequestId, date }` | 201 draft | 409 already reversed, not posted, or is itself a reversal |
 | `POST /journals/:id/retry-sync` | | entry | 409 nothing to retry |
-| `GET /imports/journals/template`, `POST /imports/journals` | file, `dryRun` | result per row; at most 500 rows | 400 |
+| `GET /imports/journals/template`, `POST /imports/journals` | file, `?save=` (as other imports) | result per row; at most 500 rows | 400 |
 
 Limits: 2 to 100 lines; amounts up to 999,999,999,999.99 with two decimals. Errors use the app's codes (`VALIDATION_FAILED` with the field and line, `NOT_FOUND`, `DUPLICATE`, `CONFLICT_STATE`, `ENGINE_UNAVAILABLE`, `FORBIDDEN`).
 

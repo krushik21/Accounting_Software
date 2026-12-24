@@ -46,7 +46,8 @@ describe.skipIf(!DB)('Journal entries (e2e, real database)', () => {
       if (path === '/connection') return { baseUrl: 'http://erp.test', siteName: 'e2e.localhost', keyHint: '…1234' };
       if (path === '/companies') return { companyRef: body.companyName, status: 'READY' };
       if (path === '/accounts')
-        return { accounts: [account('Salary', 'Expense'), account('Cash', 'Asset', 'Cash'), account('Debtors', 'Asset', 'Receivable')] };
+        return { accounts: [account('Salary', 'Expense'), account('Cash', 'Asset', 'Cash'), account('Debtors', 'Asset', 'Receivable'), account('Loan', 'Liability'),
+          account('Temporary Opening', 'Asset', 'Temporary')] };
       if (path.startsWith('/journal-entries/')) {
         if (refuse) throw new AppError(ErrorCode.ENGINE_VALIDATION_ERROR, 'Year is closed', HttpStatus.UNPROCESSABLE_ENTITY);
         sent.push({ method, ...body });
@@ -179,5 +180,52 @@ describe.skipIf(!DB)('Journal entries (e2e, real database)', () => {
     await post(`/api/journals/${made.id}/retry-sync`).expect(200);
     await worker.drain();
     expect((await get(`/api/journals/${made.id}`)).body.data.syncStatus).toBe('SUCCESS');
+  });
+
+  const upload = (save: boolean, rows: string[]) =>
+    http()
+      .post(`/api/imports/journals?save=${save}`)
+      .set('Authorization', auth)
+      .attach('file', Buffer.from(['Entry,Date,Account,Debit,Credit,Note,Kind', ...rows].join('\n')), 'journals.csv');
+
+  it('adds the Temporary Opening side of an opening entry by itself', async () => {
+    const made = (await post('/api/journals', entry(ID1, { kind: 'OPENING', lines: [{ account: 'Loan', credit: 500 }] })).expect(201)).body.data;
+    expect((await get(`/api/journals/${made.id}`)).body.data.lines).toMatchObject([
+      { account: 'Loan', credit: 500 },
+      { account: 'Temporary Opening', debit: 500 },
+    ]);
+    await post(`/api/journals/${made.id}/submit`, { version: 1 }).expect(200);
+    await post('/api/journals', entry(ID2, { lines: [{ account: 'Salary', debit: 5 }] })).expect(400);
+  });
+
+  it('imports whole entries or nothing, as drafts, and only once', async () => {
+    const rows = [
+      '1,01-12-2026,salary,100,,Salary,',
+      '1,,Cash,,100,,',
+      '2,01-12-2026,Salary,50,,Short,',
+      '2,,Cash,,40,,',
+      '3,01-12-2026,Nothing,5,,,',
+      '3,,Cash,,5,,',
+      '4,01-12-2026,Loan,,"7,500",Old loan,Opening',
+    ];
+    const checked = (await upload(false, rows).expect(201)).body.data;
+    expect(checked).toMatchObject({ saved: false, total: 7, ok: 3, failed: 4 });
+    expect(checked.rows[2].errors[0]).toContain('must be equal');
+    expect(checked.rows[4].errors[0]).toContain('not in your accounts');
+    expect(checked.rows[5].errors[0]).toContain('row 6');
+    expect(await db.journalEntry.count()).toBe(0);
+
+    await upload(true, rows).expect(201);
+    const saved = await db.journalEntry.findMany({ include: { lines: true }, orderBy: { code: 'asc' } });
+    expect(saved.map((e) => [e.status, e.kind, e.narration, Number(e.total)])).toEqual([
+      ['DRAFT', 'JOURNAL', 'Salary', 100],
+      ['DRAFT', 'OPENING', 'Old loan', 7500],
+    ]);
+    expect(sent).toEqual([]);
+
+    const again = (await upload(true, rows).expect(201)).body.data;
+    expect(again.ok).toBe(0);
+    expect(again.rows[0].errors[0]).toContain('already saved as JV-0001');
+    expect(await db.journalEntry.count()).toBe(2);
   });
 });

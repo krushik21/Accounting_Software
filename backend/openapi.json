@@ -37945,7 +37945,8 @@
                 "items",
                 "opening-receivables",
                 "opening-payables",
-                "opening-stock"
+                "opening-stock",
+                "journals"
               ],
               "type": "string"
             }
@@ -38035,7 +38036,8 @@
                 "items",
                 "opening-receivables",
                 "opening-payables",
-                "opening-stock"
+                "opening-stock",
+                "journals"
               ],
               "type": "string"
             }
@@ -41001,6 +41003,7 @@
             "type": "string"
           },
           "lines": {
+            "description": "Two or more; an opening entry may give one, the other side is added",
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/JournalLineDto"
@@ -41046,6 +41049,7 @@
             "type": "string"
           },
           "lines": {
+            "description": "Two or more; an opening entry may give one, the other side is added",
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/JournalLineDto"

@@ -1,10 +1,12 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { AccountsService } from '../accounts/accounts.service.js';
+import type { Account } from '../accounts/accounts.service.js';
 import type { RequestContext } from '../auth/auth.service.js';
 import { assertBooksOpen } from '../common/books-lock.js';
 import { selectedCompany } from '../common/company-context.js';
 import { assertNotFuture } from '../common/date-order.js';
 import { nextDocCode } from '../common/doc-number.js';
+import { DryRun, type SaveOptions } from '../common/dry-run.js';
 import { AppError, ErrorCode, type ErrorDetail } from '../common/error-codes.js';
 import { Prisma, type JournalAction, type JournalEntry, type JournalLine } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -18,7 +20,7 @@ import type {
   ReverseJournalDto,
   UpdateJournalDto,
 } from './dto/journals.dto.js';
-import { checkLines, totals } from './journal-rules.js';
+import { balanceOpening, checkLines, totals } from './journal-rules.js';
 
 export const JOURNAL_ENTITY = 'JOURNAL_ENTRY';
 export const JOURNAL_UPSERT = 'JOURNAL_UPSERT';
@@ -137,18 +139,25 @@ export class JournalsService {
   }
 
   /** Saves a draft. The same clientRequestId sent again (a double click) returns the first one. */
-  async create(actorId: string, dto: CreateJournalDto, ctx: RequestContext) {
+  async create(
+    actorId: string,
+    dto: CreateJournalDto,
+    ctx: RequestContext,
+    /** `accounts` saves reading the chart again for every entry of an import. */
+    opts: SaveOptions & { accounts?: Account[] } = {},
+  ) {
     const co = await this.company();
     const again = () =>
       this.prisma.journalEntry.findFirst({ where: { clientRequestId: dto.clientRequestId } });
     const first = await again();
     if (first) return { id: first.id, code: first.code, version: first.version };
-    const lines = await this.checked(dto, ctx);
+    const lines = await this.checked(dto, ctx, opts.accounts);
     try {
       return await this.prisma.$transaction(async (tx) => {
         await this.checkDate(tx, co.id, dto.postingDate);
         const entry = await this.insert(tx, co.id, actorId, dto, lines, { clientRequestId: dto.clientRequestId });
         await this.record(tx, entry, 'CREATE', actorId);
+        if (opts.dryRun) throw new DryRun();
         return { id: entry.id, code: entry.code, version: entry.version };
       });
     } catch (e) {
@@ -313,10 +322,16 @@ export class JournalsService {
     return { id };
   }
 
-  private async checked(dto: Pick<JournalFieldsDto, 'kind' | 'lines'>, ctx: RequestContext) {
-    const { accounts } = await this.accounts.list(ctx.correlationId ?? 'journals');
-    const { problems, lines } = checkLines(dto.kind, dto.lines, accounts);
+  private async checked(
+    dto: Pick<JournalFieldsDto, 'kind' | 'lines'>,
+    ctx: RequestContext,
+    known?: Account[],
+  ) {
+    const accounts = known ?? (await this.accounts.list(ctx.correlationId ?? 'journals')).accounts;
+    const given = dto.kind === 'OPENING' ? balanceOpening(dto.lines, accounts) : dto.lines;
+    const { problems, lines } = checkLines(dto.kind, given, accounts);
     if (problems.length) throw invalid(problems.map((p) => p.issue).join('; '), problems);
+    if (lines.length < 2) throw invalid('An entry needs at least two lines');
     return lines;
   }
 

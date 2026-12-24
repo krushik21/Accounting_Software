@@ -85,9 +85,12 @@ export class JournalFieldsDto {
   @IsDateString()
   referenceDate?: string;
 
-  @ApiProperty({ type: [JournalLineDto] })
+  @ApiProperty({
+    type: [JournalLineDto],
+    description: 'Two or more; an opening entry may give one, the other side is added',
+  })
   @IsArray()
-  @ArrayMinSize(2)
+  @ArrayMinSize(1)
   @ArrayMaxSize(100)
   @ValidateNested({ each: true })
   @Type(() => JournalLineDto)

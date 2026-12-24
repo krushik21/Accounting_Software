@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Account } from '../accounts/accounts.service.js';
-import { checkLines, totals } from './journal-rules.js';
+import { balanceOpening, checkLines, totals } from './journal-rules.js';
 
 const account = (name: string, over: Partial<Account> = {}): Account => ({
   name,
@@ -59,5 +59,22 @@ describe('journal rules', () => {
   it('adds money without rounding errors', () => {
     expect(totals([{ debit: 0.1, credit: 0 }, { debit: 0.2, credit: 0 }, { debit: 0, credit: 0.3 }]).balanced).toBe(true);
     expect(totals([{ debit: 100, credit: 0 }, { debit: 0, credit: 99.99 }]).balanced).toBe(false);
+  });
+});
+
+describe('opening balances', () => {
+  it('puts what is left over on Temporary Opening, replacing any line given for it', () => {
+    const given = [{ account: 'Salary', credit: 0.3 }, { account: 'Cash', debit: 0.1 }, { account: 'Temporary Opening', debit: 99 }];
+    expect(balanceOpening(given, accounts)).toEqual([
+      given[0],
+      given[1],
+      { account: 'Temporary Opening', debit: 0.2, credit: 0 },
+    ]);
+    expect(balanceOpening(given.slice(0, 1), accounts)[1]).toMatchObject({ debit: 0.3, credit: 0 });
+  });
+
+  it('adds nothing when the lines already balance', () => {
+    const given = [{ account: 'Cash', debit: 5 }, { account: 'Salary', credit: 5 }];
+    expect(balanceOpening(given, accounts)).toEqual(given);
   });
 });

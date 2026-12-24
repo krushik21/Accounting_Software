@@ -4371,6 +4371,7 @@ export interface components {
       narration: string;
       referenceNo?: string;
       referenceDate?: string;
+      /** @description Two or more; an opening entry may give one, the other side is added */
       lines: components['schemas']['JournalLineDto'][];
       /** @description Made by the caller; sending it again returns the same entry */
       clientRequestId: string;
@@ -4384,6 +4385,7 @@ export interface components {
       narration: string;
       referenceNo?: string;
       referenceDate?: string;
+      /** @description Two or more; an opening entry may give one, the other side is added */
       lines: components['schemas']['JournalLineDto'][];
       /** @example 1 */
       version: number;
@@ -17989,7 +17991,8 @@ export interface operations {
           | 'items'
           | 'opening-receivables'
           | 'opening-payables'
-          | 'opening-stock';
+          | 'opening-stock'
+          | 'journals';
       };
       cookie?: never;
     };
@@ -18033,7 +18036,8 @@ export interface operations {
           | 'items'
           | 'opening-receivables'
           | 'opening-payables'
-          | 'opening-stock';
+          | 'opening-stock'
+          | 'journals';
       };
       cookie?: never;
     };

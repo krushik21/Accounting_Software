@@ -16,6 +16,7 @@ const TITLES: Record<ImportKind, string> = {
   'opening-receivables': 'unpaid sales bills',
   'opening-payables': 'unpaid purchase bills',
   'opening-stock': 'opening stock',
+  journals: 'journal entries',
 };
 
 const message = (e: unknown) =>
@@ -128,7 +129,11 @@ export function ImportButton({ kind }: { kind: ImportKind }) {
             <div className="space-y-3">
               <p role="status" className="font-medium text-slate-900">
                 {result.saved
-                  ? `${result.ok} of ${result.total} saved. They are now being sent to accounting.`
+                  ? `${result.ok} of ${result.total} ${
+                      kind === 'journals'
+                        ? 'rows saved as drafts. Open each entry and Post it.'
+                        : 'saved. They are now being sent to accounting.'
+                    }`
                   : `${result.ok} of ${result.total} rows are ready. Nothing is saved yet.`}
                 {result.failed ? ` ${result.failed} have errors and are left out.` : ''}
               </p>

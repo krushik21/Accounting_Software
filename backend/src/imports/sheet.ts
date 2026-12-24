@@ -104,3 +104,14 @@ export async function sampleFile(
   lists.getRow(1).font = { bold: true };
   return Buffer.from(await book.xlsx.writeBuffer());
 }
+
+/** 10-02-2026, 10/02/2026 or 2026-02-10, as YYYY-MM-DD; null when it is not a real date. */
+export function isoDate(value: string): string | null {
+  const dmy = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/.exec(value.trim());
+  const iso = dmy
+    ? `${dmy[3]}-${dmy[2]!.padStart(2, '0')}-${dmy[1]!.padStart(2, '0')}`
+    : value.trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return null;
+  const d = new Date(`${iso}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().startsWith(iso) ? iso : null;
+}

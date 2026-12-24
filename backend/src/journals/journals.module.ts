@@ -10,5 +10,6 @@ import { JournalsService } from './journals.service.js';
   imports: [SyncModule, AccountsModule],
   controllers: [JournalsController],
   providers: [JournalsService, JournalSyncHandler],
+  exports: [JournalsService],
 })
 export class JournalsModule {}

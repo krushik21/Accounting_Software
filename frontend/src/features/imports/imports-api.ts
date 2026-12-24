@@ -7,7 +7,8 @@ export type ImportKind =
   | 'items'
   | 'opening-receivables'
   | 'opening-payables'
-  | 'opening-stock';
+  | 'opening-stock'
+  | 'journals';
 
 export interface ImportRow {
   row: number;

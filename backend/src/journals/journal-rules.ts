@@ -60,7 +60,22 @@ export function checkLines(kind: Kind, lines: JournalLineDto[], accounts: Accoun
   return { problems, lines: checked };
 }
 
-export function totals(lines: { debit: unknown; credit: unknown }[]) {
+/**
+ * An opening entry is balanced for the user: whatever the other lines leave over goes to Temporary
+ * Opening. Any Temporary Opening line given is worked out again.
+ */
+export function balanceOpening(lines: JournalLineDto[], accounts: Account[]): JournalLineDto[] {
+  const temporary = accounts.filter((a) => a.accountType === 'Temporary' && !a.isGroup && !a.disabled);
+  if (!temporary.length) return lines;
+  const names = new Set(accounts.filter((a) => a.accountType === 'Temporary').map((a) => a.name));
+  const own = lines.filter((l) => !names.has(l.account));
+  const { debit, credit } = totals(own);
+  const left = (paise(debit) - paise(credit)) / 100;
+  if (!left) return own;
+  return [...own, { account: temporary[0]!.name, debit: left < 0 ? -left : 0, credit: left > 0 ? left : 0 }];
+}
+
+export function totals(lines: { debit?: unknown; credit?: unknown }[]) {
   const debit = lines.reduce((sum, l) => sum + paise(Number(l.debit ?? 0)), 0);
   const credit = lines.reduce((sum, l) => sum + paise(Number(l.credit ?? 0)), 0);
   return { debit: debit / 100, credit: credit / 100, balanced: debit === credit };
