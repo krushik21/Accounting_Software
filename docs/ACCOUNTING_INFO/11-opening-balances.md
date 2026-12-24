@@ -14,9 +14,19 @@ Two words you will meet:
 - Some limits run over a whole financial year, for example TDS on purchases of goods (section 194Q, see [04-tds.md](04-tds.md)). A client who starts mid-year has already bought from suppliers earlier in the year. Starting on **1 April** avoids this, and it also means there is no "profit so far" to carry over.
 
 ## What the app does today
-**Nothing.** Owner decision of 14 Dec 2026 (Q-018, REQ-COM-005): the books start fresh from a chosen date and there are no opening balances. The only related setting is the books start date, fixed when the company is created. Stock also starts at zero: only a receipt, or a bill / invoice made straight from an order, puts goods in.
+The old **balances** come over; the old **history** does not. After the switch date the app shows each balance as one opening figure (unpaid bills stay one by one) and then every new entry.
 
-On 22 Dec 2026 the owner said the software goes to many clients and not all of them start fresh, so Q-018 is reopened. Nothing is decided or built yet.
+| From the old books | How it goes in |
+|---|---|
+| Customers, suppliers, items | Import button (Excel / CSV) |
+| Unpaid bills, cash, bank | Opening Balances page |
+| Stock | Opening Balances page |
+| Capital, loans, assets and most other ledgers | Journal Entries, kind *Opening* (typed or imported) |
+| GST credit or GST payable | **Not possible yet**: GST accounts are refused in journal entries |
+| Income and expense so far (switching mid-year) | **Not possible**: an opening entry cannot hold them |
+| Advances paid or received | **Not possible yet** |
+
+When everything has been entered and matches the old trial balance, *Temporary Opening* shows zero. A full migration has not been tried yet. Switching on **1 April** avoids the profit-so-far gap. **Confirm with your CA.**
 
 ## What can be imported now
 Customers, suppliers and items, from an Excel or CSV file (the **Import** button on each screen). The file is checked first and nothing is saved until you confirm; rows with mistakes are left out and can be downloaded, fixed and uploaded again. Each saved row is checked and sent to the accounting books exactly like one typed on screen.
@@ -47,7 +57,7 @@ If the "GST type" cell is empty, a party with a GSTIN is taken as **Registered**
 
 **Important.** The books do not see quantities, so *Stock In Hand* does not go down when the goods are sold, and profit looks too high until a **closing stock entry** corrects it (count what is left and move the rest to expense). The app does not make that entry yet. **Confirm with your CA** how and how often.
 
-Loans, assets, capital and other balances are still not imported.
+Loans, assets, capital and other balances go in as an *Opening* journal entry (note 13).
 
 ## How much of the old books could come over (options, not decided)
 | Level | What comes over | Catch |

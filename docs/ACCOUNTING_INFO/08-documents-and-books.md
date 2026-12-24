@@ -93,4 +93,6 @@ A document (order, receipt, delivery, return, bill, invoice, note, payment) cann
 
 **What the app does:** refuses to delete when any table that belongs to the company has rows, checked in every such table, so a table added later is covered too. A company with nothing saved is removed with its own settings, bank accounts, payment terms, lists and queued jobs, and the accounting service forgets its saved key. **The ERPNext site is not touched** (its books, if any, stay there until whoever looks after ERPNext removes the site).
 
-**Confirm with your CA:** whether a company's books may ever be permanently deleted (for example by an admin for a client that has closed), or must always be kept or archived for a fixed number of years. The answer decides whether a stronger delete or an "archive" is ever built (CA question 32, `docs/PENDING.md` item 16).
+**Owner's decision (2026-12-24):** a company with records can never be deleted, which is how the app already works.
+
+**Confirm with your CA:** for how many years the books must be kept, and whether an "archive" (read-only, hidden from the list) is wanted for a client that has closed (CA question 32).

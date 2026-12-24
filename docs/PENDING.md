@@ -1,44 +1,55 @@
 # Pending work (decided or discussed, not built yet)
 
-Newest first. Move an item out when it is built and merged.
+Checked against the code on 2026-12-24. Item numbers stay the same because other documents point to them.
 
-## A. Open items to discuss one by one (listed 2026-12-22, none built)
+## To build
 
-1. **Edit a draft.** Step 1 built 2026-12-22: orders, receipts / delivery notes and returns (purchase and sales) have an **Edit** button on draft rows; the draft keeps its number
-   and is checked again as on save (a bad edit changes nothing). Still open: step 2 bills, invoices and debit / credit notes (also update the draft in accounting and wait for its
-   GST / TDS figures); step 3 payments (bank and TDS details).
-2. ~~Direct bill / invoice moves stock~~ — built 2026-12-22 (section 1). The double-count gap (receiving the same order after a direct bill) is blocked too.
-3. **Per-company HSN/SAC list.** Today one shared list for all companies (ADR-018). Decide: keep shared (recommended) or per company.
-4. ~~Company setup flow: save first, connect after~~ — **built 2026-12-22** (branch `feat/company-setup-flow`, Option A: operations make the ERPNext site). The admin saves the company with its site name
-   ("Waiting for ERPNext connection"), then a connection page has the ERPNext address and the key and secret (printed when the site is made; the "Open ERPNext" button was removed 2026-12-23 because a new site only shows its setup wizard) (Test connection, Save & Set Up Company). The company list
-   shows Finish setup / View progress / Fix setup and a progress screen ends on the next step. Setup starts only after the key is saved. A Settings panel on the sidebar card has Change company,
-   Log out and Delete company (refused when anything is saved in the company). **Still undecided: who makes the ERPNext site itself** (Option B later: a helper on the ERPNext server).
-   See `docs/DEVELOPMENT/PLAN_COMPANY_OWN_ERPNEXT_SITE.md` section 8. **Not yet seen in a browser on a real second site.**
-5. **Who runs per-company ERPNext backups and upgrades** (operations question, still open).
-6. **Advance payments** (section 0).
-7. **Using credit with a party** against the next bill or payment (needs a matching ERPNext payment entry).
-8. **Reopen an order quantity after a return** (optional "will replace" tick on the return form). Owner decided to leave as is for now.
-9. **Lot number** is enforced only in the form, not by the backend (a lot-tracked item with no lot, or a delivery naming a lot the warehouse does not hold, is accepted if sent straight to the server). Planned: refuse both on the server, for lot-tracked items only. ~~Future-date rule~~ built 2026-12-22 (documents dated after today are refused).
-10. **Not yet seen in a browser:** the **Create ERPNext Site** button and its progress (built 2026-12-23, REQ-COM-017; production still needs the helper run as a service, a site domain instead of `.localhost`, and a private network to it), the whole new company flow (Add company, connect page, progress screen, business-setup step, Settings panel and Delete company), Change Key card on the company page, adding an item in a new company (HSN code and item created on that company's own site), the Unpaid / Partially paid / Paid badge.
-11. **Old company TST** (test) still has its ERPNext company on the shared site; can be dropped and recreated.
-12. **Dependabot PRs** #96 to #105, #22 waiting; #21 and #23 are blocked for an unknown reason.
-13. Other: roles (a client's staff logins with limited rights; to be defined), e-invoice, stock valuation, Playwright tests, frontend CI, stale `docs/HANDOVER.md`.
-14. ~~"Finish business setup" step in the company wizard~~ — **built 2026-12-22 as an optional step** (the owner said it can be skipped and done later under Default Masters). After the books are
-    ready it offers a bank account, payment terms (Net 30 filled in) and the default customer group and territory (the usual ones chosen); opening it copies ERPNext's standard groups, territories and
-    units in. Every part can stay empty and "Skip for now" goes to the dashboard. From the code, a brand-new company starts with the GST accounts, default ledgers and "stock out of accounting" green,
-    and the bank account, payment modes, payment terms and sales defaults missing; the step fills all four (payment modes follow the default bank once ERPNext has it). **Not yet seen on a real new site.**
-    Not built: a separate "Accounting Readiness" run inside the step (the card on Default Masters shows it as before).
-15. **Opening balances and data import for clients who are not starting fresh** (raised 2026-12-22). Spreadsheet import of customers,
-    suppliers and items is built (2026-12-24: Import button on those screens). Unpaid bills, cash and bank are built too
-    (Opening Balances page), and so is opening stock (quantity in the app, value in ERPNext). Next: a closing stock entry (the value does
-    not go down when goods are sold) and the other balances; not decided or built. The 14 Dec decision "every company starts fresh"
-    (Q-018, REQ-COM-005) does not fit software given to many clients, so Q-018 is reopened. Options for how much of the old books comes over: A dues only; B open items (dues bill by bill, stock,
-    bank and cash, one balancing entry), recommended; C full trial balance when the client's CA supplies one; D full history, not recommended. Also how data goes in (typed screens, spreadsheet
-    upload with a preview, recommended; Tally file import later) and advice to start on 1 April. Idea for dues: an "opening bill / opening invoice" with no items, GST, TDS or stock, shown in
-    Money to receive / to pay and paid on the normal payment screen. See `docs/ACCOUNTING_INFO/11-opening-balances.md`; CA questions 28 to 31.
-16. **Delete company: how strong?** Built the careful way (2026-12-22): only while nothing is saved in the company, name typed to confirm. A company that has records is refused, so a test company
-    that was used stays in the list. Open: should an admin ever be able to delete a company with records (for example a development-only wipe, or an archive instead), and how long must the books be
-    kept? Asked in `docs/ACCOUNTING_INFO/CA_QUESTIONS.md` row 32.
+| Item | What is left |
+|---|---|
+| 1. Edit a draft | Bills, invoices and debit / credit notes (also update the draft in accounting and wait for its GST / TDS figures), then payments (bank and TDS details). Orders, receipts, delivery notes and returns are done. |
+| 6. Advance payments | Not built. Design notes in section 0. |
+| 7. Use a party's credit | Against the next bill or payment (needs a matching ERPNext payment entry). |
+| 9. Lot number on the server | Only the form enforces it. Refuse, for lot-tracked items, a line with no lot or a lot the warehouse does not hold. |
+| 13. Staff roles | Only ADMIN exists. Which limited logins a client's staff need is to be defined. |
+| 13. E-invoice | Not built. |
+| 13. Stock valuation | Not built. |
+| 13. Browser tests (Playwright) | None yet. |
+| 13. Web app in CI | CI checks the backend and the accounting service only. A new `ci.yml` with a web app job was prepared on 2026-12-24; the owner has to commit it (our GitHub login cannot change workflow files). |
+| 15. Opening GST balances | Journal entries refuse GST accounts, so GST credit or GST payable from the old books cannot be entered. |
+| 15. Starting in the middle of a year | Income and expense up to the switch date cannot be entered, so that year's profit and loss starts from the switch date. |
+| 15. Opening advances | An advance from the old books cannot be entered (see item 6). |
+| 15. Full migration test | Enter one client's whole trial balance and check that our reports match it. Never done. |
+| 15. Closing stock entry | The stock value in the books does not go down when goods are sold. |
+| Journal entry phases 2 and 3 | Templates, repeating entries, attachments; party lines, GST and TDS adjustments. See `docs/DEVELOPMENT/PLAN_JOURNAL_ENTRY.md`. |
+| Change history on bills and payments | Who changed what (journal entries have it). |
+
+## To decide
+
+| Item | Question |
+|---|---|
+| 4. Who makes the ERPNext site | In production. The **Create ERPNext Site** button works through a helper that still has to run as a service, with a site domain instead of `.localhost` and a private network to it. |
+| 5. Backups and upgrades | Who runs them for each company's ERPNext site and for our database, and where the software is hosted. |
+| 8. Order quantity after a return | Optional "will replace" tick on the return form. Owner decided to leave it as is for now. |
+| Journal entries | The three questions in section 14 of the journal entry plan. |
+
+## To check
+
+| Item | What |
+|---|---|
+| 10. Screens not confirmed in a browser | No record of a check for: Change Key on the company page, adding an item in a brand-new company, the Unpaid / Partially paid / Paid badge, the business-setup step on a new site. |
+
+## Done
+
+- 2. A direct bill or invoice moves stock (section 1).
+- 3. HSN/SAC list: one shared by all companies (ADR-018; owner confirmed 2026-12-24).
+- 4. Company setup: save first, connect after (`docs/DEVELOPMENT/PLAN_COMPANY_OWN_ERPNEXT_SITE.md`).
+- 11. Old test company TST: gone from our database and from the shared ERPNext site (checked 2026-12-24).
+- 12. The waiting Dependabot pull requests (none are open).
+- 13. `docs/HANDOVER.md` rewritten.
+- 14. "Finish business setup" step when a company is created.
+- 15. Old books, mostly: spreadsheet import, unpaid bills, cash and bank, opening stock, and other balances (loans, assets, capital) as journal entries. What is still missing is under To build.
+- 16. A company with records can never be deleted (owner, 2026-12-24); the app already refuses it. How long books must be kept is still a CA question (row 32).
+- Debit / credit note larger than what is owed, credit limit, payment against an invoice not yet sent, date-order checks, future dates refused.
 
 ## 0. Advance payments (discussed 2026-12-22, to be designed as its own piece)
 
@@ -71,13 +82,3 @@ or sales invoice with no receipt / delivery behind it moved no stock.
 
 **Closed 2026-12-22 (same PR).** A bill made straight from a purchase order (no receipt) adds the stock, so receiving the same order line afterwards is refused
 (and a direct bill on a line already received is refused: bill from the receipt). Same on sales. The receipt / delivery order list hides orders with nothing left.
-
-## 2. Other findings from the sales/purchase audit (2026-12-22), not decided
-
-- Return giving quantity back to the order line: owner decided to LEAVE AS IS (debit/credit note covers the money). Possible later: optional
-  "supplier/we will replace" tick on the return form that reopens the order quantity.
-- Debit/credit note larger than what is owed: DONE 2026-12-22 (credit shown in the outstanding report, warning before submit).
-  Still pending: USING that credit against the next bill / payment (needs a matching ERPNext payment entry).
-- Credit limit: DONE 2026-12-22 (drafts counted, rechecked on submit, locked per customer).
-- Payment / note against an invoice not yet sent: DONE 2026-12-22 (waits, then goes through). Two draft returns over the
-  line: DONE 2026-12-22 (refused at save). Still pending: lot number enforced only in the form; future-date rule DONE 2026-12-22. DONE 2026-12-22: date-order checks, pick-lists ask the server for one party, rate warning already covers receipts.
