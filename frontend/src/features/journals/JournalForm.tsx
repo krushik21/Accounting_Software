@@ -35,6 +35,12 @@ const fromJournal = (j: Journal): JournalFields => ({
   })),
 });
 
+/** The Temporary Opening side of an opening draft is worked out again on saving, so it is not shown. */
+export function editableLines(lines: LineForm[], temporary: Set<string>) {
+  const own = lines.filter((l) => !temporary.has(l.account));
+  return own.length >= 2 ? own : [...own, emptyLine(), emptyLine()].slice(0, 2);
+}
+
 const blank = (): JournalFields => ({
   postingDate: todayIso(),
   kind: 'JOURNAL',
@@ -64,8 +70,8 @@ export function JournalForm({
   const save = useMutation({
     mutationFn: async (post: boolean) => {
       const made = saved.current
-        ? await journalsApi.update(saved.current.id, saved.current.version, form)
-        : await journalsApi.create(newId.current, form);
+        ? await journalsApi.update(saved.current.id, saved.current.version, { ...form, lines })
+        : await journalsApi.create(newId.current, { ...form, lines });
       saved.current = { id: made.id, version: made.version };
       if (post) await journalsApi.submit(made.id, made.version);
       return made.id;
@@ -77,15 +83,21 @@ export function JournalForm({
     onError: () => void queryClient.invalidateQueries({ queryKey: ['journals'] }),
   });
 
-  const pick = accountRows(accounts.data?.accounts ?? []).filter((a) => !a.isGroup && !a.disabled);
-  const sum = totals(form.lines);
+  const all = accounts.data?.accounts ?? [];
+  const opening = form.kind === 'OPENING';
+  const temporary = new Set(all.filter((a) => a.accountType === 'Temporary').map((a) => a.name));
+  const pick = accountRows(all).filter(
+    (a) => !a.isGroup && !a.disabled && a.accountType !== 'Temporary',
+  );
+  const lines = opening ? editableLines(form.lines, temporary) : form.lines;
+  const sum = totals(lines);
   const set = <K extends keyof JournalFields>(key: K, value: JournalFields[K]) =>
     setForm((f) => ({ ...f, [key]: value }));
   const setLine = (i: number, change: Partial<LineForm>) =>
-    setForm((f) => ({
-      ...f,
-      lines: f.lines.map((l, n) => (n === i ? { ...l, ...change } : l)),
-    }));
+    set(
+      'lines',
+      lines.map((l, n) => (n === i ? { ...l, ...change } : l)),
+    );
   const ready = !!form.postingDate && !!form.narration.trim() && !save.isPending;
 
   return (
@@ -145,9 +157,14 @@ export function JournalForm({
         An expense with GST, such as rent from a registered landlord, belongs in a purchase bill,
         not here: otherwise its tax credit will not reach your GST returns.
       </p>
+      {opening ? (
+        <p className="text-xs text-slate-500">
+          Enter only your old balances. The Temporary Opening side is added by itself.
+        </p>
+      ) : null}
 
       <div className="space-y-2">
-        {form.lines.map((line, i) => (
+        {lines.map((line, i) => (
           <div key={i} className="grid items-end gap-2 sm:grid-cols-[2fr_1fr_1fr_2fr_auto]">
             <Field label="Account">
               <Select
@@ -196,8 +213,8 @@ export function JournalForm({
               variant="outline"
               size="sm"
               aria-label={`Remove line ${i + 1}`}
-              disabled={form.lines.length <= 2}
-              onClick={() => set('lines', form.lines.filter((_, n) => n !== i))}
+              disabled={lines.length <= 2}
+              onClick={() => set('lines', lines.filter((_, n) => n !== i))}
             >
               Remove
             </Button>
@@ -207,8 +224,8 @@ export function JournalForm({
           type="button"
           variant="outline"
           size="sm"
-          disabled={form.lines.length >= 100}
-          onClick={() => set('lines', [...form.lines, emptyLine()])}
+          disabled={lines.length >= 100}
+          onClick={() => set('lines', [...lines, emptyLine()])}
         >
           Add line
         </Button>
@@ -221,20 +238,29 @@ export function JournalForm({
         <span>
           Credit <CurrencyDisplay amount={sum.credit} />
         </span>
-        <span className={sum.difference ? 'text-red-600' : 'text-emerald-600'}>
-          {sum.difference ? (
-            <>
-              Difference <CurrencyDisplay amount={Math.abs(sum.difference)} />
-            </>
-          ) : (
-            'Balanced'
-          )}
-        </span>
+        {opening ? (
+          sum.difference ? (
+            <span className="text-slate-600">
+              Temporary Opening will take <CurrencyDisplay amount={Math.abs(sum.difference)} />{' '}
+              {sum.difference > 0 ? 'credit' : 'debit'}
+            </span>
+          ) : null
+        ) : (
+          <span className={sum.difference ? 'text-red-600' : 'text-emerald-600'}>
+            {sum.difference ? (
+              <>
+                Difference <CurrencyDisplay amount={Math.abs(sum.difference)} />
+              </>
+            ) : (
+              'Balanced'
+            )}
+          </span>
+        )}
       </p>
 
       <Problem error={save.error ?? accounts.error} />
       <div className="flex flex-wrap gap-2">
-        <Button type="button" disabled={!ready || !!sum.difference || !sum.debit} onClick={() => save.mutate(true)}>
+        <Button type="button" disabled={!ready || (opening ? !sum.debit && !sum.credit : !!sum.difference || !sum.debit)} onClick={() => save.mutate(true)}>
           Post
         </Button>
         <Button type="submit" variant="outline" disabled={!ready}>

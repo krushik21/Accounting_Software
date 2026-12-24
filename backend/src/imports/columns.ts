@@ -5,6 +5,7 @@ export const IMPORT_KINDS = [
   'opening-receivables',
   'opening-payables',
   'opening-stock',
+  'journals',
 ] as const;
 export type ImportKind = (typeof IMPORT_KINDS)[number];
 
@@ -54,6 +55,15 @@ export const COLUMNS: Record<ImportKind, Column[]> = {
   ],
   'opening-receivables': billColumns('Customer', 'Meera Garments'),
   'opening-payables': billColumns('Supplier', 'Ramesh Textile Mills'),
+  journals: [
+    { key: 'name', header: 'Entry', required: true, help: 'Your own number for the entry: rows with the same value make one entry', example: '1' },
+    { key: 'date', header: 'Date', required: true, help: 'DD-MM-YYYY. Enough on the first row of an entry', example: '01-04-2026' },
+    { key: 'account', header: 'Account', required: true, help: 'One of your accounts (see Allowed values)', example: '' },
+    { key: 'debit', header: 'Debit', help: 'Rupees. Give debit or credit, not both', example: '500' },
+    { key: 'credit', header: 'Credit', help: 'Rupees', example: '' },
+    { key: 'note', header: 'Note', help: 'The first note of an entry also becomes the note of the whole entry', example: 'Bank charges' },
+    { key: 'kind', header: 'Kind', help: 'Journal, Contra, Depreciation or Opening. Empty = Journal. For Opening the Temporary Opening side is added by itself', example: '' },
+  ],
   'opening-stock': [
     { key: 'name', header: 'Item', required: true, help: 'Name or code of an item already added here', example: 'Cotton grey cloth 60 inch' },
     { key: 'warehouse', header: 'Warehouse', required: true, help: 'One of your warehouses', example: '' },

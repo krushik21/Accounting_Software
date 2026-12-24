@@ -1,6 +1,8 @@
+import { randomUUID } from 'node:crypto';
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { plainToInstance } from 'class-transformer';
 import { validate, type ValidationError } from 'class-validator';
+import { AccountsService, type Account } from '../accounts/accounts.service.js';
 import { DryRun } from '../common/dry-run.js';
 import { AppError, ErrorCode } from '../common/error-codes.js';
 import type { RequestContext } from '../auth/auth.service.js';
@@ -8,13 +10,17 @@ import { CreateCustomerDto } from '../customers/dto/customers.dto.js';
 import { CustomersService } from '../customers/customers.service.js';
 import { CreateItemDto } from '../items/dto/items.dto.js';
 import { ItemsService } from '../items/items.service.js';
+import { CreateJournalDto } from '../journals/dto/journals.dto.js';
+import { totals } from '../journals/journal-rules.js';
+import { JournalsService } from '../journals/journals.service.js';
 import { OpeningPayableDto, OpeningReceivableDto, OpeningStockDto } from '../opening/dto/opening.dto.js';
 import { OpeningService } from '../opening/opening.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { CreateSupplierDto } from '../suppliers/dto/suppliers.dto.js';
 import { SuppliersService } from '../suppliers/suppliers.service.js';
+import { journalGroups, signature, type JournalGroup } from './journal-rows.js';
 import { COLUMNS, STATES, type Column, type ImportKind } from './columns.js';
-import { readRows, sampleFile, type SheetRow } from './sheet.js';
+import { isoDate, readRows, sampleFile, type SheetRow } from './sheet.js';
 
 export interface ImportRow {
   row: number;
@@ -38,17 +44,6 @@ type Lookup = Map<string, string>;
 
 const low = (s: string) => s.trim().toLowerCase();
 
-/** 10-02-2026, 10/02/2026 or 2026-02-10, as YYYY-MM-DD; null when it is not a real date. */
-export function isoDate(value: string): string | null {
-  const dmy = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/.exec(value.trim());
-  const iso = dmy
-    ? `${dmy[3]}-${dmy[2]!.padStart(2, '0')}-${dmy[1]!.padStart(2, '0')}`
-    : value.trim();
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return null;
-  const d = new Date(`${iso}T00:00:00Z`);
-  return !Number.isNaN(d.getTime()) && d.toISOString().startsWith(iso) ? iso : null;
-}
-
 const GST_WORDS: Record<string, string> = {
   registered: 'REGISTERED_REGULAR',
   regular: 'REGISTERED_REGULAR',
@@ -66,11 +61,21 @@ export class ImportsService {
     private readonly suppliers: SuppliersService,
     private readonly items: ItemsService,
     private readonly opening: OpeningService,
+    private readonly accounts: AccountsService,
+    private readonly journals: JournalsService,
   ) {}
 
   async sample(kind: ImportKind): Promise<Buffer> {
     const names = async (listType: string) =>
       [...(await this.list(listType)).values()].map((v) => v.split('\u0000')[1]!);
+    if (kind === 'journals') {
+      const { accounts } = await this.accounts.list('imports');
+      const usable = accounts.filter(
+        (a) =>
+          !a.isGroup && !a.disabled && !['Receivable', 'Payable', 'Temporary'].includes(a.accountType),
+      );
+      return sampleFile(COLUMNS[kind], [{ title: 'Account', values: usable.map((a) => a.label) }]);
+    }
     if (kind === 'opening-receivables' || kind === 'opening-payables') {
       const parties =
         kind === 'opening-receivables'
@@ -121,31 +126,107 @@ export class ImportsService {
   ): Promise<ImportResult> {
     const columns = COLUMNS[kind];
     const sheet = await readRows(file, columns);
+    if (kind === 'journals') return this.runJournals(sheet, save, actorId, ctx);
     const build = await this.builder(kind);
     const seen = new Set<string>();
     const rows: ImportRow[] = [];
     for (const line of sheet) {
       const errors = await this.tryRow(kind, line, columns, seen, build, save, actorId, ctx);
-      rows.push({
-        row: line.row,
-        name: line.values.name ?? '',
-        values: Object.fromEntries(columns.map((c) => [c.header, line.values[c.key] ?? ''])),
-        errors,
-      });
+      rows.push(toRow(line, columns, errors));
     }
-    const failed = rows.filter((r) => r.errors.length).length;
-    return {
-      saved: save,
-      total: rows.length,
-      ok: rows.length - failed,
-      failed,
-      headers: columns.map((c) => c.header),
-      rows,
-    };
+    return result(save, columns, rows);
+  }
+
+  /** Journal entries are several rows each: an entry is saved whole or not at all. */
+  private async runJournals(
+    sheet: SheetRow[],
+    save: boolean,
+    actorId: string,
+    ctx: RequestContext,
+  ): Promise<ImportResult> {
+    const columns = COLUMNS.journals;
+    const { accounts } = await this.accounts.list(ctx.correlationId ?? 'imports');
+    const groups = journalGroups(sheet, accounts);
+    const existing = await this.savedJournals(groups, accounts);
+    const errors = new Map<number, string[]>();
+    for (const group of groups) {
+      if (!group.rowErrors.size && !group.errors.length)
+        group.errors.push(...(await this.tryJournal(group, accounts, existing, save, actorId, ctx)));
+      const firstBad = [...group.rowErrors.keys()][0];
+      for (const line of group.rows) {
+        const own = [...(group.rowErrors.get(line.row) ?? []), ...group.errors];
+        errors.set(
+          line.row,
+          own.length || firstBad === undefined
+            ? own
+            : [`Left out because row ${firstBad} of this entry has an error`],
+        );
+      }
+    }
+    return result(
+      save,
+      columns,
+      sheet.map((line) => toRow(line, columns, errors.get(line.row) ?? [])),
+    );
+  }
+
+  private async tryJournal(
+    group: JournalGroup,
+    accounts: Account[],
+    existing: Map<string, string>,
+    save: boolean,
+    actorId: string,
+    ctx: RequestContext,
+  ): Promise<string[]> {
+    const dto = plainToInstance(CreateJournalDto, { clientRequestId: randomUUID(), ...group.entry });
+    const invalid = await validate(dto, { whitelist: true });
+    if (invalid.length) return messages(invalid);
+    const same = existing.get(signature(group.entry, accounts));
+    if (same) return [`The same entry is already saved as ${same}`];
+    if (group.entry.kind !== 'OPENING' && !totals(group.entry.lines).balanced) {
+      const { debit, credit } = totals(group.entry.lines);
+      return [`Debit (${debit.toFixed(2)}) and credit (${credit.toFixed(2)}) must be equal`];
+    }
+    try {
+      await this.journals.create(actorId, dto, ctx, { dryRun: !save, accounts });
+    } catch (e) {
+      if (!(e instanceof DryRun)) {
+        if (!(e instanceof AppError)) throw e;
+        return [e.message];
+      }
+    }
+    return [];
+  }
+
+  /** Entries already here, so that uploading a file twice does not copy them. */
+  private async savedJournals(groups: JournalGroup[], accounts: Account[]) {
+    const dates = [...new Set(groups.map((g) => g.entry.postingDate).filter(Boolean))];
+    const saved = await this.prisma.journalEntry.findMany({
+      where: { status: { in: ['DRAFT', 'SUBMITTED'] }, postingDate: { in: dates.map((d) => new Date(d)) } },
+      include: { lines: true },
+    });
+    return new Map(
+      saved.map((e) => [
+        signature(
+          {
+            postingDate: e.postingDate.toISOString().slice(0, 10),
+            kind: e.kind,
+            narration: e.narration,
+            lines: e.lines.map((l) => ({
+              account: l.accountName,
+              debit: Number(l.debit),
+              credit: Number(l.credit),
+            })),
+          },
+          accounts,
+        ),
+        e.code,
+      ]),
+    );
   }
 
   private async tryRow(
-    kind: ImportKind,
+    kind: Exclude<ImportKind, 'journals'>,
     line: SheetRow,
     columns: Column[],
     seen: Set<string>,
@@ -220,7 +301,7 @@ export class ImportsService {
   }
 
   /** Turns a row's words into what the save expects, noting any word it does not know. */
-  private async builder(kind: ImportKind) {
+  private async builder(kind: Exclude<ImportKind, 'journals'>) {
     const pick = (map: Lookup, value: string, what: string, errors: string[]) => {
       if (!value) return undefined;
       const found = map.get(low(value));
@@ -403,6 +484,25 @@ export class ImportsService {
   private hsnCodes() {
     return this.prisma.hsnCode.findMany({ where: { isActive: true }, orderBy: { code: 'asc' } });
   }
+}
+
+const toRow = (line: SheetRow, columns: Column[], errors: string[]): ImportRow => ({
+  row: line.row,
+  name: line.values.name ?? '',
+  values: Object.fromEntries(columns.map((c) => [c.header, line.values[c.key] ?? ''])),
+  errors,
+});
+
+function result(saved: boolean, columns: Column[], rows: ImportRow[]): ImportResult {
+  const failed = rows.filter((r) => r.errors.length).length;
+  return {
+    saved,
+    total: rows.length,
+    ok: rows.length - failed,
+    failed,
+    headers: columns.map((c) => c.header),
+    rows,
+  };
 }
 
 /** Drops empty cells, so optional fields count as not given. */

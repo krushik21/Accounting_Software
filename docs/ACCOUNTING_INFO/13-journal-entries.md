@@ -8,6 +8,10 @@
 
 **Accounts and groups.** Entries are posted to an *account* (Salary, HDFC loan); *groups* only hold accounts together. The **Accounts** page lists them and can add an account or group, turn an unused account into a group, and disable an account with no balance. Accounts the software posts to itself (tax, bank, cash, company defaults) cannot be changed there.
 
+**Old balances (opening entry).** When you move from other software, loans, fixed assets and capital are brought in by a journal entry of kind *Opening balances*. You give only the account, the amount and the side; the app adds the other side on *Temporary Opening*. When every old balance is in, *Temporary Opening* should be zero: if it is not, something is missing or typed wrong. Money customers owe you, bills you owe, cash, bank and stock are **not** entered here but on the **Opening Balances** page.
+
+**Excel / CSV import.** **Import** on the Journal Entries page takes rows with *Entry, Date, Account, Debit, Credit, Note* and, optionally, *Kind*. Rows with the same *Entry* value make one entry, taken whole or not at all. Imported entries are **drafts**: nothing reaches the books until you post each one. The same entry uploaded twice is refused.
+
 **Careful.** An expense with GST should be a purchase bill, not a journal entry, or its tax credit will not reach the GST returns.
 
 **Audit trail.** From secondary sources, unconfirmed: companies must keep a dated history of every change in their accounting software.

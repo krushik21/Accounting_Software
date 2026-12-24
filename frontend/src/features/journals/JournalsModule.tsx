@@ -7,6 +7,7 @@ import { PageHeader } from '@/components/common/PageHeader';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
+import { ImportButton } from '@/features/imports/ImportButton';
 import { accountRows, accountsApi } from '@/features/accounts/accounts-api';
 import { hasPermission } from '@/lib/permissions';
 import { useAuthContext } from '@/providers/AuthProvider';
@@ -48,9 +49,12 @@ export function JournalsModule() {
         description="Money moving between accounts without a bill or a payment: salary, bank charges, loans, depreciation."
         actions={
           canEdit ? (
-            <Button type="button" onClick={() => setOpen('new')}>
-              New entry
-            </Button>
+            <div className="flex gap-2">
+              <ImportButton kind="journals" />
+              <Button type="button" onClick={() => setOpen('new')}>
+                New entry
+              </Button>
+            </div>
           ) : undefined
         }
       />

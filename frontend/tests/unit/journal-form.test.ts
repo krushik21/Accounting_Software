@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { editableLines } from '@/features/journals/JournalForm';
 import { emptyLine, requestBody, requestId, syncing, totals } from '@/features/journals/journals-api';
 
 describe('journal form', () => {
@@ -42,5 +43,11 @@ describe('journal form', () => {
 
   it('makes a version 4 id', () => {
     expect(requestId()).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+  });
+
+  it('hides the Temporary Opening side of an opening draft and keeps two lines to type in', () => {
+    const loan = { account: 'Loan', debit: '', credit: '500', note: '' };
+    const other = { account: 'Temporary', debit: '500', credit: '', note: '' };
+    expect(editableLines([loan, other], new Set(['Temporary']))).toEqual([loan, emptyLine()]);
   });
 });
