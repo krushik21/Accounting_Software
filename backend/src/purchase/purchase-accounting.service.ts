@@ -47,7 +47,11 @@ import { directlyBilledQty, directStockLines, postInvoiceStock, requireInvoiceWa
 type Tx = Prisma.TransactionClient;
 
 const PI_INCLUDE = {
-  debitNotes: { where: { status: 'SUBMITTED' as const }, select: { totalAmount: true } },
+  debitNotes: {
+    // credit is only from a final note: submitted here and accepted by accounting
+    where: { status: 'SUBMITTED' as const, syncStatus: 'SUCCESS' as const },
+    select: { totalAmount: true },
+  },
   supplier: { select: { id: true, code: true, name: true } },
   paymentTerms: { select: { id: true, name: true } },
   tdsCategory: { select: { id: true, name: true } },
@@ -1500,7 +1504,7 @@ export class PurchaseAccountingService {
     signed = false,
   ) {
     const notes = await tx.debitNote.aggregate({
-      where: { purchaseInvoiceId: doc.id, status: 'SUBMITTED' },
+      where: { purchaseInvoiceId: doc.id, status: 'SUBMITTED', syncStatus: 'SUCCESS' },
       _sum: { totalAmount: true },
     });
     const credit = round2(

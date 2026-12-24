@@ -1059,6 +1059,8 @@ describe.skipIf(!DB)('Sales (e2e, real database)', () => {
     // 2 of 5 = 40% of the invoice, all of it more than the 0 still owed
     expect(cn.body.data.excessOverOwed).toBe(cn.body.data.totalAmount);
     await post(`/api/credit-notes/${cn.body.data.id}/submit`).expect(200);
+    // not yet accepted by accounting: no credit to use
+    expect(Number((await get(`/api/sales-invoices/${siId}`).expect(200)).body.data.creditAmount)).toBe(0);
     await worker.drain();
     const rep = (await get('/api/reports/party-outstanding').expect(200)).body.data;
     const mine = rep.customerCredits.find((c: { party: { id: string } }) => c.party.id === customerId);

@@ -42,7 +42,11 @@ import { firstStockShortage } from '../common/stock-check.js';
 type Tx = Prisma.TransactionClient;
 
 const SI_INCLUDE = {
-  creditNotes: { where: { status: 'SUBMITTED' as const }, select: { totalAmount: true } },
+  creditNotes: {
+    // credit is only from a final note: submitted here and accepted by accounting
+    where: { status: 'SUBMITTED' as const, syncStatus: 'SUCCESS' as const },
+    select: { totalAmount: true },
+  },
   customer: { select: { id: true, code: true, name: true } },
   paymentTerms: { select: { id: true, name: true } },
   items: {
@@ -1379,7 +1383,7 @@ export class SalesAccountingService {
     signed = false,
   ) {
     const notes = await tx.creditNote.aggregate({
-      where: { salesInvoiceId: doc.id, status: 'SUBMITTED' },
+      where: { salesInvoiceId: doc.id, status: 'SUBMITTED', syncStatus: 'SUCCESS' },
       _sum: { totalAmount: true },
     });
     const credit = round2(
