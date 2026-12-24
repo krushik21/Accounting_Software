@@ -175,7 +175,10 @@ export function DocViewDrawer({
               {doc.allocations.map((a) => (
                 <Row
                   key={a.id}
-                  label={(a.purchaseInvoice ?? a.salesInvoice)?.code ?? ''}
+                  label={
+                    ((a.purchaseInvoice ?? a.salesInvoice)?.code ?? '') +
+                    (num(a.allocatedAmount) < 0 ? ' (credit used)' : '')
+                  }
                   value={
                     formatINR(num(a.allocatedAmount)) +
                     (num(a.tdsAmount) > 0 ? ` + TDS ${formatINR(num(a.tdsAmount))}` : '')

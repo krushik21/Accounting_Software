@@ -1064,6 +1064,39 @@ describe.skipIf(!DB)('Sales (e2e, real database)', () => {
     const mine = rep.customerCredits.find((c: { party: { id: string } }) => c.party.id === customerId);
     expect(mine.creditAmount).toBe(cn.body.data.totalAmount);
     expect(rep.totalCustomerCredit).toBeGreaterThanOrEqual(cn.body.data.totalAmount);
+    // the credit can settle the next invoice without any money changing hands
+    const next = await post('/api/sales-invoices', { warehouseId,
+      customerId, postingDate: '2026-12-16', items: [{ itemId, uomId, qty: 5, rate: 400 }],
+    }).expect(201);
+    const nextId = next.body.data.id as string;
+    await post(`/api/sales-invoices/${nextId}/submit`).expect(200);
+    await worker.drain();
+    const credit = Number(cn.body.data.totalAmount);
+    const creditLeft = async () => Number((await get(`/api/sales-invoices/${siId}`).expect(200)).body.data.creditAmount);
+    expect(await creditLeft()).toBe(Number(cn.body.data.totalAmount));
+    const outstanding = async (id: string) =>
+      Number((await get(`/api/sales-invoices/${id}`).expect(200)).body.data.outstandingAmount);
+    const use = (amount: number) =>
+      post('/api/customer-payments', {
+        customerId, postingDate: '2026-12-16', modeOfPayment: 'Bank Transfer', amount: 0,
+        allocations: [
+          { salesInvoiceId: nextId, allocatedAmount: amount },
+          { salesInvoiceId: siId, allocatedAmount: -amount },
+        ],
+      });
+    await use(credit + 1).expect(400);
+    const used = await use(credit).expect(201);
+    await post(`/api/customer-payments/${used.body.data.id}/submit`).expect(200);
+    await worker.drain();
+    expect(await outstanding(siId)).toBe(0);
+    expect(await outstanding(nextId)).toBe(total - credit);
+    // the note cannot go while its credit is in use
+    await post(`/api/credit-notes/${cn.body.data.id}/cancel`, { reason: 'Test' }).expect(409);
+    await post(`/api/customer-payments/${used.body.data.id}/cancel`, { reason: 'Test' }).expect(200);
+    await worker.drain();
+    expect(await creditLeft()).toBe(credit);
+    expect(await outstanding(siId)).toBe(0);
+    expect(await outstanding(nextId)).toBe(total);
     // cancelling the note takes the credit away again
     await post(`/api/credit-notes/${cn.body.data.id}/cancel`, { reason: 'Raised by mistake' }).expect(200);
     const after = (await get('/api/reports/party-outstanding').expect(200)).body.data;

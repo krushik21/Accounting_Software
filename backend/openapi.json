@@ -40414,7 +40414,8 @@
           },
           "allocatedAmount": {
             "type": "number",
-            "example": 10000
+            "example": 10000,
+            "description": "A minus amount uses credit held on that document"
           }
         },
         "required": [
@@ -40828,7 +40829,8 @@
           },
           "allocatedAmount": {
             "type": "number",
-            "example": 10000
+            "example": 10000,
+            "description": "A minus amount uses credit held on that document"
           },
           "tdsAmount": {
             "type": "number",

@@ -1,3 +1,4 @@
+import { splitCredit, syncCredit } from '../erpnext/credit.js';
 import { appRefTag, findPosted, withAppRef } from '../erpnext/app-ref.js';
 import { ensureFiscalYear, openingBillFields, temporaryAccount } from '../erpnext/opening.js';
 import { Injectable } from '@nestjs/common';
@@ -221,6 +222,23 @@ export class PurchaseService {
     dto: SupplierPaymentDto, appRef?: string
   ): Promise<{ erpName: string }> {
     const co = await this.companyDoc(tenantId);
+    // ERPNext takes no credit line in a payment, so credit used is a journal entry of its own
+    if (dto.allocations.some((a) => a.allocatedAmount < 0)) {
+      const { credit, money } = splitCredit(dto.allocations);
+      const entry = await syncCredit(this.erp, {
+        company: co.name,
+        postingDate: dto.postingDate,
+        party: { type: 'Supplier', name: dto.supplierErpName },
+        account: co.default_payable_account || `Creditors - ${co.abbr}`,
+        allocations: credit,
+        code: dto.code,
+        status: dto.status,
+        erpName: dto.amount === 0 ? dto.erpName : null,
+        appRef,
+      });
+      if (dto.amount === 0) return entry;
+      dto = { ...dto, allocations: money };
+    }
     const known = dto.erpName || (await findPosted(this.erp, 'Payment Entry', co.name, appRef));
     if (known) {
       const cur = await this.erp.getDoc<ErpVoucher>('Payment Entry', known);

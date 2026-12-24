@@ -42,6 +42,7 @@ import { firstStockShortage } from '../common/stock-check.js';
 type Tx = Prisma.TransactionClient;
 
 const SI_INCLUDE = {
+  creditNotes: { where: { status: 'SUBMITTED' as const }, select: { totalAmount: true } },
   customer: { select: { id: true, code: true, name: true } },
   paymentTerms: { select: { id: true, name: true } },
   items: {
@@ -849,7 +850,8 @@ export class SalesAccountingService {
       if (!cust.isActive) throw conflict(`Customer "${cust.name}" is disabled`);
       requireInAccounting('Customer', cust);
 
-      if (dto.modeOfPayment !== 'Cash') {
+      // nothing changes hands when credit covers it all, so there is no bank or reference to ask for
+      if (dto.modeOfPayment !== 'Cash' && dto.amount > 0) {
         if (!dto.bankAccountId) throw invalid(`bankAccountId is required for ${dto.modeOfPayment}`);
         // Accounting refuses a bank, cheque or UPI entry without these, so ask for them now.
         if (!dto.referenceNo?.trim() || !dto.referenceDate)
@@ -877,6 +879,15 @@ export class SalesAccountingService {
           si.postingDate,
           `Receipt date ${dto.postingDate} is before the date of ${si.code} (${si.postingDate.toISOString().slice(0, 10)})`,
         );
+        // a minus line takes back credit the customer holds on that bill
+        if (a.allocatedAmount <= 0) {
+          if (!a.allocatedAmount) throw invalid(`Enter an amount against ${si.code}`);
+          if (a.tdsAmount) throw invalid(`No TDS can be taken on credit used from ${si.code}`);
+          const credit = await this.creditOn(tx, si);
+          if (round2(-a.allocatedAmount) > credit)
+            throw invalid(`${si.code} does not have that much credit (${credit} available)`);
+          continue;
+        }
         const tds = a.tdsAmount ?? 0;
         // Cash plus the TDS the customer kept both settle the invoice.
         if (round2(a.allocatedAmount + tds) > Number(si.outstandingAmount)) {
@@ -888,6 +899,9 @@ export class SalesAccountingService {
         if (tdsProblem) throw invalid(`${si.code}: ${tdsProblem}`);
       }
       const totalTds = round2(dto.allocations.reduce((s, a) => s + (a.tdsAmount ?? 0), 0));
+      // with no money there is no receipt to carry the TDS
+      if (totalTds > 0 && dto.amount === 0)
+        throw invalid('TDS goes with money received: enter it on a receipt that has an amount');
 
       await assertBooksOpen(tx, co.id, dto.postingDate, 'Customer receipt');
       assertNotFuture(dto.postingDate, 'Customer receipt');
@@ -899,7 +913,7 @@ export class SalesAccountingService {
           customerId: dto.customerId,
           postingDate: new Date(dto.postingDate),
           modeOfPayment: dto.modeOfPayment,
-          bankAccountId: dto.bankAccountId ?? null,
+          bankAccountId: dto.amount > 0 ? (dto.bankAccountId ?? null) : null,
           amount: dto.amount,
           tdsAmount: totalTds,
           referenceNo: dto.referenceNo ?? null,
@@ -939,12 +953,16 @@ export class SalesAccountingService {
         // Atomic decrement first, then check: two payments submitted at once cannot both pass.
         const si = await tx.salesInvoice.update({
           where: { id: a.salesInvoiceId },
+          // credit used lowers "paid" on the document holding it; nothing was due there
           data: {
             paidAmount: { increment: settled },
-            outstandingAmount: { decrement: settled },
+            ...(settled > 0 ? { outstandingAmount: { decrement: settled } } : {}),
           },
         });
-        if (Number(si.outstandingAmount) < 0) {
+        if (settled < 0 && (await this.creditOn(tx, si, true)) < 0) {
+          throw conflict(`${si.code} no longer has that much credit`);
+        }
+        if (settled > 0 && Number(si.outstandingAmount) < 0) {
           throw conflict(`Allocated amount exceeds remaining outstanding on ${si.code}`);
         }
       }
@@ -1247,6 +1265,18 @@ export class SalesAccountingService {
       if (note.status === 'CANCELLED') throw conflict('Credit note is already cancelled');
       if (note.status === 'SUBMITTED') {
         await assertBooksOpen(tx, note.companyId, note.postingDate, 'Credit note');
+        // accounting ties the entry that used the credit to this note, so that one goes first
+        const used = await tx.customerPaymentAllocation.findFirst({
+          where: {
+            salesInvoiceId: note.salesInvoiceId,
+            allocatedAmount: { lt: 0 },
+            customerPayment: { status: 'SUBMITTED' },
+          },
+          select: { customerPayment: { select: { code: true } } },
+        });
+        if (used) {
+          throw conflict(`Its credit was used in ${used.customerPayment.code}: cancel that receipt first`);
+        }
         const inv = await tx.salesInvoice.findUniqueOrThrow({ where: { id: note.salesInvoiceId } });
         const others = await tx.creditNote.aggregate({
           where: { salesInvoiceId: inv.id, status: 'SUBMITTED', id: { not: id } },
@@ -1311,7 +1341,10 @@ export class SalesAccountingService {
           const settled = round2(Number(a.allocatedAmount) + Number(a.tdsAmount));
           await tx.salesInvoice.update({
             where: { id: a.salesInvoiceId },
-            data: { paidAmount: { decrement: settled }, outstandingAmount: { increment: settled } },
+            data: {
+              paidAmount: { decrement: settled },
+              ...(settled > 0 ? { outstandingAmount: { increment: settled } } : {}),
+            },
           });
         }
       }
@@ -1334,6 +1367,25 @@ export class SalesAccountingService {
     });
     this.worker.nudge();
     return serRec(updated);
+  }
+
+  /**
+   * Credit the party holds on a bill: what was paid plus notes, beyond what was payable.
+   * `signed` keeps a shortfall as a minus figure, to catch credit used twice.
+   */
+  private async creditOn(
+    tx: Prisma.TransactionClient,
+    doc: { id: string; paidAmount: Prisma.Decimal; totalAmount: Prisma.Decimal },
+    signed = false,
+  ) {
+    const notes = await tx.creditNote.aggregate({
+      where: { salesInvoiceId: doc.id, status: 'SUBMITTED' },
+      _sum: { totalAmount: true },
+    });
+    const credit = round2(
+      Number(doc.paidAmount) + Number(notes._sum.totalAmount ?? 0) - Number(doc.totalAmount),
+    );
+    return signed ? credit : Math.max(0, credit);
   }
 
   private async readyCompany(): Promise<Company> {
@@ -1470,10 +1522,18 @@ function serSi<
     totalAmount: Prisma.Decimal;
     paidAmount: Prisma.Decimal;
     outstandingAmount: Prisma.Decimal;
+    status: string;
+    creditNotes?: { totalAmount: Prisma.Decimal }[];
   },
 >(d: T) {
+  const { creditNotes, ...rest } = d;
+  const credit = round2(
+    Number(d.paidAmount) +
+      (creditNotes ?? []).reduce((sum, n) => sum + Number(n.totalAmount), 0) -
+      Number(d.totalAmount),
+  );
   return {
-    ...d,
+    ...rest,
     subtotal: Number(d.subtotal),
     cgstAmount: Number(d.cgstAmount),
     sgstAmount: Number(d.sgstAmount),
@@ -1481,6 +1541,8 @@ function serSi<
     totalAmount: Number(d.totalAmount),
     paidAmount: Number(d.paidAmount),
     outstandingAmount: Number(d.outstandingAmount),
+    // only a submitted bill can hold credit
+    creditAmount: d.status === 'SUBMITTED' ? Math.max(0, credit) : 0,
   };
 }
 

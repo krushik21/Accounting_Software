@@ -9,6 +9,7 @@ import {
   IsString,
   Min,
   ValidateNested,
+  NotEquals,
 } from 'class-validator';
 import { OpeningBillDto } from '../../erpnext/opening.js';
 
@@ -189,7 +190,7 @@ export class PaymentAllocationDto {
 
   @ApiProperty()
   @IsNumber()
-  @Min(0.01)
+  @NotEquals(0)
   allocatedAmount!: number;
 }
 
@@ -222,7 +223,7 @@ export class SupplierPaymentDto {
 
   @ApiProperty()
   @IsNumber()
-  @Min(0.01)
+  @Min(0)
   amount!: number;
 
   @ApiPropertyOptional({ nullable: true })

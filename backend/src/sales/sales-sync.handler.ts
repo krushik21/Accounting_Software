@@ -237,6 +237,12 @@ export class CustomerPaymentSyncHandler implements SyncHandler, OnModuleInit {
     if (pay.bankAccount && !pay.bankAccount.erpLedger)
       throw waiting(`bank account "${pay.bankAccount.accountName}"`);
     for (const a of pay.allocations) {
+      if (Number(a.allocatedAmount) < 0 && pay.status === 'SUBMITTED') {
+        const unsent = await this.prisma.creditNote.findFirst({
+          where: { salesInvoiceId: a.salesInvoiceId, status: 'SUBMITTED', syncStatus: { not: 'SUCCESS' } },
+        });
+        if (unsent) throw waitingToFinish(`note ${unsent.code}`);
+      }
       if (!a.salesInvoice.erpName) throw waiting(`sales invoice "${a.salesInvoice.code}"`);
       if (a.salesInvoice.syncStatus !== 'SUCCESS')
         throw waitingToFinish(`invoice ${a.salesInvoice.code}`);
