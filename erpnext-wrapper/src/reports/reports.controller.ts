@@ -29,6 +29,23 @@ const EX_GSTR1 = {
   hsnSummary: [],
 };
 
+const EX_TDS = {
+  deducted: [
+    {
+      ref: 'ACC-PINV-2026-00001',
+      voucherType: 'Purchase Invoice',
+      postingDate: '2026-12-01',
+      partyName: 'Verma Consulting Pvt Ltd',
+      pan: 'AAACV2222P',
+      section: 'Professional Fees - Company',
+      supplierBillNo: 'B-1',
+      taxableValue: 80000,
+      tdsAmount: 8000,
+    },
+  ],
+  receivable: [{ ref: 'ACC-PAY-2026-00001', postingDate: '2026-12-01', tdsAmount: 1000 }],
+};
+
 @ApiTags('reports')
 @ApiSecurity('service')
 @ApiError(401, 'Missing or invalid service token', 'UNAUTHORIZED')
@@ -92,6 +109,15 @@ export class ReportsController {
   @Get('gstr-1')
   gstr1(@Headers('x-tenant-id') tenantId: string, @Query() q: AccountingReportQuery) {
     return this.reports.gstr1(tenantId, q);
+  }
+
+  @ApiOperation({ summary: 'TDS deducted from suppliers, and TDS customers deducted' })
+  @ApiSuccess(200, 'TDS lines', EX_TDS)
+  @ApiError(400, 'Invalid query', 'VALIDATION_FAILED')
+  @ApiError(404, 'Tenant not found', 'TENANT_NOT_FOUND')
+  @Get('tds')
+  tds(@Headers('x-tenant-id') tenantId: string, @Query() q: AccountingReportQuery) {
+    return this.reports.tds(tenantId, q);
   }
 
   @ApiOperation({ summary: 'Run one of the other ERPNext reports (day book, cash flow, registers, GST)' })

@@ -4,7 +4,14 @@ import { ErpNextClient } from '../erpnext/erpnext.client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { requireActiveTenant } from '../tenants/active-tenant.js';
 import type { AccountingReportQuery } from './dto/reports.dto.js';
-import { gstr1Advances, gstr1Documents, gstr1Hsn, toReportTable } from './format.js';
+import {
+  gstr1Advances,
+  gstr1Documents,
+  gstr1Hsn,
+  tdsDeductions,
+  tdsReceivable,
+  toReportTable,
+} from './format.js';
 
 /** ERPNext reports we pass through as they are: our name for it, and the filters each one needs. */
 export const ERP_REPORTS = {
@@ -264,6 +271,39 @@ export class ReportsService {
       hsnSummary: gstr1Hsn(hsn),
       advances: gstr1Advances(advances),
     };
+  }
+
+  /** TDS both ways: deducted from suppliers, and kept back by customers. */
+  async tds(tenantId: string, q: AccountingReportQuery) {
+    const company = await this.company(tenantId);
+    const doc = await this.erp.getDoc<{ abbr: string }>('Company', company);
+    const [report, receivable] = await Promise.all([
+      this.erp.runReport('Tax Withholding Details', {
+        company,
+        party_type: 'Supplier',
+        from_date: q.fromDate,
+        to_date: q.toDate,
+      }),
+      // ERPNext's TDS reports cover deductions we made; what customers deducted is in the ledger
+      this.erp.listDocs<{
+        voucher_no: string;
+        posting_date: string;
+        debit: number;
+        credit: number;
+      }>('GL Entry', {
+        filters: [
+          ['company', '=', company],
+          ['account', '=', `TDS Receivable - ${doc?.abbr}`],
+          ['is_cancelled', '=', 0],
+          ['is_opening', '=', 'No'],
+          ['posting_date', '>=', q.fromDate],
+          ['posting_date', '<=', q.toDate],
+        ],
+        fields: ['voucher_no', 'posting_date', 'debit', 'credit'],
+        limit: 100_000,
+      }),
+    ]);
+    return { deducted: tdsDeductions(report), receivable: tdsReceivable(receivable) };
   }
 
   async erpReport(tenantId: string, kind: ErpReportKind, q: AccountingReportQuery) {

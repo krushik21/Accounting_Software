@@ -37,6 +37,7 @@ Checked against the code on 2026-12-24. Item numbers stay the same because other
 
 - 6. Advances paid and received, set against bills, from the old books too, GST on service advances, TDS on supplier advances (2026-12-24, `ACCOUNTING_INFO/14-advances.md`).
 - TDS bills showed too little still to pay (TDS taken off twice); fixed 2026-12-24.
+- TDS report comes from the accounting books (2026-12-24); every report now does.
 - Use a party's credit against the next invoice or bill (2026-12-24). Not built: paying it back as a refund.
 - Lot numbers checked by the server: a lot-tracked line needs a lot, and going out needs a lot the warehouse holds (2026-12-24).
 - Staff roles: owner decided 2026-12-24 they are not needed for now; only ADMIN exists.

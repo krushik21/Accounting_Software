@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { gstr1Documents, gstr1Hsn, toReportTable } from './format.js';
+import { gstr1Documents, gstr1Hsn, toReportTable, tdsDeductions, tdsReceivable } from './format.js';
 
 describe('report format', () => {
   it('gives every column as an object and every row by field name', () => {
@@ -65,6 +65,54 @@ describe('report format', () => {
     };
     expect(gstr1Hsn({ columns: [], result: [l, l] })).toMatchObject([
       { hsnCode: '5208', totalQty: 3, taxableValue: 20, cgst: 2 },
+    ]);
+  });
+});
+
+describe('TDS from the books', () => {
+  const row = (over: Record<string, unknown>) => ({
+    withholding_name: 'PAY-1',
+    withholding_doctype: 'Payment Entry',
+    tax_withholding_category: 'Professional',
+    transaction_date: '2026-12-01',
+    party_name: 'Verma',
+    tax_id: 'AAACV2222P',
+    total_amount: 0,
+    tax_amount: 0,
+    ...over,
+  });
+
+  it('puts the split parts of an advance back together under the payment', () => {
+    const lines = tdsDeductions({
+      columns: [],
+      result: [
+        row({ total_amount: 60000, tax_amount: 6000, supplier_invoice_no: 'B-1' }),
+        row({ total_amount: 40000, tax_amount: 4000 }),
+        row({
+          withholding_name: 'PINV-1',
+          withholding_doctype: 'Purchase Invoice',
+          supplier_invoice_no: 'B-1',
+          total_amount: 50000,
+          tax_amount: 5000,
+        }),
+        ['Total', '', 15000],
+      ],
+    });
+    expect(lines.map((l) => [l.ref, l.supplierBillNo, l.taxableValue, l.tdsAmount])).toEqual([
+      ['PAY-1', null, 100000, 10000],
+      ['PINV-1', 'B-1', 50000, 5000],
+    ]);
+  });
+
+  it('counts what was added to TDS Receivable, not what cleared it', () => {
+    const gl = (voucher_no: string, debit: number, credit: number) => ({
+      voucher_no,
+      posting_date: '2026-12-01',
+      debit,
+      credit,
+    });
+    expect(tdsReceivable([gl('REC-1', 600, 0), gl('REC-1', 400, 0), gl('JV-1', 0, 900)])).toEqual([
+      { ref: 'REC-1', postingDate: '2026-12-01', tdsAmount: 1000 },
     ]);
   });
 });

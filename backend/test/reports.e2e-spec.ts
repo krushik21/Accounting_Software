@@ -47,15 +47,46 @@ describe.skipIf(!DB)('Reports & GST (e2e, real database)', () => {
   let uomId: string;
   let warehouseId: string;
 
+  // the books' TDS lines, built from the test's own rows the way ERPNext would hold them
+  const booksTds = async () => {
+    const bills = await db.purchaseInvoice.findMany({ where: { tdsAmount: { gt: 0 } } });
+    const cuts = await db.customerPaymentAllocation.findMany({
+      where: { tdsAmount: { gt: 0 }, customerPayment: { companyId: booksOf } },
+      include: { customerPayment: true },
+    });
+    return {
+      deducted: bills
+        .filter((b) => b.companyId === booksOf)
+        .map((b) => ({
+          ref: b.erpName ?? b.code,
+          postingDate: b.postingDate.toISOString().slice(0, 10),
+          partyName: 'Books name',
+          pan: null,
+          section: 'Contractors',
+          supplierBillNo: b.billNo,
+          taxableValue: Number(b.subtotal),
+          tdsAmount: Number(b.tdsAmount),
+        })),
+      receivable: cuts.map((c) => ({
+        ref: c.customerPayment.erpName ?? c.customerPayment.code,
+        postingDate: c.customerPayment.postingDate.toISOString().slice(0, 10),
+        tdsAmount: Number(c.tdsAmount),
+      })),
+    };
+  };
+  /** Whose books the stand-in is answering from: set from the call's tenant. */
+  let booksOf = '';
+
   const engine = {
     ready: async () => ({ status: 'ready', checks: {} }),
     request: async (
       _method: string,
       path: string,
-      _ctx: CallContext,
+      ctx: CallContext,
       body: Record<string, unknown>,
     ) => {
       checkContract(_method, path, body);
+      if (path.startsWith('/reports/accounting/tds?')) booksOf = ctx.tenantId!;
       if (path === '/connection')
         return { baseUrl: 'http://erp.test', siteName: 'e2e.localhost', keyHint: '…1234' };
       if (path === '/companies') return { companyRef: body.companyName, status: 'READY' };
@@ -105,6 +136,7 @@ describe.skipIf(!DB)('Reports & GST (e2e, real database)', () => {
           totalAmount: 2000 + Number(body.cgstAmount ?? 0) + Number(body.sgstAmount ?? 0),
         };
       }
+      if (path.startsWith('/reports/accounting/tds?')) return booksTds();
       if (path.startsWith('/reports/accounting/')) {
         return { columns: [{ label: 'Account', fieldname: 'account', fieldtype: 'Link' }], result: [{ account: 'Sales - SKT', credit: 20000 }], documentColumn: null };
       }
@@ -459,6 +491,7 @@ describe.skipIf(!DB)('Reports & GST (e2e, real database)', () => {
     expect(mine.byCustomers).toHaveLength(1);
 
     const theirs = other.body.data.id as string;
+    await db.company.update({ where: { id: theirs }, data: { accountingReadyAt: new Date() } });
     const hsn = (await as(theirs, '/api/reports/gst/hsn-summary')).body.data;
     expect(hsn).toEqual({ outward: [], inward: [] });
     expect((await as(theirs, '/api/reports/tds')).body.data.byCustomers).toEqual([]);

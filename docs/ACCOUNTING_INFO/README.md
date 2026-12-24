@@ -19,7 +19,7 @@ This folder explains the accounting and tax ideas behind the software, in plain 
 | [09-glossary.md](09-glossary.md) | Short meanings: GSTIN, PAN, TAN, HSN, SAC, GSTR-1, 3B, 2B, e-invoice, e-way bill... |
 | [10-how-the-app-applies-it.md](10-how-the-app-applies-it.md) | Which code decides what (file pointers) |
 | [11-opening-balances.md](11-opening-balances.md) | Opening balances for a client moving over from other software: what they are, what the app does today (nothing), options |
-| [12-reports.md](12-reports.md) | Which reports come from our database and which from the accounting books, and why they can differ |
+| [12-reports.md](12-reports.md) | Which reports come from the accounting books, what still comes from our database, and why they can differ |
 | [13-journal-entries.md](13-journal-entries.md) | Journal entries (JV): debit, credit, when to use one |
 | [14-advances.md](14-advances.md) | Advances paid and received, GST on service advances, TDS on supplier advances |
 | [CHANGELOG.md](CHANGELOG.md) | What changed in these notes and when |
