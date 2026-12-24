@@ -15,6 +15,7 @@ import { AppError, ErrorCode } from '../src/common/error-codes.js';
 import { createFirstAdmin } from '../src/cli/create-first-admin.js';
 import { PrismaClient } from '../src/generated/prisma/client.js';
 import { SyncWorkerService } from '../src/sync/sync-worker.service.js';
+import { checkContract } from './support/contract.js';
 
 const DB = process.env.TEST_DATABASE_URL;
 const ADMIN = { email: 'owner@example.com', fullName: 'Owner', password: 'owner-pass-1' };
@@ -64,6 +65,7 @@ describe.skipIf(!DB)('Items (e2e, real database)', () => {
       ctx: CallContext,
       body: Record<string, unknown>,
     ) => {
+      checkContract(method, path, body);
       if (path === '/connection')
         return { baseUrl: 'http://erp.test', siteName: 'e2e.localhost', keyHint: '…1234' };
       calls.push({ method, path, ctx, body });

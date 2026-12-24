@@ -3,6 +3,8 @@
 **Version:** 0.1 · **Status:** DRAFT (structure follows ADR-001, APPROVED)
 **Replaces:** the v1 plan for an `integrations/erpnext` module inside the Main Backend (setup guide §5), now SUPERSEDED.
 
+**What the backend expects from the wrapper, as built:** [WRAPPER_CONTRACT.md](WRAPPER_CONTRACT.md).
+
 ## 1. Where integration code lives
 Only in the `erpnext-wrapper/` application. The Main Backend contains just a thin `AccountingEngineClient` that calls the Wrapper's standard API (see API_DOCUMENTATION.md).
 

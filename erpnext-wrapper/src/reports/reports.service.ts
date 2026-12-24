@@ -4,6 +4,7 @@ import { ErpNextClient } from '../erpnext/erpnext.client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { requireActiveTenant } from '../tenants/active-tenant.js';
 import type { AccountingReportQuery } from './dto/reports.dto.js';
+import { gstr1Documents, gstr1Hsn, toReportTable } from './format.js';
 
 /** ERPNext reports we pass through as they are: our name for it, and the filters each one needs. */
 export const ERP_REPORTS = {
@@ -86,8 +87,18 @@ function dues(company: string, partyType: 'Customer' | 'Supplier') {
 }
 
 const MONTHS = [
-  'January', 'February', 'March', 'April', 'May', 'June',
-  'July', 'August', 'September', 'October', 'November', 'December',
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
 ];
 
 interface Gstr3bDoc {
@@ -120,7 +131,10 @@ export function readGstr3b(doc: Gstr3bDoc) {
     eligibleItc: tax(sum([r.itc_elg.itc_net])),
     // credit not allowed: section 17(5) and rules 42/43 (RUL), and place-of-supply limits
     blockedItc: tax(
-      sum([...(r.itc_elg.itc_rev ?? []).filter((x) => x.ty === 'RUL'), ...(r.itc_elg.itc_inelg ?? [])]),
+      sum([
+        ...(r.itc_elg.itc_rev ?? []).filter((x) => x.ty === 'RUL'),
+        ...(r.itc_elg.itc_inelg ?? []),
+      ]),
     ),
     inwardReverseCharge: sum([isup_rev]),
   };
@@ -136,55 +150,63 @@ export class ReportsService {
   async trialBalance(tenantId: string, q: AccountingReportQuery) {
     const company = await this.company(tenantId);
     const fy = await this.fiscalYear(q.fromDate);
-    return this.erp.runReport('Trial Balance', {
-      company,
-      fiscal_year: fy,
-      from_date: q.fromDate,
-      to_date: q.toDate,
-      with_period_closing_entry_for_opening: 1,
-      with_period_closing_entry_for_current_period: 1,
-      show_zero_values: 0,
-    });
+    return toReportTable(
+      await this.erp.runReport('Trial Balance', {
+        company,
+        fiscal_year: fy,
+        from_date: q.fromDate,
+        to_date: q.toDate,
+        with_period_closing_entry_for_opening: 1,
+        with_period_closing_entry_for_current_period: 1,
+        show_zero_values: 0,
+      }),
+    );
   }
 
   async profitAndLoss(tenantId: string, q: AccountingReportQuery) {
     const company = await this.company(tenantId);
     const fy = await this.fiscalYear(q.fromDate);
-    return this.erp.runReport('Profit and Loss Statement', {
-      company,
-      filter_based_on: 'Date Range',
-      period_start_date: q.fromDate,
-      period_end_date: q.toDate,
-      from_fiscal_year: fy,
-      to_fiscal_year: fy,
-      periodicity: 'Yearly',
-    });
+    return toReportTable(
+      await this.erp.runReport('Profit and Loss Statement', {
+        company,
+        filter_based_on: 'Date Range',
+        period_start_date: q.fromDate,
+        period_end_date: q.toDate,
+        from_fiscal_year: fy,
+        to_fiscal_year: fy,
+        periodicity: 'Yearly',
+      }),
+    );
   }
 
   async balanceSheet(tenantId: string, q: AccountingReportQuery) {
     const company = await this.company(tenantId);
     const fy = await this.fiscalYear(q.fromDate);
-    return this.erp.runReport('Balance Sheet', {
-      company,
-      filter_based_on: 'Date Range',
-      period_start_date: q.fromDate,
-      period_end_date: q.toDate,
-      from_fiscal_year: fy,
-      to_fiscal_year: fy,
-      periodicity: 'Yearly',
-    });
+    return toReportTable(
+      await this.erp.runReport('Balance Sheet', {
+        company,
+        filter_based_on: 'Date Range',
+        period_start_date: q.fromDate,
+        period_end_date: q.toDate,
+        from_fiscal_year: fy,
+        to_fiscal_year: fy,
+        periodicity: 'Yearly',
+      }),
+    );
   }
 
   async generalLedger(tenantId: string, q: AccountingReportQuery) {
     const company = await this.company(tenantId);
-    return this.erp.runReport('General Ledger', {
-      company,
-      from_date: q.fromDate,
-      to_date: q.toDate,
-      ...(q.partyType ? { party_type: q.partyType } : {}),
-      ...(q.party ? { party: [q.party] } : {}),
-      group_by: 'Group by Voucher (Consolidated)',
-    });
+    return toReportTable(
+      await this.erp.runReport('General Ledger', {
+        company,
+        from_date: q.fromDate,
+        to_date: q.toDate,
+        ...(q.partyType ? { party_type: q.partyType } : {}),
+        ...(q.party ? { party: [q.party] } : {}),
+        group_by: 'Group by Voucher (Consolidated)',
+      }),
+    );
   }
 
   /**
@@ -222,6 +244,15 @@ export class ReportsService {
     return readGstr3b(saved);
   }
 
+  /** The sales of a period as GSTR-1 lists them: one line per document, and the HSN table. */
+  async gstr1(tenantId: string, q: AccountingReportQuery) {
+    const company = await this.company(tenantId);
+    const run = async (kind: ErpReportKind) =>
+      this.erp.runReport(ERP_REPORTS[kind], await this.filtersFor(kind, company, q));
+    const [register, hsn] = await Promise.all([run('gst-sales-register'), run('gst-hsn-outward')]);
+    return { documents: gstr1Documents(register), hsnSummary: gstr1Hsn(hsn) };
+  }
+
   async erpReport(tenantId: string, kind: ErpReportKind, q: AccountingReportQuery) {
     const company = await this.company(tenantId);
     const report = await this.erp.runReport(
@@ -229,7 +260,7 @@ export class ReportsService {
       await this.filtersFor(kind, company, q),
     );
     const doctype = REGISTERS[kind];
-    if (!doctype) return report;
+    if (!doctype) return toReportTable(report);
     // bills brought over from the old books are not sales or purchases made now
     const opening = await this.erp.listDocs<{ name: string }>(doctype, {
       filters: [
@@ -239,7 +270,7 @@ export class ReportsService {
       ],
       limit: 100_000,
     });
-    return withoutDocuments(report, new Set(opening.map((d) => d.name)));
+    return toReportTable(withoutDocuments(report, new Set(opening.map((d) => d.name))));
   }
 
   private async filtersFor(
@@ -273,9 +304,18 @@ export class ReportsService {
         return { ...gstRange, summary_by: 'Summary by Item' };
       case 'gst-purchase-register':
         // section 4 = input tax credit; by posting date, so it lines up with our other reports
-        return { ...gstRange, summary_by: 'Summary by Item', sub_section: '4', filter_by: 'Posting Date' };
+        return {
+          ...gstRange,
+          summary_by: 'Summary by Item',
+          sub_section: '4',
+          filter_by: 'Posting Date',
+        };
       case 'gst-hsn-inward':
-        return { ...range, company_gstin: await this.companyGstin(company), filter_by: 'Posting Date' };
+        return {
+          ...range,
+          company_gstin: await this.companyGstin(company),
+          filter_by: 'Posting Date',
+        };
       default:
         return range;
     }
@@ -297,7 +337,10 @@ export class ReportsService {
     const d = new Date(fromDate);
     const yr = d.getUTCMonth() >= 3 ? d.getUTCFullYear() : d.getUTCFullYear() - 1;
     const rows = await this.erp.listDocs<{ name: string }>('Fiscal Year', {
-      filters: [['year_start_date', '<=', fromDate], ['year_end_date', '>=', fromDate]],
+      filters: [
+        ['year_start_date', '<=', fromDate],
+        ['year_end_date', '>=', fromDate],
+      ],
       limit: 1,
     });
     return rows[0]?.name ?? `${yr}-${yr + 1}`;

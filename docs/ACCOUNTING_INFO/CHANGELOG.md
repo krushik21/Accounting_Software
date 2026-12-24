@@ -1,6 +1,7 @@
 
 | Date | Change |
 |---|---|
+| 2026-12-24 | Report layout (GSTR-1 included) moved into the accounting service; figures unchanged. Note 10 |
 | 2026-12-24 | Journal import from Excel/CSV; opening entries fill the Temporary Opening side themselves. Note 13 |
 | 2026-12-24 | Journal Entries screens. Note 13, CA question 47 |
 | 2026-12-24 | Journal entries: draft, post, cancel, reverse with history (no screen yet). Note 13, CA question 47 |

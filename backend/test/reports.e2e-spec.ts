@@ -14,6 +14,7 @@ import { AppError, ErrorCode } from '../src/common/error-codes.js';
 import { createFirstAdmin } from '../src/cli/create-first-admin.js';
 import { PrismaClient } from '../src/generated/prisma/client.js';
 import { SyncWorkerService } from '../src/sync/sync-worker.service.js';
+import { checkContract } from './support/contract.js';
 
 const DB = process.env.TEST_DATABASE_URL;
 const ADMIN = { email: 'owner@example.com', fullName: 'Owner', password: 'owner-pass-1' };
@@ -54,6 +55,7 @@ describe.skipIf(!DB)('Reports & GST (e2e, real database)', () => {
       _ctx: CallContext,
       body: Record<string, unknown>,
     ) => {
+      checkContract(_method, path, body);
       if (path === '/connection')
         return { baseUrl: 'http://erp.test', siteName: 'e2e.localhost', keyHint: '…1234' };
       if (path === '/companies') return { companyRef: body.companyName, status: 'READY' };
@@ -104,7 +106,7 @@ describe.skipIf(!DB)('Reports & GST (e2e, real database)', () => {
         };
       }
       if (path.startsWith('/reports/accounting/')) {
-        return { columns: [{ label: 'Account', fieldname: 'account' }], result: [{ account: 'Sales - SKT', credit: 20000 }] };
+        return { columns: [{ label: 'Account', fieldname: 'account', fieldtype: 'Link' }], result: [{ account: 'Sales - SKT', credit: 20000 }], documentColumn: null };
       }
       throw new AppError(ErrorCode.NOT_FOUND, `Unhandled mock ${path}`, HttpStatus.NOT_FOUND);
     },
@@ -379,47 +381,29 @@ describe.skipIf(!DB)('Reports & GST (e2e, real database)', () => {
       include: { salesInvoice: true },
     });
     await db.creditNote.update({ where: { id: note.id }, data: { erpName: 'CN-26-00001' } });
-    const line = {
-      posting_date: '2026-12-10',
-      customer_name: 'Shah Garments',
-      billing_address_gstin: '24AAACS1234F1Z5',
-      cgst_amount: 25,
-      sgst_amount: 25,
-      igst_amount: 0,
-      taxable_value: 1000,
-      total_amount: 1050,
-    };
-    const hsnLine = {
-      hsn_code: '520812',
-      description: 'Plain weave',
-      uom: 'MTR',
-      quantity: 10,
-      total_taxable_value: 1000,
-      total_cgst_amount: 25,
-      total_sgst_amount: 25,
-      total_igst_amount: 0,
-    };
-    vi.spyOn(engine, 'request')
-      .mockResolvedValueOnce({
-        columns: [],
-        result: [
-          { ...line, invoice_no: 'SINV-26-00001' },
-          { ...line, invoice_no: 'SINV-26-00001' },
-          { ...line, invoice_no: 'SINV-26-00002', billing_address_gstin: '', invoice_category: 'B2C (Others)' },
-          {
-            ...line,
-            invoice_no: 'CN-26-00001',
-            is_return: 1,
-            taxable_value: -1000,
-            cgst_amount: -25,
-            sgst_amount: -25,
-            total_amount: -1050,
-          },
-          ['Total', 2000],
-        ],
-        // the stand-in's type is that of its other answers
-      } as never)
-      .mockResolvedValueOnce({ columns: [], result: [hsnLine, hsnLine, ['Total']] } as never);
+    const doc = (ref: string, over: object = {}) => ({
+      ref,
+      postingDate: '2026-12-01',
+      customerName: 'Meera Garments',
+      customerGstin: '24AAACR5055K1ZD',
+      isReturn: false,
+      isDebitNote: false,
+      taxableValue: 2000,
+      cgst: 50,
+      sgst: 50,
+      igst: 0,
+      total: 2100,
+      ...over,
+    });
+    vi.spyOn(engine, 'request').mockResolvedValueOnce({
+      documents: [
+        doc('SINV-26-00001'),
+        doc('SINV-26-00002', { customerGstin: null, section: 'B2C (Others)' }),
+        doc('CN-26-00001', { isReturn: true, taxableValue: 1000, total: 1050 }),
+      ],
+      hsnSummary: [{ hsnCode: '5208', uom: 'MTR', totalQty: 20, taxableValue: 2000 }],
+      // the stand-in's type is that of its other answers
+    } as never);
     const data = (await get('/api/reports/gst/gstr-1').expect(200)).body.data;
     expect(data.b2b).toEqual([expect.objectContaining({ taxableValue: 2000, invoiceValue: 2100 })]);
     expect(data.b2c).toEqual([expect.objectContaining({ section: 'B2C (Others)' })]);
@@ -517,7 +501,8 @@ describe.skipIf(!DB)('Reports & GST (e2e, real database)', () => {
         { fieldname: 'voucher_no', label: 'Voucher', fieldtype: 'Data' },
         { fieldname: 'amount', label: 'Amount', fieldtype: 'Currency' },
       ],
-      result: [{ voucher_no: 'PINV-26-00014', amount: 26250 }, ['Total', 26250]],
+      result: [{ voucher_no: 'PINV-26-00014', amount: 26250 }, { voucher_no: 'Total', amount: 26250 }],
+      documentColumn: 'voucher_no',
       // the stand-in's type is that of its other answers
     } as never);
     const data = (await get('/api/reports/erp/purchase-register').expect(200)).body.data;
@@ -527,7 +512,7 @@ describe.skipIf(!DB)('Reports & GST (e2e, real database)', () => {
       'amount',
     ]);
     expect(data.result[0]).toMatchObject({ app_code: bill.code });
-    // the Total line goes by position, so it got the same empty place
-    expect(data.result[1]).toEqual(['Total', null, 26250]);
+    expect(data.result[1]).toEqual({ voucher_no: 'Total', amount: 26250, app_code: '' });
+    expect(data.documentColumn).toBeUndefined();
   });
 });
