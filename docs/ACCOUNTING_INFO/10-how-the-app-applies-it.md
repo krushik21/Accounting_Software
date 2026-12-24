@@ -18,7 +18,7 @@
 | Longer audit with every decision and its legal basis | `docs/BRD/TAX_FLOW_AUDIT.md` |
 | Business decisions (what goes where) | `docs/ARCHITECTURE/ARCHITECTURE_DECISIONS.md` (ADR-017 etc.) |
 | Ageing and TDS reports | `backend/src/reports/reports.service.ts` → `ageing`, `tdsReport`; ages and the deposit date in `backend/src/common/cancel-rules.ts` (`ageBucket`, `tdsDepositDueDate`) |
-| GSTR-1, GSTR-3B and HSN reports | `backend/src/reports/reports.service.ts` → `gstr1` and `gstr3b` (both from the books, `erpnext-wrapper/src/reports`), `hsnSummary`; screen `frontend/src/features/reports` |
+| GSTR-1, GSTR-3B and HSN reports | `backend/src/reports/reports.service.ts` → `gstr1` and `gstr3b` (both from the books; the books' layout is turned into ours in `erpnext-wrapper/src/reports/format.ts`), `hsnSummary`; screen `frontend/src/features/reports` |
 
 ## Known gaps (not built)
 Checked against the code on 2026-12-23.

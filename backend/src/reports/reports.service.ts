@@ -21,46 +21,29 @@ function window(all: boolean | undefined, page = 1, pageSize = 20): { skip?: num
   return all ? {} : { skip: (page - 1) * pageSize, take: pageSize };
 }
 
-interface ErpTable {
-  columns: unknown[];
-  result: unknown[];
+/** A report as the accounting service gives it (docs/INTEGRATION/WRAPPER_CONTRACT.md). */
+interface BooksTable {
+  columns: { fieldname: string; label: string; fieldtype: string; hidden?: boolean }[];
+  result: Record<string, unknown>[];
+  /** The column that holds the books' id of a document, if the report lists documents. */
+  documentColumn: string | null;
 }
-/** Report columns that hold the books' name of a document. */
-const DOCUMENT_FIELDS = ['voucher_no', 'invoice', 'invoice_no'];
-
-interface RegisterLine {
-  invoice_no: string;
-  posting_date: string;
-  customer_name: string;
-  billing_address_gstin?: string;
-  invoice_category?: string;
-  is_return?: number;
-  is_debit_note?: number;
-  taxable_value: number;
-  cgst_amount: number;
-  sgst_amount: number;
-  igst_amount: number;
-  total_amount: number;
-}
-interface HsnReportLine {
-  hsn_code: string;
-  description: string;
-  uom: string;
-  quantity: number;
-  total_taxable_value: number;
-  total_cgst_amount: number;
-  total_sgst_amount: number;
-  total_igst_amount: number;
-}
-interface HsnTotal {
-  hsnCode: string;
-  description: string;
-  uom: string;
-  totalQty: number;
-  taxableValue: number;
-  cgst: number;
-  sgst: number;
-  igst: number;
+interface BooksGstr1 {
+  documents: {
+    ref: string;
+    postingDate: string;
+    customerName: string;
+    customerGstin: string | null;
+    section?: string;
+    isReturn: boolean;
+    isDebitNote: boolean;
+    taxableValue: number;
+    cgst: number;
+    sgst: number;
+    igst: number;
+    total: number;
+  }[];
+  hsnSummary: object[];
 }
 type Gst = { cgst: number; sgst: number; igst: number };
 interface BooksGstr3b {
@@ -547,34 +530,17 @@ export class ReportsService {
     }));
   }
 
-  /**
-   * GSTR-1 from the accounting books: their GST sales register says which part of the return each
-   * line belongs to, and their HSN report gives table 12. Both are only reports.
-   */
+  /** GSTR-1 from the accounting books, with this app's document numbers. */
   async gstr1(q: DateRangeQuery, ctx: RequestContext) {
     const co = await this.readyCompany();
     const { fromDate, toDate } = defaultFyRange(q.fromDate, q.toDate);
     const qs = new URLSearchParams({ fromDate, toDate }).toString();
-    const report = (kind: ErpReportKind) =>
-      this.engine.request<ErpTable>('GET', `/reports/accounting/${kind}?${qs}`, {
-        correlationId: ctx.correlationId ?? 'rpt-gstr-1',
-        tenantId: co.id,
-      });
-    const [register, hsn] = await Promise.all([
-      report('gst-sales-register'),
-      report('gst-hsn-outward'),
-    ]);
-    // the Total line is a list; document and HSN lines are objects
-    const lines = <T>(t: ErpTable) =>
-      t.result.filter((x): x is T => !!x && typeof x === 'object' && !Array.isArray(x));
+    const books = await this.engine.request<BooksGstr1>('GET', `/reports/accounting/gstr-1?${qs}`, {
+      correlationId: ctx.correlationId ?? 'rpt-gstr-1',
+      tenantId: co.id,
+    });
 
-    const documents = new Map<string, RegisterLine[]>();
-    for (const l of lines<RegisterLine>(register)) {
-      if (!l.invoice_no) continue;
-      documents.set(l.invoice_no, [...(documents.get(l.invoice_no) ?? []), l]);
-    }
-
-    const names = { erpName: { in: [...documents.keys()] } };
+    const names = { erpName: { in: books.documents.map((d) => d.ref) } };
     const [invoices, notes] = await Promise.all([
       this.prisma.salesInvoice.findMany({
         where: names,
@@ -591,59 +557,28 @@ export class ReportsService {
     const b2b: object[] = [];
     const b2c: object[] = [];
     const cdnr: object[] = [];
-    const inDateOrder = [...documents].sort(([an, a], [bn, b]) =>
-      `${a[0]!.posting_date} ${an}`.localeCompare(`${b[0]!.posting_date} ${bn}`),
-    );
-    for (const [name, rows] of inDateOrder) {
-      const first = rows[0]!;
-      const note = !!first.is_return || !!first.is_debit_note;
-      // the books count a credit note as a minus; the return lists it as an amount
-      const sign = first.is_return ? -1 : 1;
-      const sum = (k: 'taxable_value' | 'cgst_amount' | 'sgst_amount' | 'igst_amount' | 'total_amount') =>
-        round2(sign * rows.reduce((t, r) => t + Number(r[k] ?? 0), 0));
+    for (const d of books.documents) {
       const row = {
-        code: codes.get(name) ?? name,
-        postingDate: String(first.posting_date).slice(0, 10),
-        customerName: first.customer_name,
-        gstin: first.billing_address_gstin || null,
-        taxableValue: sum('taxable_value'),
-        cgst: sum('cgst_amount'),
-        sgst: sum('sgst_amount'),
-        igst: sum('igst_amount'),
+        code: codes.get(d.ref) ?? d.ref,
+        postingDate: d.postingDate,
+        customerName: d.customerName,
+        gstin: d.customerGstin,
+        taxableValue: d.taxableValue,
+        cgst: d.cgst,
+        sgst: d.sgst,
+        igst: d.igst,
       };
-      if (note) {
-        cdnr.push({ ...row, againstInvoice: against.get(name) ?? '', noteValue: sum('total_amount') });
+      if (d.isReturn || d.isDebitNote) {
+        cdnr.push({ ...row, againstInvoice: against.get(d.ref) ?? '', noteValue: d.total });
       } else if (row.gstin) {
-        b2b.push({ ...row, invoiceValue: sum('total_amount') });
+        b2b.push({ ...row, invoiceValue: d.total });
       } else {
         // B2C (Others), B2C (Large), exports and so on
-        b2c.push({ ...row, section: first.invoice_category, invoiceValue: sum('total_amount') });
+        b2c.push({ ...row, section: d.section, invoiceValue: d.total });
       }
     }
 
-    // the books give HSN lines apart for B2B, B2C and tax rate; this table has one per code and unit
-    const byHsn = new Map<string, HsnTotal>();
-    for (const l of lines<HsnReportLine>(hsn)) {
-      const key = `${l.hsn_code}:${l.uom}`;
-      const cur = byHsn.get(key) ?? {
-        hsnCode: l.hsn_code,
-        description: l.description,
-        uom: l.uom,
-        totalQty: 0,
-        taxableValue: 0,
-        cgst: 0,
-        sgst: 0,
-        igst: 0,
-      };
-      cur.totalQty = round3(cur.totalQty + Number(l.quantity));
-      cur.taxableValue = round2(cur.taxableValue + Number(l.total_taxable_value));
-      cur.cgst = round2(cur.cgst + Number(l.total_cgst_amount));
-      cur.sgst = round2(cur.sgst + Number(l.total_sgst_amount));
-      cur.igst = round2(cur.igst + Number(l.total_igst_amount));
-      byHsn.set(key, cur);
-    }
-
-    return { b2b, b2c, cdnr, hsnSummary: [...byHsn.values()] };
+    return { b2b, b2c, cdnr, hsnSummary: books.hsnSummary };
   }
 
   /**
@@ -774,7 +709,7 @@ export class ReportsService {
     }
     if (q.partyType) qs.set('partyType', q.partyType);
     if (party) qs.set('party', party);
-    const report = await this.engine.request<ErpTable>(
+    const report = await this.engine.request<BooksTable>(
       'GET',
       `/reports/accounting/${kind}?${qs.toString()}`,
       { correlationId: ctx.correlationId ?? `rpt-${kind}`, tenantId: co.id },
@@ -786,17 +721,12 @@ export class ReportsService {
    * The books name documents their own way (PINV-26-00014). Puts this app's number (PINV-0001)
    * beside it, so a row can be found on the Sales and Purchases screens.
    */
-  private async withOurNumbers(report: ErpTable): Promise<ErpTable> {
-    const columns = report?.columns ?? [];
-    const at = columns.findIndex((c) =>
-      DOCUMENT_FIELDS.includes((c as { fieldname?: string } | null)?.fieldname ?? ''),
-    );
-    if (at < 0) return report;
-    const field = (columns[at] as { fieldname: string }).fieldname;
-    const nameOf = (row: unknown) =>
-      Array.isArray(row) ? undefined : (row as Record<string, unknown>)?.[field];
-    const names = [...new Set(report.result.map(nameOf).filter((n) => typeof n === 'string'))];
-    if (!names.length) return report;
+  private async withOurNumbers({ columns, result, documentColumn }: BooksTable) {
+    const at = columns.findIndex((c) => c.fieldname === documentColumn);
+    if (at < 0) return { columns, result };
+    const nameOf = (row: Record<string, unknown>) => row[documentColumn!];
+    const names = [...new Set(result.map(nameOf).filter((n) => typeof n === 'string'))];
+    if (!names.length) return { columns, result };
 
     const args = {
       where: { erpName: { in: names as string[] } },
@@ -811,7 +741,7 @@ export class ReportsService {
       this.prisma.supplierPayment.findMany(args),
     ]);
     const codes = new Map(found.flat().map((d) => [d.erpName, d.code]));
-    if (!codes.size) return report;
+    if (!codes.size) return { columns, result };
 
     return {
       columns: columns.toSpliced(at + 1, 0, {
@@ -819,12 +749,7 @@ export class ReportsService {
         label: 'Our number',
         fieldtype: 'Data',
       }),
-      // list rows (the Total line) go by position, so they need the same extra place
-      result: report.result.map((row) =>
-        Array.isArray(row)
-          ? row.toSpliced(at + 1, 0, null)
-          : { ...(row as object), app_code: codes.get(nameOf(row) as string) ?? '' },
-      ),
+      result: result.map((row) => ({ ...row, app_code: codes.get(nameOf(row) as string) ?? '' })),
     };
   }
 

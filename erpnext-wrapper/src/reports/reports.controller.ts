@@ -4,7 +4,30 @@ import { ApiError, ApiSuccess } from '../common/api-responses.js';
 import { AccountingReportQuery, MonthQuery } from './dto/reports.dto.js';
 import { ERP_REPORTS, isErpReportKind, ReportsService } from './reports.service.js';
 
-const EX_REPORT = { columns: [{ label: 'Account', fieldname: 'account' }], result: [] };
+const EX_REPORT = {
+  columns: [{ fieldname: 'account', label: 'Account', fieldtype: 'Link' }],
+  result: [{ account: 'Cash - SKT', indent: 1 }],
+  documentColumn: null,
+};
+const EX_GSTR1 = {
+  documents: [
+    {
+      ref: 'ACC-SINV-2026-00001',
+      postingDate: '2026-12-01',
+      customerName: 'Meera Garments',
+      customerGstin: '24AAACR5055K1ZD',
+      section: 'B2B Regular',
+      isReturn: false,
+      isDebitNote: false,
+      taxableValue: 1000,
+      cgst: 25,
+      sgst: 25,
+      igst: 0,
+      total: 1050,
+    },
+  ],
+  hsnSummary: [],
+};
 
 @ApiTags('reports')
 @ApiSecurity('service')
@@ -60,6 +83,15 @@ export class ReportsController {
   @Get('gstr-3b')
   gstr3b(@Headers('x-tenant-id') tenantId: string, @Query() q: MonthQuery) {
     return this.reports.gstr3b(tenantId, q.month);
+  }
+
+  @ApiOperation({ summary: 'Sales of a period, laid out for GSTR-1' })
+  @ApiSuccess(200, 'GSTR-1 lines', EX_GSTR1)
+  @ApiError(400, 'Invalid query', 'VALIDATION_FAILED')
+  @ApiError(404, 'Tenant not found', 'TENANT_NOT_FOUND')
+  @Get('gstr-1')
+  gstr1(@Headers('x-tenant-id') tenantId: string, @Query() q: AccountingReportQuery) {
+    return this.reports.gstr1(tenantId, q);
   }
 
   @ApiOperation({ summary: 'Run one of the other ERPNext reports (day book, cash flow, registers, GST)' })
