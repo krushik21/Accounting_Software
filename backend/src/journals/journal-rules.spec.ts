@@ -51,6 +51,11 @@ describe('journal rules', () => {
     expect(issues(kind, name, 'Cash').join(' ')).toContain(words);
   });
 
+  it('takes a GST balance in an opening entry, both ways round', () => {
+    expect(issues('OPENING', 'Input Tax CGST', 'Temporary Opening')).toEqual([]);
+    expect(issues('OPENING', 'Temporary Opening', 'Input Tax CGST')).toEqual([]);
+  });
+
   it('refuses both sides or neither on a line', () => {
     const { problems } = checkLines('JOURNAL', [{ account: 'Cash', debit: 1, credit: 1 }, { account: 'Cash' }], accounts);
     expect(problems).toHaveLength(2);

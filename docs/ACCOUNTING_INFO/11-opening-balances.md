@@ -22,7 +22,7 @@ The old **balances** come over; the old **history** does not. After the switch d
 | Unpaid bills, cash, bank | Opening Balances page |
 | Stock | Opening Balances page |
 | Capital, loans, assets and most other ledgers | Journal Entries, kind *Opening* (typed or imported) |
-| GST credit or GST payable | **Not possible yet**: GST accounts are refused in journal entries |
+| GST credit or GST payable | Journal Entries, kind *Opening* (note 13). In the books only: GSTR-3B does not use it |
 | Income and expense so far (switching mid-year) | **Not possible**: an opening entry cannot hold them |
 | Advances paid or received | **Not possible yet** |
 

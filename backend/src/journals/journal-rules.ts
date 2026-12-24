@@ -35,7 +35,8 @@ export function checkLines(kind: Kind, lines: JournalLineDto[], accounts: Accoun
     if (a.disabled) wrong(`"${a.label}" is disabled`);
     if (a.accountType === 'Receivable' || a.accountType === 'Payable')
       wrong(`"${a.label}" needs a customer or supplier: use a bill or a payment`);
-    if (a.accountType === 'Tax' && GST.test(a.label))
+    // the GST balance brought from the old books is the one GST figure entered by hand
+    if (kind !== 'OPENING' && a.accountType === 'Tax' && GST.test(a.label))
       wrong(`"${a.label}" is a GST account: enter it through a bill`);
     if (kind === 'CONTRA' && a.accountType !== 'Cash' && a.accountType !== 'Bank')
       wrong('a contra entry moves money between cash and bank only');
