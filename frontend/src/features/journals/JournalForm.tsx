@@ -153,15 +153,20 @@ export function JournalForm({
           onChange={(e) => set('narration', e.target.value)}
         />
       </Field>
-      <p className="text-xs text-slate-500">
-        An expense with GST, such as rent from a registered landlord, belongs in a purchase bill,
-        not here: otherwise its tax credit will not reach your GST returns.
-      </p>
       {opening ? (
         <p className="text-xs text-slate-500">
-          Enter only your old balances. The Temporary Opening side is added by itself.
+          Enter only your old balances. The Temporary Opening side is added by itself. A GST credit
+          brought forward is a debit on the Input Tax account; GST still to be paid is a credit on the
+          Output Tax account. The GSTR-3B report here does not count them. Switching in the middle of a
+          year? Put the income and expense so far in a second opening entry, dated the day you
+          switch.
         </p>
-      ) : null}
+      ) : (
+        <p className="text-xs text-slate-500">
+          An expense with GST, such as rent from a registered landlord, belongs in a purchase bill,
+          not here: otherwise its tax credit will not reach your GST returns.
+        </p>
+      )}
 
       <div className="space-y-2">
         {lines.map((line, i) => (

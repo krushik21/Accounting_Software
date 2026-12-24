@@ -11,6 +11,7 @@ import { ImportButton } from '@/features/imports/ImportButton';
 import { accountRows, accountsApi } from '@/features/accounts/accounts-api';
 import { hasPermission } from '@/lib/permissions';
 import { useAuthContext } from '@/providers/AuthProvider';
+import { ClosingStockDialog } from './ClosingStockDialog';
 import { JournalForm } from './JournalForm';
 import { JournalView } from './JournalView';
 import { journalsApi, syncing } from './journals-api';
@@ -26,8 +27,15 @@ export function JournalsModule() {
   const [open, setOpen] = useState<Open>(null);
   const [filter, setFilter] = useState(NO_FILTER);
   const [page, setPage] = useState(1);
+  const [counting, setCounting] = useState(false);
   // Pages stay alive after leaving them: come back to the list, not to a half-finished panel.
-  useEffect(() => () => setOpen(null), []);
+  useEffect(
+    () => () => {
+      setOpen(null);
+      setCounting(false);
+    },
+    [],
+  );
 
   const params = Object.fromEntries(Object.entries(filter).filter(([, v]) => v));
   const { data, error, isPending } = useQuery({
@@ -51,6 +59,9 @@ export function JournalsModule() {
           canEdit ? (
             <div className="flex gap-2">
               <ImportButton kind="journals" />
+              <Button type="button" variant="outline" onClick={() => setCounting(true)}>
+                Closing stock
+              </Button>
               <Button type="button" onClick={() => setOpen('new')}>
                 New entry
               </Button>
@@ -58,6 +69,16 @@ export function JournalsModule() {
           ) : undefined
         }
       />
+
+      {counting ? (
+        <ClosingStockDialog
+          onClose={() => setCounting(false)}
+          onSaved={(id) => {
+            setCounting(false);
+            setOpen({ id });
+          }}
+        />
+      ) : null}
 
       {open === 'new' ? (
         <JournalForm onDone={(id) => setOpen({ id })} onClose={() => setOpen(null)} />

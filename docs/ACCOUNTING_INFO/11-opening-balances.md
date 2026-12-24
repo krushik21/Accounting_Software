@@ -22,11 +22,11 @@ The old **balances** come over; the old **history** does not. After the switch d
 | Unpaid bills, cash, bank | Opening Balances page |
 | Stock | Opening Balances page |
 | Capital, loans, assets and most other ledgers | Journal Entries, kind *Opening* (typed or imported) |
-| GST credit or GST payable | **Not possible yet**: GST accounts are refused in journal entries |
-| Income and expense so far (switching mid-year) | **Not possible**: an opening entry cannot hold them |
+| GST credit or GST payable | Journal Entries, kind *Opening* (note 13). In the books only: GSTR-3B does not use it |
+| Income and expense so far (switching mid-year) | Journal Entries, a second *Opening* entry holding only these (note 13) |
 | Advances paid or received | **Not possible yet** |
 
-When everything has been entered and matches the old trial balance, *Temporary Opening* shows zero. A full migration has not been tried yet. Switching on **1 April** avoids the profit-so-far gap. **Confirm with your CA.**
+When everything has been entered and matches the old trial balance, *Temporary Opening* shows zero. A full migration has not been tried yet. Switching on **1 April** means there is no profit so far to enter. **Confirm with your CA.**
 
 ## What can be imported now
 Customers, suppliers and items, from an Excel or CSV file (the **Import** button on each screen). The file is checked first and nothing is saved until you confirm; rows with mistakes are left out and can be downloaded, fixed and uploaded again. Each saved row is checked and sent to the accounting books exactly like one typed on screen.
@@ -55,7 +55,7 @@ If the "GST type" cell is empty, a party with a GSTIN is taken as **Registered**
 - The books get **one money entry** per line: *Stock In Hand* against *Temporary Opening*, with no quantities. No GST.
 - A wrong line can be cancelled, unless the goods are already sold.
 
-**Important.** The books do not see quantities, so *Stock In Hand* does not go down when the goods are sold, and profit looks too high until a **closing stock entry** corrects it (count what is left and move the rest to expense). The app does not make that entry yet. **Confirm with your CA** how and how often.
+**Important.** The books do not see quantities, so *Stock In Hand* does not go down when the goods are sold, and profit looks too high until a **closing stock entry** corrects it: count what is left, then use **Closing stock** on the Journal Entries page (note 13). **Confirm with your CA** how and how often.
 
 Loans, assets, capital and other balances go in as an *Opening* journal entry (note 13).
 

@@ -1,6 +1,8 @@
 
 | Date | Change |
 |---|---|
+| 2026-12-24 | Income and expense so far can be brought over when switching mid-year; Closing stock entry. Notes 11 and 13, CA questions 50 and 51 |
+| 2026-12-24 | Opening entries take GST balances brought from old software. Notes 11 and 13, CA question 31 |
 | 2026-12-24 | What can and cannot be brought over from old software, corrected. Note 11 |
 | 2026-12-24 | Owner decided: a company with records can never be deleted (already how the app works). Note 08, CA question 32 |
 | 2026-12-24 | Report layout (GSTR-1 included) moved into the accounting service; figures unchanged. Note 10 |
