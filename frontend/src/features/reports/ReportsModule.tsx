@@ -10,11 +10,14 @@ import { FormField } from '@/components/forms/FormField';
 import { Input } from '@/components/ui/input';
 import { useParties } from '@/features/parties/hooks/useParties';
 import { Select } from '@/components/ui/select';
+import { useCurrentCompany } from '@/features/companies/hooks/useCompany';
+import { formatDate } from '@/lib/date';
 import { cn } from '@/lib/utils';
 import { ApiClientError } from '@/services/api/api-error';
 import { reportsApi } from './api';
 import { UnsyncedWarning } from './UnsyncedWarning';
 import { GROUPS, REPORTS, type ReportDef } from './config';
+import { ReportHeading } from './heading';
 import { financialYear, monthRange, PRESETS, presetRange, thisMonth, type Range } from './dates';
 import type {
   ErpReport,
@@ -112,12 +115,23 @@ export function ReportsModule() {
     placeholderData: (prev, prevQuery) => (prevQuery?.queryKey[1] === def.id ? prev : undefined),
   });
   const apiErr = error instanceof ApiClientError ? error : null;
+  const company = useCurrentCompany().data;
+  const party1 = party.type && party.id ? ` (one ${party.type.toLowerCase()})` : '';
+  const heading = {
+    company: company?.legalName ?? '',
+    gstin: company?.gstin ?? '',
+    report: def.id === 'general-ledger' ? `${def.title}${party1}` : def.title,
+    // the dues reports are as of today, whatever the dates above say
+    period: period
+      ? `${formatDate(period.from)} to ${formatDate(period.to)}`
+      : `As on ${formatDate(new Date().toISOString())}`,
+  };
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="Reports"
-        description="Registers, dues, GST returns and the books, worked out from your documents. Each table can be downloaded as a CSV for Excel."
+        description="Registers, dues, GST returns and the books, worked out from your documents. Each table can be downloaded as a CSV for Excel or a PDF to print."
       />
 
       <UnsyncedWarning />
@@ -257,7 +271,9 @@ export function ReportsModule() {
           onRetry={() => void refetch()}
         />
       ) : (
-        <View def={def} data={data} />
+        <ReportHeading.Provider value={heading}>
+          <View def={def} data={data} />
+        </ReportHeading.Provider>
       )}
     </div>
   );

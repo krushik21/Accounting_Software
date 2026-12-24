@@ -1,4 +1,5 @@
 import { formatINR } from '@/lib/currency';
+import { PDF_COLUMNS } from '../pdf';
 import { ReportTable, type Col } from './ReportTable';
 import type { ErpReport } from '../types';
 
@@ -95,8 +96,10 @@ export function ErpReportView({ data, file }: { data: ErpReport; file: string })
   const summary = every.filter(isSummary);
   const rows = summary.length ? every.filter((r) => !isSummary(r)) : every;
   const moneyCols = columns.filter((c) => c.numeric === 'money');
+  const printed = PDF_COLUMNS[file];
   const cols: Col<Row>[] = columns.map((c, i) => ({
     h: c.label,
+    csvOnly: !!printed && !printed.includes(c.field),
     money: c.numeric === 'money',
     num: c.numeric === 'num',
     v: (r) => {
@@ -118,6 +121,7 @@ export function ErpReportView({ data, file }: { data: ErpReport; file: string })
         file={file}
         emptyText="No entries in this period."
         loadAll={summary.length ? async () => every : undefined}
+        summaryLabel={(r) => (isSummary(r) ? labelOf(r) : undefined)}
       />
 
       {summary.length ? (
