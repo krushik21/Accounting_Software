@@ -1,3 +1,4 @@
+import { requireLots } from '../common/lot-check.js';
 import { requireInAccounting, requireItemInAccounting } from '../common/party/party-ready.js';
 import { customerTdsProblem, decideSalesGst, salesPartyTaxWarnings } from '../common/tax/tax-rules.js';
 import { assertNotBefore, assertNotFuture } from '../common/date-order.js';
@@ -249,6 +250,7 @@ export class SalesAccountingService {
       }
       if (direct.length) {
         await requireInvoiceWarehouse(tx, dto.warehouseId);
+        await requireLots(tx, { companyId: co.id, warehouseId: dto.warehouseId as string, direction: 'out', lines: direct });
         if (!settings?.negativeStockAllowed) {
           const short = await firstStockShortage(tx, co.id, dto.warehouseId as string, direct);
           if (short) throw conflict(short);

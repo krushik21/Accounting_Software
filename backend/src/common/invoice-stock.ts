@@ -3,6 +3,7 @@ import { AppError, ErrorCode } from './error-codes.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { lockStock } from './stock-lock.js';
 import { shortageMessage } from './stock-check.js';
+import { requireLots } from './lot-check.js';
 
 type Tx = Prisma.TransactionClient;
 
@@ -66,6 +67,12 @@ export async function postInvoiceStock(
     negativeStockAllowed: boolean;
   },
 ): Promise<void> {
+  await requireLots(tx, {
+    companyId: o.companyId,
+    warehouseId: o.warehouseId,
+    direction: o.direction > 0 ? 'in' : 'out',
+    lines: o.lines,
+  });
   for (const l of o.lines) {
     const qty = Number(l.qty.toString());
     const lot = l.lotNumber ?? '';

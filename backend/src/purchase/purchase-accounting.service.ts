@@ -1,3 +1,4 @@
+import { requireLots } from '../common/lot-check.js';
 import { requireInAccounting, requireItemInAccounting } from '../common/party/party-ready.js';
 import {
   decidePurchaseGst,
@@ -244,7 +245,10 @@ export class PurchaseAccountingService {
       }
       // Goods with no receipt behind them: this bill puts them into stock, so it needs a warehouse.
       const direct = await directStockLines(tx, lines, (x) => Boolean(x.prItemId));
-      if (direct.length) await requireInvoiceWarehouse(tx, dto.warehouseId);
+      if (direct.length) {
+        await requireInvoiceWarehouse(tx, dto.warehouseId);
+        await requireLots(tx, { companyId: co.id, warehouseId: dto.warehouseId as string, direction: 'in', lines: direct });
+      }
       for (const d of direct) {
         if (!d.poItemId) continue;
         // Already received (or in a draft receipt) on this order line: the bill must come from that receipt.

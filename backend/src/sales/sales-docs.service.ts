@@ -1,3 +1,4 @@
+import { requireLots } from '../common/lot-check.js';
 import { requireInAccounting, requireItemInAccounting } from '../common/party/party-ready.js';
 import { reverseStock } from '../common/stock-reversal.js';
 import { assertNotBefore, assertNotFuture } from '../common/date-order.js';
@@ -294,6 +295,7 @@ export class SalesDocsService {
       await this.checkAgainstOrder(tx, dto, Number(settings?.deliveryQtyTolerancePercent ?? 0));
       const lines = await this.buildLines(tx, dto.items);
       const totalAmount = lines.reduce((s, l) => s + l.amount, 0);
+      await requireLots(tx, { companyId: co.id, warehouseId: dto.warehouseId, direction: 'out', lines: dto.items });
       if (!settings?.negativeStockAllowed) {
         // Catch it now, not at Submit: a delivery is the real dispatch of goods.
         const short = await firstStockShortage(
@@ -352,6 +354,7 @@ export class SalesDocsService {
       );
       const settings = await tx.companySettings.findUnique({ where: { companyId: dln.companyId } });
       const tolerance = Number(settings?.deliveryQtyTolerancePercent ?? 0);
+      await requireLots(tx, { companyId: dln.companyId, warehouseId: dln.warehouseId, direction: 'out', lines: dln.items });
 
       for (const line of dln.items) {
         await lockStock(tx, dln.companyId, line.itemId, dln.warehouseId);
