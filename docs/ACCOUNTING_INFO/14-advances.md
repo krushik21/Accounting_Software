@@ -29,6 +29,12 @@ In the books this uses ERPNext's Payment Reconciliation, and Unreconcile Payment
 - Such a receipt must be only an advance (no bills on the same receipt).
 - Not handled: export advances, a receipt voucher document to give the customer, and refunding an advance.
 
+## TDS your customer kept, when an advance pays the bill
+A customer who deducts TDS may have paid you in advance. Example: invoice ₹1,00,000, advance ₹99,000, and ₹1,000 kept as TDS. No money is left to receive, but the ₹1,000 must still come off the invoice.
+- Make a customer receipt, use the advance on the invoice and type the TDS in **TDS they deducted**. The total received is ₹0.
+- The books move the TDS from what the customer owes to **TDS Receivable** (a journal entry), so the invoice is fully paid and the TDS shows in the TDS report.
+- The TDS is dated on this receipt, not on the day the advance came. If the customer deducted it when paying the advance, the quarter in your Form 26AS can differ (CA question 60). Confirm with your CA.
+
 ## TDS on a supplier advance
 TDS is due when you pay **or** book the bill, whichever comes first. So an advance for work, rent or fees can need TDS.
 

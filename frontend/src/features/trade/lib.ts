@@ -96,6 +96,7 @@ export function cancelBlockReason(kind: { key: string }, d: TradeDoc): string | 
   const lines = d.items ?? [];
   const any = (f: (l: DocLine) => boolean) => lines.some(f);
   if (kind.key === 'order') {
+    if (d.status === 'CLOSED') return 'The order is closed: open it again first';
     if (
       d.status === 'RECEIVED' ||
       d.status === 'PARTIALLY_RECEIVED' ||

@@ -211,11 +211,46 @@ export class SalesDocsService {
     return { id, code: row.code, status: 'DELETED' as const };
   }
 
+  /** Ends an order that is partly delivered or billed: the rest is not expected any more. */
+  async closeOrder(id: string) {
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const row = await tx.salesOrder.findUnique({ where: { id } });
+      if (!row) throw notFound('Sales order');
+      const billed = await tx.salesOrderItem.count({ where: { salesOrderId: id, billedQty: { gt: 0 } } });
+      if (row.status !== 'PARTIALLY_DELIVERED' && !(row.status === 'SUBMITTED' && billed > 0))
+        throw conflict('Only a partly delivered or billed order can be closed. Cancel an untouched one instead.');
+      const drafts = await tx.deliveryNote.count({
+        where: { ...(await this.deliveriesOfOrder(tx, id)), status: 'DRAFT' },
+      });
+      if (drafts > 0) throw conflict('Submit or delete its draft delivery notes first');
+      return tx.salesOrder.update({ where: { id }, data: { status: 'CLOSED' }, include: SO_INCLUDE });
+    });
+    return serDoc(updated);
+  }
+
+  /** Opens a closed order again, at the status its quantities give it. */
+  async reopenOrder(id: string) {
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const row = await tx.salesOrder.findUnique({ where: { id } });
+      if (!row) throw notFound('Sales order');
+      if (row.status !== 'CLOSED') throw conflict('Only a closed order can be opened again');
+      const lines = await tx.salesOrderItem.findMany({ where: { salesOrderId: id } });
+      const any = lines.some((l) => Number(l.deliveredQty) > 0);
+      return tx.salesOrder.update({
+        where: { id },
+        data: { status: any ? 'PARTIALLY_DELIVERED' : 'SUBMITTED' },
+        include: SO_INCLUDE,
+      });
+    });
+    return serDoc(updated);
+  }
+
   async cancelOrder(actorId: string, id: string, reason: string) {
     const updated = await this.prisma.$transaction(async (tx) => {
       const row = await tx.salesOrder.findUnique({ where: { id } });
       if (!row) throw notFound('Sales order');
       if (row.status === 'CANCELLED') throw conflict('Sales order is already cancelled');
+      if (row.status === 'CLOSED') throw conflict('This order is closed: open it again first');
       if (row.status === 'DELIVERED' || row.status === 'PARTIALLY_DELIVERED') {
         throw conflict('Cannot cancel a sales order that already has deliveries');
       }
@@ -479,8 +514,8 @@ export class SalesDocsService {
           const soItems = await tx.salesOrderItem.findMany({ where: { salesOrderId: orderId } });
           const any = soItems.some((x) => Number(x.deliveredQty) > 0);
           const all = soItems.every((x) => Number(x.deliveredQty) >= Number(x.qty));
-          await tx.salesOrder.update({
-            where: { id: orderId },
+          await tx.salesOrder.updateMany({
+            where: { id: orderId, status: { not: 'CLOSED' } },
             data: { status: all ? 'DELIVERED' : any ? 'PARTIALLY_DELIVERED' : 'SUBMITTED' },
           });
         }

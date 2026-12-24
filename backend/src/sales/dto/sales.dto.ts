@@ -13,7 +13,6 @@ import {
   MaxLength,
   Min,
   ValidateNested,
-  NotEquals,
   IsBoolean,
   Max,
 } from 'class-validator';
@@ -278,9 +277,12 @@ export class CustomerPaymentAllocationLineDto {
   @IsUUID('4')
   salesInvoiceId!: string;
 
-  @ApiProperty({ example: 10000, description: 'A minus amount uses credit held on that document' })
+  @ApiProperty({
+    example: 10000,
+    description:
+      'A minus amount uses credit held on that document. 0 only for TDS on an invoice that an advance on this receipt settles',
+  })
   @IsNumber({ maxDecimalPlaces: 2 })
-  @NotEquals(0)
   allocatedAmount!: number;
 
   @ApiPropertyOptional({

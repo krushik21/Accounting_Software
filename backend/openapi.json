@@ -17192,6 +17192,7 @@
                 "SUBMITTED",
                 "PARTIALLY_RECEIVED",
                 "RECEIVED",
+                "CLOSED",
                 "CANCELLED"
               ]
             }
@@ -17487,6 +17488,7 @@
                 "SUBMITTED",
                 "PARTIALLY_RECEIVED",
                 "PARTIALLY_DELIVERED",
+                "CLOSED",
                 "RECEIVED",
                 "DELIVERED",
                 "CANCELLED"
@@ -18346,6 +18348,282 @@
         ]
       }
     },
+    "/api/purchase-orders/{id}/close": {
+      "post": {
+        "operationId": "PurchaseOrdersController_close",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Purchase order closed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "data": {},
+                    "meta": {
+                      "$ref": "#/components/schemas/MetaDoc"
+                    }
+                  },
+                  "example": {
+                    "success": true,
+                    "data": {
+                      "id": "11111111-0000-4111-8111-111111111101",
+                      "code": "PO-0001",
+                      "supplierId": "e1f2a3b4-0000-4e1f-8a2b-3c4d5e6f7a01",
+                      "orderDate": "2026-12-16",
+                      "status": "CLOSED",
+                      "totalAmount": 25000
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in, or the access token has expired or was revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelopeDoc"
+                    }
+                  ],
+                  "example": {
+                    "success": false,
+                    "error": {
+                      "code": "UNAUTHENTICATED",
+                      "message": "Not logged in, or the access token has expired or was revoked",
+                      "details": [],
+                      "retryable": false
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Purchase order not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelopeDoc"
+                    }
+                  ],
+                  "example": {
+                    "success": false,
+                    "error": {
+                      "code": "NOT_FOUND",
+                      "message": "Purchase order not found",
+                      "details": [],
+                      "retryable": false
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Only a partly received or billed order can be closed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelopeDoc"
+                    }
+                  ],
+                  "example": {
+                    "success": false,
+                    "error": {
+                      "code": "CONFLICT_STATE",
+                      "message": "Only a partly received or billed order can be closed",
+                      "details": [],
+                      "retryable": false
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "user": []
+          }
+        ],
+        "summary": "Close a partly received purchase order: nothing more can be made from it",
+        "tags": [
+          "purchase"
+        ]
+      }
+    },
+    "/api/purchase-orders/{id}/reopen": {
+      "post": {
+        "operationId": "PurchaseOrdersController_reopen",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Purchase order opened again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "data": {},
+                    "meta": {
+                      "$ref": "#/components/schemas/MetaDoc"
+                    }
+                  },
+                  "example": {
+                    "success": true,
+                    "data": {
+                      "id": "11111111-0000-4111-8111-111111111101",
+                      "code": "PO-0001",
+                      "supplierId": "e1f2a3b4-0000-4e1f-8a2b-3c4d5e6f7a01",
+                      "orderDate": "2026-12-16",
+                      "status": "PARTIALLY_RECEIVED",
+                      "totalAmount": 25000
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in, or the access token has expired or was revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelopeDoc"
+                    }
+                  ],
+                  "example": {
+                    "success": false,
+                    "error": {
+                      "code": "UNAUTHENTICATED",
+                      "message": "Not logged in, or the access token has expired or was revoked",
+                      "details": [],
+                      "retryable": false
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Purchase order not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelopeDoc"
+                    }
+                  ],
+                  "example": {
+                    "success": false,
+                    "error": {
+                      "code": "NOT_FOUND",
+                      "message": "Purchase order not found",
+                      "details": [],
+                      "retryable": false
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Only a closed order can be opened again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelopeDoc"
+                    }
+                  ],
+                  "example": {
+                    "success": false,
+                    "error": {
+                      "code": "CONFLICT_STATE",
+                      "message": "Only a closed order can be opened again",
+                      "details": [],
+                      "retryable": false
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "user": []
+          }
+        ],
+        "summary": "Open a closed purchase order again",
+        "tags": [
+          "purchase"
+        ]
+      }
+    },
     "/api/purchase-receipts": {
       "get": {
         "operationId": "PurchaseReceiptsController_list",
@@ -18666,6 +18944,7 @@
                 "SUBMITTED",
                 "PARTIALLY_RECEIVED",
                 "PARTIALLY_DELIVERED",
+                "CLOSED",
                 "RECEIVED",
                 "DELIVERED",
                 "CANCELLED"
@@ -19804,6 +20083,7 @@
                 "SUBMITTED",
                 "PARTIALLY_RECEIVED",
                 "PARTIALLY_DELIVERED",
+                "CLOSED",
                 "RECEIVED",
                 "DELIVERED",
                 "CANCELLED"
@@ -21242,6 +21522,7 @@
                 "SUBMITTED",
                 "PARTIALLY_RECEIVED",
                 "PARTIALLY_DELIVERED",
+                "CLOSED",
                 "RECEIVED",
                 "DELIVERED",
                 "CANCELLED"
@@ -22686,6 +22967,7 @@
                 "SUBMITTED",
                 "PARTIALLY_RECEIVED",
                 "PARTIALLY_DELIVERED",
+                "CLOSED",
                 "RECEIVED",
                 "DELIVERED",
                 "CANCELLED"
@@ -23858,6 +24140,7 @@
                 "SUBMITTED",
                 "PARTIALLY_RECEIVED",
                 "PARTIALLY_DELIVERED",
+                "CLOSED",
                 "RECEIVED",
                 "DELIVERED",
                 "CANCELLED"
@@ -25054,6 +25337,7 @@
                 "SUBMITTED",
                 "PARTIALLY_RECEIVED",
                 "PARTIALLY_DELIVERED",
+                "CLOSED",
                 "RECEIVED",
                 "DELIVERED",
                 "CANCELLED"
@@ -25913,6 +26197,282 @@
         ]
       }
     },
+    "/api/sales-orders/{id}/close": {
+      "post": {
+        "operationId": "SalesOrdersController_close",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sales order closed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "data": {},
+                    "meta": {
+                      "$ref": "#/components/schemas/MetaDoc"
+                    }
+                  },
+                  "example": {
+                    "success": true,
+                    "data": {
+                      "id": "77777777-0000-4777-8777-777777777701",
+                      "code": "SO-0001",
+                      "customerId": "f1a2b3c4-0000-4f1a-8b2c-3d4e5f6a7b01",
+                      "orderDate": "2026-12-16",
+                      "status": "CLOSED",
+                      "totalAmount": 20000
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in, or the access token has expired or was revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelopeDoc"
+                    }
+                  ],
+                  "example": {
+                    "success": false,
+                    "error": {
+                      "code": "UNAUTHENTICATED",
+                      "message": "Not logged in, or the access token has expired or was revoked",
+                      "details": [],
+                      "retryable": false
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Sales order not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelopeDoc"
+                    }
+                  ],
+                  "example": {
+                    "success": false,
+                    "error": {
+                      "code": "NOT_FOUND",
+                      "message": "Sales order not found",
+                      "details": [],
+                      "retryable": false
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Only a partly delivered or billed order can be closed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelopeDoc"
+                    }
+                  ],
+                  "example": {
+                    "success": false,
+                    "error": {
+                      "code": "CONFLICT_STATE",
+                      "message": "Only a partly delivered or billed order can be closed",
+                      "details": [],
+                      "retryable": false
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "user": []
+          }
+        ],
+        "summary": "Close a partly delivered sales order: nothing more can be made from it",
+        "tags": [
+          "sales"
+        ]
+      }
+    },
+    "/api/sales-orders/{id}/reopen": {
+      "post": {
+        "operationId": "SalesOrdersController_reopen",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sales order opened again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "data": {},
+                    "meta": {
+                      "$ref": "#/components/schemas/MetaDoc"
+                    }
+                  },
+                  "example": {
+                    "success": true,
+                    "data": {
+                      "id": "77777777-0000-4777-8777-777777777701",
+                      "code": "SO-0001",
+                      "customerId": "f1a2b3c4-0000-4f1a-8b2c-3d4e5f6a7b01",
+                      "orderDate": "2026-12-16",
+                      "status": "PARTIALLY_DELIVERED",
+                      "totalAmount": 20000
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in, or the access token has expired or was revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelopeDoc"
+                    }
+                  ],
+                  "example": {
+                    "success": false,
+                    "error": {
+                      "code": "UNAUTHENTICATED",
+                      "message": "Not logged in, or the access token has expired or was revoked",
+                      "details": [],
+                      "retryable": false
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Sales order not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelopeDoc"
+                    }
+                  ],
+                  "example": {
+                    "success": false,
+                    "error": {
+                      "code": "NOT_FOUND",
+                      "message": "Sales order not found",
+                      "details": [],
+                      "retryable": false
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Only a closed order can be opened again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelopeDoc"
+                    }
+                  ],
+                  "example": {
+                    "success": false,
+                    "error": {
+                      "code": "CONFLICT_STATE",
+                      "message": "Only a closed order can be opened again",
+                      "details": [],
+                      "retryable": false
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "user": []
+          }
+        ],
+        "summary": "Open a closed sales order again",
+        "tags": [
+          "sales"
+        ]
+      }
+    },
     "/api/delivery-notes": {
       "get": {
         "operationId": "DeliveryNotesController_list",
@@ -26206,6 +26766,7 @@
                 "SUBMITTED",
                 "PARTIALLY_RECEIVED",
                 "PARTIALLY_DELIVERED",
+                "CLOSED",
                 "RECEIVED",
                 "DELIVERED",
                 "CANCELLED"
@@ -27344,6 +27905,7 @@
                 "SUBMITTED",
                 "PARTIALLY_RECEIVED",
                 "PARTIALLY_DELIVERED",
+                "CLOSED",
                 "RECEIVED",
                 "DELIVERED",
                 "CANCELLED"
@@ -28512,6 +29074,7 @@
                 "SUBMITTED",
                 "PARTIALLY_RECEIVED",
                 "PARTIALLY_DELIVERED",
+                "CLOSED",
                 "RECEIVED",
                 "DELIVERED",
                 "CANCELLED"
@@ -29951,6 +30514,7 @@
                 "SUBMITTED",
                 "PARTIALLY_RECEIVED",
                 "PARTIALLY_DELIVERED",
+                "CLOSED",
                 "RECEIVED",
                 "DELIVERED",
                 "CANCELLED"
@@ -31123,6 +31687,7 @@
                 "SUBMITTED",
                 "PARTIALLY_RECEIVED",
                 "PARTIALLY_DELIVERED",
+                "CLOSED",
                 "RECEIVED",
                 "DELIVERED",
                 "CANCELLED"
@@ -40868,7 +41433,7 @@
           "allocatedAmount": {
             "type": "number",
             "example": 10000,
-            "description": "A minus amount uses credit held on that document"
+            "description": "A minus amount uses credit held on that document. 0 only for TDS on an invoice that an advance on this receipt settles"
           },
           "tdsAmount": {
             "type": "number",

@@ -13,6 +13,7 @@ const STATUS_STYLE_MAP: Record<string, { label: string; variant: StatusVariant }
   DELIVERED: { label: 'Delivered', variant: 'success' },
   PARTIALLY_RECEIVED: { label: 'Partially received', variant: 'warning' },
   PARTIALLY_DELIVERED: { label: 'Partially delivered', variant: 'warning' },
+  CLOSED: { label: 'Closed', variant: 'default' },
   PARTIALLY_PAID: { label: 'Partially paid', variant: 'warning' },
   UNPAID: { label: 'Unpaid', variant: 'warning' },
   PARTIAL: { label: 'Partially paid', variant: 'warning' },

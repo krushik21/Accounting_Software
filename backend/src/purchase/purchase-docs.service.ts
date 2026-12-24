@@ -221,11 +221,46 @@ export class PurchaseDocsService {
     return { id, code: row.code, status: 'DELETED' as const };
   }
 
+  /** Ends an order that is partly received or billed: the rest is not expected any more. */
+  async closeOrder(id: string) {
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const row = await tx.purchaseOrder.findUnique({ where: { id } });
+      if (!row) throw notFound('Purchase order');
+      const billed = await tx.purchaseOrderItem.count({ where: { purchaseOrderId: id, billedQty: { gt: 0 } } });
+      if (row.status !== 'PARTIALLY_RECEIVED' && !(row.status === 'SUBMITTED' && billed > 0))
+        throw conflict('Only a partly received or billed order can be closed. Cancel an untouched one instead.');
+      const drafts = await tx.purchaseReceipt.count({
+        where: { ...(await this.receiptsOfOrder(tx, id)), status: 'DRAFT' },
+      });
+      if (drafts > 0) throw conflict('Submit or delete its draft purchase receipts first');
+      return tx.purchaseOrder.update({ where: { id }, data: { status: 'CLOSED' }, include: PO_INCLUDE });
+    });
+    return serDoc(updated);
+  }
+
+  /** Opens a closed order again, at the status its quantities give it. */
+  async reopenOrder(id: string) {
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const row = await tx.purchaseOrder.findUnique({ where: { id } });
+      if (!row) throw notFound('Purchase order');
+      if (row.status !== 'CLOSED') throw conflict('Only a closed order can be opened again');
+      const lines = await tx.purchaseOrderItem.findMany({ where: { purchaseOrderId: id } });
+      const any = lines.some((l) => Number(l.receivedQty) > 0);
+      return tx.purchaseOrder.update({
+        where: { id },
+        data: { status: any ? 'PARTIALLY_RECEIVED' : 'SUBMITTED' },
+        include: PO_INCLUDE,
+      });
+    });
+    return serDoc(updated);
+  }
+
   async cancelOrder(actorId: string, id: string, reason: string) {
     const updated = await this.prisma.$transaction(async (tx) => {
       const row = await tx.purchaseOrder.findUnique({ where: { id } });
       if (!row) throw notFound('Purchase order');
       if (row.status === 'CANCELLED') throw conflict('Purchase order is already cancelled');
+      if (row.status === 'CLOSED') throw conflict('This order is closed: open it again first');
       if (row.status === 'RECEIVED' || row.status === 'PARTIALLY_RECEIVED') {
         throw conflict('Cannot cancel a purchase order that already has receipts');
       }
@@ -476,8 +511,8 @@ export class PurchaseDocsService {
           });
           const any = poItems.some((x) => Number(x.receivedQty) > 0);
           const all = poItems.every((x) => Number(x.receivedQty) >= Number(x.qty));
-          await tx.purchaseOrder.update({
-            where: { id: orderId },
+          await tx.purchaseOrder.updateMany({
+            where: { id: orderId, status: { not: 'CLOSED' } },
             data: { status: all ? 'RECEIVED' : any ? 'PARTIALLY_RECEIVED' : 'SUBMITTED' },
           });
         }

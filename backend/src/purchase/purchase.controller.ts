@@ -132,6 +132,26 @@ export class PurchaseOrdersController {
     return this.docs.cancelOrder(u.id, id, dto.reason);
   }
 
+  @ApiOperation({ summary: 'Close a partly received purchase order: nothing more can be made from it' })
+  @ApiSuccess(200, 'Purchase order closed', { ...EX_PO, status: 'CLOSED' })
+  @ApiNotFound('Purchase order')
+  @ApiError(409, 'Only a partly received or billed order can be closed', 'CONFLICT_STATE')
+  @Post(':id/close')
+  @HttpCode(200)
+  close(@Param('id', uuid) id: string) {
+    return this.docs.closeOrder(id);
+  }
+
+  @ApiOperation({ summary: 'Open a closed purchase order again' })
+  @ApiSuccess(200, 'Purchase order opened again', { ...EX_PO, status: 'PARTIALLY_RECEIVED' })
+  @ApiNotFound('Purchase order')
+  @ApiError(409, 'Only a closed order can be opened again', 'CONFLICT_STATE')
+  @Post(':id/reopen')
+  @HttpCode(200)
+  reopen(@Param('id', uuid) id: string) {
+    return this.docs.reopenOrder(id);
+  }
+
   @ApiOperation({ summary: 'Delete a draft purchase order (the number is not reused)' })
   @ApiSuccess(200, 'Deleted: kept as DELETED and hidden from the list', { id: '00000000-0000-4000-8000-000000000001', code: 'PO-0001', status: 'DELETED' })
   @ApiNotFound('Purchase order')

@@ -179,6 +179,8 @@ export function BasicDocForm({
         (o) =>
           Boolean(f.partyId) &&
           isLive(o) &&
+          // nothing more comes from a closed order: its receipts / deliveries are billed on their own
+          o.status !== 'CLOSED' &&
           // a receipt / delivery only makes sense while goods are still pending; a bill can follow a fully received order
           (isInvoice || o.status === 'SUBMITTED' || o.status.startsWith('PARTIALLY_')) &&
           // goods already brought in by a bill / invoice made straight from the order need no receipt / delivery

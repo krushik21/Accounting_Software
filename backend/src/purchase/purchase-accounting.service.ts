@@ -197,6 +197,9 @@ export class PurchaseAccountingService {
         if (lineOrder.status === 'DRAFT' || lineOrder.status === 'CANCELLED') {
           throw conflict(`Purchase order ${lineOrder.code} must be submitted`);
         }
+        // what was already received on a closed order is still billed
+        if (lineOrder.status === 'CLOSED' && !l.prItemId)
+          throw conflict(`Purchase order ${lineOrder.code} is closed`);
       }
       if (settings?.supplierBillNoUnique) {
         const dup = await tx.purchaseInvoice.findFirst({

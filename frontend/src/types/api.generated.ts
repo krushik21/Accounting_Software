@@ -1340,6 +1340,40 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/purchase-orders/{id}/close': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Close a partly received purchase order: nothing more can be made from it */
+    post: operations['PurchaseOrdersController_close'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/purchase-orders/{id}/reopen': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Open a closed purchase order again */
+    post: operations['PurchaseOrdersController_reopen'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/purchase-receipts': {
     parameters: {
       query?: never;
@@ -1994,6 +2028,40 @@ export interface paths {
     put?: never;
     /** Cancel a sales order (if no deliveries exist) */
     post: operations['SalesOrdersController_cancel'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/sales-orders/{id}/close': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Close a partly delivered sales order: nothing more can be made from it */
+    post: operations['SalesOrdersController_close'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/sales-orders/{id}/reopen': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Open a closed sales order again */
+    post: operations['SalesOrdersController_reopen'];
     delete?: never;
     options?: never;
     head?: never;
@@ -4315,7 +4383,7 @@ export interface components {
     CustomerPaymentAllocationLineDto: {
       salesInvoiceId: string;
       /**
-       * @description A minus amount uses credit held on that document
+       * @description A minus amount uses credit held on that document. 0 only for TDS on an invoice that an advance on this receipt settles
        * @example 10000
        */
       allocatedAmount: number;
@@ -10075,7 +10143,7 @@ export interface operations {
         supplierId?: string;
         /** @description Same as supplierId (used by pick-lists) */
         partyId?: string;
-        status?: 'DRAFT' | 'SUBMITTED' | 'PARTIALLY_RECEIVED' | 'RECEIVED' | 'CANCELLED';
+        status?: 'DRAFT' | 'SUBMITTED' | 'PARTIALLY_RECEIVED' | 'RECEIVED' | 'CLOSED' | 'CANCELLED';
         /** @description true = only orders that can still receive goods (submitted or partly received) */
         open?: boolean;
       };
@@ -10187,6 +10255,7 @@ export interface operations {
           | 'SUBMITTED'
           | 'PARTIALLY_RECEIVED'
           | 'PARTIALLY_DELIVERED'
+          | 'CLOSED'
           | 'RECEIVED'
           | 'DELIVERED'
           | 'CANCELLED';
@@ -10527,6 +10596,114 @@ export interface operations {
       };
     };
   };
+  PurchaseOrdersController_close: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Purchase order closed */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @example true */
+            success?: boolean;
+            data?: unknown;
+            meta?: components['schemas']['MetaDoc'];
+          };
+        };
+      };
+      /** @description Not logged in, or the access token has expired or was revoked */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Purchase order not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Only a partly received or billed order can be closed */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+    };
+  };
+  PurchaseOrdersController_reopen: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Purchase order opened again */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @example true */
+            success?: boolean;
+            data?: unknown;
+            meta?: components['schemas']['MetaDoc'];
+          };
+        };
+      };
+      /** @description Not logged in, or the access token has expired or was revoked */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Purchase order not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Only a closed order can be opened again */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+    };
+  };
   PurchaseReceiptsController_list: {
     parameters: {
       query?: {
@@ -10647,6 +10824,7 @@ export interface operations {
           | 'SUBMITTED'
           | 'PARTIALLY_RECEIVED'
           | 'PARTIALLY_DELIVERED'
+          | 'CLOSED'
           | 'RECEIVED'
           | 'DELIVERED'
           | 'CANCELLED';
@@ -11098,6 +11276,7 @@ export interface operations {
           | 'SUBMITTED'
           | 'PARTIALLY_RECEIVED'
           | 'PARTIALLY_DELIVERED'
+          | 'CLOSED'
           | 'RECEIVED'
           | 'DELIVERED'
           | 'CANCELLED';
@@ -11646,6 +11825,7 @@ export interface operations {
           | 'SUBMITTED'
           | 'PARTIALLY_RECEIVED'
           | 'PARTIALLY_DELIVERED'
+          | 'CLOSED'
           | 'RECEIVED'
           | 'DELIVERED'
           | 'CANCELLED';
@@ -12194,6 +12374,7 @@ export interface operations {
           | 'SUBMITTED'
           | 'PARTIALLY_RECEIVED'
           | 'PARTIALLY_DELIVERED'
+          | 'CLOSED'
           | 'RECEIVED'
           | 'DELIVERED'
           | 'CANCELLED';
@@ -12641,6 +12822,7 @@ export interface operations {
           | 'SUBMITTED'
           | 'PARTIALLY_RECEIVED'
           | 'PARTIALLY_DELIVERED'
+          | 'CLOSED'
           | 'RECEIVED'
           | 'DELIVERED'
           | 'CANCELLED';
@@ -13104,6 +13286,7 @@ export interface operations {
           | 'SUBMITTED'
           | 'PARTIALLY_RECEIVED'
           | 'PARTIALLY_DELIVERED'
+          | 'CLOSED'
           | 'RECEIVED'
           | 'DELIVERED'
           | 'CANCELLED';
@@ -13444,6 +13627,114 @@ export interface operations {
       };
     };
   };
+  SalesOrdersController_close: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Sales order closed */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @example true */
+            success?: boolean;
+            data?: unknown;
+            meta?: components['schemas']['MetaDoc'];
+          };
+        };
+      };
+      /** @description Not logged in, or the access token has expired or was revoked */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Sales order not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Only a partly delivered or billed order can be closed */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+    };
+  };
+  SalesOrdersController_reopen: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Sales order opened again */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @example true */
+            success?: boolean;
+            data?: unknown;
+            meta?: components['schemas']['MetaDoc'];
+          };
+        };
+      };
+      /** @description Not logged in, or the access token has expired or was revoked */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Sales order not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Only a closed order can be opened again */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+    };
+  };
   DeliveryNotesController_list: {
     parameters: {
       query?: {
@@ -13558,6 +13849,7 @@ export interface operations {
           | 'SUBMITTED'
           | 'PARTIALLY_RECEIVED'
           | 'PARTIALLY_DELIVERED'
+          | 'CLOSED'
           | 'RECEIVED'
           | 'DELIVERED'
           | 'CANCELLED';
@@ -14009,6 +14301,7 @@ export interface operations {
           | 'SUBMITTED'
           | 'PARTIALLY_RECEIVED'
           | 'PARTIALLY_DELIVERED'
+          | 'CLOSED'
           | 'RECEIVED'
           | 'DELIVERED'
           | 'CANCELLED';
@@ -14463,6 +14756,7 @@ export interface operations {
           | 'SUBMITTED'
           | 'PARTIALLY_RECEIVED'
           | 'PARTIALLY_DELIVERED'
+          | 'CLOSED'
           | 'RECEIVED'
           | 'DELIVERED'
           | 'CANCELLED';
@@ -15011,6 +15305,7 @@ export interface operations {
           | 'SUBMITTED'
           | 'PARTIALLY_RECEIVED'
           | 'PARTIALLY_DELIVERED'
+          | 'CLOSED'
           | 'RECEIVED'
           | 'DELIVERED'
           | 'CANCELLED';
@@ -15458,6 +15753,7 @@ export interface operations {
           | 'SUBMITTED'
           | 'PARTIALLY_RECEIVED'
           | 'PARTIALLY_DELIVERED'
+          | 'CLOSED'
           | 'RECEIVED'
           | 'DELIVERED'
           | 'CANCELLED';

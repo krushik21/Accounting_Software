@@ -1,5 +1,5 @@
 import { advanceGstFields, syncAdvanceUses, syncOpeningAdvance } from '../erpnext/advance.js';
-import { splitCredit, syncCredit } from '../erpnext/credit.js';
+import { splitCredit, syncCredit, syncTdsOnly } from '../erpnext/credit.js';
 import { appRefTag, findPosted, withAppRef } from '../erpnext/app-ref.js';
 import { ensureFiscalYear, openingBillFields, temporaryAccount } from '../erpnext/opening.js';
 import { Injectable } from '@nestjs/common';
@@ -219,6 +219,22 @@ export class SalesService {
       await syncAdvanceUses(this.erp, { ...books, status: dto.status, uses: dto.advances });
       // setting an earlier advance against bills moves no money and makes no document of its own
       if (!dto.allocations.length && dto.amount === 0) return { erpName: 'ADVANCE-USE' };
+      // no money, but the customer kept TDS on what the advance settled
+      if (dto.amount === 0 && (dto.tdsAmount ?? 0) > 0) {
+        await ensureTdsReceivable(this.erp, co.name, co.abbr);
+        return syncTdsOnly(this.erp, {
+          company: co.name,
+          abbr: co.abbr,
+          account: books.account,
+          customer: dto.customerErpName,
+          postingDate: dto.postingDate,
+          allocations: dto.allocations,
+          code: dto.code,
+          status: dto.status,
+          erpName: dto.erpName,
+          appRef,
+        });
+      }
     }
     if (dto.isOpening) {
       return syncOpeningAdvance(this.erp, {

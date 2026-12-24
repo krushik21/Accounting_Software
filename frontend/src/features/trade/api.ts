@@ -42,6 +42,12 @@ export const tradeApi = {
       browserApiClient.post(`${base(kind)}/${id}/cancel`, { reason }),
     );
   },
+  /** Close a partly received / delivered order, or open a closed one again. */
+  setClosed(kind: Pick<DocKind, 'path'>, id: string, closed: boolean) {
+    return unwrapApiResponse<TradeDoc>(
+      browserApiClient.post(`${base(kind)}/${id}/${closed ? 'close' : 'reopen'}`),
+    );
+  },
   /** Delete a draft: accounting's draft is removed, ours is kept as DELETED and hidden. */
   remove(kind: Pick<DocKind, 'path'>, id: string) {
     return unwrapApiResponse<{ id: string; code: string; status: string }>(

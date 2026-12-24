@@ -19,13 +19,11 @@ Checked against the code on 2026-12-24. Item numbers stay the same because other
 ## Known gaps to fix (found 2026-12-24)
 
 Found by reading the code while answering test-case questions. None has been reproduced by a test yet, so
-reproduce each one before fixing it. G1 (lock date at submit), G2 (GST payment) and G3 (overseas supplier) were fixed on 2026-12-24. Q numbers point to the "Open questions" sheet of the test-case workbook.
+reproduce each one before fixing it. G1 (lock date at submit), G2 (GST payment), G3 (overseas supplier), G5 (customer TDS with an advance) and G6 (closing an order) were fixed on 2026-12-24. Q numbers point to the "Open questions" sheet of the test-case workbook.
 
 | Gap | What goes wrong | Likely fix | When |
 |---|---|---|---|
 | G4. TDS cut at exactly the limit (Q27) | ERPNext deducts when the amount equals the limit; we believe the law says "exceeds". | Ask the CA first (CA question 58). | After the CA answers |
-| G5. Customer TDS with an advance (Q29) | When an advance pays the whole invoice no money moves, so the customer's TDS cannot be entered and part of the invoice stays unpaid. | Let a receipt that only uses an advance carry TDS. | Before a client who needs it |
-| G6. Partly received order cannot be closed (Q32) | It stays open for ever. No money effect. | "Close order" button. | Can wait |
 
 Not yet tested, run these with the test cases: totals with paise, including paying a bill in full (Q11); GST
 half-rounding with round-off on (Q12); an advance used on an invoice with a different GST rate (Q44).

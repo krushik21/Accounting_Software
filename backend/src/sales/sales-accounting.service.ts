@@ -187,6 +187,9 @@ export class SalesAccountingService {
         if (lineOrder.status === 'DRAFT' || lineOrder.status === 'CANCELLED') {
           throw conflict(`Sales order ${lineOrder.code} must be submitted`);
         }
+        // what was already delivered on a closed order is still billed
+        if (lineOrder.status === 'CLOSED' && !l.dlnItemId)
+          throw conflict(`Sales order ${lineOrder.code} is closed`);
       }
 
       // Place of supply of goods = where they are delivered: the primary shipping address if the
@@ -911,8 +914,11 @@ export class SalesAccountingService {
           si.postingDate,
           `Receipt date ${dto.postingDate} is before the date of ${si.code} (${si.postingDate.toISOString().slice(0, 10)})`,
         );
+        // nothing paid but TDS kept: only where an advance on this receipt settles the rest
+        const tdsOnly =
+          a.allocatedAmount === 0 && !!a.tdsAmount && uses.some((u) => u.billId === a.salesInvoiceId);
         // a minus line takes back credit the customer holds on that bill
-        if (a.allocatedAmount <= 0) {
+        if (a.allocatedAmount <= 0 && !tdsOnly) {
           if (!a.allocatedAmount) throw invalid(`Enter an amount against ${si.code}`);
           if (a.tdsAmount) throw invalid(`No TDS can be taken on credit used from ${si.code}`);
           const credit = await this.creditOn(tx, si);
@@ -940,9 +946,9 @@ export class SalesAccountingService {
         }
       }
       const totalTds = round2(dto.allocations.reduce((s, a) => s + (a.tdsAmount ?? 0), 0));
-      // with no money there is no receipt to carry the TDS
-      if (totalTds > 0 && dto.amount === 0)
-        throw invalid('TDS goes with money received: enter it on a receipt that has an amount');
+      // with no money, TDS is booked by itself, which only works beside an advance
+      if (totalTds > 0 && dto.amount === 0 && dto.allocations.some((a) => a.allocatedAmount !== 0))
+        throw invalid('TDS goes with money received or an advance: not with credit used');
 
       await checkAdvanceUses(tx, 'sales', {
         partyId: dto.customerId,
