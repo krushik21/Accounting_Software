@@ -354,16 +354,6 @@ describe.skipIf(!DB)('Reports & GST (e2e, real database)', () => {
     // 100 received by the receipt, plus the goods of a direct bill (no receipt) that put themselves into stock
     expect(stock.body.data[0].qty).toBe(150);
 
-    const gstr1 = await get('/api/reports/gst/gstr-1').expect(200);
-    expect(gstr1.body.data.b2b).toHaveLength(1);
-    expect(gstr1.body.data.cdnr).toHaveLength(1);
-    expect(gstr1.body.data.hsnSummary[0].hsnCode).toBe('520812');
-
-    const gstr3b = await get('/api/reports/gst/gstr-3b').expect(200);
-    expect(gstr3b.body.data.outwardSupplies.taxableValue).toBe(18000);
-    expect(gstr3b.body.data.eligibleItc.cgst).toBe(625);
-    expect(gstr3b.body.data.netTaxPayable.total).toBe(-350);
-
     const hsn = await get('/api/reports/gst/hsn-summary').expect(200);
     // 50 sold less the 5 on the credit note
     expect(hsn.body.data.outward[0]).toMatchObject({ totalQty: 45, taxableValue: 18000 });
@@ -383,23 +373,85 @@ describe.skipIf(!DB)('Reports & GST (e2e, real database)', () => {
     await get('/api/reports/general-ledger?partyType=Customer&partyId=00000000-0000-4000-8000-000000000000').expect(404);
   });
 
-  it('GSTR-3B keeps GST on a blocked-credit line out of the credit and shows it apart', async () => {
-    const before = (await get('/api/reports/gst/gstr-3b').expect(200)).body.data;
-    const pi = await post('/api/purchase-invoices', { warehouseId,
-      supplierId,
-      billNo: 'RT/002',
-      billDate: '2026-12-17',
-      postingDate: '2026-12-17',
-      items: [{ itemId, uomId, qty: 100, rate: 250, itcEligible: false }],
-    }).expect(201);
-    await post(`/api/purchase-invoices/${pi.body.data.id}/submit`).expect(200);
-    const after = (await get('/api/reports/gst/gstr-3b').expect(200)).body.data;
-    expect(after.eligibleItc).toEqual(before.eligibleItc);
-    expect(after.blockedItc.cgst).toBe(before.blockedItc.cgst + 625);
-    expect(after.netTaxPayable.total).toBe(before.netTaxPayable.total);
+  it('builds GSTR-1 from the books, with this app\u2019s numbers', async () => {
+    const note = await db.creditNote.findFirstOrThrow({
+      where: { status: 'SUBMITTED' },
+      include: { salesInvoice: true },
+    });
+    await db.creditNote.update({ where: { id: note.id }, data: { erpName: 'CN-26-00001' } });
+    const line = {
+      posting_date: '2026-12-10',
+      customer_name: 'Shah Garments',
+      billing_address_gstin: '24AAACS1234F1Z5',
+      cgst_amount: 25,
+      sgst_amount: 25,
+      igst_amount: 0,
+      taxable_value: 1000,
+      total_amount: 1050,
+    };
+    const hsnLine = {
+      hsn_code: '520812',
+      description: 'Plain weave',
+      uom: 'MTR',
+      quantity: 10,
+      total_taxable_value: 1000,
+      total_cgst_amount: 25,
+      total_sgst_amount: 25,
+      total_igst_amount: 0,
+    };
+    vi.spyOn(engine, 'request')
+      .mockResolvedValueOnce({
+        columns: [],
+        result: [
+          { ...line, invoice_no: 'SINV-26-00001' },
+          { ...line, invoice_no: 'SINV-26-00001' },
+          { ...line, invoice_no: 'SINV-26-00002', billing_address_gstin: '', invoice_category: 'B2C (Others)' },
+          {
+            ...line,
+            invoice_no: 'CN-26-00001',
+            is_return: 1,
+            taxable_value: -1000,
+            cgst_amount: -25,
+            sgst_amount: -25,
+            total_amount: -1050,
+          },
+          ['Total', 2000],
+        ],
+        // the stand-in's type is that of its other answers
+      } as never)
+      .mockResolvedValueOnce({ columns: [], result: [hsnLine, hsnLine, ['Total']] } as never);
+    const data = (await get('/api/reports/gst/gstr-1').expect(200)).body.data;
+    expect(data.b2b).toEqual([expect.objectContaining({ taxableValue: 2000, invoiceValue: 2100 })]);
+    expect(data.b2c).toEqual([expect.objectContaining({ section: 'B2C (Others)' })]);
+    expect(data.cdnr).toEqual([
+      expect.objectContaining({
+        code: note.code,
+        againstInvoice: note.salesInvoice.code,
+        taxableValue: 1000,
+        noteValue: 1050,
+      }),
+    ]);
+    expect(data.hsnSummary).toEqual([expect.objectContaining({ totalQty: 20, taxableValue: 2000 })]);
   });
 
-  it('HSN, GSTR-1 and TDS show only the selected company\u2019s lines', async () => {
+  it('takes GSTR-3B for one month from the books and works out what is left to pay', async () => {
+    const request = vi.spyOn(engine, 'request').mockResolvedValueOnce({
+      outwardSupplies: { taxableValue: 18000, cgst: 450, sgst: 450, igst: 0 },
+      eligibleItc: { cgst: 625, sgst: 625, igst: 0 },
+      blockedItc: { cgst: 0, sgst: 0, igst: 0 },
+      inwardReverseCharge: { taxableValue: 1000, cgst: 25, sgst: 25, igst: 0 },
+      // the stand-in's type is that of its other answers
+    } as never);
+    const res = await get('/api/reports/gst/gstr-3b?fromDate=2026-12-01&toDate=2026-12-31').expect(
+      200,
+    );
+    expect(request.mock.calls.at(-1)?.[1]).toBe('/reports/accounting/gstr-3b?month=2026-12');
+    expect(res.body.data.netTaxPayable.total).toBe(-350);
+    expect(res.body.data.reverseChargePayableInCash).toBe(50);
+    await get('/api/reports/gst/gstr-3b?fromDate=2026-04-01&toDate=2027-03-31').expect(400);
+  });
+
+  it('HSN and TDS show only the selected company\u2019s lines', async () => {
     const first = await db.company.findFirstOrThrow();
     const invoice = await db.salesInvoice.findFirstOrThrow({ where: { status: 'SUBMITTED' } });
     const pay = await post('/api/customer-payments', {
@@ -425,7 +477,6 @@ describe.skipIf(!DB)('Reports & GST (e2e, real database)', () => {
     const theirs = other.body.data.id as string;
     const hsn = (await as(theirs, '/api/reports/gst/hsn-summary')).body.data;
     expect(hsn).toEqual({ outward: [], inward: [] });
-    expect((await as(theirs, '/api/reports/gst/gstr-1')).body.data.hsnSummary).toEqual([]);
     expect((await as(theirs, '/api/reports/tds')).body.data.byCustomers).toEqual([]);
   });
 

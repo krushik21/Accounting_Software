@@ -9,6 +9,8 @@ export interface ReportDef {
   path: string;
   /** Shows the From / To dates. */
   dates: boolean;
+  /** A monthly return: one month is picked in place of the dates. */
+  month?: boolean;
   /** Shown when the report cannot be relied on blindly. */
   caution?: string;
 }
@@ -20,8 +22,6 @@ export const GROUPS: { id: ReportGroup; label: string }[] = [
   { id: 'books', label: 'Books of account' },
 ];
 
-const GST_CAUTION =
-  'Worked out from the invoices and notes in this app. Check with your CA before you file a return.';
 
 const BOOKS_NOTE =
   'Comes from the accounting books: a document that is still waiting to sync, or failed, is not in it.';
@@ -109,7 +109,8 @@ export const REPORTS: ReportDef[] = [
     title: 'GSTR-1 (sales return)',
     path: 'gst/gstr-1',
     dates: true,
-    caution: GST_CAUTION,
+    caution:
+      'Comes from the accounting books: a document that is still waiting to sync, or failed, is not in it. The list of document numbers used is not included. Check with your CA before you file.',
     about:
       'The details of your sales that you report to the government each month or quarter: sales to GST-registered buyers (B2B), to everyone else (B2C), credit notes and the HSN summary.',
   },
@@ -118,10 +119,12 @@ export const REPORTS: ReportDef[] = [
     group: 'gst',
     title: 'GSTR-3B (tax payable)',
     path: 'gst/gstr-3b',
-    dates: true,
-    caution: GST_CAUTION,
+    dates: false,
+    month: true,
     about:
-      'The summary return: GST you collected on sales, minus the GST you paid on purchases that you may claim back (input credit), gives what you pay.',
+      'The GST to pay for one month: tax on sales less the input credit, worked out by the accounting books.',
+    caution:
+      'Comes from the accounting books: a document that is still waiting to sync, or failed, is not in it. Check with your CA before you pay or file.',
   },
   {
     id: 'gst-hsn-outward',
