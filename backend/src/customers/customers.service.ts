@@ -32,6 +32,7 @@ import {
 } from './customers-sync.handler.js';
 import { selectedCompany } from '../common/company-context.js';
 import { checkCustomerTdsConfig, checkTcsConfig } from '../common/tax/tax-rules.js';
+import { DryRun, type SaveOptions } from '../common/dry-run.js';
 
 type Tx = Prisma.TransactionClient;
 
@@ -91,7 +92,7 @@ export class CustomersService {
     return serializeCustomer(await this.requireCustomer(this.prisma, id));
   }
 
-  async create(actorId: string, dto: CreateCustomerDto, ctx: RequestContext) {
+  async create(actorId: string, dto: CreateCustomerDto, ctx: RequestContext, opts: SaveOptions = {}) {
     const company = await this.readyCompany();
     const gstProblems = checkPartyGst(dto.gstCategory, dto.gstin, dto.pan);
     const pan = partyPan(dto.gstin, dto.pan);
@@ -174,6 +175,7 @@ export class CustomersService {
         },
       });
       await this.enqueueCustomer(tx, company.id, customer.id, actorId, ctx);
+      if (opts.dryRun) throw new DryRun();
       return this.requireCustomer(tx, customer.id);
     }, 'A customer with this name already exists');
 

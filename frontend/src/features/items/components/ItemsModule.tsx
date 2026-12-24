@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { PageHeader } from '@/components/common/PageHeader';
+import { ImportButton } from '@/features/imports/ImportButton';
 import { DemoDataButton } from '@/features/parties/components/DemoDataButton';
 import { hasPermission } from '@/lib/permissions';
 import { cn } from '@/lib/utils';
@@ -28,7 +29,12 @@ export function ItemsModule() {
       <PageHeader
         title="Items & HSN"
         description="Manage goods, services, HSN/SAC GST rates, and variant attributes."
-        actions={<DemoDataButton />}
+        actions={
+          <>
+            {canEdit && section === 'items' ? <ImportButton kind="items" /> : null}
+            <DemoDataButton />
+          </>
+        }
       />
 
       <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-3">

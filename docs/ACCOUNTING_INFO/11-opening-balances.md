@@ -18,6 +18,13 @@ Two words you will meet:
 
 On 22 Dec 2026 the owner said the software goes to many clients and not all of them start fresh, so Q-018 is reopened. Nothing is decided or built yet.
 
+## What can be imported now
+Customers, suppliers and items, from an Excel or CSV file (the **Import** button on each screen). The file is checked first and nothing is saved until you confirm; rows with mistakes are left out and can be downloaded, fixed and uploaded again. Each saved row is checked and sent to the accounting books exactly like one typed on screen.
+
+If the "GST type" cell is empty, a party with a GSTIN is taken as **Registered** and one without as **Unregistered**. Check this for composition, SEZ and overseas parties. **Confirm with your CA.**
+
+No money comes over this way: balances, unpaid bills and stock are still not imported.
+
 ## How much of the old books could come over (options, not decided)
 | Level | What comes over | Catch |
 |---|---|---|
