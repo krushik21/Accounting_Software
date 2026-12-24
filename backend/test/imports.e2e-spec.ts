@@ -53,7 +53,6 @@ describe.skipIf(!DB)('Bulk import (e2e, real database)', () => {
   let downOn: string | undefined;
   let customerGroupId: string;
   let territoryId: string;
-  let paymentTermsId: string;
 
   const engine = {
     ready: async () => ({ status: 'ready', checks: {} }),
@@ -103,8 +102,6 @@ describe.skipIf(!DB)('Bulk import (e2e, real database)', () => {
   const http = () => request(app.getHttpServer());
   const post = (url: string, body: object = {}) =>
     http().post(url).set('Authorization', auth).send(body);
-  const patch = (url: string, body: object) =>
-    http().patch(url).set('Authorization', auth).send(body);
   const put = (url: string, body: object) =>
     http().put(url).set('Authorization', auth).send(body);
   const get = (url: string) => http().get(url).set('Authorization', auth);
@@ -172,8 +169,6 @@ describe.skipIf(!DB)('Bulk import (e2e, real database)', () => {
     customerGroupId = cg.body.data.id;
     const tr = await post('/api/masters/lists/TERRITORY', { name: 'Gujarat' }).expect(201);
     territoryId = tr.body.data.id;
-    const pt = await post('/api/masters/payment-terms', { name: 'Net 30 Days', creditDays: 30 }).expect(201);
-    paymentTermsId = pt.body.data.id;
     await worker.drain();
 
     await put('/api/masters/settings', {
