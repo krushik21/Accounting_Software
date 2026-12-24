@@ -16,5 +16,6 @@ export const APP_ROUTES = {
   INVENTORY: '/inventory',
   OPENING: '/opening-balances',
   ACCOUNTS: '/accounts',
+  JOURNALS: '/journals',
   REPORTS: '/reports',
 } as const;

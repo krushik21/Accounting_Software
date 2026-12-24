@@ -8,6 +8,7 @@ import {
   LayoutDashboard,
   ListTree,
   Menu,
+  NotebookPen,
   Package,
   ReceiptText,
   Settings,
@@ -61,6 +62,7 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       { label: 'Sales', href: APP_ROUTES.SALES, icon: ReceiptText },
       { label: 'Purchases', href: APP_ROUTES.PURCHASES, icon: ShoppingCart },
+      { label: 'Journal Entries', href: APP_ROUTES.JOURNALS, icon: NotebookPen },
     ],
   },
   {
