@@ -15,6 +15,10 @@ Checked against the code on 2026-12-24. Item numbers stay the same because other
 | 13. Stock valuation | Not built. |
 | 13. Browser tests (Playwright) | None yet. |
 | 13. Web app in CI | CI checks the backend and the accounting service only. A new `ci.yml` with a web app job was prepared on 2026-12-24; the owner has to commit it (our GitHub login cannot change workflow files). |
+| 15. Opening GST balances | Journal entries refuse GST accounts, so GST credit or GST payable from the old books cannot be entered. |
+| 15. Starting in the middle of a year | Income and expense up to the switch date cannot be entered, so that year's profit and loss starts from the switch date. |
+| 15. Opening advances | An advance from the old books cannot be entered (see item 6). |
+| 15. Full migration test | Enter one client's whole trial balance and check that our reports match it. Never done. |
 | 15. Closing stock entry | The stock value in the books does not go down when goods are sold. |
 | Journal entry phases 2 and 3 | Templates, repeating entries, attachments; party lines, GST and TDS adjustments. See `docs/DEVELOPMENT/PLAN_JOURNAL_ENTRY.md`. |
 | Change history on bills and payments | Who changed what (journal entries have it). |
@@ -43,7 +47,7 @@ Checked against the code on 2026-12-24. Item numbers stay the same because other
 - 12. The waiting Dependabot pull requests (none are open).
 - 13. `docs/HANDOVER.md` rewritten.
 - 14. "Finish business setup" step when a company is created.
-- 15. Old books: spreadsheet import, unpaid bills, cash and bank, opening stock, and other balances (loans, assets, capital) as journal entries.
+- 15. Old books, mostly: spreadsheet import, unpaid bills, cash and bank, opening stock, and other balances (loans, assets, capital) as journal entries. What is still missing is under To build.
 - 16. A company with records can never be deleted (owner, 2026-12-24); the app already refuses it. How long books must be kept is still a CA question (row 32).
 - Debit / credit note larger than what is owed, credit limit, payment against an invoice not yet sent, date-order checks, future dates refused.
 

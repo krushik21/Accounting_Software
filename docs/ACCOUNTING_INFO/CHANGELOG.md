@@ -1,6 +1,7 @@
 
 | Date | Change |
 |---|---|
+| 2026-12-24 | What can and cannot be brought over from old software, corrected. Note 11 |
 | 2026-12-24 | Owner decided: a company with records can never be deleted (already how the app works). Note 08, CA question 32 |
 | 2026-12-24 | Report layout (GSTR-1 included) moved into the accounting service; figures unchanged. Note 10 |
 | 2026-12-24 | Journal import from Excel/CSV; opening entries fill the Temporary Opening side themselves. Note 13 |
