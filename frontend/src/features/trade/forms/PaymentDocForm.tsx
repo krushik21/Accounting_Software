@@ -1,5 +1,6 @@
 'use client';
 
+import { useQuery } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { ErrorBanner } from '@/components/forms/ErrorBanner';
 import { FormActions } from '@/components/forms/FormActions';
@@ -13,6 +14,8 @@ import { formatINR } from '@/lib/currency';
 import { isMoneyText, paiseFromText } from '@/lib/money';
 import { scrollToFirstProblem } from '@/lib/form-errors';
 import { ApiClientError } from '@/services/api/api-error';
+import { splitAdvances } from '../advance';
+import { tradeApi } from '../api';
 import type { DocKind } from '../config';
 import { useCreateDoc } from '../hooks';
 import { isLive, num, todayIso } from '../lib';
@@ -50,6 +53,17 @@ export function PaymentDocForm({
   const [alloc, setAlloc] = useState<Record<string, string>>({});
   const [tds, setTds] = useState<Record<string, string>>({});
   const [use, setUse] = useState<Record<string, string>>({});
+  const [advUse, setAdvUse] = useState<Record<string, string>>({});
+  const [extra, setExtra] = useState('');
+  const [fromOld, setFromOld] = useState(false);
+  const [gstRate, setGstRate] = useState('');
+  const [cutTds, setCutTds] = useState(false);
+  // earlier receipts / payments of this party, to find advances not yet used up
+  const earlier = useQuery({
+    queryKey: ['trade', kind.path, 'source', f.partyId || 'none'],
+    queryFn: () => tradeApi.list(kind, { partyId: f.partyId }),
+    enabled: Boolean(f.partyId),
+  });
   const [errs, setErrs] = useState<Record<string, string>>({});
   const [dirty, setDirty] = useState(false);
   const [serverError, setServerError] = useState<ApiClientError | null>(null);
@@ -83,14 +97,31 @@ export function PaymentDocForm({
       isLive(i) && num(i.creditAmount) > 0 && (i.supplier ?? i.customer)?.id === f.partyId,
   );
 
+  const advances = (earlier.data ?? [])
+    .filter(
+      (d) =>
+        d.status === 'SUBMITTED' &&
+        d.syncStatus === 'SUCCESS' &&
+        (d.supplier ?? d.customer)?.id === f.partyId,
+    )
+    .map((d) => ({
+      id: d.id,
+      code: d.code,
+      // one with TDS cut goes on the next TDS bill by itself
+      left: d.tdsCategoryId ? 0 : Math.round((num(d.advanceAmount) - num(d.advanceUsed)) * 100),
+    }))
+    .filter((d) => d.left > 0);
+
   const paise = (t: string | undefined) => (t && isMoneyText(t) ? (paiseFromText(t) ?? 0) : 0);
   const sumOf = (m: Record<string, string>) => Object.values(m).reduce((s, t) => s + paise(t), 0);
   const settledPaise = sumOf(alloc);
   const usedPaise = sumOf(use);
-  /** What actually changes hands. */
-  const totalPaise = settledPaise - usedPaise;
-  // Credit that covers everything moves no money, so there is no bank or reference to give.
-  const moneyMoves = !(usedPaise > 0 && totalPaise === 0);
+  const advancePaise = sumOf(advUse);
+  const extraPaise = paise(extra);
+  /** What actually changes hands (or, from the old software, did). */
+  const totalPaise = settledPaise - usedPaise - advancePaise + extraPaise;
+  // Credit or advance that covers everything moves no money, so there is no bank or reference to give.
+  const moneyMoves = !fromOld && !(usedPaise + advancePaise > 0 && totalPaise === 0);
   const needsBank = f.mode !== 'Cash' && moneyMoves;
   const [spread, setSpread] = useState('');
   const text = (p: number) => (p / 100).toFixed(2);
@@ -142,6 +173,30 @@ export function PaymentDocForm({
     if (needsBank && !f.refDate)
       errors.refDate = 'Enter the date on the cheque or transfer';
     const allocations: Record<string, unknown>[] = [];
+    const billKey = purchase ? 'purchaseInvoiceId' : 'salesInvoiceId';
+    const extraText = extra.trim();
+    if (extraText && !(isMoneyText(extraText) && extraPaise > 0))
+      errors.extra = 'Enter an amount like 5000 or 5000.50';
+    for (const adv of advances) {
+      const u = (advUse[adv.id] ?? '').trim();
+      if (!u) continue;
+      if (!isMoneyText(u) || paise(u) <= 0) errors[adv.id] = 'Enter an amount like 1250 or 1250.50';
+      else if (paise(u) > adv.left) errors[adv.id] = `Only ${formatINR(adv.left / 100)} is left`;
+    }
+    const split = splitAdvances(
+      open_.map((i) => ({ id: i.id, settle: paise((alloc[i.id] ?? '').trim()) })),
+      advances.map((a) => ({ id: a.id, use: paise(advUse[a.id]) })),
+    );
+    if (split.unplaced > 0)
+      errors.allocations = 'Enter against the bills what the advance should settle';
+    if (fromOld && (settledPaise || usedPaise || advancePaise || !extraPaise))
+      errors.extra = 'An advance from the old software is only an amount: nothing against bills';
+    if (extraPaise && (usedPaise || advancePaise))
+      errors.extra = 'Use the credit or advance on its own bills first';
+    if (gstRate && (settledPaise || usedPaise || advancePaise || fromOld || !extraPaise))
+      errors.gstRate = 'GST goes on a receipt that is only an advance: enter the bills separately';
+    if (cutTds && (settledPaise || usedPaise || advancePaise || fromOld || !extraPaise))
+      errors.cutTds = 'TDS goes on a payment that is only an advance: enter the bills separately';
     for (const inv of open_) {
       const a = (alloc[inv.id] ?? '').trim();
       const t = (tds[inv.id] ?? '').trim();
@@ -154,14 +209,27 @@ export function PaymentDocForm({
       else if (aP + tP > Math.round(num(inv.outstandingAmount) * 100))
         errors[inv.id] = `More than the ${formatINR(num(inv.outstandingAmount))} still due`;
       else
-        allocations.push({
-          [purchase ? 'purchaseInvoiceId' : 'salesInvoiceId']: inv.id,
-          allocatedAmount: aP / 100,
-          ...(purchase ? {} : { tdsAmount: tP / 100 }),
-        });
+      {
+        // what an advance settles is not paid again
+        const rest = split.left.get(inv.id) ?? aP;
+        if (rest === 0 && tP > 0)
+          errors[inv.id] = 'TDS needs some money received on this bill';
+        else if (rest > 0)
+          allocations.push({
+            [billKey]: inv.id,
+            allocatedAmount: rest / 100,
+            ...(purchase ? {} : { tdsAmount: tP / 100 }),
+          });
+      }
     }
-    if (f.partyId && allocations.length === 0 && Object.keys(errors).length === 0)
-      errors.allocations = 'Enter an amount against at least one bill';
+    if (
+      f.partyId &&
+      allocations.length === 0 &&
+      !split.uses.length &&
+      !extraPaise &&
+      Object.keys(errors).length === 0
+    )
+      errors.allocations = 'Enter an amount against a bill, or an advance';
     for (const inv of credits) {
       const u = (use[inv.id] ?? '').trim();
       if (!u) continue;
@@ -189,6 +257,16 @@ export function PaymentDocForm({
         modeOfPayment: f.mode,
         bankAccountId: needsBank ? f.bankId : undefined,
         amount: totalPaise / 100,
+        advanceUses: split.uses.length
+          ? split.uses.map((u) => ({
+              advanceId: u.advanceId,
+              [billKey]: u.billId,
+              amount: u.amount / 100,
+            }))
+          : undefined,
+        isOpening: fromOld || undefined,
+        advanceGstRate: gstRate ? Number(gstRate) : undefined,
+        advanceTds: cutTds || undefined,
         referenceNo: f.ref.trim() || undefined,
         referenceDate: f.refDate || undefined,
         notes: f.notes.trim() || undefined,
@@ -231,6 +309,10 @@ export function PaymentDocForm({
                     setAlloc({});
                     setTds({});
                     setUse({});
+                    setAdvUse({});
+                    setExtra('');
+                    setGstRate('');
+                    setCutTds(false);
                   }}
                 >
                   <option value="">Select {party}</option>
@@ -308,7 +390,7 @@ export function PaymentDocForm({
                   <p className="text-xs text-red-600">{errs.allocations}</p>
                 ) : null}
                 {open_.length === 0 ? (
-                  <p className="text-sm text-slate-500">Nothing is due to this {party}.</p>
+                  <p className="text-sm text-slate-500">No open {purchase ? 'bills' : 'invoices'}.</p>
                 ) : (
                   <div className="flex flex-wrap items-end gap-2 rounded-lg bg-slate-50 p-2">
                     <FormField
@@ -429,11 +511,118 @@ export function PaymentDocForm({
                     ))}
                   </div>
                 ) : null}
+                {advances.length ? (
+                  <div className="space-y-2 rounded-lg border border-sky-200 bg-sky-50 p-2">
+                    <p className="text-sm font-medium text-sky-900">
+                      {purchase ? 'Advance you paid this supplier' : 'Advance this customer paid'}
+                    </p>
+                    {advances.map((a) => (
+                      <div
+                        key={a.id}
+                        className="grid items-start gap-2 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)]"
+                      >
+                        <div className="text-sm">
+                          <p className="text-slate-800">
+                            {a.code}: {formatINR(a.left / 100)} left
+                          </p>
+                          {errs[a.id] ? <p className="text-xs text-red-600">{errs[a.id]}</p> : null}
+                        </div>
+                        <Input
+                          aria-label={`Advance to use from ${a.code}`}
+                          inputMode="decimal"
+                          placeholder="Use (₹)"
+                          value={advUse[a.id] ?? ''}
+                          onChange={(e) => {
+                            setAdvUse((p) => ({ ...p, [a.id]: e.target.value }));
+                            setErrs((p) => ({ ...p, [a.id]: '', allocations: '' }));
+                            setDirty(true);
+                          }}
+                        />
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
+                <FormField
+                  label="Advance (not against any bill)"
+                  htmlFor="extra"
+                  error={errs.extra}
+                  description={`Money ${purchase ? 'paid' : 'received'} before the bill. Set it against the bill later.`}
+                >
+                  <Input
+                    id="extra"
+                    inputMode="decimal"
+                    placeholder="Amount (₹)"
+                    value={extra}
+                    onChange={(e) => {
+                      setExtra(e.target.value);
+                      setErrs((p) => ({ ...p, extra: '', allocations: '' }));
+                      setDirty(true);
+                    }}
+                  />
+                </FormField>
+                {!purchase && extra.trim() ? (
+                  <FormField
+                    label="GST on this advance"
+                    htmlFor="gstRate"
+                    error={errs.gstRate}
+                    description="Choose a rate only for a service, such as job work: GST is due on receipt and is taken as inside the amount. Goods: leave as none."
+                  >
+                    <Select
+                      id="gstRate"
+                      value={gstRate}
+                      onChange={(e) => {
+                        setGstRate(e.target.value);
+                        setErrs((p) => ({ ...p, gstRate: '' }));
+                        setDirty(true);
+                      }}
+                    >
+                      <option value="">None (advance for goods)</option>
+                      {['5', '12', '18', '28'].map((r) => (
+                        <option key={r} value={r}>
+                          {r}%
+                        </option>
+                      ))}
+                    </Select>
+                  </FormField>
+                ) : null}
+                {purchase && extra.trim() && lk.parties.find((p) => p.id === f.partyId)?.tdsCategoryId ? (
+                  <div>
+                    <label className="flex items-center gap-2 text-sm text-slate-700">
+                      <input
+                        type="checkbox"
+                        checked={cutTds}
+                        onChange={(e) => {
+                          setCutTds(e.target.checked);
+                          setErrs((p) => ({ ...p, cutTds: '' }));
+                          setDirty(true);
+                        }}
+                      />
+                      Deduct TDS on this advance
+                    </label>
+                    <p className="mt-1 text-xs text-slate-500">
+                      The amount is before TDS. It is set against this supplier&apos;s next TDS bill by
+                      itself, so TDS is not cut twice.
+                    </p>
+                    {errs.cutTds ? <p className="mt-1 text-xs text-red-600">{errs.cutTds}</p> : null}
+                  </div>
+                ) : null}
+                <label className="flex items-center gap-2 text-sm text-slate-700">
+                  <input
+                    type="checkbox"
+                    checked={fromOld}
+                    onChange={(e) => {
+                      setFromOld(e.target.checked);
+                      setDirty(true);
+                    }}
+                  />
+                  This advance is from the old software (no money moves now)
+                </label>
                 <p className="text-right text-sm text-slate-600">
+                  {advancePaise ? `Advance used ${formatINR(advancePaise / 100)}. ` : ''}
                   {usedPaise ? `Settled ${formatINR(settledPaise / 100)}, credit used ${formatINR(usedPaise / 100)}. ` : ''}
                   {purchase ? 'Total paid' : 'Total received'}:{' '}
                   <strong>{formatINR(totalPaise / 100)}</strong>
-                  {moneyMoves ? '' : ' (nothing to pay: the credit covers it)'}
+                  {moneyMoves || fromOld ? '' : ' (nothing to pay: it is already covered)'}
                 </p>
               </section>
             ) : null}

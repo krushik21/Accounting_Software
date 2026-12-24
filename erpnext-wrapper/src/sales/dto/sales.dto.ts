@@ -1,3 +1,4 @@
+import { AdvanceGstDto, AdvanceUseDto } from '../../erpnext/advance.js';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
@@ -235,4 +236,22 @@ export class CustomerPaymentDto {
   @ValidateNested({ each: true })
   @Type(() => CustomerPaymentAllocationDto)
   allocations!: CustomerPaymentAllocationDto[];
+
+  @ApiPropertyOptional({ type: [AdvanceUseDto], description: 'Earlier advances to set against bills' })
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => AdvanceUseDto)
+  advances?: AdvanceUseDto[];
+
+  @ApiPropertyOptional({ type: AdvanceGstDto })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => AdvanceGstDto)
+  advanceGst?: AdvanceGstDto;
+
+  @ApiPropertyOptional({ description: 'An advance from the old software: no money moves' })
+  @IsOptional()
+  @IsBoolean()
+  isOpening?: boolean;
 }

@@ -1,3 +1,4 @@
+import { syncAdvanceUses, syncOpeningAdvance } from '../erpnext/advance.js';
 import { splitCredit, syncCredit } from '../erpnext/credit.js';
 import { appRefTag, findPosted, withAppRef } from '../erpnext/app-ref.js';
 import { ensureFiscalYear, openingBillFields, temporaryAccount } from '../erpnext/opening.js';
@@ -40,6 +41,12 @@ export interface SyncedPurchaseInvoice {
   totalAmount: number;
 }
 
+type ErpPayment = ErpVoucher & { total_taxes_and_charges?: number };
+
+/** What ERPNext cut as TDS on an advance. It shows as a minus on the payment. */
+const tdsOf = (dto: SupplierPaymentDto, doc: ErpPayment) =>
+  dto.tdsCategory ? { tdsAmount: Math.abs(Number(doc.total_taxes_and_charges ?? 0)) } : {};
+
 @Injectable()
 export class PurchaseService {
   constructor(
@@ -68,7 +75,18 @@ export class PurchaseService {
           // A draft was never posted: remove it instead of cancelling it.
           await this.erp.deleteDoc('Purchase Invoice', cur.name);
         } else if (dto.status === 'SUBMITTED' && (cur.docstatus ?? 0) === 0) {
-          await this.erp.updateDoc('Purchase Invoice', cur.name, { docstatus: 1 });
+          await this.erp.updateDoc('Purchase Invoice', cur.name, {
+            docstatus: 1,
+            ...(await this.advancesOf(dto)),
+            // The draft's TDS line was worked out without the advance and makes the total too small
+            // for it. Without that line ERPNext works TDS out again on what the advance did not cover.
+            ...(dto.advances?.length
+              ? {
+                  taxes: (cur.taxes ?? []).filter((t) => !/TDS/i.test(t.account_head ?? '')),
+                  tax_withholding_entries: [],
+                }
+              : {}),
+          });
         }
         const fresh = (await this.erp.getDoc<ErpPurchaseInvoice>('Purchase Invoice', cur.name)) ?? cur;
         return this.extractPiTotals(fresh, dto);
@@ -125,6 +143,7 @@ export class PurchaseService {
       credit_to: co.default_payable_account || `Creditors - ${co.abbr}`,
       ...(dto.paymentTerms ? { payment_terms_template: dto.paymentTerms } : {}),
       apply_tds: dto.applyTds ? 1 : 0,
+      ...(dto.status === 'SUBMITTED' ? await this.advancesOf(dto) : {}),
       ...(dto.isReverseCharge ? { is_reverse_charge: 1 } : {}),
       ...(pos ? { place_of_supply: pos } : {}),
       ...(dto.applyTds && dto.tdsCategory ? { tax_withholding_category: dto.tdsCategory } : {}),
@@ -220,8 +239,29 @@ export class PurchaseService {
   async syncSupplierPayment(
     tenantId: string,
     dto: SupplierPaymentDto, appRef?: string
-  ): Promise<{ erpName: string }> {
+  ): Promise<{ erpName: string; tdsAmount?: number }> {
     const co = await this.companyDoc(tenantId);
+    const books = {
+      company: co.name,
+      party: { type: 'Supplier' as const, name: dto.supplierErpName },
+      account: co.default_payable_account || `Creditors - ${co.abbr}`,
+    };
+    if (dto.advances?.length) {
+      await syncAdvanceUses(this.erp, { ...books, status: dto.status, uses: dto.advances });
+      // setting an earlier advance against bills moves no money and makes no document of its own
+      if (!dto.allocations.length && dto.amount === 0) return { erpName: 'ADVANCE-USE' };
+    }
+    if (dto.isOpening) {
+      return syncOpeningAdvance(this.erp, {
+        ...books,
+        postingDate: dto.postingDate,
+        amount: dto.amount,
+        code: dto.code,
+        status: dto.status,
+        erpName: dto.erpName,
+        appRef,
+      });
+    }
     // ERPNext takes no credit line in a payment, so credit used is a journal entry of its own
     if (dto.allocations.some((a) => a.allocatedAmount < 0)) {
       const { credit, money } = splitCredit(dto.allocations);
@@ -241,7 +281,7 @@ export class PurchaseService {
     }
     const known = dto.erpName || (await findPosted(this.erp, 'Payment Entry', co.name, appRef));
     if (known) {
-      const cur = await this.erp.getDoc<ErpVoucher>('Payment Entry', known);
+      const cur = await this.erp.getDoc<ErpPayment>('Payment Entry', known);
       if (cur) {
         if (dto.status === 'CANCELLED' && cur.docstatus === 1) {
           await this.erp.updateDoc('Payment Entry', cur.name, { docstatus: 2 });
@@ -249,14 +289,14 @@ export class PurchaseService {
           // A draft was never posted: remove it instead of cancelling it.
           await this.erp.deleteDoc('Payment Entry', cur.name);
         }
-        return { erpName: cur.name };
+        return { erpName: cur.name, ...tdsOf(dto, cur) };
       }
     }
 
     const paidFrom =
       dto.bankLedger || co.default_cash_account || `Cash - ${co.abbr}`;
     const paidTo = co.default_payable_account || `Creditors - ${co.abbr}`;
-    const doc = await this.erp.insertDoc<{ name: string }>('Payment Entry', {
+    const doc = await this.erp.insertDoc<ErpPayment>('Payment Entry', {
       payment_type: 'Pay',
       company: co.name,
       posting_date: dto.postingDate,
@@ -272,6 +312,7 @@ export class PurchaseService {
       target_exchange_rate: 1,
       ...(dto.referenceNo ? { reference_no: dto.referenceNo } : {}),
       ...(dto.referenceDate ? { reference_date: dto.referenceDate } : {}),
+      ...(dto.tdsCategory ? { apply_tds: 1, tax_withholding_category: dto.tdsCategory } : {}),
       references: dto.allocations.map((a) => ({
         reference_doctype: 'Purchase Invoice',
         reference_name: a.invoiceErpName,
@@ -281,7 +322,26 @@ export class PurchaseService {
     if (dto.status === 'SUBMITTED') {
       await this.erp.updateDoc('Payment Entry', doc.name, { docstatus: 1 });
     }
-    return { erpName: doc.name };
+    return { erpName: doc.name, ...tdsOf(dto, doc) };
+  }
+
+  /**
+   * The advances table of a bill: listing them here is what stops TDS being cut on them again.
+   * ERPNext also wants to be told what is left unused on each payment right now.
+   */
+  private async advancesOf(dto: PurchaseInvoiceDto) {
+    if (!dto.advances?.length) return {};
+    const advances = [];
+    for (const a of dto.advances) {
+      const pay = await this.erp.getDoc<{ unallocated_amount?: number }>('Payment Entry', a.paymentErpName);
+      advances.push({
+        reference_type: 'Payment Entry',
+        reference_name: a.paymentErpName,
+        advance_amount: Number(pay?.unallocated_amount ?? a.amount),
+        allocated_amount: a.amount,
+      });
+    }
+    return { advances };
   }
 
   private extractReturnTotals(doc: ErpPurchaseInvoice, dto: DebitNoteDto): SyncedPurchaseInvoice {

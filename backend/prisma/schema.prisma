@@ -1068,6 +1068,8 @@ model PurchaseInvoice {
   items           PurchaseInvoiceItem[]
   debitNotes      DebitNote[]
   allocations     SupplierPaymentAllocation[]
+  advanceUses     SupplierAdvanceUse[]
+  billAdvances    SupplierBillAdvance[]
 
   @@unique([companyId, code])
   @@index([companyId, status])
@@ -1170,27 +1172,35 @@ model DebitNoteItem {
 }
 
 model SupplierPayment {
-  id            String     @id @default(uuid()) @db.Uuid
-  companyId     String     @map("company_id") @db.Uuid
+  id            String               @id @default(uuid()) @db.Uuid
+  companyId     String               @map("company_id") @db.Uuid
   code          String
-  supplierId    String     @map("supplier_id") @db.Uuid
-  postingDate   DateTime   @map("posting_date") @db.Date
-  modeOfPayment String     @map("mode_of_payment")
-  bankAccountId String?    @map("bank_account_id") @db.Uuid
-  amount        Decimal    @db.Decimal(14, 2)
-  referenceNo   String?    @map("reference_no")
-  referenceDate DateTime?  @map("reference_date") @db.Date
-  status        DocStatus  @default(DRAFT)
+  supplierId    String               @map("supplier_id") @db.Uuid
+  postingDate   DateTime             @map("posting_date") @db.Date
+  modeOfPayment String               @map("mode_of_payment")
+  bankAccountId String?              @map("bank_account_id") @db.Uuid
+  amount        Decimal              @db.Decimal(14, 2)
+  advanceAmount Decimal              @default(0) @map("advance_amount") @db.Decimal(14, 2) /// part not set against any bill
+  advanceUsed   Decimal              @default(0) @map("advance_used") @db.Decimal(14, 2) /// how much of that advance has been set against bills
+  isOpening     Boolean              @default(false) @map("is_opening") /// advance brought from the old software: no money moves now
+  tdsCategoryId String?              @map("tds_category_id") @db.Uuid /// TDS section cut on the advance
+  tdsAmount     Decimal              @default(0) @map("tds_amount") @db.Decimal(14, 2) /// TDS cut on the advance (paid to the government, not to the supplier)
+  referenceNo   String?              @map("reference_no")
+  referenceDate DateTime?            @map("reference_date") @db.Date
+  status        DocStatus            @default(DRAFT)
   notes         String?
-  erpName       String?    @map("erp_name")
-  syncStatus    SyncStatus @default(PENDING) @map("sync_status")
-  syncError     String?    @map("sync_error")
-  createdById   String?    @map("created_by_id") @db.Uuid
-  cancelledAt   DateTime?  @map("cancelled_at") @db.Timestamptz(3)
-  cancelReason  String?    @map("cancel_reason")
-  cancelledById String?    @map("cancelled_by_id") @db.Uuid
-  createdAt     DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt     DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+  erpName       String?              @map("erp_name")
+  syncStatus    SyncStatus           @default(PENDING) @map("sync_status")
+  syncError     String?              @map("sync_error")
+  createdById   String?              @map("created_by_id") @db.Uuid
+  cancelledAt   DateTime?            @map("cancelled_at") @db.Timestamptz(3)
+  cancelReason  String?              @map("cancel_reason")
+  cancelledById String?              @map("cancelled_by_id") @db.Uuid
+  advanceUses   SupplierAdvanceUse[] @relation("SupplierAdvanceUseBy")
+  advanceUsedIn SupplierAdvanceUse[] @relation("SupplierAdvanceUseOf")
+  onBills       SupplierBillAdvance[]
+  createdAt     DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime             @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   company     Company                     @relation(fields: [companyId], references: [id], onDelete: Restrict)
   supplier    Supplier                    @relation(fields: [supplierId], references: [id], onDelete: Restrict)
@@ -1433,6 +1443,7 @@ model SalesInvoice {
   items        SalesInvoiceItem[]
   creditNotes  CreditNote[]
   allocations  CustomerPaymentAllocation[]
+  advanceUses  CustomerAdvanceUse[]
 
   @@unique([companyId, code])
   @@index([companyId, status])
@@ -1533,28 +1544,34 @@ model CreditNoteItem {
 }
 
 model CustomerPayment {
-  id            String     @id @default(uuid()) @db.Uuid
-  companyId     String     @map("company_id") @db.Uuid
-  code          String
-  customerId    String     @map("customer_id") @db.Uuid
-  postingDate   DateTime   @map("posting_date") @db.Date
-  modeOfPayment String     @map("mode_of_payment")
-  bankAccountId String?    @map("bank_account_id") @db.Uuid
-  amount        Decimal    @db.Decimal(14, 2) /// cash actually received (excludes TDS deducted by the customer)
-  tdsAmount     Decimal    @default(0) @map("tds_amount") @db.Decimal(14, 2) /// TDS the customer deducted (receivable from the tax department)
-  referenceNo   String?    @map("reference_no")
-  referenceDate DateTime?  @map("reference_date") @db.Date
-  status        DocStatus  @default(DRAFT)
-  notes         String?
-  erpName       String?    @map("erp_name")
-  syncStatus    SyncStatus @default(PENDING) @map("sync_status")
-  syncError     String?    @map("sync_error")
-  createdById   String?    @map("created_by_id") @db.Uuid
-  cancelledAt   DateTime?  @map("cancelled_at") @db.Timestamptz(3)
-  cancelReason  String?    @map("cancel_reason")
-  cancelledById String?    @map("cancelled_by_id") @db.Uuid
-  createdAt     DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt     DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id             String               @id @default(uuid()) @db.Uuid
+  companyId      String               @map("company_id") @db.Uuid
+  code           String
+  customerId     String               @map("customer_id") @db.Uuid
+  postingDate    DateTime             @map("posting_date") @db.Date
+  modeOfPayment  String               @map("mode_of_payment")
+  bankAccountId  String?              @map("bank_account_id") @db.Uuid
+  amount         Decimal              @db.Decimal(14, 2) /// cash actually received (excludes TDS deducted by the customer)
+  tdsAmount      Decimal              @default(0) @map("tds_amount") @db.Decimal(14, 2) /// TDS the customer deducted (receivable from the tax department)
+  advanceAmount  Decimal              @default(0) @map("advance_amount") @db.Decimal(14, 2) /// part not set against any bill
+  advanceUsed    Decimal              @default(0) @map("advance_used") @db.Decimal(14, 2) /// how much of that advance has been set against bills
+  isOpening      Boolean              @default(false) @map("is_opening") /// advance brought from the old software: no money moves now
+  advanceGstRate Decimal?             @map("advance_gst_rate") @db.Decimal(5, 2) /// GST rate when the advance is for a service
+  referenceNo    String?              @map("reference_no")
+  referenceDate  DateTime?            @map("reference_date") @db.Date
+  status         DocStatus            @default(DRAFT)
+  notes          String?
+  erpName        String?              @map("erp_name")
+  syncStatus     SyncStatus           @default(PENDING) @map("sync_status")
+  syncError      String?              @map("sync_error")
+  createdById    String?              @map("created_by_id") @db.Uuid
+  cancelledAt    DateTime?            @map("cancelled_at") @db.Timestamptz(3)
+  cancelReason   String?              @map("cancel_reason")
+  cancelledById  String?              @map("cancelled_by_id") @db.Uuid
+  advanceUses    CustomerAdvanceUse[] @relation("CustomerAdvanceUseBy")
+  advanceUsedIn  CustomerAdvanceUse[] @relation("CustomerAdvanceUseOf")
+  createdAt      DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime             @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   company     Company                     @relation(fields: [companyId], references: [id], onDelete: Restrict)
   customer    Customer                    @relation(fields: [customerId], references: [id], onDelete: Restrict)
@@ -1742,4 +1759,54 @@ model JournalChange {
 
   @@index([journalEntryId, changedAt])
   @@map("journal_changes")
+}
+
+/// An earlier advance set against a bill, recorded on a later receipt / payment.
+model CustomerAdvanceUse {
+  id             String  @id @default(uuid()) @db.Uuid
+  paymentId      String  @map("payment_id") @db.Uuid
+  advanceId      String  @map("advance_id") @db.Uuid
+  salesInvoiceId String  @map("sales_invoice_id") @db.Uuid
+  amount         Decimal @db.Decimal(14, 2)
+
+  payment      CustomerPayment @relation("CustomerAdvanceUseBy", fields: [paymentId], references: [id], onDelete: Cascade)
+  advance      CustomerPayment @relation("CustomerAdvanceUseOf", fields: [advanceId], references: [id], onDelete: Restrict)
+  salesInvoice SalesInvoice    @relation(fields: [salesInvoiceId], references: [id], onDelete: Restrict)
+
+  @@unique([paymentId, advanceId, salesInvoiceId])
+  @@index([advanceId])
+  @@map("customer_advance_uses")
+}
+
+/// An earlier advance set against a bill, recorded on a later receipt / payment.
+model SupplierAdvanceUse {
+  id                String  @id @default(uuid()) @db.Uuid
+  paymentId         String  @map("payment_id") @db.Uuid
+  advanceId         String  @map("advance_id") @db.Uuid
+  purchaseInvoiceId String  @map("purchase_invoice_id") @db.Uuid
+  amount            Decimal @db.Decimal(14, 2)
+
+  payment         SupplierPayment @relation("SupplierAdvanceUseBy", fields: [paymentId], references: [id], onDelete: Cascade)
+  advance         SupplierPayment @relation("SupplierAdvanceUseOf", fields: [advanceId], references: [id], onDelete: Restrict)
+  purchaseInvoice PurchaseInvoice @relation(fields: [purchaseInvoiceId], references: [id], onDelete: Restrict)
+
+  @@unique([paymentId, advanceId, purchaseInvoiceId])
+  @@index([advanceId])
+  @@map("supplier_advance_uses")
+}
+
+/// An advance that had TDS cut, set against a bill when the bill is submitted (ERPNext counts
+/// its TDS only when the bill itself lists the advance).
+model SupplierBillAdvance {
+  id                String  @id @default(uuid()) @db.Uuid
+  purchaseInvoiceId String  @map("purchase_invoice_id") @db.Uuid
+  advanceId         String  @map("advance_id") @db.Uuid
+  amount            Decimal @db.Decimal(14, 2)
+
+  purchaseInvoice PurchaseInvoice @relation(fields: [purchaseInvoiceId], references: [id], onDelete: Cascade)
+  advance         SupplierPayment @relation(fields: [advanceId], references: [id], onDelete: Restrict)
+
+  @@unique([purchaseInvoiceId, advanceId])
+  @@index([advanceId])
+  @@map("supplier_bill_advances")
 }

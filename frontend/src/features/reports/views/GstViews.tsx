@@ -1,6 +1,6 @@
 import { formatDate } from '@/lib/date';
 import { formatINR } from '@/lib/currency';
-import type { Gstr1, Gstr3b, GstRow, HsnRow } from '../types';
+import type { AdvanceGstRow, Gstr1, Gstr3b, GstRow, HsnRow } from '../types';
 import { ReportTable, Tiles, type Col } from './ReportTable';
 
 const hsnCols: Col<HsnRow>[] = [
@@ -12,6 +12,16 @@ const hsnCols: Col<HsnRow>[] = [
   { h: 'CGST', v: (r) => r.cgst, money: true },
   { h: 'SGST', v: (r) => r.sgst, money: true },
   { h: 'IGST', v: (r) => r.igst, money: true },
+];
+
+const advanceCols: Col<AdvanceGstRow>[] = [
+  { h: 'Receipt no.', v: (r) => r.code },
+  { h: 'Date', v: (r) => formatDate(r.postingDate) },
+  { h: 'Customer', v: (r) => r.customerName },
+  { h: 'Advance received', v: (r) => r.received, money: true },
+  { h: 'GST on it', v: (r) => r.gstOnReceipt, money: true },
+  { h: 'Adjusted against', v: (r) => r.againstInvoice },
+  { h: 'GST adjusted', v: (r) => r.gstAdjusted, money: true },
 ];
 
 export function Gstr1View({ data }: { data: Gstr1 }) {
@@ -52,6 +62,14 @@ export function Gstr1View({ data }: { data: Gstr1 }) {
         cols={cols(true, true)}
         file="gstr1-credit-notes"
       />
+      {data.advances?.length ? (
+        <ReportTable
+          title="GST on advances"
+          rows={data.advances}
+          cols={advanceCols}
+          file="gstr1-advances"
+        />
+      ) : null}
       <ReportTable
         title="HSN summary of sales"
         rows={data.hsnSummary}

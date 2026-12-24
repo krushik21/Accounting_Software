@@ -1,3 +1,4 @@
+import { decideSalesGst, type GstCategoryName } from '../common/tax/tax-rules.js';
 import { HttpStatus, Injectable, OnModuleInit } from '@nestjs/common';
 import type { AccountingEngineClient } from '../accounting-engine/accounting-engine.client.js';
 import { AppError, ErrorCode } from '../common/error-codes.js';
@@ -39,6 +40,30 @@ function waiting(what: string): AppError {
     HttpStatus.SERVICE_UNAVAILABLE,
     true,
   );
+}
+
+/** GST inside a service advance, split the same way as on an invoice to this customer. */
+function advanceGst(pay: {
+  advanceGstRate: unknown;
+  company: { stateCode: string };
+  customer: {
+    gstCategory: GstCategoryName;
+    addresses: { addressType: string; stateCode: string }[];
+  };
+}) {
+  const rate = Number(pay.advanceGstRate ?? 0);
+  if (!rate) return undefined;
+  const { addresses } = pay.customer;
+  const shipTo =
+    addresses.find((a) => a.addressType === 'SHIPPING') ??
+    addresses.find((a) => a.addressType === 'BILLING');
+  const gst = decideSalesGst({
+    customerCategory: pay.customer.gstCategory,
+    shipToStateCode: shipTo?.stateCode ?? pay.company.stateCode,
+    companyStateCode: pay.company.stateCode,
+    hasLut: false,
+  });
+  return { rate, interState: gst.mode === 'IGST', placeOfSupply: gst.placeOfSupply };
 }
 
 @Injectable()
@@ -225,9 +250,11 @@ export class CustomerPaymentSyncHandler implements SyncHandler, OnModuleInit {
     const pay = await this.prisma.customerPayment.findUnique({
       where: { id: job.entityId },
       include: {
-        customer: true,
+        customer: { include: { addresses: true } },
+        company: true,
         bankAccount: true,
         allocations: { include: { salesInvoice: true } },
+        advanceUses: { include: { advance: true, salesInvoice: true } },
       },
     });
     if (!pay || pay.status === 'DRAFT') return undefined;
@@ -236,6 +263,10 @@ export class CustomerPaymentSyncHandler implements SyncHandler, OnModuleInit {
     if (!pay.customer.erpName) throw waiting(`customer "${pay.customer.name}"`);
     if (pay.bankAccount && !pay.bankAccount.erpLedger)
       throw waiting(`bank account "${pay.bankAccount.accountName}"`);
+    for (const u of pay.advanceUses) {
+      if (!u.advance.erpName || !u.salesInvoice.erpName) throw waiting(`advance ${u.advance.code}`);
+      if (u.salesInvoice.syncStatus !== 'SUCCESS') throw waitingToFinish(`invoice ${u.salesInvoice.code}`);
+    }
     for (const a of pay.allocations) {
       if (Number(a.allocatedAmount) < 0 && pay.status === 'SUBMITTED') {
         const unsent = await this.prisma.creditNote.findFirst({
@@ -264,6 +295,14 @@ export class CustomerPaymentSyncHandler implements SyncHandler, OnModuleInit {
         referenceDate: pay.referenceDate ? pay.referenceDate.toISOString().slice(0, 10) : null,
         status: pay.status,
         tdsAmount: Number(pay.tdsAmount),
+        isOpening: pay.isOpening,
+        advanceGst: advanceGst(pay),
+        advances: pay.advanceUses.map((u) => ({
+          advanceErpName: u.advance.erpName!,
+          advanceType: u.advance.isOpening ? 'Journal Entry' : 'Payment Entry',
+          invoiceErpName: u.salesInvoice.erpName!,
+          amount: Number(u.amount),
+        })),
         allocations: pay.allocations.map((a) => ({
           invoiceErpName: a.salesInvoice.erpName!,
           allocatedAmount: Number(a.allocatedAmount),

@@ -63,6 +63,20 @@ export interface TradeDoc {
   outstandingAmount?: number;
   /** Credit the party holds on this bill (a note or payment beyond what was owed). */
   creditAmount?: number;
+  /** Receipt / payment: the part not set against any bill, and how much of it is used up. */
+  advanceAmount?: number;
+  advanceUsed?: number;
+  advanceGstRate?: number | null;
+  tdsCategoryId?: string | null;
+  billAdvances?: { amount: number | string; advance: { code: string } }[];
+  isOpening?: boolean;
+  advanceUses?: {
+    id: string;
+    amount: number;
+    advance: { id: string; code: string };
+    salesInvoice?: { id: string; code: string };
+    purchaseInvoice?: { id: string; code: string };
+  }[];
   tdsAmount?: number;
   billNo?: string;
   reason?: string | null;

@@ -40423,6 +40423,27 @@
           "allocatedAmount"
         ]
       },
+      "SupplierAdvanceUseDto": {
+        "type": "object",
+        "properties": {
+          "advanceId": {
+            "type": "string",
+            "description": "The earlier receipt / payment that holds the advance"
+          },
+          "purchaseInvoiceId": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "number",
+            "example": 5000
+          }
+        },
+        "required": [
+          "advanceId",
+          "purchaseInvoiceId",
+          "amount"
+        ]
+      },
       "CreateSupplierPaymentDto": {
         "type": "object",
         "properties": {
@@ -40471,6 +40492,22 @@
             "items": {
               "$ref": "#/components/schemas/PaymentAllocationLineDto"
             }
+          },
+          "advanceUses": {
+            "description": "Earlier advances set against bills",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SupplierAdvanceUseDto"
+            }
+          },
+          "isOpening": {
+            "type": "boolean",
+            "description": "An advance brought from the old software: no money moves"
+          },
+          "advanceTds": {
+            "type": "boolean",
+            "example": true,
+            "description": "Deduct TDS on an advance, under the supplier's TDS section. The amount is before TDS."
           }
         },
         "required": [
@@ -40843,6 +40880,27 @@
           "allocatedAmount"
         ]
       },
+      "CustomerAdvanceUseDto": {
+        "type": "object",
+        "properties": {
+          "advanceId": {
+            "type": "string",
+            "description": "The earlier receipt / payment that holds the advance"
+          },
+          "salesInvoiceId": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "number",
+            "example": 5000
+          }
+        },
+        "required": [
+          "advanceId",
+          "salesInvoiceId",
+          "amount"
+        ]
+      },
       "CreateCustomerPaymentDto": {
         "type": "object",
         "properties": {
@@ -40892,6 +40950,22 @@
             "items": {
               "$ref": "#/components/schemas/CustomerPaymentAllocationLineDto"
             }
+          },
+          "advanceUses": {
+            "description": "Earlier advances set against bills",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CustomerAdvanceUseDto"
+            }
+          },
+          "isOpening": {
+            "type": "boolean",
+            "description": "An advance brought from the old software: no money moves"
+          },
+          "advanceGstRate": {
+            "type": "number",
+            "example": 18,
+            "description": "For an advance for a service (such as job work): the GST rate, taken as inside the amount"
           }
         },
         "required": [

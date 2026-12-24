@@ -1,3 +1,4 @@
+import { advanceGstFields, syncAdvanceUses, syncOpeningAdvance } from '../erpnext/advance.js';
 import { splitCredit, syncCredit } from '../erpnext/credit.js';
 import { appRefTag, findPosted, withAppRef } from '../erpnext/app-ref.js';
 import { ensureFiscalYear, openingBillFields, temporaryAccount } from '../erpnext/opening.js';
@@ -209,6 +210,27 @@ export class SalesService {
     dto: CustomerPaymentDto, appRef?: string
   ): Promise<{ erpName: string }> {
     const co = await this.companyDoc(tenantId);
+    const books = {
+      company: co.name,
+      party: { type: 'Customer' as const, name: dto.customerErpName },
+      account: co.default_receivable_account || `Debtors - ${co.abbr}`,
+    };
+    if (dto.advances?.length) {
+      await syncAdvanceUses(this.erp, { ...books, status: dto.status, uses: dto.advances });
+      // setting an earlier advance against bills moves no money and makes no document of its own
+      if (!dto.allocations.length && dto.amount === 0) return { erpName: 'ADVANCE-USE' };
+    }
+    if (dto.isOpening) {
+      return syncOpeningAdvance(this.erp, {
+        ...books,
+        postingDate: dto.postingDate,
+        amount: dto.amount,
+        code: dto.code,
+        status: dto.status,
+        erpName: dto.erpName,
+        appRef,
+      });
+    }
     // ERPNext takes no credit line in a payment, so credit used is a journal entry of its own
     if (dto.allocations.some((a) => a.allocatedAmount < 0)) {
       const { credit, money } = splitCredit(dto.allocations);
@@ -262,6 +284,7 @@ export class SalesService {
       ...(dto.referenceDate ? { reference_date: dto.referenceDate } : {}),
       // Each invoice is settled by cash plus the TDS the customer kept; the TDS goes to a
       // "TDS Receivable" asset account through a deduction row (needs that account in the chart).
+      ...(dto.advanceGst ? await this.advanceGstOf(dto, co) : {}),
       references: dto.allocations.map((a) => ({
         reference_doctype: 'Sales Invoice',
         reference_name: a.invoiceErpName,
@@ -323,6 +346,19 @@ export class SalesService {
     const igstAmount = taxes.length ? igst : dto.igstAmount;
     const totalAmount = Math.abs(Number(doc.grand_total ?? doc.rounded_total ?? subtotal + cgstAmount + sgstAmount + igstAmount));
     return { erpName: doc.name, subtotal, cgstAmount, sgstAmount, igstAmount, totalAmount };
+  }
+
+  /** Tax rows of a service advance, with the customer's GST details India Compliance asks for. */
+  private async advanceGstOf(dto: CustomerPaymentDto, co: ErpCompany) {
+    const cust = await this.erp.getDoc<{ gst_category?: string; customer_primary_address?: string | null }>(
+      'Customer',
+      dto.customerErpName,
+    );
+    return {
+      ...advanceGstFields(dto.advanceGst!, co.abbr, co.gstin),
+      ...(cust?.gst_category ? { gst_category: cust.gst_category } : {}),
+      ...(cust?.customer_primary_address ? { customer_address: cust.customer_primary_address } : {}),
+    };
   }
 
   private buildOutputGstTaxes(abbr: string, cgst: number, sgst: number, igst: number) {

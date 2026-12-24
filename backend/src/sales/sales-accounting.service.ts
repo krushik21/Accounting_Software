@@ -1,4 +1,5 @@
 import { requireLots } from '../common/lot-check.js';
+import { applyAdvanceUses, checkAdvanceUses, undoAdvanceUses } from '../common/advance.js';
 import { requireInAccounting, requireItemInAccounting } from '../common/party/party-ready.js';
 import { customerTdsProblem, decideSalesGst, salesPartyTaxWarnings } from '../common/tax/tax-rules.js';
 import { assertNotBefore, assertNotFuture } from '../common/date-order.js';
@@ -71,6 +72,12 @@ const CN_INCLUDE = {
 const REC_INCLUDE = {
   customer: { select: { id: true, code: true, name: true } },
   bankAccount: { select: { id: true, accountName: true, bankName: true } },
+  advanceUses: {
+    include: {
+      advance: { select: { id: true, code: true } },
+      salesInvoice: { select: { id: true, code: true } },
+    },
+  },
   allocations: { include: { salesInvoice: { select: { id: true, code: true } } } },
 };
 
@@ -855,7 +862,16 @@ export class SalesAccountingService {
       requireInAccounting('Customer', cust);
 
       // nothing changes hands when credit covers it all, so there is no bank or reference to ask for
-      if (dto.modeOfPayment !== 'Cash' && dto.amount > 0) {
+      const uses = (dto.advanceUses ?? []).map((u) => ({
+        advanceId: u.advanceId,
+        billId: u.salesInvoiceId,
+        amount: u.amount,
+      }));
+      // an advance from the old software moved its money there: only the party balance is booked
+      if (dto.isOpening && (dto.allocations.length || uses.length || !dto.amount)) {
+        throw invalid('An advance from the old software has an amount and nothing else against it');
+      }
+      if (dto.modeOfPayment !== 'Cash' && dto.amount > 0 && !dto.isOpening) {
         if (!dto.bankAccountId) throw invalid(`bankAccountId is required for ${dto.modeOfPayment}`);
         // Accounting refuses a bank, cheque or UPI entry without these, so ask for them now.
         if (!dto.referenceNo?.trim() || !dto.referenceDate)
@@ -868,8 +884,16 @@ export class SalesAccountingService {
       }
 
       const sumAlloc = round2(dto.allocations.reduce((s, a) => s + a.allocatedAmount, 0));
-      if (sumAlloc !== round2(dto.amount)) {
-        throw invalid(`Sum of allocations (${sumAlloc}) must equal payment amount (${dto.amount})`);
+      if (sumAlloc > round2(dto.amount)) {
+        throw invalid(`Sum of allocations (${sumAlloc}) is more than the amount (${dto.amount})`);
+      }
+      // money beyond the bills is an advance
+      const advanceAmount = round2(dto.amount - sumAlloc);
+      if (advanceAmount > 0 && (uses.length || dto.allocations.some((a) => a.allocatedAmount < 0))) {
+        throw invalid('Use the credit or advance on its own bills first: it cannot add a new advance');
+      }
+      if (!advanceAmount && !dto.allocations.length && !uses.length) {
+        throw invalid('Enter what this settles, or an advance amount');
       }
 
       for (const a of dto.allocations) {
@@ -902,10 +926,28 @@ export class SalesAccountingService {
         const tdsProblem = customerTdsProblem(tds, Number(si.subtotal));
         if (tdsProblem) throw invalid(`${si.code}: ${tdsProblem}`);
       }
+      if (dto.advanceGstRate) {
+        // GST sits inside the whole receipt, so it cannot also settle bills
+        if (!advanceAmount || dto.allocations.length || uses.length || dto.isOpening) {
+          throw invalid('GST on an advance goes on a receipt that is only an advance');
+        }
+        if (cust.gstCategory === 'OVERSEAS') {
+          throw invalid('GST on an export advance is not handled here');
+        }
+      }
       const totalTds = round2(dto.allocations.reduce((s, a) => s + (a.tdsAmount ?? 0), 0));
       // with no money there is no receipt to carry the TDS
       if (totalTds > 0 && dto.amount === 0)
         throw invalid('TDS goes with money received: enter it on a receipt that has an amount');
+
+      await checkAdvanceUses(tx, 'sales', {
+        partyId: dto.customerId,
+        postingDate: dto.postingDate,
+        uses,
+        settledByMoney: new Map(
+          dto.allocations.map((a) => [a.salesInvoiceId, a.allocatedAmount + (a.tdsAmount ?? 0)]),
+        ),
+      });
 
       await assertBooksOpen(tx, co.id, dto.postingDate, 'Customer receipt');
       assertNotFuture(dto.postingDate, 'Customer receipt');
@@ -917,7 +959,17 @@ export class SalesAccountingService {
           customerId: dto.customerId,
           postingDate: new Date(dto.postingDate),
           modeOfPayment: dto.modeOfPayment,
-          bankAccountId: dto.amount > 0 ? (dto.bankAccountId ?? null) : null,
+          bankAccountId: dto.amount > 0 && !dto.isOpening ? (dto.bankAccountId ?? null) : null,
+          advanceAmount,
+          advanceGstRate: dto.advanceGstRate || null,
+          isOpening: dto.isOpening ?? false,
+          advanceUses: {
+            create: uses.map((u) => ({
+              advanceId: u.advanceId,
+              salesInvoiceId: u.billId,
+              amount: u.amount,
+            })),
+          },
           amount: dto.amount,
           tdsAmount: totalTds,
           referenceNo: dto.referenceNo ?? null,
@@ -970,6 +1022,8 @@ export class SalesAccountingService {
           throw conflict(`Allocated amount exceeds remaining outstanding on ${si.code}`);
         }
       }
+
+      await applyAdvanceUses(tx, 'sales', id);
 
       const res = await tx.customerPayment.update({
         where: { id },
@@ -1339,6 +1393,10 @@ export class SalesAccountingService {
       if (!pay) throw notFound('Customer receipt');
       if (pay.status === 'CANCELLED') throw conflict('Customer receipt is already cancelled');
       if (pay.status === 'SUBMITTED') {
+        if (Number(pay.advanceUsed) > 0) {
+          throw conflict('Its advance has been set against bills: cancel those receipts first');
+        }
+        await undoAdvanceUses(tx, 'sales', id);
         await assertBooksOpen(tx, pay.companyId, pay.postingDate, 'Customer receipt');
 
         for (const a of pay.allocations) {
@@ -1570,8 +1628,25 @@ function serCn<
   };
 }
 
-function serRec<T extends { amount: Prisma.Decimal; tdsAmount: Prisma.Decimal }>(d: T) {
-  return { ...d, amount: Number(d.amount), tdsAmount: Number(d.tdsAmount) };
+function serRec<
+  T extends {
+    amount: Prisma.Decimal;
+    tdsAmount: Prisma.Decimal;
+    advanceAmount: Prisma.Decimal;
+    advanceUsed: Prisma.Decimal;
+    advanceGstRate: Prisma.Decimal | null;
+    advanceUses?: { amount: Prisma.Decimal }[];
+  },
+>(d: T) {
+  return {
+    ...d,
+    amount: Number(d.amount),
+    tdsAmount: Number(d.tdsAmount),
+    advanceAmount: Number(d.advanceAmount),
+    advanceGstRate: d.advanceGstRate == null ? null : Number(d.advanceGstRate),
+    advanceUsed: Number(d.advanceUsed),
+    advanceUses: d.advanceUses?.map((u) => ({ ...u, amount: Number(u.amount) })),
+  };
 }
 
 function notFound(what: string): AppError {

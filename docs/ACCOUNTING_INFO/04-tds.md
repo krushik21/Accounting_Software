@@ -38,6 +38,10 @@ Most trading purchases of goods do **not** need TDS unless 194Q applies. Job wor
 
 **Where the section list comes from:** the app copies the sections from ERPNext the first time TDS is used in a company, and picks that company's **TDS Payable** account (the account that holds tax you deducted and still owe the government). You can change the account; a chosen one is never replaced.
 
+**Advances.** TDS can also be cut while paying an advance; see [14-advances.md](14-advances.md). The next bill under the same section takes the advance up, so TDS is not cut twice.
+
+**What is still to pay on a TDS bill** is the bill's value less the TDS. (Until 2026-12-24 the app took the TDS off twice; bills saved before then should be checked.)
+
 ## Confirm with your CA
 - Which section applies to each supplier type you use (job work, transport, commission).
 - Whether 194Q applies to your company (turnover over ₹10 crore) and the exact rate and limits for this year.

@@ -113,6 +113,44 @@ const round3 = (n: number) => Math.round(n * 1000) / 1000;
 const lines = <T>(t: ErpTable) =>
   t.result.filter((x): x is T => !!x && typeof x === 'object' && !Array.isArray(x));
 
+interface AdvanceReportLine {
+  posting_date: string;
+  payment_entry: string;
+  customer_name: string;
+  paid_amount?: number;
+  gst_paid?: number;
+  gst_allocated?: number;
+  against_voucher?: string;
+}
+
+export interface Gstr1Advance {
+  ref: string;
+  postingDate: string;
+  customerName: string;
+  /** Money received with GST inside it; 0 on a line that only takes GST back. */
+  received: number;
+  gstOnReceipt: number;
+  /** The invoice that now charges the GST, on a line that takes it back. */
+  againstRef: string | null;
+  gstAdjusted: number;
+}
+
+/** GSTR-1 table 11: GST on advances, and what invoices have since taken over. */
+export function gstr1Advances(report: ErpTable): Gstr1Advance[] {
+  return lines<AdvanceReportLine>(report)
+    .filter((l) => l.payment_entry)
+    .map((l) => ({
+      ref: l.payment_entry,
+      postingDate: String(l.posting_date).slice(0, 10),
+      customerName: l.customer_name,
+      received: round2(Number(l.paid_amount ?? 0)),
+      gstOnReceipt: round2(Number(l.gst_paid ?? 0)),
+      againstRef: l.against_voucher || null,
+      gstAdjusted: round2(Number(l.gst_allocated ?? 0)),
+    }))
+    .sort((a, b) => `${a.postingDate} ${a.ref}`.localeCompare(`${b.postingDate} ${b.ref}`));
+}
+
 /** One line per invoice or note, in date order, from India Compliance's GST sales register. */
 export function gstr1Documents(register: ErpTable): Gstr1Document[] {
   const byName = new Map<string, RegisterLine[]>();

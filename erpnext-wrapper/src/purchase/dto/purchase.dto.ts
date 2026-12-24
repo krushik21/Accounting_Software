@@ -1,3 +1,4 @@
+import { AdvanceUseDto } from '../../erpnext/advance.js';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
@@ -38,7 +39,28 @@ export class PurchaseInvoiceLineDto {
   itcEligible?: boolean;
 }
 
+export class BillAdvanceDto {
+  @ApiProperty()
+  @IsString()
+  paymentErpName!: string;
+
+  @ApiProperty()
+  @IsNumber()
+  @Min(0.01)
+  amount!: number;
+}
+
 export class PurchaseInvoiceDto {
+  @ApiPropertyOptional({
+    type: () => [BillAdvanceDto],
+    description: 'Advances with TDS already cut, set against this bill as it is submitted',
+  })
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => BillAdvanceDto)
+  advances?: BillAdvanceDto[];
+
   @ApiPropertyOptional({ type: OpeningBillDto, description: 'An unpaid bill from the old books' })
   @IsOptional()
   @ValidateNested()
@@ -245,4 +267,21 @@ export class SupplierPaymentDto {
   @ValidateNested({ each: true })
   @Type(() => PaymentAllocationDto)
   allocations!: PaymentAllocationDto[];
+
+  @ApiPropertyOptional({ type: [AdvanceUseDto], description: 'Earlier advances to set against bills' })
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => AdvanceUseDto)
+  advances?: AdvanceUseDto[];
+
+  @ApiPropertyOptional({ description: 'Cut TDS on this advance under this Tax Withholding Category' })
+  @IsOptional()
+  @IsString()
+  tdsCategory?: string;
+
+  @ApiPropertyOptional({ description: 'An advance from the old software: no money moves' })
+  @IsOptional()
+  @IsBoolean()
+  isOpening?: boolean;
 }

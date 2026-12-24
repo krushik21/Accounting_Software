@@ -14,6 +14,8 @@ import {
   Min,
   ValidateNested,
   NotEquals,
+  IsBoolean,
+  Max,
 } from 'class-validator';
 
 const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
@@ -293,6 +295,21 @@ export class CustomerPaymentAllocationLineDto {
   tdsAmount?: number;
 }
 
+export class CustomerAdvanceUseDto {
+  @ApiProperty({ description: 'The earlier receipt / payment that holds the advance' })
+  @IsUUID('4')
+  advanceId!: string;
+
+  @ApiProperty()
+  @IsUUID('4')
+  salesInvoiceId!: string;
+
+  @ApiProperty({ example: 5000 })
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0.01)
+  amount!: number;
+}
+
 export class CreateCustomerPaymentDto {
   @ApiProperty()
   @IsUUID('4')
@@ -344,11 +361,32 @@ export class CreateCustomerPaymentDto {
 
   @ApiProperty({ type: [CustomerPaymentAllocationLineDto] })
   @IsArray()
-  @ArrayMinSize(1)
   @ArrayMaxSize(50)
   @ValidateNested({ each: true })
   @Type(() => CustomerPaymentAllocationLineDto)
   allocations!: CustomerPaymentAllocationLineDto[];
+
+  @ApiPropertyOptional({ type: [CustomerAdvanceUseDto], description: 'Earlier advances set against bills' })
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => CustomerAdvanceUseDto)
+  advanceUses?: CustomerAdvanceUseDto[];
+
+  @ApiPropertyOptional({ description: 'An advance brought from the old software: no money moves' })
+  @IsOptional()
+  @IsBoolean()
+  isOpening?: boolean;
+
+  @ApiPropertyOptional({
+    example: 18,
+    description: 'For an advance for a service (such as job work): the GST rate, taken as inside the amount',
+  })
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  @Max(40)
+  advanceGstRate?: number;
 }
 
 
