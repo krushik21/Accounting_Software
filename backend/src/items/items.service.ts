@@ -21,6 +21,7 @@ import {
 } from './item-rules.js';
 import { ITEM_ENTITY } from './items-sync.handler.js';
 import { ItemsSync, conflict, invalid, notFound, type Tx } from './items-common.js';
+import { DryRun, type SaveOptions } from '../common/dry-run.js';
 
 type Db = Tx | PrismaService;
 
@@ -150,7 +151,7 @@ export class ItemsService {
     return itemView(await this.load(this.sync.prisma, id));
   }
 
-  async create(actorId: string, dto: CreateItemDto, ctx: RequestContext): Promise<ItemView> {
+  async create(actorId: string, dto: CreateItemDto, ctx: RequestContext, opts: SaveOptions = {}): Promise<ItemView> {
     const company = await this.sync.readyCompany();
     const isMain = !!dto.attributeIds?.length;
     const id = await this.sync.write(async (tx) => {
@@ -189,6 +190,7 @@ export class ItemsService {
         },
       });
       await this.sync.enqueueItem(tx, item.id, actorId, ctx);
+      if (opts.dryRun) throw new DryRun();
       return item.id;
     }, 'An item with this code already exists');
     this.logger.log(

@@ -1,6 +1,7 @@
 
 | Date | Change |
 |---|---|
+| 2026-12-24 | Customers, suppliers and items can be imported from a spreadsheet; how an empty GST type is read. Note 11, CA question 42 |
 | 2026-12-23 | Registers, dues, ageing and HSN summary now come from the accounting books; GSTR-1, GSTR-3B and TDS stay on our database. Note 12 |
 | 2026-12-23 | Reports warn while documents have not reached the accounting books. CA question 39 (rounding of bill totals) |
 | 2026-12-23 | Fixed: HSN summary (also inside GSTR-1) and TDS taken by customers showed every company's lines; HSN summary is now net of credit and debit notes. Note 12, CA question 38 |

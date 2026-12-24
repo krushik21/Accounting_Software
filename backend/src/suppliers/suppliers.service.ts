@@ -33,6 +33,7 @@ import {
 } from './suppliers-sync.handler.js';
 import { selectedCompany } from '../common/company-context.js';
 import { checkLowerDeductionCert } from '../common/tax/tax-rules.js';
+import { DryRun, type SaveOptions } from '../common/dry-run.js';
 
 type Tx = Prisma.TransactionClient;
 
@@ -93,7 +94,7 @@ export class SuppliersService {
     return serializeSupplier(await this.requireSupplier(this.prisma, id));
   }
 
-  async create(actorId: string, dto: CreateSupplierDto, ctx: RequestContext) {
+  async create(actorId: string, dto: CreateSupplierDto, ctx: RequestContext, opts: SaveOptions = {}) {
     const company = await this.readyCompany();
     const gstProblems = checkPartyGst(dto.gstCategory, dto.gstin, dto.pan);
     const pan = partyPan(dto.gstin, dto.pan);
@@ -182,6 +183,7 @@ export class SuppliersService {
       });
       if (dto.tdsCategoryId) await this.enqueueTds(tx, company.id, dto.tdsCategoryId, actorId, ctx);
       await this.enqueueSupplier(tx, company.id, supplier.id, actorId, ctx);
+      if (opts.dryRun) throw new DryRun();
       return serializeSupplier(await this.requireSupplier(tx, supplier.id));
     }, 'A supplier with this name already exists');
 

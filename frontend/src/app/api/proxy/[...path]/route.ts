@@ -57,11 +57,14 @@ async function handleProxy(request: NextRequest, context: { params: Promise<{ pa
     }
   }
 
-  const responseText = await backendRes.text();
-  const nextResponse = new NextResponse(responseText, {
+  // bytes, not text: reading a spreadsheet download as text would damage it
+  const responseBody = await backendRes.arrayBuffer();
+  const disposition = backendRes.headers.get('content-disposition');
+  const nextResponse = new NextResponse(responseBody.byteLength ? responseBody : null, {
     status: backendRes.status,
     headers: {
       'content-type': backendRes.headers.get('content-type') ?? 'application/json',
+      ...(disposition ? { 'content-disposition': disposition } : {}),
     },
   });
 

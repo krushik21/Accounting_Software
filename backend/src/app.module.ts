@@ -13,6 +13,7 @@ import { CompaniesModule } from './companies/companies.module.js';
 import { CustomersModule } from './customers/customers.module.js';
 import { DemoModule } from './demo/demo.module.js';
 import { HealthModule } from './health/health.module.js';
+import { ImportsModule } from './imports/imports.module.js';
 import { ItemsModule } from './items/items.module.js';
 import { MastersModule } from './masters/masters.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
@@ -39,6 +40,7 @@ import { SyncModule } from './sync/sync.module.js';
     PurchaseModule,
     SalesModule,
     ReportsModule,
+    ImportsModule,
     DemoModule,
     HealthModule,
   ],
