@@ -98,40 +98,40 @@ model SyncJob {
 
 /// REQ-COM-001..006. First release: exactly one company (REQ-COM-002). Its id is the tenant id sent to the Wrapper.
 model Company {
-  id                String     @id @default(uuid()) @db.Uuid
-  name              String     @unique /// also the company name in accounting; locked
-  abbreviation      String /// short code added to ledger names; locked
-  legalName         String     @map("legal_name")
-  gstin             String     @unique /// locked
-  pan               String /// taken from GSTIN; locked
-  stateCode         String     @map("state_code") /// GST state code, first 2 digits of GSTIN; locked
-  addressLine1      String     @map("address_line1")
-  addressLine2      String?    @map("address_line2")
-  city              String
-  pincode           String
-  phone             String?
-  email             String?
-  booksStartDate    DateTime   @map("books_start_date") @db.Date /// locked
-  currency          String     @default("INR")
-  syncStatus        SyncStatus @default(PENDING) @map("sync_status") /// status of the latest sync to accounting
-  syncError         String?    @map("sync_error")
-  accountingReadyAt DateTime?  @map("accounting_ready_at") @db.Timestamptz(3) /// set when the company exists in accounting
-  erpBaseUrl        String?    @map("erp_base_url") /// the company's own ERPNext address; empty = the shared default site (companies made before own sites)
-  erpSiteName       String?    @map("erp_site_name")
-  erpKeyHint        String?    @map("erp_key_hint") /// last 4 characters of the API key; the key itself is kept only by the accounting service, encrypted
-  connectionCheckedAt DateTime? @map("connection_checked_at") @db.Timestamptz(3)
-  createdById       String?    @map("created_by_id") @db.Uuid
-  createdAt         DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt         DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id                  String     @id @default(uuid()) @db.Uuid
+  name                String     @unique /// also the company name in accounting; locked
+  abbreviation        String /// short code added to ledger names; locked
+  legalName           String     @map("legal_name")
+  gstin               String     @unique /// locked
+  pan                 String /// taken from GSTIN; locked
+  stateCode           String     @map("state_code") /// GST state code, first 2 digits of GSTIN; locked
+  addressLine1        String     @map("address_line1")
+  addressLine2        String?    @map("address_line2")
+  city                String
+  pincode             String
+  phone               String?
+  email               String?
+  booksStartDate      DateTime   @map("books_start_date") @db.Date /// locked
+  currency            String     @default("INR")
+  syncStatus          SyncStatus @default(PENDING) @map("sync_status") /// status of the latest sync to accounting
+  syncError           String?    @map("sync_error")
+  accountingReadyAt   DateTime?  @map("accounting_ready_at") @db.Timestamptz(3) /// set when the company exists in accounting
+  erpBaseUrl          String?    @map("erp_base_url") /// the company's own ERPNext address; empty = the shared default site (companies made before own sites)
+  erpSiteName         String?    @map("erp_site_name")
+  erpKeyHint          String?    @map("erp_key_hint") /// last 4 characters of the API key; the key itself is kept only by the accounting service, encrypted
+  connectionCheckedAt DateTime?  @map("connection_checked_at") @db.Timestamptz(3)
+  createdById         String?    @map("created_by_id") @db.Uuid
+  createdAt           DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   createdBy User? @relation(fields: [createdById], references: [id], onDelete: SetNull)
 
-  bankAccounts CompanyBankAccount[]
+  bankAccounts    CompanyBankAccount[]
   openingBalances OpeningBalance[]
-  openingStocks OpeningStock[]
-  paymentTerms PaymentTermsTemplate[]
-  listEntries  MasterListEntry[]
-  settings     CompanySettings?
+  openingStocks   OpeningStock[]
+  paymentTerms    PaymentTermsTemplate[]
+  listEntries     MasterListEntry[]
+  settings        CompanySettings?
 
   items            Item[]
   itemAttributes   ItemAttribute[]
@@ -150,6 +150,8 @@ model Company {
   salesInvoices    SalesInvoice[]
   creditNotes      CreditNote[]
   customerPayments CustomerPayment[]
+
+  journalEntries JournalEntry[]
 
   @@map("companies")
 }
@@ -380,19 +382,19 @@ model Item {
   variants  Item[]          @relation("Variants")
 
   openingStocks OpeningStock[]
-  units        ItemUnit[]
-  attributes   ItemAttributeLink[]
-  poItems      PurchaseOrderItem[]
-  prItems      PurchaseReceiptItem[]
-  pretItems    PurchaseReturnItem[]
-  piItems      PurchaseInvoiceItem[]
-  dnItems      DebitNoteItem[]
-  stockEntries StockLedgerEntry[]
-  soItems      SalesOrderItem[]
-  dlnItems     DeliveryNoteItem[]
-  sretItems    SalesReturnItem[]
-  siItems      SalesInvoiceItem[]
-  cnItems      CreditNoteItem[]
+  units         ItemUnit[]
+  attributes    ItemAttributeLink[]
+  poItems       PurchaseOrderItem[]
+  prItems       PurchaseReceiptItem[]
+  pretItems     PurchaseReturnItem[]
+  piItems       PurchaseInvoiceItem[]
+  dnItems       DebitNoteItem[]
+  stockEntries  StockLedgerEntry[]
+  soItems       SalesOrderItem[]
+  dlnItems      DeliveryNoteItem[]
+  sretItems     SalesReturnItem[]
+  siItems       SalesInvoiceItem[]
+  cnItems       CreditNoteItem[]
 
   @@unique([companyId, itemCode])
   @@index([companyId, isActive])
@@ -1027,8 +1029,8 @@ model PurchaseInvoice {
   billNo            String          @map("bill_no")
   billDate          DateTime        @map("bill_date") @db.Date
   postingDate       DateTime        @map("posting_date") @db.Date
-  isOpening         Boolean  @default(false) @map("is_opening") /// unpaid bill brought over from the old books: no lines, no tax
-  dueDate           DateTime? @map("due_date") @db.Date /// opening bills only
+  isOpening         Boolean         @default(false) @map("is_opening") /// unpaid bill brought over from the old books: no lines, no tax
+  dueDate           DateTime?       @map("due_date") @db.Date /// opening bills only
   paymentTermsId    String?         @map("payment_terms_id") @db.Uuid
   applyTds          Boolean         @default(false) @map("apply_tds")
   tdsCategoryId     String?         @map("tds_category_id") @db.Uuid
@@ -1142,21 +1144,21 @@ model DebitNote {
 }
 
 model DebitNoteItem {
-  id          String         @id @default(uuid()) @db.Uuid
-  debitNoteId String         @map("debit_note_id") @db.Uuid
-  piItemId    String         @map("pi_item_id") @db.Uuid
-  itemId      String         @map("item_id") @db.Uuid
-  uomId       String         @map("uom_id") @db.Uuid
-  uomType     MasterListType @default(UOM) @map("uom_type")
-  qty         Decimal        @db.Decimal(14, 3)
-  rate        Decimal        @db.Decimal(14, 2)
-  amount      Decimal        @db.Decimal(14, 2)
-  gstRate     Decimal        @default(0) @map("gst_rate") @db.Decimal(5, 2)
-  cgstAmount  Decimal        @default(0) @map("cgst_amount") @db.Decimal(14, 2)
-  sgstAmount  Decimal        @default(0) @map("sgst_amount") @db.Decimal(14, 2)
-  igstAmount  Decimal        @default(0) @map("igst_amount") @db.Decimal(14, 2)
+  id           String         @id @default(uuid()) @db.Uuid
+  debitNoteId  String         @map("debit_note_id") @db.Uuid
+  piItemId     String         @map("pi_item_id") @db.Uuid
+  itemId       String         @map("item_id") @db.Uuid
+  uomId        String         @map("uom_id") @db.Uuid
+  uomType      MasterListType @default(UOM) @map("uom_type")
+  qty          Decimal        @db.Decimal(14, 3)
+  rate         Decimal        @db.Decimal(14, 2)
+  amount       Decimal        @db.Decimal(14, 2)
+  gstRate      Decimal        @default(0) @map("gst_rate") @db.Decimal(5, 2)
+  cgstAmount   Decimal        @default(0) @map("cgst_amount") @db.Decimal(14, 2)
+  sgstAmount   Decimal        @default(0) @map("sgst_amount") @db.Decimal(14, 2)
+  igstAmount   Decimal        @default(0) @map("igst_amount") @db.Decimal(14, 2)
   /// Part of `qty` whose goods physically went back to the supplier (moves stock when the note is submitted).
-  goodsBackQty Decimal       @default(0) @map("goods_back_qty") @db.Decimal(14, 3)
+  goodsBackQty Decimal        @default(0) @map("goods_back_qty") @db.Decimal(14, 3)
 
   debitNote DebitNote           @relation(fields: [debitNoteId], references: [id], onDelete: Cascade)
   piItem    PurchaseInvoiceItem @relation(fields: [piItemId], references: [id], onDelete: Restrict)
@@ -1396,9 +1398,9 @@ model SalesInvoice {
   deliveryNoteId    String?    @map("delivery_note_id") @db.Uuid
   warehouseId       String?    @map("warehouse_id") @db.Uuid /// where the goods of lines with no delivery went out
   postingDate       DateTime   @map("posting_date") @db.Date
-  isOpening         Boolean  @default(false) @map("is_opening") /// unpaid bill brought over from the old books: no lines, no tax
-  dueDate           DateTime? @map("due_date") @db.Date /// opening bills only
-  oldBillNo         String?  @map("old_bill_no") /// its number in the old books
+  isOpening         Boolean    @default(false) @map("is_opening") /// unpaid bill brought over from the old books: no lines, no tax
+  dueDate           DateTime?  @map("due_date") @db.Date /// opening bills only
+  oldBillNo         String?    @map("old_bill_no") /// its number in the old books
   paymentTermsId    String?    @map("payment_terms_id") @db.Uuid
   placeOfSupply     String?    @map("place_of_supply") /// GST state code of delivery; "96" = export
   isExport          Boolean    @default(false) @map("is_export") /// zero-rated export under LUT
@@ -1646,4 +1648,98 @@ model OpeningStock {
 
   @@unique([companyId, code])
   @@map("opening_stocks")
+}
+
+// ---- JOURNAL ENTRIES (docs/DEVELOPMENT/PLAN_JOURNAL_ENTRY.md) ----
+
+enum JournalKind {
+  JOURNAL
+  CONTRA
+  DEPRECIATION
+  OPENING
+}
+
+enum JournalAction {
+  CREATE
+  EDIT
+  DELETE
+  SUBMIT
+  CANCEL
+  REVERSE
+  SYNC_RETRY
+}
+
+model JournalEntry {
+  id              String      @id @default(uuid()) @db.Uuid
+  companyId       String      @map("company_id") @db.Uuid
+  code            String
+  postingDate     DateTime    @map("posting_date") @db.Date
+  kind            JournalKind
+  narration       String      @db.VarChar(500)
+  referenceNo     String?     @map("reference_no") @db.VarChar(100)
+  referenceDate   DateTime?   @map("reference_date") @db.Date
+  total           Decimal     @default(0) @db.Decimal(14, 2)
+  status          DocStatus   @default(DRAFT)
+  version         Int         @default(1)
+  clientRequestId String      @map("client_request_id") @db.Uuid
+  reversalOfId    String?     @map("reversal_of_id") @db.Uuid
+  erpName         String?     @map("erp_name")
+  syncStatus      SyncStatus  @default(PENDING) @map("sync_status")
+  syncError       String?     @map("sync_error")
+  createdById     String?     @map("created_by_id") @db.Uuid
+  submittedById   String?     @map("submitted_by_id") @db.Uuid
+  submittedAt     DateTime?   @map("submitted_at") @db.Timestamptz(3)
+  cancelledById   String?     @map("cancelled_by_id") @db.Uuid
+  cancelledAt     DateTime?   @map("cancelled_at") @db.Timestamptz(3)
+  cancelReason    String?     @map("cancel_reason") @db.VarChar(500)
+  createdAt       DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  company    Company         @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  reversalOf JournalEntry?   @relation("Reversal", fields: [reversalOfId], references: [id], onDelete: Restrict)
+  reversals  JournalEntry[]  @relation("Reversal")
+  lines      JournalLine[]
+  changes    JournalChange[]
+
+  @@unique([companyId, code])
+  @@unique([companyId, clientRequestId])
+  @@index([companyId, postingDate(sort: Desc)])
+  @@index([companyId, status])
+  @@map("journal_entries")
+}
+
+model JournalLine {
+  id             String  @id @default(uuid()) @db.Uuid
+  companyId      String  @map("company_id") @db.Uuid
+  journalEntryId String  @map("journal_entry_id") @db.Uuid
+  lineNo         Int     @map("line_no")
+  accountName    String  @map("account_name")
+  accountType    String  @default("") @map("account_type")
+  rootType       String  @default("") @map("root_type")
+  debit          Decimal @default(0) @db.Decimal(14, 2)
+  credit         Decimal @default(0) @db.Decimal(14, 2)
+  note           String? @db.VarChar(200)
+
+  entry JournalEntry @relation(fields: [journalEntryId], references: [id], onDelete: Cascade)
+
+  @@unique([journalEntryId, lineNo])
+  @@index([companyId, accountName])
+  @@map("journal_lines")
+}
+
+/// Audit trail: rows are only ever added.
+model JournalChange {
+  id             String        @id @default(uuid()) @db.Uuid
+  companyId      String        @map("company_id") @db.Uuid
+  journalEntryId String        @map("journal_entry_id") @db.Uuid
+  action         JournalAction
+  changedById    String?       @map("changed_by_id") @db.Uuid
+  changedAt      DateTime      @default(now()) @map("changed_at") @db.Timestamptz(3)
+  before         Json?
+  after          Json?
+
+  entry JournalEntry @relation(fields: [journalEntryId], references: [id], onDelete: Restrict)
+
+  @@index([journalEntryId, changedAt])
+  @@map("journal_changes")
 }

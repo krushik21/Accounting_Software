@@ -649,6 +649,7 @@ const RECORD_LABELS: Record<string, string> = {
   stock_ledger_entries: 'stock movements',
   opening_balances: 'opening balances',
   opening_stocks: 'opening stock',
+  journal_entries: 'journal entries',
 };
 
 /**

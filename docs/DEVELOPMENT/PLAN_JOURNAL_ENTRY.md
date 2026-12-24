@@ -1,6 +1,6 @@
 # Plan: Journal Entry (JV) module
 
-Status: **step 1 (accounts list and groups) built; journals not built**. Written 2026-12-24.
+Status: **steps 1 and 2 (accounts; database, API, posting, cancel, reverse) built; screens and import not built**. Written 2026-12-24.
 
 ## 1. What it is
 A journal entry records money moving between accounts when there is no bill, invoice, receipt or payment behind it: salary, bank charges, a loan taken or repaid, depreciation, money the owner puts in, closing stock, and old balances from previous software.
