@@ -8,7 +8,7 @@ import { CreateCustomerDto } from '../customers/dto/customers.dto.js';
 import { CustomersService } from '../customers/customers.service.js';
 import { CreateItemDto } from '../items/dto/items.dto.js';
 import { ItemsService } from '../items/items.service.js';
-import { OpeningPayableDto, OpeningReceivableDto } from '../opening/dto/opening.dto.js';
+import { OpeningPayableDto, OpeningReceivableDto, OpeningStockDto } from '../opening/dto/opening.dto.js';
 import { OpeningService } from '../opening/opening.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { CreateSupplierDto } from '../suppliers/dto/suppliers.dto.js';
@@ -78,6 +78,17 @@ export class ImportsService {
           : await this.prisma.supplier.findMany({ where: { isActive: true }, select: { name: true }, orderBy: { name: 'asc' } });
       const title = kind === 'opening-receivables' ? 'Customer' : 'Supplier';
       return sampleFile(COLUMNS[kind], [{ title, values: parties.map((p) => p.name) }]);
+    }
+    if (kind === 'opening-stock') {
+      const goods = await this.prisma.item.findMany({
+        where: { isActive: true, itemType: 'GOODS', hasVariants: false },
+        select: { itemName: true },
+        orderBy: { itemName: 'asc' },
+      });
+      return sampleFile(COLUMNS[kind], [
+        { title: 'Item', values: goods.map((i) => i.itemName) },
+        { title: 'Warehouse', values: await names('WAREHOUSE') },
+      ]);
     }
     const states = { title: 'State', values: Object.entries(STATES).map(([c, n]) => `${n} (${c})`) };
     const allowed =
@@ -151,11 +162,20 @@ export class ImportsService {
     if (errors.length) return errors;
 
     const bill = kind === 'opening-receivables' || kind === 'opening-payables';
+    const stock = kind === 'opening-stock';
     const keys = bill
       ? [`bill:${low(v.name!)}/${low(v.billNo!)}`]
-      : [`name:${low(v.name!)}`, ...(v.code ? [`code:${low(v.code)}`] : [])];
+      : stock
+        ? [`stock:${[v.name, v.warehouse, v.unit, v.lot].map((x) => low(x ?? '')).join('/')}`]
+        : [`name:${low(v.name!)}`, ...(v.code ? [`code:${low(v.code)}`] : [])];
     if (keys.some((k) => seen.has(k)))
-      return [bill ? 'The same bill is on an earlier row' : 'The same name or code is on an earlier row'];
+      return [
+        bill
+          ? 'The same bill is on an earlier row'
+          : stock
+            ? 'The same item and warehouse are on an earlier row'
+            : 'The same name or code is on an earlier row',
+      ];
 
     const Dto = {
       customers: CreateCustomerDto,
@@ -163,6 +183,7 @@ export class ImportsService {
       items: CreateItemDto,
       'opening-receivables': OpeningReceivableDto,
       'opening-payables': OpeningPayableDto,
+      'opening-stock': OpeningStockDto,
     }[kind];
     const dto = plainToInstance(Dto as new () => object, plain);
     const invalid = await validate(dto, { whitelist: true });
@@ -178,6 +199,8 @@ export class ImportsService {
         await this.opening.addReceivable(actorId, dto as OpeningReceivableDto, ctx, opts);
       else if (kind === 'opening-payables')
         await this.opening.addPayable(actorId, dto as OpeningPayableDto, ctx, opts);
+      else if (kind === 'opening-stock')
+        await this.opening.addStock(actorId, dto as OpeningStockDto, ctx, opts);
       else {
         // item names may repeat on screen, but a second upload of the same file must not copy them
         const same = await this.prisma.item.findFirst({
@@ -246,6 +269,29 @@ export class ImportsService {
           billDate: date(v.billDate, 'Bill date'),
           dueDate: date(v.dueDate, 'Due date'),
           amount: number(v.amount, 'Unpaid amount', errors),
+        });
+      };
+    }
+    if (kind === 'opening-stock') {
+      const items = await this.prisma.item.findMany({
+        select: { id: true, itemName: true, itemCode: true },
+      });
+      const ids = new Map(items.flatMap((i) => [[low(i.itemName), i.id], [low(i.itemCode), i.id]]));
+      const warehouses = await this.list('WAREHOUSE');
+      const units = await this.list('UOM');
+      return (v: Values, errors: string[]) => {
+        const itemId = v.name ? ids.get(low(v.name)) : undefined;
+        if (v.name && !itemId) errors.push(`Item "${v.name}" is not added yet`);
+        const asOnDate = v.asOnDate ? isoDate(v.asOnDate) : undefined;
+        if (asOnDate === null) errors.push(`As on date "${v.asOnDate}" is not a date (use DD-MM-YYYY)`);
+        return clean({
+          itemId,
+          warehouseId: pick(warehouses, v.warehouse ?? '', 'Warehouse', errors),
+          uomId: v.unit ? pick(units, v.unit, 'Unit', errors) : undefined,
+          lotNumber: v.lot,
+          qty: number(v.qty, 'Quantity', errors),
+          rate: number(v.rate, 'Rate', errors),
+          asOnDate: asOnDate ?? undefined,
         });
       };
     }

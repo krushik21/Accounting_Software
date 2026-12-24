@@ -7,14 +7,16 @@ import { DryRun, type SaveOptions } from '../common/dry-run.js';
 import { AppError, ErrorCode } from '../common/error-codes.js';
 import { requireInAccounting } from '../common/party/party-ready.js';
 import { selectedCompany } from '../common/company-context.js';
+import { lockStock } from '../common/stock-lock.js';
+import { reverseStock } from '../common/stock-reversal.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { PURCHASE_INVOICE_ENTITY, PURCHASE_UPSERT } from '../purchase/purchase-sync.handler.js';
 import { SALES_INVOICE_ENTITY, SALES_UPSERT } from '../sales/sales-sync.handler.js';
 import { OutboxService } from '../sync/outbox.service.js';
 import { SyncWorkerService } from '../sync/sync-worker.service.js';
-import type { OpeningCashBankDto, OpeningPayableDto, OpeningReceivableDto } from './dto/opening.dto.js';
-import { OPENING_BALANCE_ENTITY, OPENING_UPSERT } from './opening-sync.handler.js';
+import type { OpeningCashBankDto, OpeningPayableDto, OpeningReceivableDto, OpeningStockDto } from './dto/opening.dto.js';
+import { OPENING_BALANCE_ENTITY, OPENING_STOCK_ENTITY, OPENING_UPSERT } from './opening-sync.handler.js';
 
 const conflict = (m: string) => new AppError(ErrorCode.CONFLICT_STATE, m, HttpStatus.CONFLICT);
 const notFound = (m: string) => new AppError(ErrorCode.NOT_FOUND, `${m} not found`, HttpStatus.NOT_FOUND);
@@ -23,7 +25,7 @@ const invalid = (m: string) => new AppError(ErrorCode.VALIDATION_FAILED, m, Http
 const day = (d: Date) => d.toISOString().slice(0, 10);
 const NOT_CANCELLED = { notIn: ['CANCELLED' as const, 'DELETED' as const] };
 
-/** What a company brings with it from its old books: unpaid bills, and cash and bank balances. */
+/** What a company brings with it from its old books: unpaid bills, cash and bank balances, and stock. */
 @Injectable()
 export class OpeningService {
   constructor(
@@ -51,6 +53,15 @@ export class OpeningService {
         orderBy: { code: 'asc' },
       }),
     ]);
+    const stock = await this.prisma.openingStock.findMany({
+      where: { status: NOT_CANCELLED },
+      include: {
+        item: { select: { itemName: true } },
+        warehouse: { select: { name: true } },
+        uom: { select: { name: true } },
+      },
+      orderBy: { code: 'asc' },
+    });
     const serBill = (
       d: (typeof sales)[number] | (typeof purchases)[number],
       party: string,
@@ -70,6 +81,20 @@ export class OpeningService {
     return {
       receivables: sales.map((d) => serBill(d, d.customer.name, d.oldBillNo ?? '')),
       payables: purchases.map((d) => serBill(d, d.supplier.name, d.billNo)),
+      stock: stock.map((d) => ({
+        id: d.id,
+        code: d.code,
+        item: d.item.itemName,
+        warehouse: d.warehouse.name,
+        unit: d.uom.name,
+        lotNumber: d.lotNumber,
+        qty: Number(d.qty),
+        rate: Number(d.rate),
+        amount: Number(d.amount),
+        asOnDate: day(d.asOnDate),
+        syncStatus: d.syncStatus,
+        syncError: d.syncError,
+      })),
       cashBank: cash.map((d) => ({
         id: d.id,
         code: d.code,
@@ -203,6 +228,109 @@ export class OpeningService {
     });
     if (!retried.count) throw conflict('Nothing to retry: no failed sync for this record');
     await this.prisma.openingBalance.update({ where: { id }, data: { syncStatus: 'PENDING', syncError: null } });
+    this.worker.nudge();
+    return { id };
+  }
+
+  async addStock(actorId: string, dto: OpeningStockDto, ctx: RequestContext, opts: SaveOptions = {}) {
+    const co = await this.company();
+    const made = await this.prisma.$transaction(async (tx) => {
+      const item = await tx.item.findFirst({ where: { id: dto.itemId }, include: { units: true } });
+      if (!item) throw notFound('Item');
+      if (item.itemType !== 'GOODS') throw invalid(`"${item.itemName}" is a service: it has no stock`);
+      if (item.hasVariants) throw invalid(`"${item.itemName}" has variants: enter the stock of each variant`);
+      if (!item.isActive) throw conflict(`Item "${item.itemName}" is disabled`);
+      const uomId = dto.uomId ?? item.stockUomId;
+      if (uomId !== item.stockUomId && !item.units.some((u) => u.uomId === uomId))
+        throw invalid(`"${item.itemName}" is not counted in that unit`);
+      const lotNumber = dto.lotNumber?.trim() ?? '';
+      if (item.trackLots && !lotNumber) throw invalid(`"${item.itemName}" is tracked by lot: give the lot number`);
+      if (!item.trackLots && lotNumber) throw invalid(`"${item.itemName}" is not tracked by lot: leave the lot number empty`);
+      const warehouse = await tx.masterListEntry.findFirst({
+        where: { id: dto.warehouseId, listType: 'WAREHOUSE' },
+      });
+      if (!warehouse) throw notFound('Warehouse');
+      if (!warehouse.isActive) throw conflict(`Warehouse "${warehouse.name}" is disabled`);
+      const asOnDate = dto.asOnDate ?? (co.booksStartDate ? day(co.booksStartDate) : undefined);
+      if (!asOnDate) throw invalid('Give the date of the opening stock');
+      assertNotFuture(asOnDate, 'Opening stock');
+      await assertBooksOpen(tx, co.id, asOnDate, 'Opening stock');
+
+      await lockStock(tx, co.id, item.id, warehouse.id);
+      const same = await tx.openingStock.findFirst({
+        where: { itemId: item.id, warehouseId: warehouse.id, uomId, lotNumber, status: NOT_CANCELLED },
+      });
+      if (same)
+        throw conflict(
+          `"${item.itemName}" in ${warehouse.name} already has opening stock (${same.code}): cancel it first`,
+        );
+      await tx.item.update({ where: { id: item.id }, data: { isUsed: true } });
+      const row = await tx.openingStock.create({
+        data: {
+          companyId: co.id,
+          code: await nextDocCode(tx, co.id, 'OS'),
+          itemId: item.id,
+          warehouseId: warehouse.id,
+          uomId,
+          lotNumber,
+          qty: dto.qty,
+          rate: dto.rate,
+          amount: Math.round(dto.qty * dto.rate * 100) / 100,
+          asOnDate: new Date(asOnDate),
+          createdById: actorId,
+        },
+      });
+      await tx.stockLedgerEntry.create({
+        data: {
+          companyId: co.id,
+          itemId: item.id,
+          warehouseId: warehouse.id,
+          uomId,
+          lotNumber,
+          voucherType: 'OPENING_STOCK',
+          voucherId: row.id,
+          qtyDelta: dto.qty,
+          rate: dto.rate,
+          postingDate: new Date(asOnDate),
+        },
+      });
+      await this.enqueue(tx, co.id, OPENING_STOCK_ENTITY, OPENING_UPSERT, row.id, actorId, ctx);
+      if (opts.dryRun) throw new DryRun();
+      return row;
+    });
+    this.worker.nudge();
+    return { id: made.id, code: made.code };
+  }
+
+  async cancelStock(actorId: string, id: string, ctx: RequestContext) {
+    const co = await this.company();
+    await this.prisma.$transaction(async (tx) => {
+      const row = await tx.openingStock.findFirst({ where: { id } });
+      if (!row) throw notFound('Opening stock');
+      if (row.status === 'CANCELLED') throw conflict('It is already cancelled');
+      await assertBooksOpen(tx, co.id, row.asOnDate, 'Opening stock');
+      const settings = await tx.companySettings.findFirst({ where: { companyId: co.id } });
+      // refused when the goods are already sold
+      await reverseStock(tx, 'OPENING_STOCK', id, Boolean(settings?.negativeStockAllowed));
+      await tx.openingStock.update({
+        where: { id },
+        data: { status: 'CANCELLED', cancelledAt: new Date(), cancelledById: actorId, syncStatus: 'PENDING', syncError: null },
+      });
+      await this.enqueue(tx, co.id, OPENING_STOCK_ENTITY, OPENING_UPSERT, id, actorId, ctx);
+    });
+    this.worker.nudge();
+    return { id };
+  }
+
+  async retryStock(id: string) {
+    const row = await this.prisma.openingStock.findFirst({ where: { id } });
+    if (!row) throw notFound('Opening stock');
+    const retried = await this.prisma.syncJob.updateMany({
+      where: { entityType: OPENING_STOCK_ENTITY, entityId: id, status: 'FAILED' },
+      data: { status: 'PENDING', attempts: 0, nextAttemptAt: new Date() },
+    });
+    if (!retried.count) throw conflict('Nothing to retry: no failed sync for this record');
+    await this.prisma.openingStock.update({ where: { id }, data: { syncStatus: 'PENDING', syncError: null } });
     this.worker.nudge();
     return { id };
   }

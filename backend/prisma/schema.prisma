@@ -128,6 +128,7 @@ model Company {
 
   bankAccounts CompanyBankAccount[]
   openingBalances OpeningBalance[]
+  openingStocks OpeningStock[]
   paymentTerms PaymentTermsTemplate[]
   listEntries  MasterListEntry[]
   settings     CompanySettings?
@@ -268,6 +269,8 @@ model MasterListEntry {
   dnItemUoms             DebitNoteItem[]       @relation("DnItemUom")
   stockWarehouses        StockLedgerEntry[]    @relation("StockWarehouse")
   stockUoms              StockLedgerEntry[]    @relation("StockUom")
+  openingStockUoms       OpeningStock[]        @relation("OpeningStockUom")
+  openingStockPlaces     OpeningStock[]        @relation("OpeningStockWarehouse")
   soItemUoms             SalesOrderItem[]      @relation("SoItemUom")
   dnWarehouses           DeliveryNote[]        @relation("DnWarehouse")
   dlnItemUoms            DeliveryNoteItem[]    @relation("DlnItemUom")
@@ -376,6 +379,7 @@ model Item {
   variantOf Item?           @relation("Variants", fields: [variantOfId], references: [id], onDelete: Restrict)
   variants  Item[]          @relation("Variants")
 
+  openingStocks OpeningStock[]
   units        ItemUnit[]
   attributes   ItemAttributeLink[]
   poItems      PurchaseOrderItem[]
@@ -817,6 +821,8 @@ enum StockVoucherType {
   PURCHASE_INVOICE
   /// An invoice with no delivery behind it: the invoice itself takes the goods out of stock.
   SALES_INVOICE
+  /// Goods the company already had when it moved to this app.
+  OPENING_STOCK
 }
 
 model PurchaseOrder {
@@ -1606,4 +1612,38 @@ model OpeningBalance {
 
   @@unique([companyId, code])
   @@map("opening_balances")
+}
+
+/// Goods a company already had when it moved here: the quantity is in our stock ledger, only the value goes to accounting.
+model OpeningStock {
+  id            String         @id @default(uuid()) @db.Uuid
+  companyId     String         @map("company_id") @db.Uuid
+  code          String
+  itemId        String         @map("item_id") @db.Uuid
+  warehouseId   String         @map("warehouse_id") @db.Uuid
+  warehouseType MasterListType @default(WAREHOUSE) @map("warehouse_type")
+  uomId         String         @map("uom_id") @db.Uuid
+  uomType       MasterListType @default(UOM) @map("uom_type")
+  lotNumber     String         @default("") @map("lot_number")
+  qty           Decimal        @db.Decimal(14, 3)
+  rate          Decimal        @db.Decimal(14, 2)
+  amount        Decimal        @db.Decimal(14, 2)
+  asOnDate      DateTime       @map("as_on_date") @db.Date
+  status        DocStatus      @default(SUBMITTED)
+  erpName       String?        @map("erp_name")
+  syncStatus    SyncStatus     @default(PENDING) @map("sync_status")
+  syncError     String?        @map("sync_error")
+  createdById   String?        @map("created_by_id") @db.Uuid
+  cancelledAt   DateTime?      @map("cancelled_at") @db.Timestamptz(3)
+  cancelledById String?        @map("cancelled_by_id") @db.Uuid
+  createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  company   Company         @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  item      Item            @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  warehouse MasterListEntry @relation("OpeningStockWarehouse", fields: [warehouseId, warehouseType], references: [id, listType], onDelete: Restrict)
+  uom       MasterListEntry @relation("OpeningStockUom", fields: [uomId, uomType], references: [id, listType], onDelete: Restrict)
+
+  @@unique([companyId, code])
+  @@map("opening_stocks")
 }

@@ -1,6 +1,6 @@
 import { Module } from '@nestjs/common';
 import { SyncModule } from '../sync/sync.module.js';
-import { OpeningBalanceSyncHandler } from './opening-sync.handler.js';
+import { OpeningBalanceSyncHandler, OpeningStockSyncHandler } from './opening-sync.handler.js';
 import { OpeningController } from './opening.controller.js';
 import { OpeningService } from './opening.service.js';
 
@@ -8,7 +8,7 @@ import { OpeningService } from './opening.service.js';
 @Module({
   imports: [SyncModule],
   controllers: [OpeningController],
-  providers: [OpeningService, OpeningBalanceSyncHandler],
+  providers: [OpeningService, OpeningBalanceSyncHandler, OpeningStockSyncHandler],
   exports: [OpeningService],
 })
 export class OpeningModule {}

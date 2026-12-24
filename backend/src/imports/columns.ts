@@ -4,6 +4,7 @@ export const IMPORT_KINDS = [
   'items',
   'opening-receivables',
   'opening-payables',
+  'opening-stock',
 ] as const;
 export type ImportKind = (typeof IMPORT_KINDS)[number];
 
@@ -53,6 +54,15 @@ export const COLUMNS: Record<ImportKind, Column[]> = {
   ],
   'opening-receivables': billColumns('Customer', 'Meera Garments'),
   'opening-payables': billColumns('Supplier', 'Ramesh Textile Mills'),
+  'opening-stock': [
+    { key: 'name', header: 'Item', required: true, help: 'Name or code of an item already added here', example: 'Cotton grey cloth 60 inch' },
+    { key: 'warehouse', header: 'Warehouse', required: true, help: 'One of your warehouses', example: '' },
+    { key: 'unit', header: 'Unit', help: 'Empty = the unit the item is stocked in', example: '' },
+    { key: 'lot', header: 'Lot number', help: 'Only for items tracked by lot', example: '' },
+    { key: 'qty', header: 'Quantity', required: true, help: '', example: '500' },
+    { key: 'rate', header: 'Rate', required: true, help: 'Purchase rate of one unit, before GST', example: '100' },
+    { key: 'asOnDate', header: 'As on date', help: 'DD-MM-YYYY. Empty = the day the books start', example: '' },
+  ],
   items: [
     { key: 'name', header: 'Item name', required: true, help: 'Must be new', example: 'Cotton grey cloth 60 inch' },
     { key: 'code', header: 'Item code', help: 'Empty = numbered automatically', example: '' },

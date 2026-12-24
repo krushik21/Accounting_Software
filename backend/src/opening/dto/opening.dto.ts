@@ -72,3 +72,42 @@ export class OpeningCashBankDto {
   @IsDateString()
   asOnDate!: string;
 }
+
+export class OpeningStockDto {
+  @ApiProperty()
+  @IsUUID()
+  itemId!: string;
+
+  @ApiProperty()
+  @IsUUID()
+  warehouseId!: string;
+
+  @ApiPropertyOptional({ description: 'Empty = the unit the item is stocked in' })
+  @IsOptional()
+  @IsUUID()
+  uomId?: string;
+
+  @ApiPropertyOptional({ example: 'LOT-7', description: 'Only for items tracked by lot' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(60)
+  lotNumber?: string;
+
+  @ApiProperty({ example: 500 })
+  @IsNumber({ maxDecimalPlaces: 3 })
+  @Min(0.001)
+  @Max(LIMIT)
+  qty!: number;
+
+  @ApiProperty({ example: 100, description: 'Purchase rate of one unit, before GST' })
+  @IsNumber(MONEY)
+  @Min(0.01)
+  @Max(LIMIT)
+  rate!: number;
+
+  @ApiPropertyOptional({ example: '2026-04-01', description: 'Empty = the day the books start' })
+  @IsOptional()
+  @Matches(DATE, { message: 'asOnDate must be YYYY-MM-DD' })
+  @IsDateString()
+  asOnDate?: string;
+}

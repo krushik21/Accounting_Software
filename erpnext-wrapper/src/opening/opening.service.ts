@@ -6,7 +6,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { requireActiveTenant } from '../tenants/active-tenant.js';
 import type { OpeningBalanceDto } from './opening.dto.js';
 
-/** Opening cash and bank balances: a journal entry against the temporary opening account. */
+/** Opening cash, bank and stock value: a journal entry against the temporary opening account. */
 @Injectable()
 export class OpeningService {
   constructor(
@@ -16,7 +16,7 @@ export class OpeningService {
 
   async sync(tenantId: string, dto: OpeningBalanceDto, appRef: string): Promise<{ erpName: string }> {
     const tenant = await requireActiveTenant(this.prisma, tenantId);
-    const co = await this.erp.getDoc<{ name: string; abbr: string; default_cash_account?: string }>(
+    const co = await this.erp.getDoc<{ name: string; abbr: string; default_cash_account?: string; default_inventory_account?: string }>(
       'Company',
       tenant.erpCompany,
     );
@@ -33,7 +33,9 @@ export class OpeningService {
     }
 
     await ensureFiscalYear(this.erp, dto.asOnDate);
-    const account = dto.bankLedger || co.default_cash_account || `Cash - ${co.abbr}`;
+    const account = dto.stock
+      ? co.default_inventory_account || `Stock In Hand - ${co.abbr}`
+      : dto.bankLedger || co.default_cash_account || `Cash - ${co.abbr}`;
     const opening = await temporaryAccount(this.erp, co.name);
     const amount = Math.abs(dto.amount);
     const [debit, credit] = dto.amount > 0 ? [account, opening] : [opening, account];
@@ -42,7 +44,7 @@ export class OpeningService {
       company: co.name,
       posting_date: dto.asOnDate,
       is_opening: 'Yes',
-      user_remark: withAppRef(`Opening balance ${dto.code}`, appRef),
+      user_remark: withAppRef(`Opening ${dto.stock ? 'stock' : 'balance'} ${dto.code}`, appRef),
       accounts: [
         { account: debit, debit_in_account_currency: amount },
         { account: credit, credit_in_account_currency: amount },

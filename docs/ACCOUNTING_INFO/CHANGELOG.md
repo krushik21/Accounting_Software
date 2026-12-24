@@ -1,6 +1,7 @@
 
 | Date | Change |
 |---|---|
+| 2026-12-24 | Opening stock: quantities in the app, value only in the books. Closing stock entry not built. Note 11, CA questions 30 and 41 |
 | 2026-12-24 | Unpaid bills and cash and bank balances can be brought over; left out of registers, no GST or TDS on them. Note 11, CA questions 43 to 45 |
 | 2026-12-24 | A bill, note or payment sent again after a lost reply is no longer booked twice. Note 08 |
 | 2026-12-24 | Customers, suppliers and items can be imported from a spreadsheet; how an empty GST type is read. Note 11, CA question 42 |
