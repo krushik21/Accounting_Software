@@ -87,6 +87,15 @@ A document (order, receipt, delivery, return, bill, invoice, note, payment) cann
 - **Goods back on a direct bill / invoice:** the debit (credit) note's "goods went back / came back" tick also works on a direct bill (invoice). The goods leave from (return to) the warehouse the bill itself used, and
   only if the bill really put them into stock. Stock only; the money side is the same as any debit / credit note.
 
+## Where the books and backups are kept
+**In everyday words:** the computer holding a business's accounts, and the spare copy of it.
+
+**Why a business cares:** if the server fails and there is no copy, the books are gone. We also understand that companies must keep a daily backup of electronic books on a server in India (secondary sources; unconfirmed).
+
+**What the app does:** nothing automatic yet. The plan is in `docs/DEPLOYMENT.md`.
+
+**Confirm with your CA** (question 57).
+
 ## Deleting a company (built 2026-12-22)
 **In everyday words:** an admin can remove a company from the app, but only while **nothing has been saved in it**: no items, parties, documents, stock or other records. Once anything is saved the app refuses, and says what is in the company. The admin has to type the company name to confirm.
 

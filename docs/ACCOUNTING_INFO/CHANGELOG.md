@@ -1,6 +1,7 @@
 
 | Date | Change |
 |---|---|
+| 2026-12-24 | Where books and backups must be kept: note 08, CA question 57; deployment plan in `docs/DEPLOYMENT.md` |
 | 2026-12-24 | The TDS report now comes from the accounting books; customers' TDS is read from the TDS Receivable account. Notes 04 and 12, CA question 16 |
 | 2026-12-24 | Fixed: a bill with TDS showed less still to pay than it should (TDS was taken off twice). Note 04 |
 | 2026-12-24 | Advances paid and received, from the old software too; GST on service advances; TDS on supplier advances. New note 14, note 11, CA questions 53 to 56 |
