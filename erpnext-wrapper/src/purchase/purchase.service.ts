@@ -322,9 +322,12 @@ export class PurchaseService {
     const cgstAmount = taxes.length ? cgst : dto.cgstAmount;
     const sgstAmount = taxes.length ? sgst : dto.sgstAmount;
     const igstAmount = taxes.length ? igst : dto.igstAmount;
-    const totalAmount = Number(
-      doc.grand_total ?? doc.rounded_total ?? subtotal + cgstAmount + sgstAmount + igstAmount,
-    );
+    // ERPNext's total is what is left after TDS; the app keeps the bill's full value and takes TDS off itself
+    const afterTds = doc.grand_total ?? doc.rounded_total;
+    const totalAmount =
+      afterTds === undefined || afterTds === null
+        ? subtotal + cgstAmount + sgstAmount + igstAmount
+        : Math.round((Number(afterTds) + tds) * 100) / 100;
     return {
       erpName: doc.name,
       subtotal,
