@@ -446,87 +446,66 @@ export class ReportsService {
     };
   }
 
-  /** TDS we deducted from suppliers (to deposit) and TDS customers deducted from us (to claim). */
-  async tdsReport(q: DateRangeQuery) {
-    const dateFilter = dateRange(q.fromDate, q.toDate);
-    const [bills, customerCuts, advances] = await Promise.all([
+  /**
+   * TDS we deducted from suppliers (to deposit) and TDS customers deducted from us (to claim),
+   * from the accounting books, with this app's document numbers and parties.
+   */
+  async tdsReport(q: DateRangeQuery, ctx: RequestContext) {
+    const co = await this.readyCompany();
+    const { fromDate, toDate } = defaultFyRange(q.fromDate, q.toDate);
+    const qs = new URLSearchParams({ fromDate, toDate }).toString();
+    const books = await this.engine.request<BooksTds>('GET', `/reports/accounting/tds?${qs}`, {
+      correlationId: ctx.correlationId ?? 'rpt-tds',
+      tenantId: co.id,
+    });
+
+    const names = { erpName: { in: books.deducted.map((d) => d.ref) } };
+    const supplier = { select: { id: true, code: true, name: true } };
+    const [bills, payments, notes, receipts] = await Promise.all([
       this.prisma.purchaseInvoice.findMany({
-        where: {
-          status: 'SUBMITTED',
-          tdsAmount: { gt: 0 },
-          ...(dateFilter ? { postingDate: dateFilter } : {}),
-        },
-        include: {
-          supplier: { select: { id: true, code: true, name: true, pan: true } },
-          tdsCategory: { select: { name: true } },
-        },
-        orderBy: [{ postingDate: 'asc' }, { code: 'asc' }],
+        where: names,
+        select: { id: true, code: true, erpName: true, supplier },
       }),
-      this.prisma.customerPaymentAllocation.findMany({
-        where: {
-          tdsAmount: { gt: 0 },
-          customerPayment: {
-            ...ofSelectedCompany(),
-            status: 'SUBMITTED',
-            ...(dateFilter ? { postingDate: dateFilter } : {}),
-          },
-        },
-        include: {
-          customerPayment: {
-            select: {
-              code: true,
-              postingDate: true,
-              customer: { select: { id: true, code: true, name: true } },
-            },
-          },
-          salesInvoice: { select: { code: true } },
-        },
-        orderBy: { customerPayment: { postingDate: 'asc' } },
-      }),
-      // TDS cut while paying an advance, before there was any bill
       this.prisma.supplierPayment.findMany({
-        where: {
-          status: 'SUBMITTED',
-          tdsAmount: { gt: 0 },
-          ...(dateFilter ? { postingDate: dateFilter } : {}),
+        where: names,
+        select: { id: true, code: true, erpName: true, supplier },
+      }),
+      this.prisma.debitNote.findMany({
+        where: names,
+        select: { id: true, code: true, erpName: true, supplier },
+      }),
+      this.prisma.customerPayment.findMany({
+        where: { erpName: { in: books.receivable.map((r) => r.ref) } },
+        select: {
+          code: true,
+          erpName: true,
+          customer: { select: { id: true, code: true, name: true } },
+          allocations: {
+            where: { tdsAmount: { gt: 0 } },
+            select: { tdsAmount: true, salesInvoice: { select: { code: true } } },
+          },
         },
-        include: { supplier: { select: { id: true, code: true, name: true, pan: true } } },
-        orderBy: [{ postingDate: 'asc' }, { code: 'asc' }],
       }),
     ]);
-    const sections = await this.prisma.masterListEntry.findMany({
-      where: { id: { in: advances.flatMap((a) => (a.tdsCategoryId ? [a.tdsCategoryId] : [])) } },
-      select: { id: true, name: true },
-    });
-    const sectionName = new Map(sections.map((s) => [s.id, s.name]));
+    const ours = new Map([...bills, ...payments, ...notes].map((d) => [d.erpName, d]));
+    const paid = new Set(payments.map((p) => p.erpName));
 
-    const onBills = bills.map((b) => ({
-      id: b.id,
-      code: b.code,
-      billNo: b.billNo,
-      postingDate: b.postingDate.toISOString().slice(0, 10),
-      supplier: { id: b.supplier.id, code: b.supplier.code, name: b.supplier.name },
-      pan: b.supplier.pan,
-      section: b.tdsCategory?.name ?? 'Not set',
-      taxableValue: Number(b.subtotal),
-      tdsAmount: Number(b.tdsAmount),
-      depositDueDate: tdsDepositDueDate(b.postingDate),
-    }));
-    const onAdvances = advances.map((a) => ({
-      id: a.id,
-      code: a.code,
-      billNo: 'Advance',
-      postingDate: a.postingDate.toISOString().slice(0, 10),
-      supplier: { id: a.supplier.id, code: a.supplier.code, name: a.supplier.name },
-      pan: a.supplier.pan,
-      section: sectionName.get(a.tdsCategoryId ?? '') ?? 'Not set',
-      taxableValue: Number(a.amount),
-      tdsAmount: Number(a.tdsAmount),
-      depositDueDate: tdsDepositDueDate(a.postingDate),
-    }));
-    const deducted = [...onBills, ...onAdvances].sort((a, b) =>
-      a.postingDate.localeCompare(b.postingDate),
-    );
+    // an entry made straight in the books has no document here: it shows with its own number
+    const deducted = books.deducted.map((d) => {
+      const doc = ours.get(d.ref);
+      return {
+        id: `${d.ref}|${d.section}`,
+        code: doc?.code ?? d.ref,
+        billNo: paid.has(d.ref) ? 'Advance' : (d.supplierBillNo ?? ''),
+        postingDate: d.postingDate,
+        supplier: doc?.supplier ?? { id: '', code: '', name: d.partyName },
+        pan: d.pan,
+        section: d.section || 'Not set',
+        taxableValue: d.taxableValue,
+        tdsAmount: d.tdsAmount,
+        depositDueDate: tdsDepositDueDate(new Date(d.postingDate)),
+      };
+    });
     const bySection = new Map<
       string,
       { section: string; bills: number; taxableValue: number; tdsAmount: number }
@@ -543,13 +522,25 @@ export class ReportsService {
       s.tdsAmount = round2(s.tdsAmount + d.tdsAmount);
       bySection.set(d.section, s);
     }
-    const byCustomers = customerCuts.map((c) => ({
-      paymentCode: c.customerPayment.code,
-      postingDate: c.customerPayment.postingDate.toISOString().slice(0, 10),
-      customer: c.customerPayment.customer,
-      invoiceCode: c.salesInvoice.code,
-      tdsAmount: Number(c.tdsAmount),
-    }));
+    const receiptByName = new Map(receipts.map((r) => [r.erpName, r]));
+    const byCustomers = books.receivable.flatMap((r) => {
+      const receipt = receiptByName.get(r.ref);
+      const line = {
+        paymentCode: receipt?.code ?? r.ref,
+        postingDate: r.postingDate,
+        customer: receipt?.customer ?? { id: '', code: '', name: '-' },
+      };
+      const split = receipt?.allocations ?? [];
+      // show it invoice by invoice only when that adds up to what the books hold
+      const agrees = round2(split.reduce((s, a) => s + Number(a.tdsAmount), 0)) === r.tdsAmount;
+      return agrees
+        ? split.map((a) => ({
+            ...line,
+            invoiceCode: a.salesInvoice.code,
+            tdsAmount: Number(a.tdsAmount),
+          }))
+        : [{ ...line, invoiceCode: '', tdsAmount: r.tdsAmount }];
+    });
     return {
       summary: {
         tdsToDeposit: round2(deducted.reduce((s, x) => s + x.tdsAmount, 0)),
@@ -854,6 +845,21 @@ export class ReportsService {
     }
     return company;
   }
+}
+
+/** What the accounting service returns for TDS. */
+interface BooksTds {
+  deducted: {
+    ref: string;
+    postingDate: string;
+    partyName: string;
+    pan: string | null;
+    section: string;
+    supplierBillNo: string | null;
+    taxableValue: number;
+    tdsAmount: number;
+  }[];
+  receivable: { ref: string; postingDate: string; tdsAmount: number }[];
 }
 
 interface HsnLine {

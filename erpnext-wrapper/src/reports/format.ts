@@ -209,3 +209,76 @@ export function gstr1Hsn(report: ErpTable): Gstr1HsnRow[] {
   }
   return [...byHsn.values()];
 }
+
+/**
+ * ERPNext's "Tax Withholding Details", one line per document that deducted and per section.
+ * TDS cut on an advance is split by ERPNext when a bill uses it: the parts are put back together
+ * here, under the payment that deducted it.
+ */
+export function tdsDeductions(report: ErpTable): TdsDeduction[] {
+  const lines = new Map<string, TdsDeduction>();
+  for (const row of report.result as Record<string, unknown>[]) {
+    // the totals row is a list, not an object
+    if (Array.isArray(row) || !row.withholding_name) continue;
+    const ref = String(row.withholding_name);
+    const section = String(row.tax_withholding_category ?? '');
+    const onBill = row.withholding_doctype === 'Purchase Invoice';
+    const line = lines.get(`${ref}|${section}`) ?? {
+      ref,
+      voucherType: String(row.withholding_doctype ?? ''),
+      postingDate: String(row.transaction_date).slice(0, 10),
+      partyName: String(row.party_name ?? row.party ?? ''),
+      pan: row.tax_id ? String(row.tax_id) : null,
+      section,
+      supplierBillNo: onBill && row.supplier_invoice_no ? String(row.supplier_invoice_no) : null,
+      taxableValue: 0,
+      tdsAmount: 0,
+    };
+    line.taxableValue = paise(line.taxableValue + Number(row.total_amount ?? 0));
+    line.tdsAmount = paise(line.tdsAmount + Number(row.tax_amount ?? 0));
+    lines.set(`${ref}|${section}`, line);
+  }
+  return [...lines.values()]
+    .filter((l) => l.tdsAmount !== 0)
+    .sort((a, b) => a.postingDate.localeCompare(b.postingDate) || a.ref.localeCompare(b.ref));
+}
+
+/** TDS customers kept back: what was added to the "TDS Receivable" account, per voucher. */
+export function tdsReceivable(
+  entries: { voucher_no: string; posting_date: string; debit: number; credit: number }[],
+): TdsReceivable[] {
+  const vouchers = new Map<string, TdsReceivable>();
+  for (const e of entries) {
+    const v = vouchers.get(e.voucher_no) ?? {
+      ref: e.voucher_no,
+      postingDate: e.posting_date,
+      tdsAmount: 0,
+    };
+    v.tdsAmount = paise(v.tdsAmount + Number(e.debit) - Number(e.credit));
+    vouchers.set(e.voucher_no, v);
+  }
+  // a credit only clears the account (refund, set off against income tax): not a new deduction
+  return [...vouchers.values()]
+    .filter((v) => v.tdsAmount > 0)
+    .sort((a, b) => a.postingDate.localeCompare(b.postingDate) || a.ref.localeCompare(b.ref));
+}
+
+const paise = (n: number) => Math.round(n * 100) / 100;
+
+export interface TdsDeduction {
+  ref: string;
+  voucherType: string;
+  postingDate: string;
+  partyName: string;
+  pan: string | null;
+  section: string;
+  supplierBillNo: string | null;
+  taxableValue: number;
+  tdsAmount: number;
+}
+
+export interface TdsReceivable {
+  ref: string;
+  postingDate: string;
+  tdsAmount: number;
+}

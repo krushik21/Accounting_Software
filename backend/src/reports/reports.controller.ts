@@ -88,8 +88,8 @@ export class AccountingReportsController {
   })
   @ApiValidationError()
   @Get('tds')
-  tds(@Query() q: DateRangeQuery) {
-    return this.reports.tdsReport(q);
+  tds(@Query() q: DateRangeQuery, @Req() req: Request) {
+    return this.reports.tdsReport(q, requestContext(req));
   }
 
   @ApiOperation({ summary: 'Local Stock Summary per item, warehouse, UOM, and lot' })

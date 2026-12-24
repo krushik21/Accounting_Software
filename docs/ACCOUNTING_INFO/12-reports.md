@@ -16,12 +16,13 @@ A document that is still waiting to sync, or failed, is in our database but **no
 Confirm with your CA (questions 30 and 41).
 
 ## From our database
-Only **TDS**. It stays here until ERPNext's version is shown to give the same figures. Stock is on its own screen. The dashboard's sales figures also still come from our database.
+No report. The stock screen and the dashboard's sales figures still come from our database (ERPNext holds no stock quantities).
 
 ## From the accounting books
 | Report | What it answers |
 |---|---|
 | Sales register / purchase register | Every invoice, bill and note with its GST |
+| TDS to deposit and to claim | TDS held back from suppliers, and by customers (note 04) |
 | Money to receive / money to pay | Each unpaid document and how old it is |
 | Ageing: customers / suppliers | What is owed, by age |
 | HSN summary of sales / of purchases | Quantity, value and GST by product tax code |

@@ -76,6 +76,10 @@ All take `fromDate` and `toDate` (`YYYY-MM-DD`), except GSTR-3B which takes `mon
   numbers beside them; `null` if the report has none.
 - Bills brought over from old software are left out of the sales and purchase registers.
 
+**TDS** (`/reports/accounting/tds`): `deducted`, one line per deducting document and section
+(`ref` = `erpName`, `partyName`, `pan`, `section`, `supplierBillNo`, `taxableValue`, `tdsAmount`), and
+`receivable`, the TDS customers kept back, one line per receipt (`ref`, `postingDate`, `tdsAmount`).
+
 **GSTR-1** (`/reports/accounting/gstr-1`): `documents`, one per invoice or note in date order
 (`ref` = `erpName`; amounts positive, also for returns; `section` as the GST portal names it), and
 `hsnSummary`, one line per HSN code and unit.

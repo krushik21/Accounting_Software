@@ -99,7 +99,7 @@ export const REPORTS: ReportDef[] = [
     path: 'tds',
     dates: true,
     caution:
-      'The deposit dates assume the 7th of the next month (30 April for March). Check with your CA before you deposit or file.',
+      'Comes from the accounting books: a document that is still waiting to sync, or failed, is not in it. The deposit dates assume the 7th of the next month (30 April for March). Check with your CA before you deposit or file.',
     about:
       'TDS is tax you hold back from a supplier and must deposit with the government, and tax your customers hold back from you, which you claim as credit. This lists both for the period.',
   },

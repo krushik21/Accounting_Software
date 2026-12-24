@@ -58,6 +58,11 @@ Most trading purchases of goods do **not** need TDS unless 194Q applies. Job wor
 
 **Why a business cares:** TDS held back from suppliers is the government's money, due by the 7th of the next month (30 April for March). Late deposit costs interest. TDS customers hold back is a tax credit worth chasing: it shows in Form 26AS only if the customer deposits it.
 
-**What the app does:** the report reads submitted bills and customer receipts. It does **not** yet record that the TDS was deposited, so it shows what is due, not what is already paid. The base is the bill value before GST. Debit notes do not reduce the TDS shown.
+**What the app does:** the report comes from the accounting books (ERPNext), like the other reports, and shows our own bill and payment numbers beside the figures.
+- **Held back from suppliers:** ERPNext's "Tax Withholding Details". TDS cut on an advance stays under the advance payment; the bill that uses the advance shows only the extra TDS it cut, so nothing is counted twice.
+- **Held back by customers:** ERPNext's TDS reports do not list this, so it is read from the "TDS Receivable" account. Old balances brought over at the start are not counted.
+- A bill or receipt that has not reached the books yet is not in the report (Reports warns about these). A TDS entry made straight in the books shows with the books' own number.
 
-**Confirm with your CA:** the deposit dates, whether a debit note should reduce the TDS, and whether the quarterly return (26Q) needs any column we do not show. See CA_QUESTIONS row 16.
+It does **not** yet record that the TDS was deposited, so it shows what is due, not what is already paid. The base is the bill value before GST.
+
+**Confirm with your CA:** the deposit dates, what a debit note on a TDS bill should do to the TDS (not tested), and whether the quarterly return (26Q) needs any column we do not show. See CA_QUESTIONS row 16.
