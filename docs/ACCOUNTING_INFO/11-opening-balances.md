@@ -23,7 +23,21 @@ Customers, suppliers and items, from an Excel or CSV file (the **Import** button
 
 If the "GST type" cell is empty, a party with a GSTIN is taken as **Registered** and one without as **Unregistered**. Check this for composition, SEZ and overseas parties. **Confirm with your CA.**
 
-No money comes over this way: balances, unpaid bills and stock are still not imported.
+## Unpaid bills, cash and bank (the Opening Balances page)
+**What it is.** When a business starts on new software, some customers still owe it money, it still owes some suppliers, and it has cash and money in the bank. These are its *opening balances*.
+
+**What the app does.**
+- **Unpaid bills:** you enter the customer or supplier, the old bill number, bill date, due date and **only the amount still unpaid** (by hand or from Excel). Payments are then recorded against them as usual.
+- **Cash and bank:** one balance for cash and one for each bank account, as on a date. A bank balance can be negative (overdraft).
+- In the books each one is an **opening entry** balanced against the account *Temporary Opening*. It does not count as a sale, purchase, income or expense.
+- They are left out of the sales and purchase registers, and no GST or TDS is put on them, because that was dealt with when the bill was first made in the old system.
+- A bill is dated on its real old date, so ageing shows how old it is. If that year does not exist in the books yet, it is added.
+
+**Careful.** Enter only bills that were **not** made in this app. A current sale entered here would be missing from GST returns.
+
+*Temporary Opening* shows a balance until all the other balances (capital, assets, stock, loans) are brought over too. **Confirm with your CA.**
+
+Stock and the other balances are still not imported.
 
 ## How much of the old books could come over (options, not decided)
 | Level | What comes over | Catch |

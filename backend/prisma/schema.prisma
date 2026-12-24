@@ -127,6 +127,7 @@ model Company {
   createdBy User? @relation(fields: [createdById], references: [id], onDelete: SetNull)
 
   bankAccounts CompanyBankAccount[]
+  openingBalances OpeningBalance[]
   paymentTerms PaymentTermsTemplate[]
   listEntries  MasterListEntry[]
   settings     CompanySettings?
@@ -181,6 +182,7 @@ model CompanyBankAccount {
   printedOnInvoices CompanySettings[] @relation("PrintBankAccount")
   supplierPayments  SupplierPayment[]
   customerPayments  CustomerPayment[]
+  openingBalances   OpeningBalance[]
 
   @@unique([companyId, accountNumber])
   @@unique([companyId, accountName])
@@ -1019,6 +1021,8 @@ model PurchaseInvoice {
   billNo            String          @map("bill_no")
   billDate          DateTime        @map("bill_date") @db.Date
   postingDate       DateTime        @map("posting_date") @db.Date
+  isOpening         Boolean  @default(false) @map("is_opening") /// unpaid bill brought over from the old books: no lines, no tax
+  dueDate           DateTime? @map("due_date") @db.Date /// opening bills only
   paymentTermsId    String?         @map("payment_terms_id") @db.Uuid
   applyTds          Boolean         @default(false) @map("apply_tds")
   tdsCategoryId     String?         @map("tds_category_id") @db.Uuid
@@ -1386,6 +1390,9 @@ model SalesInvoice {
   deliveryNoteId    String?    @map("delivery_note_id") @db.Uuid
   warehouseId       String?    @map("warehouse_id") @db.Uuid /// where the goods of lines with no delivery went out
   postingDate       DateTime   @map("posting_date") @db.Date
+  isOpening         Boolean  @default(false) @map("is_opening") /// unpaid bill brought over from the old books: no lines, no tax
+  dueDate           DateTime? @map("due_date") @db.Date /// opening bills only
+  oldBillNo         String?  @map("old_bill_no") /// its number in the old books
   paymentTermsId    String?    @map("payment_terms_id") @db.Uuid
   placeOfSupply     String?    @map("place_of_supply") /// GST state code of delivery; "96" = export
   isExport          Boolean    @default(false) @map("is_export") /// zero-rated export under LUT
@@ -1574,4 +1581,29 @@ model DocumentCounter {
 
   @@id([companyId, prefix])
   @@map("document_counters")
+}
+
+/// What was in cash or in a bank account on the day the company started on this app.
+model OpeningBalance {
+  id            String     @id @default(uuid()) @db.Uuid
+  companyId     String     @map("company_id") @db.Uuid
+  code          String
+  bankAccountId String?    @map("bank_account_id") @db.Uuid /// null = cash
+  amount        Decimal    @db.Decimal(14, 2) /// negative = overdrawn
+  asOnDate      DateTime   @map("as_on_date") @db.Date
+  status        DocStatus  @default(SUBMITTED)
+  erpName       String?    @map("erp_name")
+  syncStatus    SyncStatus @default(PENDING) @map("sync_status")
+  syncError     String?    @map("sync_error")
+  createdById   String?    @map("created_by_id") @db.Uuid
+  cancelledAt   DateTime?  @map("cancelled_at") @db.Timestamptz(3)
+  cancelledById String?    @map("cancelled_by_id") @db.Uuid
+  createdAt     DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  company     Company             @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  bankAccount CompanyBankAccount? @relation(fields: [bankAccountId], references: [id], onDelete: Restrict)
+
+  @@unique([companyId, code])
+  @@map("opening_balances")
 }

@@ -1,0 +1,49 @@
+import { browserApiClient, unwrapApiResponse } from '@/services/api/client/browser-api-client';
+
+export type BillSide = 'receivables' | 'payables';
+
+export interface OpeningBill {
+  id: string;
+  code: string;
+  party: string;
+  billNo: string;
+  billDate: string;
+  dueDate: string;
+  amount: number;
+  outstanding: number;
+  syncStatus: string;
+  syncError: string | null;
+}
+
+export interface OpeningCash {
+  id: string;
+  code: string;
+  account: string;
+  amount: number;
+  asOnDate: string;
+  syncStatus: string;
+  syncError: string | null;
+}
+
+export interface Opening {
+  receivables: OpeningBill[];
+  payables: OpeningBill[];
+  cashBank: OpeningCash[];
+}
+
+const BASE = '/proxy/opening';
+const INVOICES = { receivables: '/proxy/sales-invoices', payables: '/proxy/purchase-invoices' };
+
+export const openingApi = {
+  list: () => unwrapApiResponse<Opening>(browserApiClient.get(BASE)),
+  add: (side: BillSide | 'cash-bank', body: object) =>
+    unwrapApiResponse<{ id: string }>(browserApiClient.post(`${BASE}/${side}`, body)),
+  // an opening bill is a sales or purchase bill, so it is cancelled and resent like one
+  cancelBill: (side: BillSide, id: string, reason: string) =>
+    unwrapApiResponse(browserApiClient.post(`${INVOICES[side]}/${id}/cancel`, { reason })),
+  retryBill: (side: BillSide, id: string) =>
+    unwrapApiResponse(browserApiClient.post(`${INVOICES[side]}/${id}/retry-sync`)),
+  cancelCash: (id: string) => unwrapApiResponse(browserApiClient.post(`${BASE}/cash-bank/${id}/cancel`)),
+  retryCash: (id: string) =>
+    unwrapApiResponse(browserApiClient.post(`${BASE}/cash-bank/${id}/retry-sync`)),
+};

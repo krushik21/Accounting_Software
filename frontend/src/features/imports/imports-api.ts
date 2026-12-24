@@ -1,7 +1,12 @@
 import { browserApiClient, unwrapApiResponse } from '@/services/api/client/browser-api-client';
 import type { ApiSuccessEnvelope } from '@/types/api.types';
 
-export type ImportKind = 'customers' | 'suppliers' | 'items';
+export type ImportKind =
+  | 'customers'
+  | 'suppliers'
+  | 'items'
+  | 'opening-receivables'
+  | 'opening-payables';
 
 export interface ImportRow {
   row: number;

@@ -1,4 +1,5 @@
 import { appRefTag, findPosted, withAppRef } from '../erpnext/app-ref.js';
+import { ensureFiscalYear, openingBillFields, temporaryAccount } from '../erpnext/opening.js';
 import { Injectable } from '@nestjs/common';
 import { ErpNextClient } from '../erpnext/erpnext.client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -71,6 +72,26 @@ export class PurchaseService {
         const fresh = (await this.erp.getDoc<ErpPurchaseInvoice>('Purchase Invoice', cur.name)) ?? cur;
         return this.extractPiTotals(fresh, dto);
       }
+    }
+
+    if (dto.opening) {
+      await ensureFiscalYear(this.erp, dto.postingDate);
+      const account = await temporaryAccount(this.erp, co.name);
+      const made = await this.erp.insertDoc<ErpPurchaseInvoice>('Purchase Invoice', {
+        title: `${dto.code} - ${dto.supplierErpName}`,
+        remarks: withAppRef(`Opening bill ${dto.billNo}`, appRef),
+        company: co.name,
+        supplier: dto.supplierErpName,
+        bill_no: dto.billNo,
+        bill_date: dto.postingDate,
+        credit_to: co.default_payable_account || `Creditors - ${co.abbr}`,
+        ...openingBillFields(dto.opening, dto.postingDate, account, 'expense_account'),
+      });
+      if (dto.status === 'SUBMITTED') {
+        await this.erp.updateDoc('Purchase Invoice', made.name, { docstatus: 1 });
+      }
+      const posted = (await this.erp.getDoc<ErpPurchaseInvoice>('Purchase Invoice', made.name)) ?? made;
+      return this.extractPiTotals(posted, dto);
     }
 
     const sup = await this.erp.getDoc<{

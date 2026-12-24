@@ -28,6 +28,51 @@ export const ERP_REPORTS = {
 export type ErpReportKind = keyof typeof ERP_REPORTS;
 export const isErpReportKind = (k: string): k is ErpReportKind => Object.hasOwn(ERP_REPORTS, k);
 
+/** The registers that list invoices one by one, and the invoices they list. */
+const REGISTERS: Partial<Record<ErpReportKind, 'Sales Invoice' | 'Purchase Invoice'>> = {
+  'sales-register': 'Sales Invoice',
+  'purchase-register': 'Purchase Invoice',
+  'item-sales-register': 'Sales Invoice',
+  'item-purchase-register': 'Purchase Invoice',
+};
+
+type Table = { columns: unknown[]; result: unknown[] };
+
+/** Takes these documents' rows out of a register, and their amounts out of its total line. */
+export function withoutDocuments(report: Table, names: Set<string>): Table {
+  if (!names.size) return report;
+  const listed = (row: unknown) => {
+    const r = row as { voucher_no?: string; invoice?: string; invoice_no?: string };
+    return names.has(r.voucher_no ?? r.invoice ?? r.invoice_no ?? '');
+  };
+  const removed = report.result.filter((r) => !Array.isArray(r) && listed(r));
+  if (!removed.length) return report;
+  const field = (i: number) => (report.columns[i] as { fieldname?: string } | null)?.fieldname;
+  return {
+    columns: report.columns,
+    result: report.result
+      .filter((r) => !removed.includes(r))
+      // the total line is a list, one value for each column
+      .map((r) =>
+        Array.isArray(r)
+          ? r.map((value, i) =>
+              typeof value === 'number' && field(i) !== 'rate'
+                ? Math.round(
+                    (value -
+                      removed.reduce<number>(
+                        (sum, row) =>
+                          sum + (Number((row as Record<string, unknown>)[field(i) ?? '']) || 0),
+                        0,
+                      )) *
+                      100,
+                  ) / 100
+                : value,
+            )
+          : r,
+      ),
+  };
+}
+
 /** Filters of the dues reports: what is owed today, aged from the invoice date (0-30, 31-60...). */
 function dues(company: string, partyType: 'Customer' | 'Supplier') {
   return {
@@ -179,7 +224,22 @@ export class ReportsService {
 
   async erpReport(tenantId: string, kind: ErpReportKind, q: AccountingReportQuery) {
     const company = await this.company(tenantId);
-    return this.erp.runReport(ERP_REPORTS[kind], await this.filtersFor(kind, company, q));
+    const report = await this.erp.runReport(
+      ERP_REPORTS[kind],
+      await this.filtersFor(kind, company, q),
+    );
+    const doctype = REGISTERS[kind];
+    if (!doctype) return report;
+    // bills brought over from the old books are not sales or purchases made now
+    const opening = await this.erp.listDocs<{ name: string }>(doctype, {
+      filters: [
+        ['company', '=', company],
+        ['is_opening', '=', 'Yes'],
+        ['docstatus', '=', 1],
+      ],
+      limit: 100_000,
+    });
+    return withoutDocuments(report, new Set(opening.map((d) => d.name)));
   }
 
   private async filtersFor(

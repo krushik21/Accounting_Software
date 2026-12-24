@@ -34558,6 +34558,865 @@
         ]
       }
     },
+    "/api/opening": {
+      "get": {
+        "operationId": "OpeningController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Everything entered and not cancelled",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "data": {},
+                    "meta": {
+                      "$ref": "#/components/schemas/MetaDoc"
+                    }
+                  },
+                  "example": {
+                    "success": true,
+                    "data": {
+                      "receivables": [
+                        {
+                          "id": "7f9c2ba4-e88f-4a1b-9c3d-2b6f0a1d5e77",
+                          "code": "SINV-0012",
+                          "party": "Meera Garments",
+                          "billNo": "OLD-112",
+                          "billDate": "2026-02-10",
+                          "dueDate": "2026-03-12",
+                          "amount": 40000,
+                          "outstanding": 40000,
+                          "syncStatus": "SUCCESS",
+                          "syncError": null
+                        }
+                      ],
+                      "payables": [
+                        {
+                          "id": "7f9c2ba4-e88f-4a1b-9c3d-2b6f0a1d5e77",
+                          "code": "PINV-0007",
+                          "party": "Ramesh Textile Mills",
+                          "billNo": "OLD-112",
+                          "billDate": "2026-02-10",
+                          "dueDate": "2026-03-12",
+                          "amount": 40000,
+                          "outstanding": 40000,
+                          "syncStatus": "SUCCESS",
+                          "syncError": null
+                        }
+                      ],
+                      "cashBank": [
+                        {
+                          "id": "7f9c2ba4-e88f-4a1b-9c3d-2b6f0a1d5e77",
+                          "code": "OB-0001",
+                          "account": "Cash",
+                          "amount": 20000,
+                          "asOnDate": "2026-04-01",
+                          "syncStatus": "SUCCESS",
+                          "syncError": null
+                        }
+                      ]
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in, or the access token has expired or was revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelopeDoc"
+                    }
+                  ],
+                  "example": {
+                    "success": false,
+                    "error": {
+                      "code": "UNAUTHENTICATED",
+                      "message": "Not logged in, or the access token has expired or was revoked",
+                      "details": [],
+                      "retryable": false
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "user": []
+          }
+        ],
+        "summary": "Unpaid bills and cash and bank balances brought over from the old books",
+        "tags": [
+          "opening balances"
+        ]
+      }
+    },
+    "/api/opening/receivables": {
+      "post": {
+        "operationId": "OpeningController_addReceivable",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpeningReceivableDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Saved and queued for accounting",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "data": {},
+                    "meta": {
+                      "$ref": "#/components/schemas/MetaDoc"
+                    }
+                  },
+                  "example": {
+                    "success": true,
+                    "data": {
+                      "id": "7f9c2ba4-e88f-4a1b-9c3d-2b6f0a1d5e77",
+                      "code": "SINV-0012"
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request body or a parameter is not valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelopeDoc"
+                    }
+                  ],
+                  "example": {
+                    "success": false,
+                    "error": {
+                      "code": "VALIDATION_FAILED",
+                      "message": "The request body or a parameter is not valid",
+                      "details": [],
+                      "retryable": false
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in, or the access token has expired or was revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelopeDoc"
+                    }
+                  ],
+                  "example": {
+                    "success": false,
+                    "error": {
+                      "code": "UNAUTHENTICATED",
+                      "message": "Not logged in, or the access token has expired or was revoked",
+                      "details": [],
+                      "retryable": false
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Customer not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelopeDoc"
+                    }
+                  ],
+                  "example": {
+                    "success": false,
+                    "error": {
+                      "code": "NOT_FOUND",
+                      "message": "Customer not found",
+                      "details": [],
+                      "retryable": false
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Already entered, or the books are locked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelopeDoc"
+                    }
+                  ],
+                  "example": {
+                    "success": false,
+                    "error": {
+                      "code": "CONFLICT_STATE",
+                      "message": "Already entered, or the books are locked",
+                      "details": [],
+                      "retryable": false
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "user": []
+          }
+        ],
+        "summary": "Add a bill a customer has not paid yet",
+        "tags": [
+          "opening balances"
+        ]
+      }
+    },
+    "/api/opening/payables": {
+      "post": {
+        "operationId": "OpeningController_addPayable",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpeningPayableDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Saved and queued for accounting",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "data": {},
+                    "meta": {
+                      "$ref": "#/components/schemas/MetaDoc"
+                    }
+                  },
+                  "example": {
+                    "success": true,
+                    "data": {
+                      "id": "7f9c2ba4-e88f-4a1b-9c3d-2b6f0a1d5e77",
+                      "code": "PINV-0007"
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request body or a parameter is not valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelopeDoc"
+                    }
+                  ],
+                  "example": {
+                    "success": false,
+                    "error": {
+                      "code": "VALIDATION_FAILED",
+                      "message": "The request body or a parameter is not valid",
+                      "details": [],
+                      "retryable": false
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in, or the access token has expired or was revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelopeDoc"
+                    }
+                  ],
+                  "example": {
+                    "success": false,
+                    "error": {
+                      "code": "UNAUTHENTICATED",
+                      "message": "Not logged in, or the access token has expired or was revoked",
+                      "details": [],
+                      "retryable": false
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Supplier not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelopeDoc"
+                    }
+                  ],
+                  "example": {
+                    "success": false,
+                    "error": {
+                      "code": "NOT_FOUND",
+                      "message": "Supplier not found",
+                      "details": [],
+                      "retryable": false
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Already entered, or the books are locked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelopeDoc"
+                    }
+                  ],
+                  "example": {
+                    "success": false,
+                    "error": {
+                      "code": "CONFLICT_STATE",
+                      "message": "Already entered, or the books are locked",
+                      "details": [],
+                      "retryable": false
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "user": []
+          }
+        ],
+        "summary": "Add a supplier bill that is not paid yet",
+        "tags": [
+          "opening balances"
+        ]
+      }
+    },
+    "/api/opening/cash-bank": {
+      "post": {
+        "operationId": "OpeningController_addCashBank",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpeningCashBankDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Saved and queued for accounting",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "data": {},
+                    "meta": {
+                      "$ref": "#/components/schemas/MetaDoc"
+                    }
+                  },
+                  "example": {
+                    "success": true,
+                    "data": {
+                      "id": "7f9c2ba4-e88f-4a1b-9c3d-2b6f0a1d5e77",
+                      "code": "OB-0001"
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request body or a parameter is not valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelopeDoc"
+                    }
+                  ],
+                  "example": {
+                    "success": false,
+                    "error": {
+                      "code": "VALIDATION_FAILED",
+                      "message": "The request body or a parameter is not valid",
+                      "details": [],
+                      "retryable": false
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in, or the access token has expired or was revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelopeDoc"
+                    }
+                  ],
+                  "example": {
+                    "success": false,
+                    "error": {
+                      "code": "UNAUTHENTICATED",
+                      "message": "Not logged in, or the access token has expired or was revoked",
+                      "details": [],
+                      "retryable": false
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Bank account not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelopeDoc"
+                    }
+                  ],
+                  "example": {
+                    "success": false,
+                    "error": {
+                      "code": "NOT_FOUND",
+                      "message": "Bank account not found",
+                      "details": [],
+                      "retryable": false
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "That account already has one, or the books are locked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelopeDoc"
+                    }
+                  ],
+                  "example": {
+                    "success": false,
+                    "error": {
+                      "code": "CONFLICT_STATE",
+                      "message": "That account already has one, or the books are locked",
+                      "details": [],
+                      "retryable": false
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "user": []
+          }
+        ],
+        "summary": "Set the opening balance of cash or a bank account",
+        "tags": [
+          "opening balances"
+        ]
+      }
+    },
+    "/api/opening/cash-bank/{id}/cancel": {
+      "post": {
+        "operationId": "OpeningController_cancel",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Cancelled here and queued for accounting",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "data": {},
+                    "meta": {
+                      "$ref": "#/components/schemas/MetaDoc"
+                    }
+                  },
+                  "example": {
+                    "success": true,
+                    "data": {
+                      "id": "7f9c2ba4-e88f-4a1b-9c3d-2b6f0a1d5e77"
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in, or the access token has expired or was revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelopeDoc"
+                    }
+                  ],
+                  "example": {
+                    "success": false,
+                    "error": {
+                      "code": "UNAUTHENTICATED",
+                      "message": "Not logged in, or the access token has expired or was revoked",
+                      "details": [],
+                      "retryable": false
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Opening balance not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelopeDoc"
+                    }
+                  ],
+                  "example": {
+                    "success": false,
+                    "error": {
+                      "code": "NOT_FOUND",
+                      "message": "Opening balance not found",
+                      "details": [],
+                      "retryable": false
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Already cancelled, or the books are locked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelopeDoc"
+                    }
+                  ],
+                  "example": {
+                    "success": false,
+                    "error": {
+                      "code": "CONFLICT_STATE",
+                      "message": "Already cancelled, or the books are locked",
+                      "details": [],
+                      "retryable": false
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "user": []
+          }
+        ],
+        "summary": "Cancel an opening cash or bank balance",
+        "tags": [
+          "opening balances"
+        ]
+      }
+    },
+    "/api/opening/cash-bank/{id}/retry-sync": {
+      "post": {
+        "operationId": "OpeningController_retry",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Queued again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "data": {},
+                    "meta": {
+                      "$ref": "#/components/schemas/MetaDoc"
+                    }
+                  },
+                  "example": {
+                    "success": true,
+                    "data": {
+                      "id": "7f9c2ba4-e88f-4a1b-9c3d-2b6f0a1d5e77"
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in, or the access token has expired or was revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelopeDoc"
+                    }
+                  ],
+                  "example": {
+                    "success": false,
+                    "error": {
+                      "code": "UNAUTHENTICATED",
+                      "message": "Not logged in, or the access token has expired or was revoked",
+                      "details": [],
+                      "retryable": false
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Opening balance not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelopeDoc"
+                    }
+                  ],
+                  "example": {
+                    "success": false,
+                    "error": {
+                      "code": "NOT_FOUND",
+                      "message": "Opening balance not found",
+                      "details": [],
+                      "retryable": false
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Nothing to retry: no failed sync for this record",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelopeDoc"
+                    }
+                  ],
+                  "example": {
+                    "success": false,
+                    "error": {
+                      "code": "CONFLICT_STATE",
+                      "message": "Nothing to retry: no failed sync for this record",
+                      "details": [],
+                      "retryable": false
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "user": []
+          }
+        ],
+        "summary": "Send a failed opening balance again",
+        "tags": [
+          "opening balances"
+        ]
+      }
+    },
     "/api/imports/{kind}/template": {
       "get": {
         "operationId": "ImportsController_template",
@@ -34570,7 +35429,9 @@
               "enum": [
                 "customers",
                 "suppliers",
-                "items"
+                "items",
+                "opening-receivables",
+                "opening-payables"
               ],
               "type": "string"
             }
@@ -34657,7 +35518,9 @@
               "enum": [
                 "customers",
                 "suppliers",
-                "items"
+                "items",
+                "opening-receivables",
+                "opening-payables"
               ],
               "type": "string"
             }
@@ -37518,6 +38381,95 @@
           "modeOfPayment",
           "amount",
           "allocations"
+        ]
+      },
+      "OpeningReceivableDto": {
+        "type": "object",
+        "properties": {
+          "billNo": {
+            "type": "string",
+            "example": "OLD-112",
+            "description": "The bill number in the old books"
+          },
+          "billDate": {
+            "type": "string",
+            "example": "2026-02-10"
+          },
+          "dueDate": {
+            "type": "string",
+            "example": "2026-03-12",
+            "description": "Empty = the bill date"
+          },
+          "amount": {
+            "type": "number",
+            "example": 40000,
+            "description": "What is still unpaid"
+          },
+          "customerId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "billNo",
+          "billDate",
+          "amount",
+          "customerId"
+        ]
+      },
+      "OpeningPayableDto": {
+        "type": "object",
+        "properties": {
+          "billNo": {
+            "type": "string",
+            "example": "OLD-112",
+            "description": "The bill number in the old books"
+          },
+          "billDate": {
+            "type": "string",
+            "example": "2026-02-10"
+          },
+          "dueDate": {
+            "type": "string",
+            "example": "2026-03-12",
+            "description": "Empty = the bill date"
+          },
+          "amount": {
+            "type": "number",
+            "example": 40000,
+            "description": "What is still unpaid"
+          },
+          "supplierId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "billNo",
+          "billDate",
+          "amount",
+          "supplierId"
+        ]
+      },
+      "OpeningCashBankDto": {
+        "type": "object",
+        "properties": {
+          "bankAccountId": {
+            "type": "object",
+            "nullable": true,
+            "description": "Company bank account; empty = cash"
+          },
+          "amount": {
+            "type": "number",
+            "example": 150000,
+            "description": "Negative for an overdrawn bank account"
+          },
+          "asOnDate": {
+            "type": "string",
+            "example": "2026-04-01"
+          }
+        },
+        "required": [
+          "amount",
+          "asOnDate"
         ]
       }
     }

@@ -10,6 +10,7 @@ import {
   Min,
   ValidateNested,
 } from 'class-validator';
+import { OpeningBillDto } from '../../erpnext/opening.js';
 
 export class PurchaseInvoiceLineDto {
   @ApiProperty()
@@ -37,6 +38,12 @@ export class PurchaseInvoiceLineDto {
 }
 
 export class PurchaseInvoiceDto {
+  @ApiPropertyOptional({ type: OpeningBillDto, description: 'An unpaid bill from the old books' })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => OpeningBillDto)
+  opening?: OpeningBillDto;
+
   @ApiPropertyOptional({ nullable: true })
   @IsOptional()
   @IsString()

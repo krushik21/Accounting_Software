@@ -18,6 +18,7 @@ const COMPANY_OWNED = new Set([
   'Item',
   'ItemAttribute',
   'MasterListEntry',
+  'OpeningBalance',
   'PaymentTermsTemplate',
   'PurchaseInvoice',
   'PurchaseOrder',

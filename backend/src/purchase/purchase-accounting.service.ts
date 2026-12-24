@@ -1297,7 +1297,8 @@ export class PurchaseAccountingService {
           where: { purchaseInvoiceId: id, status: { notIn: ['CANCELLED', 'DELETED'] } },
         });
         const problem = directInvoiceCancelProblem({
-          createdAt: inv.createdAt,
+          // an opening bill can have no credit or debit note, so a wrong one is cancelled on any day
+          createdAt: inv.isOpening ? new Date() : inv.createdAt,
           now: new Date(),
           hasPayment: Number(inv.paidAmount) > 0,
           hasNotes: notes > 0,

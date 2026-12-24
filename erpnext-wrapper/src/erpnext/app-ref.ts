@@ -18,7 +18,7 @@ export const withAppRef = (text: string | null | undefined, appRef: string | nul
  */
 export async function findPosted(
   erp: Pick<ErpNextClient, 'listDocs' | 'deleteDoc'>,
-  doctype: 'Sales Invoice' | 'Purchase Invoice' | 'Payment Entry',
+  doctype: 'Sales Invoice' | 'Purchase Invoice' | 'Payment Entry' | 'Journal Entry',
   company: string,
   appRef: string | null | undefined,
 ): Promise<string | null> {
@@ -26,7 +26,8 @@ export async function findPosted(
   const found = await erp.listDocs<{ name: string; docstatus: 0 | 1 | 2 }>(doctype, {
     filters: [
       ['company', '=', company],
-      ['remarks', 'like', `%${appRefTag(appRef)}%`],
+      // a journal entry keeps our text under another name
+      [doctype === 'Journal Entry' ? 'user_remark' : 'remarks', 'like', `%${appRefTag(appRef)}%`],
       ['docstatus', '!=', 2],
     ],
     fields: ['name', 'docstatus'],

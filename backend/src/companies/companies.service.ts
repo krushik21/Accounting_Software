@@ -647,6 +647,7 @@ const RECORD_LABELS: Record<string, string> = {
   credit_notes: 'credit notes',
   customer_payments: 'customer payments',
   stock_ledger_entries: 'stock movements',
+  opening_balances: 'opening balances',
 };
 
 /**

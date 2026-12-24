@@ -1,4 +1,10 @@
-export const IMPORT_KINDS = ['customers', 'suppliers', 'items'] as const;
+export const IMPORT_KINDS = [
+  'customers',
+  'suppliers',
+  'items',
+  'opening-receivables',
+  'opening-payables',
+] as const;
 export type ImportKind = (typeof IMPORT_KINDS)[number];
 
 export interface Column {
@@ -24,6 +30,14 @@ const party: Column[] = [
   { key: 'email', header: 'Email', help: '', example: 'accounts@example.com' },
 ];
 
+const billColumns = (party: string, example: string): Column[] => [
+  { key: 'name', header: party, required: true, help: `Name of a ${party.toLowerCase()} already added here`, example },
+  { key: 'billNo', header: 'Bill number', required: true, help: 'Its number in the old books', example: 'OLD-112' },
+  { key: 'billDate', header: 'Bill date', required: true, help: 'DD-MM-YYYY', example: '10-02-2026' },
+  { key: 'dueDate', header: 'Due date', help: 'DD-MM-YYYY. Empty = the bill date', example: '12-03-2026' },
+  { key: 'amount', header: 'Unpaid amount', required: true, help: 'Only what is still unpaid, in rupees', example: '40000' },
+];
+
 export const COLUMNS: Record<ImportKind, Column[]> = {
   customers: [
     { key: 'name', header: 'Name', required: true, help: 'Customer name; must be new', example: 'Meera Garments' },
@@ -37,6 +51,8 @@ export const COLUMNS: Record<ImportKind, Column[]> = {
     { key: 'group', header: 'Supplier group', required: true, help: 'One of your supplier groups (see Allowed values)', example: '' },
     ...party,
   ],
+  'opening-receivables': billColumns('Customer', 'Meera Garments'),
+  'opening-payables': billColumns('Supplier', 'Ramesh Textile Mills'),
   items: [
     { key: 'name', header: 'Item name', required: true, help: 'Must be new', example: 'Cotton grey cloth 60 inch' },
     { key: 'code', header: 'Item code', help: 'Empty = numbered automatically', example: '' },
