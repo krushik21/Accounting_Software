@@ -102,7 +102,7 @@ export class ReportsService {
     } as const;
     const [invoices, debitNotes, invAgg, dnAgg] = await Promise.all([
       this.prisma.purchaseInvoice.findMany({
-        where: { status: 'SUBMITTED', ...(dateFilter ? { postingDate: dateFilter } : {}) },
+        where: { status: 'SUBMITTED', isOpening: false, ...(dateFilter ? { postingDate: dateFilter } : {}) },
         include: { supplier: { select: { id: true, code: true, name: true, gstin: true } } },
         orderBy: [{ postingDate: 'desc' }, { code: 'desc' }],
         ...window(q.all, q.page, q.pageSize),
@@ -113,7 +113,7 @@ export class ReportsService {
         orderBy: [{ postingDate: 'desc' }, { code: 'desc' }],
         ...window(q.all, q.page2, q.pageSize),
       }),
-      this.prisma.purchaseInvoice.aggregate(sum),
+      this.prisma.purchaseInvoice.aggregate({ ...sum, where: { ...sum.where, isOpening: false } }),
       this.prisma.debitNote.aggregate(sum),
     ]);
 
@@ -169,7 +169,7 @@ export class ReportsService {
     } as const;
     const [invoices, creditNotes, invAgg, cnAgg] = await Promise.all([
       this.prisma.salesInvoice.findMany({
-        where: { status: 'SUBMITTED', ...(dateFilter ? { postingDate: dateFilter } : {}) },
+        where: { status: 'SUBMITTED', isOpening: false, ...(dateFilter ? { postingDate: dateFilter } : {}) },
         include: { customer: { select: { id: true, code: true, name: true, gstin: true } } },
         orderBy: [{ postingDate: 'desc' }, { code: 'desc' }],
         ...window(q.all, q.page, q.pageSize),
@@ -180,7 +180,7 @@ export class ReportsService {
         orderBy: [{ postingDate: 'desc' }, { code: 'desc' }],
         ...window(q.all, q.page2, q.pageSize),
       }),
-      this.prisma.salesInvoice.aggregate(sum),
+      this.prisma.salesInvoice.aggregate({ ...sum, where: { ...sum.where, isOpening: false } }),
       this.prisma.creditNote.aggregate(sum),
     ]);
 

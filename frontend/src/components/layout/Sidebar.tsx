@@ -81,6 +81,7 @@ const NAV_GROUPS: NavGroup[] = [
         href: APP_ROUTES.COMPANY,
         icon: Settings,
       },
+      { label: 'Opening Balances', href: APP_ROUTES.OPENING, icon: FileSpreadsheet },
       {
         label: 'Default Masters',
         href: APP_ROUTES.MASTERS,

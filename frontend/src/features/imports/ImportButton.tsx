@@ -9,6 +9,14 @@ import { downloadCsv, toCsv } from '@/features/reports/csv';
 import { ApiClientError } from '@/services/api/api-error';
 import { importsApi, type ImportKind, type ImportResult } from './imports-api';
 
+const TITLES: Record<ImportKind, string> = {
+  customers: 'customers',
+  suppliers: 'suppliers',
+  items: 'items',
+  'opening-receivables': 'unpaid sales bills',
+  'opening-payables': 'unpaid purchase bills',
+};
+
 const message = (e: unknown) =>
   e instanceof ApiClientError ? e.message : 'Something went wrong. Try again.';
 
@@ -77,7 +85,7 @@ export function ImportButton({ kind }: { kind: ImportKind }) {
       <Dialog
         open={open}
         onClose={close}
-        title={`Import ${kind}`}
+        title={`Import ${TITLES[kind]}`}
         description="Fill the sample file, upload it, check the result, then save."
         className="max-w-2xl"
       >

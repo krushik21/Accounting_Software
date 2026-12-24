@@ -295,4 +295,59 @@ describe.skipIf(!DB)('Bulk import (e2e, real database)', () => {
     await db.item.deleteMany();
     await db.hsnCode.delete({ where: { id: hsn.id } });
   });
+
+  it('brings over unpaid bills and opening balances, once, and keeps them out of the registers', async () => {
+    await upload('customers', true, [good]).expect(201);
+    await db.customer.updateMany({ data: { erpName: 'Meera Garments', syncStatus: 'SUCCESS' } });
+    const file = Buffer.from(
+      'Customer,Bill number,Bill date,Due date,Unpaid amount\nMeera Garments,OLD-1,10-02-2026,12-03-2026,"40,000"\nNobody,OLD-2,10-02-2026,,5\nMeera Garments,OLD-3,31-02-2026,,5',
+    );
+    const send = (save: boolean) =>
+      http()
+        .post(`/api/imports/opening-receivables?save=${save}`)
+        .set('Authorization', auth)
+        .attach('file', file, 'bills.csv')
+        .expect(201);
+    const checked = await send(false);
+    expect(checked.body.data).toMatchObject({ ok: 1, failed: 2 });
+    expect(checked.body.data.rows[1].errors[0]).toContain('not added yet');
+    expect(checked.body.data.rows[2].errors[0]).toContain('not a date');
+    expect(await db.salesInvoice.count()).toBe(0);
+
+    expect((await send(true)).body.data).toMatchObject({ ok: 1 });
+    expect((await send(true)).body.data.rows[0].errors[0]).toContain('already entered');
+    await worker.drain();
+    const sent = calls.find((c) => c.path.startsWith('/sales-invoices/'));
+    expect(sent?.body).toMatchObject({
+      postingDate: '2026-02-10',
+      items: [],
+      opening: { amount: 40000, dueDate: '2026-03-12', reference: 'OLD-1' },
+    });
+
+    await post('/api/opening/cash-bank', { amount: 20000, asOnDate: '2026-04-01' }).expect(201);
+    await post('/api/opening/cash-bank', { amount: 5, asOnDate: '2026-04-01' }).expect(409);
+    await post('/api/opening/cash-bank', { amount: -5, asOnDate: '2026-04-01' }).expect(400);
+    await worker.drain();
+    expect(calls.some((c) => c.path.startsWith('/opening-balances/'))).toBe(true);
+
+    const all = (await get('/api/opening').expect(200)).body.data;
+    expect(all.receivables).toEqual([expect.objectContaining({ billNo: 'OLD-1', outstanding: 40000 })]);
+    expect(all.cashBank).toEqual([expect.objectContaining({ account: 'Cash', amount: 20000 })]);
+    await post(`/api/opening/cash-bank/${all.cashBank[0].id}/cancel`, {}).expect(200);
+    expect((await get('/api/opening').expect(200)).body.data.cashBank).toEqual([]);
+
+    const register = await get('/api/reports/sales-register').expect(200);
+    expect(register.body.data.summary.invoiceCount).toBe(0);
+
+    // a wrong opening bill can still be cancelled on a later day
+    await db.salesInvoice.updateMany({ data: { createdAt: new Date('2026-01-01') } });
+    await post(`/api/sales-invoices/${all.receivables[0].id}/cancel`, { reason: 'Wrong amount' }).expect((r) => {
+      if (r.status >= 300) throw new Error(JSON.stringify(r.body));
+    });
+    expect((await get('/api/opening').expect(200)).body.data.receivables).toEqual([]);
+
+    await db.syncJob.deleteMany();
+    await db.openingBalance.deleteMany();
+    await db.salesInvoice.deleteMany();
+  });
 });

@@ -54,7 +54,14 @@ export async function readRows(
   sheet.eachRow((r, row) => {
     if (row === 1) return;
     const values: Record<string, string> = {};
-    for (const [n, key] of at) values[key] = String(r.getCell(n).text ?? '').trim();
+    for (const [n, key] of at) {
+      const cell = r.getCell(n);
+      // a date cell would otherwise come out as a long English sentence
+      values[key] =
+        cell.value instanceof Date
+          ? cell.value.toISOString().slice(0, 10)
+          : String(cell.text ?? '').trim();
+    }
     if (Object.values(values).some(Boolean)) rows.push({ row, values });
   });
   if (!rows.length) throw badFile('The file has no rows below the header');

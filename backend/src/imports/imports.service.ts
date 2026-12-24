@@ -8,6 +8,8 @@ import { CreateCustomerDto } from '../customers/dto/customers.dto.js';
 import { CustomersService } from '../customers/customers.service.js';
 import { CreateItemDto } from '../items/dto/items.dto.js';
 import { ItemsService } from '../items/items.service.js';
+import { OpeningPayableDto, OpeningReceivableDto } from '../opening/dto/opening.dto.js';
+import { OpeningService } from '../opening/opening.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { CreateSupplierDto } from '../suppliers/dto/suppliers.dto.js';
 import { SuppliersService } from '../suppliers/suppliers.service.js';
@@ -36,6 +38,17 @@ type Lookup = Map<string, string>;
 
 const low = (s: string) => s.trim().toLowerCase();
 
+/** 10-02-2026, 10/02/2026 or 2026-02-10, as YYYY-MM-DD; null when it is not a real date. */
+export function isoDate(value: string): string | null {
+  const dmy = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/.exec(value.trim());
+  const iso = dmy
+    ? `${dmy[3]}-${dmy[2]!.padStart(2, '0')}-${dmy[1]!.padStart(2, '0')}`
+    : value.trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return null;
+  const d = new Date(`${iso}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().startsWith(iso) ? iso : null;
+}
+
 const GST_WORDS: Record<string, string> = {
   registered: 'REGISTERED_REGULAR',
   regular: 'REGISTERED_REGULAR',
@@ -52,11 +65,20 @@ export class ImportsService {
     private readonly customers: CustomersService,
     private readonly suppliers: SuppliersService,
     private readonly items: ItemsService,
+    private readonly opening: OpeningService,
   ) {}
 
   async sample(kind: ImportKind): Promise<Buffer> {
     const names = async (listType: string) =>
       [...(await this.list(listType)).values()].map((v) => v.split('\u0000')[1]!);
+    if (kind === 'opening-receivables' || kind === 'opening-payables') {
+      const parties =
+        kind === 'opening-receivables'
+          ? await this.prisma.customer.findMany({ where: { isActive: true }, select: { name: true }, orderBy: { name: 'asc' } })
+          : await this.prisma.supplier.findMany({ where: { isActive: true }, select: { name: true }, orderBy: { name: 'asc' } });
+      const title = kind === 'opening-receivables' ? 'Customer' : 'Supplier';
+      return sampleFile(COLUMNS[kind], [{ title, values: parties.map((p) => p.name) }]);
+    }
     const states = { title: 'State', values: Object.entries(STATES).map(([c, n]) => `${n} (${c})`) };
     const allowed =
       kind === 'customers'
@@ -128,11 +150,20 @@ export class ImportsService {
     const plain = build(v, errors);
     if (errors.length) return errors;
 
-    const keys = [`name:${low(v.name!)}`, ...(v.code ? [`code:${low(v.code)}`] : [])];
-    if (keys.some((k) => seen.has(k))) return ['The same name or code is on an earlier row'];
+    const bill = kind === 'opening-receivables' || kind === 'opening-payables';
+    const keys = bill
+      ? [`bill:${low(v.name!)}/${low(v.billNo!)}`]
+      : [`name:${low(v.name!)}`, ...(v.code ? [`code:${low(v.code)}`] : [])];
+    if (keys.some((k) => seen.has(k)))
+      return [bill ? 'The same bill is on an earlier row' : 'The same name or code is on an earlier row'];
 
-    const Dto =
-      kind === 'customers' ? CreateCustomerDto : kind === 'suppliers' ? CreateSupplierDto : CreateItemDto;
+    const Dto = {
+      customers: CreateCustomerDto,
+      suppliers: CreateSupplierDto,
+      items: CreateItemDto,
+      'opening-receivables': OpeningReceivableDto,
+      'opening-payables': OpeningPayableDto,
+    }[kind];
     const dto = plainToInstance(Dto as new () => object, plain);
     const invalid = await validate(dto, { whitelist: true });
     if (invalid.length) return messages(invalid);
@@ -143,6 +174,10 @@ export class ImportsService {
         await this.customers.create(actorId, dto as CreateCustomerDto, ctx, opts);
       else if (kind === 'suppliers')
         await this.suppliers.create(actorId, dto as CreateSupplierDto, ctx, opts);
+      else if (kind === 'opening-receivables')
+        await this.opening.addReceivable(actorId, dto as OpeningReceivableDto, ctx, opts);
+      else if (kind === 'opening-payables')
+        await this.opening.addPayable(actorId, dto as OpeningPayableDto, ctx, opts);
       else {
         // item names may repeat on screen, but a second upload of the same file must not copy them
         const same = await this.prisma.item.findFirst({
@@ -188,6 +223,32 @@ export class ImportsService {
       return found ?? fallback;
     };
 
+    if (kind === 'opening-receivables' || kind === 'opening-payables') {
+      const customer = kind === 'opening-receivables';
+      const args = { select: { id: true, name: true } };
+      const parties = customer
+        ? await this.prisma.customer.findMany(args)
+        : await this.prisma.supplier.findMany(args);
+      const ids = new Map(parties.map((p) => [low(p.name), p.id]));
+      return (v: Values, errors: string[]) => {
+        const id = v.name ? ids.get(low(v.name)) : undefined;
+        if (v.name && !id)
+          errors.push(`${customer ? 'Customer' : 'Supplier'} "${v.name}" is not added yet`);
+        const date = (value: string | undefined, what: string) => {
+          if (!value) return undefined;
+          const iso = isoDate(value);
+          if (!iso) errors.push(`${what} "${value}" is not a date (use DD-MM-YYYY)`);
+          return iso;
+        };
+        return clean({
+          [customer ? 'customerId' : 'supplierId']: id,
+          billNo: v.billNo,
+          billDate: date(v.billDate, 'Bill date'),
+          dueDate: date(v.dueDate, 'Due date'),
+          amount: number(v.amount, 'Unpaid amount', errors),
+        });
+      };
+    }
     if (kind === 'items') {
       const groups = await this.list('ITEM_GROUP');
       const units = await this.list('UOM');

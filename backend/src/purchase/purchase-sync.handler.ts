@@ -101,6 +101,16 @@ export class PurchaseInvoiceSyncHandler implements SyncHandler, OnModuleInit {
       sgstAmount: Number(inv.sgstAmount),
       igstAmount: Number(inv.igstAmount),
       status: inv.status,
+      // An unpaid bill from the old books: one amount against the opening account, no items or tax.
+      ...(inv.isOpening
+        ? {
+            opening: {
+              amount: Number(inv.totalAmount),
+              dueDate: (inv.dueDate ?? inv.postingDate).toISOString().slice(0, 10),
+              
+            },
+          }
+        : {}),
       items: inv.items.map((l) => ({
         itemCode: l.item.erpName!,
         uom: l.uom.erpName!,

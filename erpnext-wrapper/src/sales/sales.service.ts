@@ -1,4 +1,5 @@
 import { appRefTag, findPosted, withAppRef } from '../erpnext/app-ref.js';
+import { ensureFiscalYear, openingBillFields, temporaryAccount } from '../erpnext/opening.js';
 import { Injectable } from '@nestjs/common';
 import { ensureTdsReceivable } from '../companies/ledgers.js';
 import { ErpNextClient } from '../erpnext/erpnext.client.js';
@@ -68,6 +69,24 @@ export class SalesService {
         const fresh = (await this.erp.getDoc<ErpSalesInvoice>('Sales Invoice', cur.name)) ?? cur;
         return this.extractSiTotals(fresh, dto);
       }
+    }
+
+    if (dto.opening) {
+      await ensureFiscalYear(this.erp, dto.postingDate);
+      const account = await temporaryAccount(this.erp, co.name);
+      const made = await this.erp.insertDoc<ErpSalesInvoice>('Sales Invoice', {
+        title: `${dto.code} - ${dto.customerErpName}`,
+        remarks: withAppRef(`Opening bill ${dto.opening.reference ?? dto.code}`, appRef),
+        company: co.name,
+        customer: dto.customerErpName,
+        debit_to: co.default_receivable_account || `Debtors - ${co.abbr}`,
+        ...openingBillFields(dto.opening, dto.postingDate, account, 'income_account'),
+      });
+      if (dto.status === 'SUBMITTED') {
+        await this.erp.updateDoc('Sales Invoice', made.name, { docstatus: 1 });
+      }
+      const posted = (await this.erp.getDoc<ErpSalesInvoice>('Sales Invoice', made.name)) ?? made;
+      return this.extractSiTotals(posted, dto);
     }
 
     const cust = await this.erp.getDoc<{
