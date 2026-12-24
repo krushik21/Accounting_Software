@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState, type FormEvent } from 'react';
 import { PageHeader } from '@/components/common/PageHeader';
 import { Button } from '@/components/ui/button';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { hasPermission } from '@/lib/permissions';
@@ -25,14 +26,21 @@ export function AccountsModule() {
   const { data, error, isPending } = useQuery({ queryKey: ['accounts'], queryFn: accountsApi.list });
   const [search, setSearch] = useState('');
   const [form, setForm] = useState(EMPTY);
+  const [grouping, setGrouping] = useState<AccountRow | null>(null);
 
   const action = useMutation({
     mutationFn: (run: () => Promise<unknown>) => run(),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['accounts'] }),
   });
   const { reset } = action;
-  // Pages stay alive after leaving them: do not show an old message on return.
-  useEffect(() => () => reset(), [reset]);
+  // Pages stay alive after leaving them: do not show an old message or question on return.
+  useEffect(
+    () => () => {
+      reset();
+      setGrouping(null);
+    },
+    [reset],
+  );
 
   const rows = accountRows(data?.accounts ?? []);
   const groups = rows.filter((r) => r.isGroup);
@@ -49,11 +57,6 @@ export function AccountsModule() {
       });
       setForm((f) => ({ ...f, name: '' }));
     });
-  };
-
-  const makeGroup = (row: AccountRow) => {
-    if (window.confirm(`Make "${row.label}" a group? It cannot take entries itself after this.`))
-      action.mutate(() => accountsApi.makeGroup(row.name));
   };
 
   return (
@@ -135,7 +138,7 @@ export function AccountsModule() {
                     variant="outline"
                     size="sm"
                     disabled={action.isPending}
-                    onClick={() => makeGroup(r)}
+                    onClick={() => setGrouping(r)}
                   >
                     Make group
                   </Button>
@@ -154,6 +157,23 @@ export function AccountsModule() {
           ))}
         </ul>
       </section>
+
+      <ConfirmDialog
+        open={!!grouping}
+        title={`Make "${grouping?.label}" a group?`}
+        confirmLabel="Make group"
+        onClose={() => setGrouping(null)}
+        onConfirm={() => {
+          const { name } = grouping!;
+          action.mutate(() => accountsApi.makeGroup(name));
+        }}
+      >
+        <p>
+          A group is a folder for other accounts. You will add accounts inside it, and no entry can
+          be made on the group itself.
+        </p>
+        <p className="font-medium text-slate-900">This cannot be changed back.</p>
+      </ConfirmDialog>
     </div>
   );
 }

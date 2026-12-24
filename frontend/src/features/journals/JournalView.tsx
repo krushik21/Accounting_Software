@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import { CurrencyDisplay } from '@/components/common/CurrencyDisplay';
 import { Button } from '@/components/ui/button';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Input } from '@/components/ui/input';
 import { accountsApi } from '@/features/accounts/accounts-api';
 import { todayIso } from '@/features/trade/lib';
@@ -40,6 +41,7 @@ export function JournalView({
   });
   const accounts = useQuery({ queryKey: ['accounts'], queryFn: accountsApi.list });
   const [editing, setEditing] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [reason, setReason] = useState('');
   const [date, setDate] = useState(todayIso);
   const reversalId = useRef(requestId());
@@ -144,16 +146,25 @@ export function JournalView({
             type="button"
             variant="outline"
             disabled={action.isPending}
-            onClick={() => {
-              if (window.confirm(`Delete draft ${j.code}?`))
-                action.mutate(async () => {
-                  await journalsApi.remove(j.id, j.version);
-                  onClose();
-                });
-            }}
+            onClick={() => setDeleting(true)}
           >
             Delete draft
           </Button>
+          <ConfirmDialog
+            open={deleting}
+            title={`Delete draft ${j.code}?`}
+            confirmLabel="Delete draft"
+            destructive
+            onClose={() => setDeleting(false)}
+            onConfirm={() =>
+              action.mutate(async () => {
+                await journalsApi.remove(j.id, j.version);
+                onClose();
+              })
+            }
+          >
+            <p>It is not in your books yet. Once deleted it cannot be brought back.</p>
+          </ConfirmDialog>
         </div>
       ) : null}
       {canEdit && j.syncStatus === 'FAILED' && j.status !== 'DRAFT' ? (
