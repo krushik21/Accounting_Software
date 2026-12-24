@@ -1674,6 +1674,7 @@ enum JournalKind {
   CONTRA
   DEPRECIATION
   OPENING
+  GST_PAYMENT
 }
 
 enum JournalAction {

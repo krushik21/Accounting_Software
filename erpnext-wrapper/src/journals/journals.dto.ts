@@ -49,9 +49,9 @@ export class JournalDto {
   @Matches(DATE)
   postingDate!: string;
 
-  @ApiProperty({ enum: ['JOURNAL', 'CONTRA', 'DEPRECIATION', 'OPENING'] })
-  @IsIn(['JOURNAL', 'CONTRA', 'DEPRECIATION', 'OPENING'])
-  kind!: 'JOURNAL' | 'CONTRA' | 'DEPRECIATION' | 'OPENING';
+  @ApiProperty({ enum: ['JOURNAL', 'CONTRA', 'DEPRECIATION', 'OPENING', 'GST_PAYMENT'] })
+  @IsIn(['JOURNAL', 'CONTRA', 'DEPRECIATION', 'OPENING', 'GST_PAYMENT'])
+  kind!: 'JOURNAL' | 'CONTRA' | 'DEPRECIATION' | 'OPENING' | 'GST_PAYMENT';
 
   @ApiProperty({ example: 'December salary' })
   @IsString()

@@ -11893,7 +11893,8 @@
               "JOURNAL",
               "CONTRA",
               "DEPRECIATION",
-              "OPENING"
+              "OPENING",
+              "GST_PAYMENT"
             ]
           },
           "narration": {

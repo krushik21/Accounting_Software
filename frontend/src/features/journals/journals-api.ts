@@ -1,12 +1,13 @@
 import { browserApiClient, unwrapApiResponse } from '@/services/api/client/browser-api-client';
 
-export type JournalKind = 'JOURNAL' | 'CONTRA' | 'DEPRECIATION' | 'OPENING';
+export type JournalKind = 'JOURNAL' | 'CONTRA' | 'DEPRECIATION' | 'OPENING' | 'GST_PAYMENT';
 
 export const KINDS: Record<JournalKind, string> = {
   JOURNAL: 'Journal entry',
   CONTRA: 'Contra (cash and bank)',
   DEPRECIATION: 'Depreciation',
   OPENING: 'Opening balances',
+  GST_PAYMENT: 'GST payment',
 };
 
 export interface JournalRow {

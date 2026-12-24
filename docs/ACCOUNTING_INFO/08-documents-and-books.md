@@ -34,7 +34,7 @@ A **draft** can be cancelled freely. A **submitted** document is never edited; i
 
 Stock is never deleted: a cancel writes opposite lines in the stock ledger, so the history shows both.
 
-**Books lock.** After you file a GST return, set "books locked until" to the last day of that period (Masters settings, `booksLockedUntil`). Nothing dated on or before that day can then be added or cancelled. This protects the figures you already reported to the government. Clear or move it when you need to.
+**Books lock.** After you file a GST return, set "books locked until" to the last day of that period (Masters settings, `booksLockedUntil`). Nothing dated on or before that day can then be added or cancelled. This protects the figures you already reported to the government. Clear or move it when you need to. The date is checked when a draft is saved, again when it is **submitted** (so a draft saved before the lock cannot slip in later), and when a document is cancelled.
 
 ### Invoices, notes and payments (these also go to ERPNext)
 - **Invoice:** you can cancel it directly **only on the day you made it**, and only if no payment and no debit/credit note exists against it and the books are open. After that day the right fix is a **debit note** (purchase) or **credit note** (sales) for the wrong part, plus a new correct invoice if needed. Why: the invoice may already be in a GST return, and editing history would make your returns disagree with your books.

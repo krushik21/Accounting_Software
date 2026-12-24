@@ -37,6 +37,14 @@ describe('journal rules', () => {
     expect(issues('CONTRA', 'Cash', 'Savings')).toEqual([]);
   });
 
+  it('lets a GST payment use GST accounts, money and interest, and nothing else', () => {
+    expect(issues('GST_PAYMENT', 'Input Tax CGST', 'Savings')).toEqual([]);
+    expect(issues('GST_PAYMENT', 'Input Tax CGST', 'Salary')).toEqual([]);
+    expect(issues('GST_PAYMENT', 'Input Tax CGST', 'TDS Payable').join()).toContain('GST payment takes');
+    expect(issues('GST_PAYMENT', 'Input Tax CGST', 'Debtors').join()).toContain('customer or supplier');
+    expect(issues('GST_PAYMENT', 'Salary', 'Savings').join()).toContain('at least one GST account');
+  });
+
   it.each([
     ['JOURNAL', 'Debtors', 'customer or supplier'],
     ['JOURNAL', 'Input Tax CGST', 'GST account'],

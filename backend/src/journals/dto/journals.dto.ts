@@ -23,7 +23,7 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const LARGEST = 999_999_999_999.99;
 const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
 
-export const JOURNAL_KINDS = ['JOURNAL', 'CONTRA', 'DEPRECIATION', 'OPENING'] as const;
+export const JOURNAL_KINDS = ['JOURNAL', 'CONTRA', 'DEPRECIATION', 'OPENING', 'GST_PAYMENT'] as const;
 export type Kind = (typeof JOURNAL_KINDS)[number];
 
 export class JournalLineDto {

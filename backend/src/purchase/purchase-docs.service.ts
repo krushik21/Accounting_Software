@@ -1,5 +1,5 @@
 import { requireLots } from '../common/lot-check.js';
-import { requireInAccounting, requireItemInAccounting } from '../common/party/party-ready.js';
+import { refuseImport, requireInAccounting, requireItemInAccounting } from '../common/party/party-ready.js';
 import { reverseStock } from '../common/stock-reversal.js';
 import { assertNotBefore, assertNotFuture } from '../common/date-order.js';
 import { pageWhere, pageWindow, type DocPage, type DocPageQuery } from '../common/doc-page.js';
@@ -192,10 +192,11 @@ export class PurchaseDocsService {
     const row = await this.prisma.purchaseOrder.findUnique({ where: { id } });
     if (!row) throw notFound('Purchase order');
     if (row.status !== 'DRAFT') throw conflict('Only DRAFT purchase orders can be submitted');
-    requireInAccounting(
-      'Supplier',
-      await this.prisma.supplier.findUniqueOrThrow({ where: { id: row.supplierId } }),
-    );
+    // the books may have been locked since the draft was saved
+    await assertBooksOpen(this.prisma, row.companyId, row.orderDate, 'Purchase order');
+    const supplier = await this.prisma.supplier.findUniqueOrThrow({ where: { id: row.supplierId } });
+    requireInAccounting('Supplier', supplier);
+    refuseImport(supplier);
     const updated = await this.prisma.purchaseOrder.update({
       where: { id },
       data: { status: 'SUBMITTED' },
@@ -358,10 +359,11 @@ export class PurchaseDocsService {
       const pr = await tx.purchaseReceipt.findUnique({ where: { id }, include: { items: true } });
       if (!pr) throw notFound('Purchase receipt');
       if (pr.status !== 'DRAFT') throw conflict('Only DRAFT purchase receipts can be submitted');
-      requireInAccounting(
-        'Supplier',
-        await tx.supplier.findUniqueOrThrow({ where: { id: pr.supplierId } }),
-      );
+      // the books may have been locked since the draft was saved
+      await assertBooksOpen(tx, pr.companyId, pr.receiptDate, 'Purchase receipt');
+      const supplier = await tx.supplier.findUniqueOrThrow({ where: { id: pr.supplierId } });
+      requireInAccounting('Supplier', supplier);
+      refuseImport(supplier);
       const settings = await tx.companySettings.findUnique({ where: { companyId: pr.companyId } });
       const tolerance = Number(settings?.receiptQtyTolerancePercent ?? 0);
       await requireLots(tx, { companyId: pr.companyId, warehouseId: pr.warehouseId, direction: 'in', lines: pr.items });
@@ -633,6 +635,8 @@ export class PurchaseDocsService {
       });
       if (!ret) throw notFound('Purchase return');
       if (ret.status !== 'DRAFT') throw conflict('Only DRAFT purchase returns can be submitted');
+      // the books may have been locked since the draft was saved
+      await assertBooksOpen(tx, ret.companyId, ret.returnDate, 'Purchase return');
       const settings = await tx.companySettings.findUnique({ where: { companyId: ret.companyId } });
 
       for (const line of ret.items) {
@@ -797,6 +801,7 @@ export class PurchaseDocsService {
     if (!s) throw notFound('Supplier');
     if (!s.isActive) throw conflict(`Supplier "${s.name}" is disabled`);
     requireInAccounting('Supplier', s);
+    refuseImport(s);
     return s;
   }
 

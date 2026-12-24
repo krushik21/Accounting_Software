@@ -35243,7 +35243,8 @@
                 "JOURNAL",
                 "CONTRA",
                 "DEPRECIATION",
-                "OPENING"
+                "OPENING",
+                "GST_PAYMENT"
               ]
             }
           },
@@ -41065,7 +41066,8 @@
               "JOURNAL",
               "CONTRA",
               "DEPRECIATION",
-              "OPENING"
+              "OPENING",
+              "GST_PAYMENT"
             ]
           },
           "narration": {
@@ -41111,7 +41113,8 @@
               "JOURNAL",
               "CONTRA",
               "DEPRECIATION",
-              "OPENING"
+              "OPENING",
+              "GST_PAYMENT"
             ]
           },
           "narration": {

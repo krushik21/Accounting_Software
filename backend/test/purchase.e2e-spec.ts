@@ -901,9 +901,32 @@ describe.skipIf(!DB)('Purchase (e2e, real database)', () => {
       supplierId, orderDate: '2026-12-21', items: [{ itemId, uomId, qty: 1, rate: 100 }],
     }).expect(201);
     await put('/api/masters/settings', { booksLockedUntil: '2026-12-22' }).expect(200);
+    // a draft saved before the lock must not slip into the locked period
+    const late = await post(`/api/purchase-orders/${draft.body.data.id}/submit`).expect(409);
+    expect(late.body.error.message).toMatch(/locked/i);
     await post(`/api/purchase-orders/${draft.body.data.id}/cancel`, { reason: 'Locked period' }).expect(409);
     await put('/api/masters/settings', { booksLockedUntil: null }).expect(200);
     await post(`/api/purchase-orders/${draft.body.data.id}/cancel`, { reason: 'Not needed' }).expect(200);
+  });
+
+  it('refuses the order, receipt and advance of an overseas supplier, as no bill can follow', async () => {
+    const before = await db.supplier.findUniqueOrThrow({ where: { id: supplierId } });
+    // an overseas supplier has no GSTIN
+    await db.supplier.update({ where: { id: supplierId }, data: { gstCategory: 'OVERSEAS', gstin: null } });
+    try {
+      const order = await post('/api/purchase-orders', {
+        supplierId, orderDate: '2026-12-18', items: [{ itemId, uomId, qty: 1, rate: 100 }],
+      }).expect(400);
+      expect(order.body.error.message).toMatch(/imports/);
+      await post('/api/purchase-receipts', {
+        supplierId, warehouseId, receiptDate: '2026-12-18', items: [{ itemId, uomId, qty: 1, rate: 100 }],
+      }).expect(400);
+      await post('/api/supplier-payments', {
+        supplierId, postingDate: '2026-12-18', modeOfPayment: 'Cash', amount: 500, allocations: [],
+      }).expect(400);
+    } finally {
+      await db.supplier.update({ where: { id: supplierId }, data: { gstCategory: before.gstCategory, gstin: before.gstin } });
+    }
   });
 
   it('refuses a document dated in the future', async () => {

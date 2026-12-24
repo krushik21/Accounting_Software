@@ -26,3 +26,17 @@ export function requireItemInAccounting(item: { itemCode: string; erpName: strin
     HttpStatus.CONFLICT,
   );
 }
+
+/**
+ * Imports are not built, so a bill from an overseas supplier is refused. Everything that leads to
+ * that bill is refused with it, or goods could come in that can never be billed.
+ */
+export function refuseImport(supplier: { gstCategory: string | null }) {
+  if (supplier.gstCategory === 'OVERSEAS') {
+    throw new AppError(
+      ErrorCode.VALIDATION_FAILED,
+      'Purchases from overseas suppliers (imports) are not supported yet',
+      HttpStatus.BAD_REQUEST,
+    );
+  }
+}

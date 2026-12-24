@@ -6,7 +6,7 @@ import {
   setAdvancesOnBill,
   undoAdvanceUses,
 } from '../common/advance.js';
-import { requireInAccounting, requireItemInAccounting } from '../common/party/party-ready.js';
+import { refuseImport, requireInAccounting, requireItemInAccounting } from '../common/party/party-ready.js';
 import {
   decidePurchaseGst,
   decideTds,
@@ -206,9 +206,7 @@ export class PurchaseAccountingService {
           throw conflict(`Supplier bill number "${dto.billNo}" already exists for "${sup.name}"`);
       }
 
-      if (sup.gstCategory === 'OVERSEAS') {
-        throw invalid('Purchases from overseas suppliers (imports) are not supported yet');
-      }
+      refuseImport(sup);
       const supState = sup.addresses[0]?.stateCode ?? co.stateCode;
       const reverseCharge = dto.isReverseCharge ?? sup.reverseCharge;
       const gst = decidePurchaseGst({
@@ -508,6 +506,8 @@ export class PurchaseAccountingService {
       const inv = await tx.purchaseInvoice.findUnique({ where: { id }, include: { items: true } });
       if (!inv) throw notFound('Purchase invoice');
       if (inv.status !== 'DRAFT') throw conflict('Only DRAFT purchase invoices can be submitted');
+      // the books may have been locked since the draft was saved
+      await assertBooksOpen(tx, inv.companyId, inv.postingDate, 'Purchase invoice');
       if (inv.syncStatus !== 'SUCCESS') throw conflict(DRAFT_NOT_CONFIRMED);
 
       requireInAccounting(
@@ -885,6 +885,8 @@ export class PurchaseAccountingService {
       const dn = await tx.debitNote.findUnique({ where: { id } });
       if (!dn) throw notFound('Debit note');
       if (dn.status !== 'DRAFT') throw conflict('Only DRAFT debit notes can be submitted');
+      // the books may have been locked since the draft was saved
+      await assertBooksOpen(tx, dn.companyId, dn.postingDate, 'Debit note');
       if (dn.syncStatus !== 'SUCCESS') throw conflict(DRAFT_NOT_CONFIRMED);
 
       const pi = await tx.purchaseInvoice.findUniqueOrThrow({
@@ -991,6 +993,8 @@ export class PurchaseAccountingService {
       }
       // money beyond the bills is an advance
       const advanceAmount = round2(dto.amount - sumAlloc);
+      // no bill can follow it; an old unpaid bill can still be paid
+      if (advanceAmount > 0 && !dto.isOpening) refuseImport(sup);
       if (advanceAmount > 0 && (uses.length || dto.allocations.some((a) => a.allocatedAmount < 0))) {
         throw invalid('Use the credit or advance on its own bills first: it cannot add a new advance');
       }
@@ -1086,6 +1090,8 @@ export class PurchaseAccountingService {
       });
       if (!pay) throw notFound('Supplier payment');
       if (pay.status !== 'DRAFT') throw conflict('Only DRAFT payments can be submitted');
+      // the books may have been locked since the draft was saved
+      await assertBooksOpen(tx, pay.companyId, pay.postingDate, 'Supplier payment');
       requireInAccounting(
         'Supplier',
         await tx.supplier.findUniqueOrThrow({ where: { id: pay.supplierId } }),

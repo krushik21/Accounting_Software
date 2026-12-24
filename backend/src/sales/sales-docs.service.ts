@@ -181,6 +181,8 @@ export class SalesDocsService {
     const row = await this.prisma.salesOrder.findUnique({ where: { id } });
     if (!row) throw notFound('Sales order');
     if (row.status !== 'DRAFT') throw conflict('Only DRAFT sales orders can be submitted');
+    // the books may have been locked since the draft was saved
+    await assertBooksOpen(this.prisma, row.companyId, row.orderDate, 'Sales order');
     requireInAccounting(
       'Customer',
       await this.prisma.customer.findUniqueOrThrow({ where: { id: row.customerId } }),
@@ -348,6 +350,8 @@ export class SalesDocsService {
       const dln = await tx.deliveryNote.findUnique({ where: { id }, include: { items: true } });
       if (!dln) throw notFound('Delivery note');
       if (dln.status !== 'DRAFT') throw conflict('Only DRAFT delivery notes can be submitted');
+      // the books may have been locked since the draft was saved
+      await assertBooksOpen(tx, dln.companyId, dln.deliveryDate, 'Delivery note');
       requireInAccounting(
         'Customer',
         await tx.customer.findUniqueOrThrow({ where: { id: dln.customerId } }),
@@ -631,6 +635,8 @@ export class SalesDocsService {
       });
       if (!ret) throw notFound('Sales return');
       if (ret.status !== 'DRAFT') throw conflict('Only DRAFT sales returns can be submitted');
+      // the books may have been locked since the draft was saved
+      await assertBooksOpen(tx, ret.companyId, ret.returnDate, 'Sales return');
 
       for (const line of ret.items) {
         // Atomic increment first, then check: two returns submitted at once cannot both pass.

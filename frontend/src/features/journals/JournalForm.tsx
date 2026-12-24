@@ -161,6 +161,11 @@ export function JournalForm({
           year? Put the income and expense so far in a second opening entry, dated the day you
           switch.
         </p>
+      ) : form.kind === 'GST_PAYMENT' ? (
+        <p className="text-xs text-slate-500">
+          Debit the GST accounts you are paying off, credit the input tax credit used and the bank.
+          Interest or a late fee goes to an expense account.
+        </p>
       ) : (
         <p className="text-xs text-slate-500">
           An expense with GST, such as rent from a registered landlord, belongs in a purchase bill,
