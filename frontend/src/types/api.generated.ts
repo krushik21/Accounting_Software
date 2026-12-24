@@ -2895,6 +2895,57 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/opening/stock': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Add goods the company already has */
+    post: operations['OpeningController_addStock'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/opening/stock/{id}/cancel': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Cancel an opening stock line */
+    post: operations['OpeningController_cancelStock'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/opening/stock/{id}/retry-sync': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Send failed opening stock again */
+    post: operations['OpeningController_retryStock'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/imports/{kind}/template': {
     parameters: {
       query?: never;
@@ -4168,6 +4219,29 @@ export interface components {
       amount: number;
       /** @example 2026-04-01 */
       asOnDate: string;
+    };
+    OpeningStockDto: {
+      itemId: string;
+      warehouseId: string;
+      /** @description Empty = the unit the item is stocked in */
+      uomId?: string;
+      /**
+       * @description Only for items tracked by lot
+       * @example LOT-7
+       */
+      lotNumber?: string;
+      /** @example 500 */
+      qty: number;
+      /**
+       * @description Purchase rate of one unit, before GST
+       * @example 100
+       */
+      rate: number;
+      /**
+       * @description Empty = the day the books start
+       * @example 2026-04-01
+       */
+      asOnDate?: string;
     };
   };
   responses: never;
@@ -16701,12 +16775,191 @@ export interface operations {
       };
     };
   };
+  OpeningController_addStock: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['OpeningStockDto'];
+      };
+    };
+    responses: {
+      /** @description In stock now; its value is queued for accounting */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @example true */
+            success?: boolean;
+            data?: unknown;
+            meta?: components['schemas']['MetaDoc'];
+          };
+        };
+      };
+      /** @description The request body or a parameter is not valid */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Not logged in, or the access token has expired or was revoked */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Item not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Already entered, or the books are locked */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+    };
+  };
+  OpeningController_cancelStock: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Taken out of stock and queued for accounting */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @example true */
+            success?: boolean;
+            data?: unknown;
+            meta?: components['schemas']['MetaDoc'];
+          };
+        };
+      };
+      /** @description Not logged in, or the access token has expired or was revoked */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Opening stock not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Already cancelled or sold, or the books are locked */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+    };
+  };
+  OpeningController_retryStock: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Queued again */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @example true */
+            success?: boolean;
+            data?: unknown;
+            meta?: components['schemas']['MetaDoc'];
+          };
+        };
+      };
+      /** @description Not logged in, or the access token has expired or was revoked */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Opening stock not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+      /** @description Nothing to retry: no failed sync for this record */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelopeDoc'];
+        };
+      };
+    };
+  };
   ImportsController_template: {
     parameters: {
       query?: never;
       header?: never;
       path: {
-        kind: 'customers' | 'suppliers' | 'items' | 'opening-receivables' | 'opening-payables';
+        kind:
+          | 'customers'
+          | 'suppliers'
+          | 'items'
+          | 'opening-receivables'
+          | 'opening-payables'
+          | 'opening-stock';
       };
       cookie?: never;
     };
@@ -16744,7 +16997,13 @@ export interface operations {
       };
       header?: never;
       path: {
-        kind: 'customers' | 'suppliers' | 'items' | 'opening-receivables' | 'opening-payables';
+        kind:
+          | 'customers'
+          | 'suppliers'
+          | 'items'
+          | 'opening-receivables'
+          | 'opening-payables'
+          | 'opening-stock';
       };
       cookie?: never;
     };

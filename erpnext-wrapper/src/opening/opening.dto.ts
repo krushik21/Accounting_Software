@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsIn, IsNumber, IsOptional, IsString } from 'class-validator';
+import { IsBoolean, IsIn, IsNumber, IsOptional, IsString } from 'class-validator';
 
 export class OpeningBalanceDto {
   @ApiPropertyOptional({ nullable: true })
@@ -14,6 +14,11 @@ export class OpeningBalanceDto {
   @ApiProperty({ example: '2026-04-01' })
   @IsString()
   asOnDate!: string;
+
+  @ApiPropertyOptional({ description: 'The value of opening stock (no quantities)' })
+  @IsOptional()
+  @IsBoolean()
+  stock?: boolean;
 
   @ApiPropertyOptional({ nullable: true, description: 'Bank ledger; empty = cash' })
   @IsOptional()

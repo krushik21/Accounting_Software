@@ -4,7 +4,7 @@ import type { Request } from 'express';
 import { CurrentUser, type AuthUser } from '../auth/auth-user.js';
 import { requestContext } from '../auth/request-context.js';
 import { ApiError, ApiNotFound, ApiSuccess, ApiValidationError } from '../common/api-responses.js';
-import { OpeningCashBankDto, OpeningPayableDto, OpeningReceivableDto } from './dto/opening.dto.js';
+import { OpeningCashBankDto, OpeningPayableDto, OpeningReceivableDto, OpeningStockDto } from './dto/opening.dto.js';
 import { OpeningService } from './opening.service.js';
 
 const uuid = new ParseUUIDPipe({ version: '4' });
@@ -34,6 +34,7 @@ export class OpeningController {
   @ApiSuccess(200, 'Everything entered and not cancelled', {
     receivables: [BILL],
     payables: [{ ...BILL, code: 'PINV-0007', party: 'Ramesh Textile Mills' }],
+    stock: [{ id: ID, code: 'OS-0001', item: 'Cotton cloth', warehouse: 'Surat godown', unit: 'Meter', lotNumber: '', qty: 500, rate: 100, amount: 50000, asOnDate: '2026-04-01', syncStatus: 'SUCCESS', syncError: null }],
     cashBank: [{ id: ID, code: 'OB-0001', account: 'Cash', amount: 20000, asOnDate: '2026-04-01', syncStatus: 'SUCCESS', syncError: null }],
   })
   @Get()
@@ -89,5 +90,35 @@ export class OpeningController {
   @Post('cash-bank/:id/retry-sync')
   retry(@Param('id', uuid) id: string) {
     return this.opening.retryCashBank(id);
+  }
+
+  @ApiOperation({ summary: 'Add goods the company already has' })
+  @ApiSuccess(201, 'In stock now; its value is queued for accounting', { ...MADE, code: 'OS-0001' })
+  @ApiValidationError()
+  @ApiNotFound('Item')
+  @ApiError(409, 'Already entered, or the books are locked', 'CONFLICT_STATE')
+  @Post('stock')
+  addStock(@Body() dto: OpeningStockDto, @CurrentUser() u: AuthUser, @Req() req: Request) {
+    return this.opening.addStock(u.id, dto, requestContext(req));
+  }
+
+  @ApiOperation({ summary: 'Cancel an opening stock line' })
+  @ApiSuccess(200, 'Taken out of stock and queued for accounting', { id: ID })
+  @ApiNotFound('Opening stock')
+  @ApiError(409, 'Already cancelled or sold, or the books are locked', 'CONFLICT_STATE')
+  @HttpCode(200)
+  @Post('stock/:id/cancel')
+  cancelStock(@Param('id', uuid) id: string, @CurrentUser() u: AuthUser, @Req() req: Request) {
+    return this.opening.cancelStock(u.id, id, requestContext(req));
+  }
+
+  @ApiOperation({ summary: 'Send failed opening stock again' })
+  @ApiSuccess(200, 'Queued again', { id: ID })
+  @ApiNotFound('Opening stock')
+  @ApiError(409, 'Nothing to retry: no failed sync for this record', 'CONFLICT_STATE')
+  @HttpCode(200)
+  @Post('stock/:id/retry-sync')
+  retryStock(@Param('id', uuid) id: string) {
+    return this.opening.retryStock(id);
   }
 }

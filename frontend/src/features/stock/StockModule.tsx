@@ -38,6 +38,7 @@ interface Movement {
 }
 
 const VOUCHER: Record<string, string> = {
+  OPENING_STOCK: 'Opening stock',
   PURCHASE_RECEIPT: 'Purchase receipt',
   PURCHASE_RETURN: 'Purchase return',
   DELIVERY_NOTE: 'Delivery note',

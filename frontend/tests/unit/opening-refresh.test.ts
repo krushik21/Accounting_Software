@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { refreshWhileSyncing, type Opening } from '@/features/opening/opening-api';
 
 const withCash = (syncStatus: string) =>
-  ({ receivables: [], payables: [], cashBank: [{ syncStatus }] }) as unknown as Opening;
+  ({ receivables: [], payables: [], cashBank: [{ syncStatus }], stock: [] }) as unknown as Opening;
 
 describe('opening balances refresh', () => {
   it('keeps reloading only while something is still syncing', () => {

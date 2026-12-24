@@ -15,6 +15,7 @@ const TITLES: Record<ImportKind, string> = {
   items: 'items',
   'opening-receivables': 'unpaid sales bills',
   'opening-payables': 'unpaid purchase bills',
+  'opening-stock': 'opening stock',
 };
 
 const message = (e: unknown) =>

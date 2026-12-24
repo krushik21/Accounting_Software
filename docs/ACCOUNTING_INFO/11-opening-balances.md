@@ -37,7 +37,17 @@ If the "GST type" cell is empty, a party with a GSTIN is taken as **Registered**
 
 *Temporary Opening* shows a balance until all the other balances (capital, assets, stock, loans) are brought over too. **Confirm with your CA.**
 
-Stock and the other balances are still not imported.
+## Opening stock
+**What it is.** The goods a business already has on the day it starts on new software.
+
+**What the app does.** On the Opening Balances page (by hand or from Excel) you enter the item, warehouse, lot (only for lot-tracked items), quantity and purchase rate.
+- The **quantity and rate** stay in the app's own stock ledger, so the goods can be sold.
+- The books get **one money entry** per line: *Stock In Hand* against *Temporary Opening*, with no quantities. No GST.
+- A wrong line can be cancelled, unless the goods are already sold.
+
+**Important.** The books do not see quantities, so *Stock In Hand* does not go down when the goods are sold, and profit looks too high until a **closing stock entry** corrects it (count what is left and move the rest to expense). The app does not make that entry yet. **Confirm with your CA** how and how often.
+
+Loans, assets, capital and other balances are still not imported.
 
 ## How much of the old books could come over (options, not decided)
 | Level | What comes over | Catch |

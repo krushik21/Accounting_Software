@@ -296,7 +296,7 @@ describe.skipIf(!DB)('Bulk import (e2e, real database)', () => {
     await db.hsnCode.delete({ where: { id: hsn.id } });
   });
 
-  it('brings over unpaid bills and opening balances, once, and keeps them out of the registers', async () => {
+  it('brings over unpaid bills, stock and opening balances, once, and keeps them out of the registers', async () => {
     await upload('customers', true, [good]).expect(201);
     await db.customer.updateMany({ data: { erpName: 'Meera Garments', syncStatus: 'SUCCESS' } });
     const file = Buffer.from(
@@ -346,8 +346,51 @@ describe.skipIf(!DB)('Bulk import (e2e, real database)', () => {
     });
     expect((await get('/api/opening').expect(200)).body.data.receivables).toEqual([]);
 
+
+    // stock: the quantity stays here, only the value goes to accounting
+    const item = await db.item.findFirst({ where: { itemType: 'GOODS', trackLots: false } });
+    const warehouse = await db.masterListEntry.findFirst({ where: { listType: 'WAREHOUSE' } });
+    const hsn = await db.hsnCode.upsert({
+      where: { code: '520898' },
+      update: {},
+      create: { code: '520898', description: 'Cotton fabric', kind: 'GOODS' },
+    });
+    const { id: companyId } = await db.company.findFirstOrThrow();
+    const list = async (listType: 'ITEM_GROUP' | 'UOM' | 'WAREHOUSE', name: string) =>
+      db.masterListEntry.create({ data: { companyId, listType, name } });
+    const made =
+      item ??
+      (await db.item.create({
+        data: {
+          companyId,
+          itemCode: 'OS-ITEM',
+          itemName: 'Opening cloth',
+          itemType: 'GOODS',
+          itemGroupId: (await list('ITEM_GROUP', 'OS group')).id,
+          stockUomId: (await list('UOM', 'OS unit')).id,
+          hsnCodeId: hsn.id,
+        },
+      }));
+    const place = warehouse ?? (await list('WAREHOUSE', 'OS godown'));
+    const line = { itemId: made.id, warehouseId: place.id, qty: 500, rate: 100, asOnDate: '2026-04-01' };
+    await post('/api/opening/stock', line).expect(201);
+    await post('/api/opening/stock', line).expect(409);
+    await worker.drain();
+    expect(calls.filter((c) => c.path.startsWith('/opening-balances/')).at(-1)?.body).toMatchObject({
+      stock: true,
+      amount: 50000,
+    });
+    const inStock = async () =>
+      Number((await db.stockLedgerEntry.aggregate({ where: { itemId: made.id }, _sum: { qtyDelta: true } }))._sum.qtyDelta);
+    expect(await inStock()).toBe(500);
+    const [entry] = (await get('/api/opening').expect(200)).body.data.stock;
+    await post(`/api/opening/stock/${entry.id}/cancel`, {}).expect(200);
+    expect(await inStock()).toBe(0);
     await db.syncJob.deleteMany();
     await db.openingBalance.deleteMany();
     await db.salesInvoice.deleteMany();
+    await db.openingStock.deleteMany();
+    await db.stockLedgerEntry.deleteMany();
+    await db.item.deleteMany();
   });
 });

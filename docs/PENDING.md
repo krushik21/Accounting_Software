@@ -30,7 +30,8 @@ Newest first. Move an item out when it is built and merged.
     Not built: a separate "Accounting Readiness" run inside the step (the card on Default Masters shows it as before).
 15. **Opening balances and data import for clients who are not starting fresh** (raised 2026-12-22). Spreadsheet import of customers,
     suppliers and items is built (2026-12-24: Import button on those screens). Unpaid bills, cash and bank are built too
-    (Opening Balances page). Next: opening stock and other balances; not decided or built. The 14 Dec decision "every company starts fresh"
+    (Opening Balances page), and so is opening stock (quantity in the app, value in ERPNext). Next: a closing stock entry (the value does
+    not go down when goods are sold) and the other balances; not decided or built. The 14 Dec decision "every company starts fresh"
     (Q-018, REQ-COM-005) does not fit software given to many clients, so Q-018 is reopened. Options for how much of the old books comes over: A dues only; B open items (dues bill by bill, stock,
     bank and cash, one balancing entry), recommended; C full trial balance when the client's CA supplies one; D full history, not recommended. Also how data goes in (typed screens, spreadsheet
     upload with a preview, recommended; Tally file import later) and advice to start on 1 April. Idea for dues: an "opening bill / opening invoice" with no items, GST, TDS or stock, shown in
