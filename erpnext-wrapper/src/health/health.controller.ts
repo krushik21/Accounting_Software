@@ -4,6 +4,7 @@ import { Public } from '../auth/public.decorator.js';
 import type { AuthedRequest } from '../auth/service-auth.guard.js';
 import { ApiError, ApiServiceAuth, ApiSuccess } from '../common/api-responses.js';
 import { ErrorCode, WrapperError } from '../common/error-codes.js';
+import { callContext } from '../connections/connection.context.js';
 import { ErpNextClient } from '../erpnext/erpnext.client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
@@ -40,12 +41,16 @@ export class HealthController {
     const database = await this.prisma.isReachable();
     let erpnext = false;
     let erpnextUser: string | null = null;
-    try {
-      erpnext = await this.erpnext.ping();
-      erpnextUser = await this.erpnext.getLoggedUser();
-    } catch {
-      // reported below as not ready
-    }
+    // The server's own ERPNext site, not a company's: readiness is about this service, and the
+    // health check is not made for any company (one without a connection would fail it).
+    await callContext.run({}, async () => {
+      try {
+        erpnext = await this.erpnext.ping();
+        erpnextUser = await this.erpnext.getLoggedUser();
+      } catch {
+        // reported below as not ready
+      }
+    });
     const checks = { database, erpnext, erpnextAuth: erpnextUser !== null };
     if (!Object.values(checks).every(Boolean)) {
       throw new WrapperError(
