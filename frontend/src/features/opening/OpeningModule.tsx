@@ -15,7 +15,7 @@ import { todayIso } from '@/features/trade/lib';
 import { hasPermission } from '@/lib/permissions';
 import { useAuthContext } from '@/providers/AuthProvider';
 import { ApiClientError } from '@/services/api/api-error';
-import { openingApi, type BillSide, type OpeningBill } from './opening-api';
+import { openingApi, refreshWhileSyncing, type BillSide, type OpeningBill } from './opening-api';
 
 const message = (e: unknown) =>
   e instanceof ApiClientError
@@ -187,7 +187,11 @@ const EMPTY_CASH = { bankAccountId: '', amount: '', asOnDate: '' };
 export function OpeningModule() {
   const { user } = useAuthContext();
   const canEdit = hasPermission(user?.role, 'party:write');
-  const { data, error } = useQuery({ queryKey: ['opening'], queryFn: openingApi.list });
+  const { data, error } = useQuery({
+    queryKey: ['opening'],
+    queryFn: openingApi.list,
+    refetchInterval: (query) => refreshWhileSyncing(query.state.data),
+  });
   const banks = useCompanyBankAccounts();
   const [form, setForm] = useState(EMPTY_CASH);
   const set = (key: keyof typeof EMPTY_CASH) => (e: { target: { value: string } }) =>

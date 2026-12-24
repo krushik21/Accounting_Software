@@ -31,6 +31,14 @@ export interface Opening {
   cashBank: OpeningCash[];
 }
 
+/** How often to reload the page's list: only while something is still on its way to accounting. */
+export function refreshWhileSyncing(data: Opening | undefined): number | false {
+  const rows = data ? [...data.receivables, ...data.payables, ...data.cashBank] : [];
+  return rows.some((r) => r.syncStatus === 'PENDING' || r.syncStatus === 'PROCESSING')
+    ? 3000
+    : false;
+}
+
 const BASE = '/proxy/opening';
 const INVOICES = { receivables: '/proxy/sales-invoices', payables: '/proxy/purchase-invoices' };
 
