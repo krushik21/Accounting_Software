@@ -16,6 +16,7 @@ export const DOC_FILTER_STATUSES = [
   'SUBMITTED',
   'PARTIALLY_RECEIVED',
   'PARTIALLY_DELIVERED',
+  'CLOSED',
   'RECEIVED',
   'DELIVERED',
   'CANCELLED',
@@ -24,8 +25,8 @@ export const DOC_FILTER_STATUSES = [
 /** Which of those each kind of document really has (asking for another matches nothing). */
 const STATUSES_OF = {
   doc: ['DRAFT', 'SUBMITTED', 'CANCELLED'],
-  purchaseOrder: ['DRAFT', 'SUBMITTED', 'PARTIALLY_RECEIVED', 'RECEIVED', 'CANCELLED'],
-  salesOrder: ['DRAFT', 'SUBMITTED', 'PARTIALLY_DELIVERED', 'DELIVERED', 'CANCELLED'],
+  purchaseOrder: ['DRAFT', 'SUBMITTED', 'PARTIALLY_RECEIVED', 'RECEIVED', 'CLOSED', 'CANCELLED'],
+  salesOrder: ['DRAFT', 'SUBMITTED', 'PARTIALLY_DELIVERED', 'DELIVERED', 'CLOSED', 'CANCELLED'],
 } as const;
 
 /** One page of a document list: `?page=2&pageSize=20&search=SINV&status=SUBMITTED`. */

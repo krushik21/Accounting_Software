@@ -465,10 +465,10 @@ export class PurchaseOrderListQuery {
   partyId?: string;
 
   @ApiPropertyOptional({
-    enum: ['DRAFT', 'SUBMITTED', 'PARTIALLY_RECEIVED', 'RECEIVED', 'CANCELLED'],
+    enum: ['DRAFT', 'SUBMITTED', 'PARTIALLY_RECEIVED', 'RECEIVED', 'CLOSED', 'CANCELLED'],
   })
   @IsOptional()
-  @IsIn(['DRAFT', 'SUBMITTED', 'PARTIALLY_RECEIVED', 'RECEIVED', 'CANCELLED'])
+  @IsIn(['DRAFT', 'SUBMITTED', 'PARTIALLY_RECEIVED', 'RECEIVED', 'CLOSED', 'CANCELLED'])
   status?: string;
 
   @ApiPropertyOptional({

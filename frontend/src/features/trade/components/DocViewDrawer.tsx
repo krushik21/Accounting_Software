@@ -2,11 +2,13 @@
 
 import { plainSyncError } from '@/lib/sync-error';
 import { StatusBadge } from '@/components/common/StatusBadge';
+import { Button } from '@/components/ui/button';
 import { Drawer } from '@/components/ui/drawer';
 import { formatINR } from '@/lib/currency';
 import { formatDate } from '@/lib/date';
 import { stateNameFromCode } from '@/lib/validators/india';
 import type { DocKind } from '../config';
+import { useCloseOrder } from '../hooks';
 import { docAmount, docDate, draftNeedsAccounting, num, partyOf } from '../lib';
 import type { TradeDoc } from '../types';
 
@@ -54,6 +56,34 @@ function GstBreakdown({ doc }: { doc: TradeDoc }) {
           This is a draft. Check the GST above, then submit to post it to the books.
         </p>
       ) : null}
+    </section>
+  );
+}
+
+/** A partly received / delivered order whose rest is not coming can be closed, and opened again. */
+function CloseOrder({ kind, doc, onDone }: { kind: DocKind; doc: TradeDoc; onDone: () => void }) {
+  const change = useCloseOrder(kind);
+  const closed = doc.status === 'CLOSED';
+  const partly =
+    doc.status.startsWith('PARTIALLY_') ||
+    (doc.status === 'SUBMITTED' && (doc.items ?? []).some((l) => num(l.billedQty) > 0));
+  if (!closed && !partly) return null;
+  return (
+    <section className="space-y-1">
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        disabled={change.isPending}
+        onClick={() => change.mutate({ id: doc.id, closed: !closed }, { onSuccess: onDone })}
+      >
+        {closed ? 'Open the order again' : 'Close order'}
+      </Button>
+      <p className="text-xs text-slate-500">
+        {closed
+          ? 'Nothing more can be received, delivered or billed from the order while it is closed.'
+          : 'Use this when the rest of the order is not coming. What was already received or delivered can still be billed.'}
+      </p>
     </section>
   );
 }
@@ -125,6 +155,8 @@ export function DocViewDrawer({
               <Row label="Cancelled because" value={doc.cancelReason ?? '—'} />
             ) : null}
           </div>
+
+          {kind.key === 'order' ? <CloseOrder kind={kind} doc={doc} onDone={onClose} /> : null}
 
           {draftNeedsAccounting(kind.key, doc) ? (
             <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">

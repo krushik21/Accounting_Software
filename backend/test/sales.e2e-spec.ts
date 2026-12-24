@@ -449,6 +449,11 @@ describe.skipIf(!DB)('Sales (e2e, real database)', () => {
     await delivery(30).expect(400); // 30 on a draft + 30 = 60 > 50
     await post(`/api/delivery-notes/${first.body.data.id}/submit`).expect(200);
     expect((await get(`/api/sales-orders/${soId}`)).body.data.status).toBe('PARTIALLY_DELIVERED');
+    const closed = await post(`/api/sales-orders/${soId}/close`).expect(200);
+    expect(closed.body.data.status).toBe('CLOSED');
+    await delivery(20).expect(409);
+    const reopened = await post(`/api/sales-orders/${soId}/reopen`).expect(200);
+    expect(reopened.body.data.status).toBe('PARTIALLY_DELIVERED');
     const second = await delivery(20).expect(201);
     await post(`/api/delivery-notes/${second.body.data.id}/submit`).expect(200);
     expect((await get(`/api/sales-orders/${soId}`)).body.data.status).toBe('DELIVERED');
@@ -1140,6 +1145,18 @@ describe.skipIf(!DB)('Sales (e2e, real database)', () => {
     await use(100).expect(409); // already set against this invoice
     await cancel(advId).expect(409); // in use
     await cancel(used.body.data.id).expect(200);
+    await worker.drain();
+    expect(Number((await invoice()).outstandingAmount)).toBe(due);
+
+    // the advance covers the bill and the customer kept TDS: nothing is received now
+    const withTds = await rec({
+      amount: 0,
+      allocations: [{ salesInvoiceId: siId, allocatedAmount: 0, tdsAmount: 10 }],
+      advanceUses: [{ advanceId: advId, salesInvoiceId: siId, amount: 300 }],
+    }).expect(201);
+    await submit(withTds.body.data.id);
+    expect(Number((await invoice()).outstandingAmount)).toBe(due - 310);
+    await cancel(withTds.body.data.id).expect(200);
     await worker.drain();
     expect(Number((await invoice()).outstandingAmount)).toBe(due);
     await cancel(advId).expect(200);

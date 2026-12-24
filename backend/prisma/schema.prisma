@@ -801,6 +801,7 @@ enum PurchaseOrderStatus {
   RECEIVED
   CANCELLED
   DELETED /// a draft the user removed: kept for numbering and history, hidden from lists
+  CLOSED /// the rest is not coming or going: nothing more can be made from it
 }
 
 enum DocStatus {
@@ -1234,6 +1235,7 @@ enum SalesOrderStatus {
   DELIVERED
   CANCELLED
   DELETED /// a draft the user removed: kept for numbering and history, hidden from lists
+  CLOSED /// the rest is not coming or going: nothing more can be made from it
 }
 
 model SalesOrder {

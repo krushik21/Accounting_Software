@@ -147,3 +147,57 @@ export async function syncCredit(
     submit: o.status === 'SUBMITTED',
   });
 }
+
+/**
+ * A receipt that brought no money because an advance settled the invoice, while the customer kept
+ * TDS: ERPNext takes no payment of zero, so the TDS is a journal entry against the invoice.
+ */
+export async function syncTdsOnly(
+  erp: ErpNextClient,
+  o: {
+    company: string;
+    abbr: string;
+    account: string;
+    customer: string;
+    postingDate: string;
+    allocations: Allocation[];
+    code: string;
+    status: string;
+    erpName?: string | null;
+    appRef?: string;
+  },
+): Promise<{ erpName: string }> {
+  const known = o.erpName || (await findPosted(erp, 'Journal Entry', o.company, o.appRef));
+  if (known) {
+    const cur = await erp.getDoc<{ name: string; docstatus?: number }>('Journal Entry', known);
+    if (cur) {
+      if (o.status === 'CANCELLED' && cur.docstatus === 1)
+        await erp.updateDoc('Journal Entry', cur.name, { docstatus: 2 });
+      else if (o.status === 'CANCELLED' && (cur.docstatus ?? 0) === 0)
+        await erp.deleteDoc('Journal Entry', cur.name);
+      return { erpName: cur.name };
+    }
+  }
+  if (o.status === 'CANCELLED') return { erpName: '' };
+  const kept = o.allocations.filter((a) => (a.tdsAmount ?? 0) > 0);
+  const total = kept.reduce((sum, a) => sum + Math.round(a.tdsAmount! * 100), 0) / 100;
+  const doc = await erp.insertDoc<{ name: string }>('Journal Entry', {
+    voucher_type: 'Journal Entry',
+    company: o.company,
+    posting_date: o.postingDate,
+    user_remark: withAppRef(`${o.code}: TDS kept by the customer`, o.appRef),
+    accounts: [
+      { account: `TDS Receivable - ${o.abbr}`, debit_in_account_currency: total },
+      ...kept.map((a) => ({
+        account: o.account,
+        party_type: 'Customer',
+        party: o.customer,
+        reference_type: 'Sales Invoice',
+        reference_name: a.invoiceErpName,
+        credit_in_account_currency: a.tdsAmount,
+      })),
+    ],
+  });
+  if (o.status === 'SUBMITTED') await erp.updateDoc('Journal Entry', doc.name, { docstatus: 1 });
+  return { erpName: doc.name };
+}

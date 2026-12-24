@@ -1,6 +1,7 @@
 
 | Date | Change |
 |---|---|
+| 2026-12-24 | Customer TDS can be entered when an advance pays the whole invoice (notes 05 and 14, CA question 60). A partly received or delivered order can be closed (note 08) |
 | 2026-12-24 | GST payment / set-off entry (note 13, CA question 59); the books lock is now checked at submit (note 08); overseas suppliers are refused from the purchase order onwards (note 06) |
 | 2026-12-24 | Known gaps listed in `docs/PENDING.md` (lock date, GST payment, TDS at the limit and others); CA question 58 |
 | 2026-12-24 | Where books and backups must be kept: note 08, CA question 57; deployment plan in `docs/DEPLOYMENT.md` |

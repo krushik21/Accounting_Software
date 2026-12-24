@@ -929,6 +929,30 @@ describe.skipIf(!DB)('Purchase (e2e, real database)', () => {
     }
   });
 
+  it('closes a partly received order and opens it again', async () => {
+    const po = (await post('/api/purchase-orders', {
+      supplierId, orderDate: '2026-12-18', items: [{ itemId, uomId, qty: 10, rate: 100 }],
+    }).expect(201)).body.data;
+    await post(`/api/purchase-orders/${po.id}/submit`).expect(200);
+    // an untouched order is cancelled, not closed
+    await post(`/api/purchase-orders/${po.id}/close`).expect(409);
+    const receipt = (qty: number) => post('/api/purchase-receipts', {
+      supplierId, warehouseId, purchaseOrderId: po.id, receiptDate: '2026-12-18',
+      items: [{ itemId, uomId, poItemId: po.items[0].id, qty, rate: 100 }],
+    });
+    const first = (await receipt(4).expect(201)).body.data;
+    await post(`/api/purchase-receipts/${first.id}/submit`).expect(200);
+    const closed = await post(`/api/purchase-orders/${po.id}/close`).expect(200);
+    expect(closed.body.data.status).toBe('CLOSED');
+    await receipt(1).expect(409);
+    await post(`/api/purchase-orders/${po.id}/cancel`, { reason: 'No longer needed' }).expect(409);
+    // taking the receipt back does not open the order by itself
+    await post(`/api/purchase-receipts/${first.id}/cancel`, { reason: 'Wrong entry' }).expect(200);
+    expect((await get(`/api/purchase-orders/${po.id}`)).body.data.status).toBe('CLOSED');
+    const reopened = await post(`/api/purchase-orders/${po.id}/reopen`).expect(200);
+    expect(reopened.body.data.status).toBe('SUBMITTED');
+  });
+
   it('refuses a document dated in the future', async () => {
     const res = await post('/api/purchase-orders', {
       supplierId, orderDate: '2099-01-01', items: [{ itemId, uomId, qty: 1, rate: 100 }],

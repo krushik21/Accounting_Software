@@ -212,9 +212,8 @@ export function PaymentDocForm({
       {
         // what an advance settles is not paid again
         const rest = split.left.get(inv.id) ?? aP;
-        if (rest === 0 && tP > 0)
-          errors[inv.id] = 'TDS needs some money received on this bill';
-        else if (rest > 0)
+        // an advance may cover the rest, leaving only the TDS the customer kept
+        if (rest > 0 || tP > 0)
           allocations.push({
             [billKey]: inv.id,
             allocatedAmount: rest / 100,

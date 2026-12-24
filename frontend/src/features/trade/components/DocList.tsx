@@ -61,8 +61,8 @@ function paymentState(d: TradeDoc, kind: DocKind): 'PAID' | 'PARTIALLY_PAID' | '
 function statusChoices(kind: DocKind): string[] {
   if (kind.key !== 'order') return ['DRAFT', 'SUBMITTED', 'CANCELLED'];
   return kind.side === 'purchase'
-    ? ['DRAFT', 'SUBMITTED', 'PARTIALLY_RECEIVED', 'RECEIVED', 'CANCELLED']
-    : ['DRAFT', 'SUBMITTED', 'PARTIALLY_DELIVERED', 'DELIVERED', 'CANCELLED'];
+    ? ['DRAFT', 'SUBMITTED', 'PARTIALLY_RECEIVED', 'RECEIVED', 'CLOSED', 'CANCELLED']
+    : ['DRAFT', 'SUBMITTED', 'PARTIALLY_DELIVERED', 'DELIVERED', 'CLOSED', 'CANCELLED'];
 }
 
 export function DocList({ kind }: { kind: DocKind }) {

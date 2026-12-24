@@ -58,6 +58,13 @@ If the books save a bill, note or payment but the reply is lost (a timeout, a re
 ## Dates
 A document (order, receipt, delivery, return, bill, invoice, note, payment) cannot be dated after **today** (India date); the server refuses it. Reason: a future-dated entry lands in a period that has not happened yet, so today's reports and GST month miss it. A supplier's bill date follows the same rule. Order delivery dates and payment due dates are meant for the future and stay free. Confirm with your CA if you ever need to record a post-dated cheque: it would be noted on the payment, not by dating the payment ahead.
 
+## Closing an order
+Sometimes the rest of an order never comes: you ordered 100 metres, got 60, and the supplier has no more. **Close order** (open the order and use the button) ends it. It works for a purchase or sales order that is partly received / delivered, or partly billed.
+- Nothing more can be received or delivered from a closed order. What was already received or delivered can still be billed.
+- No money or stock moves, and nothing goes to the accounting books: an order is only a record.
+- Cancelling a receipt or delivery does not open the order by itself. **Open the order again** does.
+- An order with a draft receipt or delivery cannot be closed, and an untouched order is cancelled instead.
+
 ## Money rules in code
 - Use whole paise for arithmetic (`frontend/src/lib/money.ts`). Never add rupee floats.
 - Round GST **per line to 2 decimals**; totals are the sum of the rounded lines.

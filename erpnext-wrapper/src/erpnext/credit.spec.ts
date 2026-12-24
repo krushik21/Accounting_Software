@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { applyCredit, locateCredit, splitCredit } from './credit.js';
+import { applyCredit, locateCredit, splitCredit, syncTdsOnly } from './credit.js';
 import type { ErpNextClient } from './erpnext.client.js';
 
 const run = async (type: 'Customer' | 'Supplier') => {
@@ -70,5 +70,43 @@ describe('locateCredit', () => {
       { invoiceErpName: 'BILL', allocatedAmount: 600 },
       { invoiceErpName: 'NOTE', allocatedAmount: -1000 },
     ]);
+  });
+});
+
+describe('syncTdsOnly', () => {
+  const input = {
+    company: 'Mine',
+    abbr: 'M',
+    account: 'Debtors - M',
+    customer: 'C',
+    postingDate: '2026-12-24',
+    allocations: [
+      { invoiceErpName: 'A', allocatedAmount: 0, tdsAmount: 100 },
+      { invoiceErpName: 'B', allocatedAmount: 0 },
+    ],
+    code: 'REC-1',
+    status: 'SUBMITTED',
+  };
+
+  it('moves the TDS off the invoice without any money', async () => {
+    const insertDoc = vi.fn(async (_d: string, _b: Record<string, unknown>) => ({ name: 'JE-1' }));
+    const updateDoc = vi.fn(async () => ({}));
+    const erp = { insertDoc, updateDoc } as unknown as ErpNextClient;
+    expect(await syncTdsOnly(erp, input)).toEqual({ erpName: 'JE-1' });
+    expect(insertDoc.mock.calls[0]![1]['accounts']).toEqual([
+      { account: 'TDS Receivable - M', debit_in_account_currency: 100 },
+      expect.objectContaining({ reference_name: 'A', credit_in_account_currency: 100 }),
+    ]);
+    expect(updateDoc).toHaveBeenCalledWith('Journal Entry', 'JE-1', { docstatus: 1 });
+  });
+
+  it('cancels the entry it made', async () => {
+    const updateDoc = vi.fn(async () => ({}));
+    const erp = {
+      getDoc: vi.fn(async () => ({ name: 'JE-1', docstatus: 1 })),
+      updateDoc,
+    } as unknown as ErpNextClient;
+    await syncTdsOnly(erp, { ...input, status: 'CANCELLED', erpName: 'JE-1' });
+    expect(updateDoc).toHaveBeenCalledWith('Journal Entry', 'JE-1', { docstatus: 2 });
   });
 });

@@ -114,6 +114,26 @@ export class SalesOrdersController {
     return this.docs.cancelOrder(u.id, id, dto.reason);
   }
 
+  @ApiOperation({ summary: 'Close a partly delivered sales order: nothing more can be made from it' })
+  @ApiSuccess(200, 'Sales order closed', { ...EX_SO, status: 'CLOSED' })
+  @ApiNotFound('Sales order')
+  @ApiError(409, 'Only a partly delivered or billed order can be closed', 'CONFLICT_STATE')
+  @Post(':id/close')
+  @HttpCode(200)
+  close(@Param('id', uuid) id: string) {
+    return this.docs.closeOrder(id);
+  }
+
+  @ApiOperation({ summary: 'Open a closed sales order again' })
+  @ApiSuccess(200, 'Sales order opened again', { ...EX_SO, status: 'PARTIALLY_DELIVERED' })
+  @ApiNotFound('Sales order')
+  @ApiError(409, 'Only a closed order can be opened again', 'CONFLICT_STATE')
+  @Post(':id/reopen')
+  @HttpCode(200)
+  reopen(@Param('id', uuid) id: string) {
+    return this.docs.reopenOrder(id);
+  }
+
   @ApiOperation({ summary: 'Delete a draft sales order (the number is not reused)' })
   @ApiSuccess(200, 'Deleted: kept as DELETED and hidden from the list', { id: '00000000-0000-4000-8000-000000000001', code: 'SO-0001', status: 'DELETED' })
   @ApiNotFound('Sales order')

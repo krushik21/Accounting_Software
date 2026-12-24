@@ -95,6 +95,16 @@ export function useCancelDoc(kind: DocKind) {
   });
 }
 
+export function useCloseOrder(kind: DocKind) {
+  const done = useRefresh();
+  return useMutation({
+    mutationFn: ({ id, closed }: { id: string; closed: boolean }) =>
+      tradeApi.setClosed(kind, id, closed),
+    meta: { successMessage: `${kind.label} updated` },
+    onSuccess: () => void done(),
+  });
+}
+
 export function useDeleteDoc(kind: DocKind) {
   const done = useRefresh();
   return useMutation({

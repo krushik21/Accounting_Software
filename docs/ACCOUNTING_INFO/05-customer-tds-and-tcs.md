@@ -6,6 +6,7 @@ Large customers (companies, firms) may deduct TDS when they **pay your invoice**
 Invoice ₹1,00,000, customer deducts ₹1,000 TDS, pays ₹99,000. The ₹1,000 is not lost: it is **tax you have already paid**, shown as an asset **"TDS Receivable"** and later set off against your income tax when you file your return. The customer gives you Form 16A; you must match it with your Form 26AS / AIS.
 
 ## What the app does
+- If an advance already covers the invoice, the TDS can still be entered on the receipt with no money received (note 14).
 - On a customer receipt, each invoice allocation can carry `tdsAmount`. Cash received plus TDS together settle the invoice; the TDS goes to **TDS Receivable** in ERPNext. ERPNext's standard chart of accounts does not have that ledger, so the app now creates it (under Tax Assets) when a company is set up and again, if missing, just before the first receipt that carries TDS. Before 2026-12-22 it was missing and such a receipt would have failed to send.
 - A guard rejects TDS above 20% of the invoice taxable value (the highest normal rate), to catch typing errors.
 
