@@ -6,6 +6,7 @@ import {
   FileSpreadsheet,
   Layers,
   LayoutDashboard,
+  ListTree,
   Menu,
   Package,
   ReceiptText,
@@ -81,6 +82,7 @@ const NAV_GROUPS: NavGroup[] = [
         href: APP_ROUTES.COMPANY,
         icon: Settings,
       },
+      { label: 'Accounts', href: APP_ROUTES.ACCOUNTS, icon: ListTree },
       { label: 'Opening Balances', href: APP_ROUTES.OPENING, icon: FileSpreadsheet },
       {
         label: 'Default Masters',

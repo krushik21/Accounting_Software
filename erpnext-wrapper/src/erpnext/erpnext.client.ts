@@ -175,6 +175,14 @@ export class ErpNextClient {
     return body.message;
   }
 
+  /** Runs a whitelisted method of one document, e.g. an account's "convert to group". */
+  async runDocMethod(doctype: string, name: string, method: string): Promise<void> {
+    await this.request(
+      'POST',
+      `/api/resource/${enc(doctype)}/${enc(name)}?run_method=${enc(method)}`,
+    );
+  }
+
   /** Frappe rename: every link to the old name is updated to the new one. */
   async renameDoc(doctype: string, oldName: string, newName: string): Promise<string> {
     const body = await this.request<{ message: string }>(

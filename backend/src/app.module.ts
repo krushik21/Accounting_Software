@@ -13,6 +13,7 @@ import { CompaniesModule } from './companies/companies.module.js';
 import { CustomersModule } from './customers/customers.module.js';
 import { DemoModule } from './demo/demo.module.js';
 import { HealthModule } from './health/health.module.js';
+import { AccountsModule } from './accounts/accounts.module.js';
 import { OpeningModule } from './opening/opening.module.js';
 import { ImportsModule } from './imports/imports.module.js';
 import { ItemsModule } from './items/items.module.js';
@@ -41,6 +42,7 @@ import { SyncModule } from './sync/sync.module.js';
     PurchaseModule,
     SalesModule,
     ReportsModule,
+    AccountsModule,
     OpeningModule,
     ImportsModule,
     DemoModule,

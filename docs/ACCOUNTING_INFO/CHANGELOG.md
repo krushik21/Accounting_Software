@@ -1,6 +1,7 @@
 
 | Date | Change |
 |---|---|
+| 2026-12-24 | Accounts page: add accounts and groups, make a group, disable. Note 13 |
 | 2026-12-24 | Journal plan: database, API and sync design filled in. Nothing built |
 | 2026-12-24 | Journal plan: account groups added. Tried in ERPNext and rolled back |
 | 2026-12-24 | Plan for journal entries written; note 13, CA questions 46 to 50. Nothing built |
