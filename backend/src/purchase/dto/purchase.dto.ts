@@ -17,6 +17,7 @@ import {
   MaxLength,
   Min,
   ValidateNested,
+  NotEquals,
 } from 'class-validator';
 
 const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
@@ -325,9 +326,9 @@ export class PaymentAllocationLineDto {
   @IsUUID('4')
   purchaseInvoiceId!: string;
 
-  @ApiProperty({ example: 10000 })
+  @ApiProperty({ example: 10000, description: 'A minus amount uses credit held on that document' })
   @IsNumber({ maxDecimalPlaces: 2 })
-  @Min(0.01)
+  @NotEquals(0)
   allocatedAmount!: number;
 }
 
@@ -355,7 +356,7 @@ export class CreateSupplierPaymentDto {
 
   @ApiProperty({ example: 10000 })
   @IsNumber({ maxDecimalPlaces: 2 })
-  @Min(0.01)
+  @Min(0)
   amount!: number;
 
   @ApiPropertyOptional({ type: String, nullable: true, example: 'UTR123456' })

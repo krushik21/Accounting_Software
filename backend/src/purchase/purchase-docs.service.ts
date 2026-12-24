@@ -1,3 +1,4 @@
+import { requireLots } from '../common/lot-check.js';
 import { requireInAccounting, requireItemInAccounting } from '../common/party/party-ready.js';
 import { reverseStock } from '../common/stock-reversal.js';
 import { assertNotBefore, assertNotFuture } from '../common/date-order.js';
@@ -312,6 +313,7 @@ export class PurchaseDocsService {
       const settings = await tx.companySettings.findUnique({ where: { companyId: co.id } });
       await this.checkAgainstOrder(tx, dto, Number(settings?.receiptQtyTolerancePercent ?? 0));
       const lines = await this.buildLines(tx, dto.items);
+      await requireLots(tx, { companyId: co.id, warehouseId: dto.warehouseId, direction: 'in', lines: dto.items });
       const totalAmount = lines.reduce((s, l) => s + l.amount, 0);
       await assertBooksOpen(tx, co.id, dto.receiptDate, 'Purchase receipt');
       assertNotFuture(dto.receiptDate, 'Purchase receipt');
@@ -362,6 +364,7 @@ export class PurchaseDocsService {
       );
       const settings = await tx.companySettings.findUnique({ where: { companyId: pr.companyId } });
       const tolerance = Number(settings?.receiptQtyTolerancePercent ?? 0);
+      await requireLots(tx, { companyId: pr.companyId, warehouseId: pr.warehouseId, direction: 'in', lines: pr.items });
 
       for (const line of pr.items) {
         await tx.stockLedgerEntry.create({

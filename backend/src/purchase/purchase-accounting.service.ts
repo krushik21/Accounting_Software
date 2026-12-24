@@ -1,3 +1,4 @@
+import { requireLots } from '../common/lot-check.js';
 import { requireInAccounting, requireItemInAccounting } from '../common/party/party-ready.js';
 import {
   decidePurchaseGst,
@@ -46,6 +47,11 @@ import { directlyBilledQty, directStockLines, postInvoiceStock, requireInvoiceWa
 type Tx = Prisma.TransactionClient;
 
 const PI_INCLUDE = {
+  debitNotes: {
+    // credit is only from a final note: submitted here and accepted by accounting
+    where: { status: 'SUBMITTED' as const, syncStatus: 'SUCCESS' as const },
+    select: { totalAmount: true },
+  },
   supplier: { select: { id: true, code: true, name: true } },
   paymentTerms: { select: { id: true, name: true } },
   tdsCategory: { select: { id: true, name: true } },
@@ -244,7 +250,10 @@ export class PurchaseAccountingService {
       }
       // Goods with no receipt behind them: this bill puts them into stock, so it needs a warehouse.
       const direct = await directStockLines(tx, lines, (x) => Boolean(x.prItemId));
-      if (direct.length) await requireInvoiceWarehouse(tx, dto.warehouseId);
+      if (direct.length) {
+        await requireInvoiceWarehouse(tx, dto.warehouseId);
+        await requireLots(tx, { companyId: co.id, warehouseId: dto.warehouseId as string, direction: 'in', lines: direct });
+      }
       for (const d of direct) {
         if (!d.poItemId) continue;
         // Already received (or in a draft receipt) on this order line: the bill must come from that receipt.
@@ -922,7 +931,8 @@ export class PurchaseAccountingService {
       if (!sup.isActive) throw conflict(`Supplier "${sup.name}" is disabled`);
       requireInAccounting('Supplier', sup);
 
-      if (dto.modeOfPayment !== 'Cash') {
+      // nothing changes hands when credit covers it all, so there is no bank or reference to ask for
+      if (dto.modeOfPayment !== 'Cash' && dto.amount > 0) {
         if (!dto.bankAccountId) throw invalid(`bankAccountId is required for ${dto.modeOfPayment}`);
         // Accounting refuses a bank, cheque or UPI entry without these, so ask for them now.
         if (!dto.referenceNo?.trim() || !dto.referenceDate)
@@ -950,6 +960,14 @@ export class PurchaseAccountingService {
           pi.postingDate,
           `Payment date ${dto.postingDate} is before the date of ${pi.code} (${pi.postingDate.toISOString().slice(0, 10)})`,
         );
+        // a minus line takes back credit the supplier holds on that bill
+        if (a.allocatedAmount <= 0) {
+          if (!a.allocatedAmount) throw invalid(`Enter an amount against ${pi.code}`);
+          const credit = await this.creditOn(tx, pi);
+          if (round2(-a.allocatedAmount) > credit)
+            throw invalid(`${pi.code} does not have that much credit (${credit} available)`);
+          continue;
+        }
         if (a.allocatedAmount > Number(pi.outstandingAmount)) {
           throw invalid(
             `Allocated amount exceeds outstanding (${pi.outstandingAmount}) on ${pi.code}`,
@@ -967,7 +985,7 @@ export class PurchaseAccountingService {
           supplierId: dto.supplierId,
           postingDate: new Date(dto.postingDate),
           modeOfPayment: dto.modeOfPayment,
-          bankAccountId: dto.bankAccountId ?? null,
+          bankAccountId: dto.amount > 0 ? (dto.bankAccountId ?? null) : null,
           amount: dto.amount,
           referenceNo: dto.referenceNo ?? null,
           referenceDate: dto.referenceDate ? new Date(dto.referenceDate) : null,
@@ -996,15 +1014,20 @@ export class PurchaseAccountingService {
       );
 
       for (const a of pay.allocations) {
+        const settled = Number(a.allocatedAmount);
         // Atomic decrement first, then check: two payments submitted at once cannot both pass.
         const pi = await tx.purchaseInvoice.update({
           where: { id: a.purchaseInvoiceId },
+          // credit used lowers "paid" on the document holding it; nothing was due there
           data: {
             paidAmount: { increment: a.allocatedAmount },
-            outstandingAmount: { decrement: a.allocatedAmount },
+            ...(settled > 0 ? { outstandingAmount: { decrement: a.allocatedAmount } } : {}),
           },
         });
-        if (Number(pi.outstandingAmount) < 0) {
+        if (settled < 0 && (await this.creditOn(tx, pi, true)) < 0) {
+          throw conflict(`${pi.code} no longer has that much credit`);
+        }
+        if (settled > 0 && Number(pi.outstandingAmount) < 0) {
           throw conflict(`Allocated amount exceeds remaining outstanding on ${pi.code}`);
         }
       }
@@ -1348,6 +1371,18 @@ export class PurchaseAccountingService {
       if (note.status === 'CANCELLED') throw conflict('Debit note is already cancelled');
       if (note.status === 'SUBMITTED') {
         await assertBooksOpen(tx, note.companyId, note.postingDate, 'Debit note');
+        // accounting ties the entry that used the credit to this note, so that one goes first
+        const used = await tx.supplierPaymentAllocation.findFirst({
+          where: {
+            purchaseInvoiceId: note.purchaseInvoiceId,
+            allocatedAmount: { lt: 0 },
+            supplierPayment: { status: 'SUBMITTED' },
+          },
+          select: { supplierPayment: { select: { code: true } } },
+        });
+        if (used) {
+          throw conflict(`Its credit was used in ${used.supplierPayment.code}: cancel that payment first`);
+        }
         const inv = await tx.purchaseInvoice.findUniqueOrThrow({
           where: { id: note.purchaseInvoiceId },
         });
@@ -1431,7 +1466,10 @@ export class PurchaseAccountingService {
           const settled = Number(a.allocatedAmount);
           await tx.purchaseInvoice.update({
             where: { id: a.purchaseInvoiceId },
-            data: { paidAmount: { decrement: settled }, outstandingAmount: { increment: settled } },
+            data: {
+              paidAmount: { decrement: a.allocatedAmount },
+              ...(settled > 0 ? { outstandingAmount: { increment: a.allocatedAmount } } : {}),
+            },
           });
         }
       }
@@ -1454,6 +1492,25 @@ export class PurchaseAccountingService {
     });
     this.worker.nudge();
     return serPay(updated);
+  }
+
+  /**
+   * Credit the party holds on a bill: what was paid plus notes, beyond what was payable.
+   * `signed` keeps a shortfall as a minus figure, to catch credit used twice.
+   */
+  private async creditOn(
+    tx: Prisma.TransactionClient,
+    doc: { id: string; paidAmount: Prisma.Decimal; totalAmount: Prisma.Decimal; tdsAmount: Prisma.Decimal },
+    signed = false,
+  ) {
+    const notes = await tx.debitNote.aggregate({
+      where: { purchaseInvoiceId: doc.id, status: 'SUBMITTED', syncStatus: 'SUCCESS' },
+      _sum: { totalAmount: true },
+    });
+    const credit = round2(
+      Number(doc.paidAmount) + Number(notes._sum.totalAmount ?? 0) - (Number(doc.totalAmount) - Number(doc.tdsAmount)),
+    );
+    return signed ? credit : Math.max(0, credit);
   }
 
   private async readyCompany(): Promise<Company> {
@@ -1529,10 +1586,18 @@ function serPi<
     totalAmount: Prisma.Decimal;
     paidAmount: Prisma.Decimal;
     outstandingAmount: Prisma.Decimal;
+    status: string;
+    debitNotes?: { totalAmount: Prisma.Decimal }[];
   },
 >(d: T) {
+  const { debitNotes, ...rest } = d;
+  const credit = round2(
+    Number(d.paidAmount) +
+      (debitNotes ?? []).reduce((sum, n) => sum + Number(n.totalAmount), 0) -
+      (Number(d.totalAmount) - Number(d.tdsAmount)),
+  );
   return {
-    ...d,
+    ...rest,
     subtotal: Number(d.subtotal),
     cgstAmount: Number(d.cgstAmount),
     sgstAmount: Number(d.sgstAmount),
@@ -1541,6 +1606,8 @@ function serPi<
     totalAmount: Number(d.totalAmount),
     paidAmount: Number(d.paidAmount),
     outstandingAmount: Number(d.outstandingAmount),
+    // only a submitted bill can hold credit
+    creditAmount: d.status === 'SUBMITTED' ? Math.max(0, credit) : 0,
   };
 }
 

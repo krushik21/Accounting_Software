@@ -9,6 +9,7 @@ import {
   IsString,
   Min,
   ValidateNested,
+  NotEquals,
 } from 'class-validator';
 import { OpeningBillDto } from '../../erpnext/opening.js';
 
@@ -167,7 +168,7 @@ export class CustomerPaymentAllocationDto {
 
   @ApiProperty()
   @IsNumber()
-  @Min(0.01)
+  @NotEquals(0)
   allocatedAmount!: number;
 
   @ApiPropertyOptional({ description: 'TDS the customer deducted on this invoice' })
@@ -206,7 +207,7 @@ export class CustomerPaymentDto {
 
   @ApiProperty()
   @IsNumber()
-  @Min(0.01)
+  @Min(0)
   amount!: number;
 
   @ApiPropertyOptional({ nullable: true })

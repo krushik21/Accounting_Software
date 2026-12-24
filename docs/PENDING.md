@@ -8,9 +8,6 @@ Checked against the code on 2026-12-24. Item numbers stay the same because other
 |---|---|
 | 1. Edit a draft | Bills, invoices and debit / credit notes (also update the draft in accounting and wait for its GST / TDS figures), then payments (bank and TDS details). Orders, receipts, delivery notes and returns are done. |
 | 6. Advance payments | Not built. Design notes in section 0. |
-| 7. Use a party's credit | Against the next bill or payment (needs a matching ERPNext payment entry). |
-| 9. Lot number on the server | Only the form enforces it. Refuse, for lot-tracked items, a line with no lot or a lot the warehouse does not hold. |
-| 13. Staff roles | Only ADMIN exists. Which limited logins a client's staff need is to be defined. |
 | 13. E-invoice | Not built. |
 | 13. Stock valuation | Not built. |
 | 13. Browser tests (Playwright) | None yet. |
@@ -34,9 +31,13 @@ Checked against the code on 2026-12-24. Item numbers stay the same because other
 | Item | What |
 |---|---|
 | 10. Screens not confirmed in a browser | No record of a check for: Change Key on the company page, adding an item in a brand-new company, the Unpaid / Partially paid / Paid badge, the business-setup step on a new site. |
+| Ageing after a large note | Ageing for a part-paid invoice with a larger credit / debit note: accounting keeps the note apart, so it lists the rest of the invoice as due and the credit separately (the party's total is right; the app shows the invoice as nil). Using the credit clears it. |
 
 ## Done
 
+- Use a party's credit against the next invoice or bill (2026-12-24). Not built: paying it back as a refund.
+- Lot numbers checked by the server: a lot-tracked line needs a lot, and going out needs a lot the warehouse holds (2026-12-24).
+- Staff roles: owner decided 2026-12-24 they are not needed for now; only ADMIN exists.
 - 2. A direct bill or invoice moves stock (section 1).
 - 3. HSN/SAC list: one shared by all companies (ADR-018; owner confirmed 2026-12-24).
 - 4. Company setup: save first, connect after (`docs/DEVELOPMENT/PLAN_COMPANY_OWN_ERPNEXT_SITE.md`).

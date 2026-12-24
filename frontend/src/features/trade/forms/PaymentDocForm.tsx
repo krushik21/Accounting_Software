@@ -49,6 +49,7 @@ export function PaymentDocForm({
   const invoices = useSourceDocs(side, 'invoice', Boolean(f.partyId), f.partyId);
   const [alloc, setAlloc] = useState<Record<string, string>>({});
   const [tds, setTds] = useState<Record<string, string>>({});
+  const [use, setUse] = useState<Record<string, string>>({});
   const [errs, setErrs] = useState<Record<string, string>>({});
   const [dirty, setDirty] = useState(false);
   const [serverError, setServerError] = useState<ApiClientError | null>(null);
@@ -76,8 +77,21 @@ export function PaymentDocForm({
     [invoices.data, f.partyId],
   );
 
+  // documents where the party holds credit: a note was larger than what was still owed
+  const credits = (invoices.data ?? []).filter(
+    (i) =>
+      isLive(i) && num(i.creditAmount) > 0 && (i.supplier ?? i.customer)?.id === f.partyId,
+  );
+
   const paise = (t: string | undefined) => (t && isMoneyText(t) ? (paiseFromText(t) ?? 0) : 0);
-  const totalPaise = Object.values(alloc).reduce((s, t) => s + paise(t), 0);
+  const sumOf = (m: Record<string, string>) => Object.values(m).reduce((s, t) => s + paise(t), 0);
+  const settledPaise = sumOf(alloc);
+  const usedPaise = sumOf(use);
+  /** What actually changes hands. */
+  const totalPaise = settledPaise - usedPaise;
+  // Credit that covers everything moves no money, so there is no bank or reference to give.
+  const moneyMoves = !(usedPaise > 0 && totalPaise === 0);
+  const needsBank = f.mode !== 'Cash' && moneyMoves;
   const [spread, setSpread] = useState('');
   const text = (p: number) => (p / 100).toFixed(2);
   const duePaise = (id: string) => {
@@ -122,10 +136,10 @@ export function PaymentDocForm({
     const errors: Record<string, string> = {};
     if (!f.partyId) errors.partyId = `Select a ${purchase ? 'supplier' : 'customer'}`;
     if (!f.date) errors.date = 'Enter the date';
-    if (f.mode !== 'Cash' && !f.bankId) errors.bankId = 'Select the bank account';
-    if (f.mode !== 'Cash' && !f.ref.trim())
+    if (needsBank && !f.bankId) errors.bankId = 'Select the bank account';
+    if (needsBank && !f.ref.trim())
       errors.ref = 'Enter the cheque number, UTR or UPI reference';
-    if (f.mode !== 'Cash' && !f.refDate)
+    if (needsBank && !f.refDate)
       errors.refDate = 'Enter the date on the cheque or transfer';
     const allocations: Record<string, unknown>[] = [];
     for (const inv of open_) {
@@ -148,6 +162,21 @@ export function PaymentDocForm({
     }
     if (f.partyId && allocations.length === 0 && Object.keys(errors).length === 0)
       errors.allocations = 'Enter an amount against at least one bill';
+    for (const inv of credits) {
+      const u = (use[inv.id] ?? '').trim();
+      if (!u) continue;
+      const uP = isMoneyText(u) ? paiseFromText(u) : null;
+      if (uP === null || uP <= 0) errors[inv.id] = 'Enter an amount like 1250 or 1250.50';
+      else if (uP > Math.round(num(inv.creditAmount) * 100))
+        errors[inv.id] = `Only ${formatINR(num(inv.creditAmount))} of credit is there`;
+      else
+        allocations.push({
+          [purchase ? 'purchaseInvoiceId' : 'salesInvoiceId']: inv.id,
+          allocatedAmount: -uP / 100,
+        });
+    }
+    if (totalPaise < 0 && !errors.allocations)
+      errors.allocations = 'The credit used is more than the amount settled';
     setErrs(errors);
     if (Object.keys(errors).length) {
       scrollToFirstProblem();
@@ -158,7 +187,7 @@ export function PaymentDocForm({
         [purchase ? 'supplierId' : 'customerId']: f.partyId,
         postingDate: f.date,
         modeOfPayment: f.mode,
-        bankAccountId: f.mode === 'Cash' ? undefined : f.bankId,
+        bankAccountId: needsBank ? f.bankId : undefined,
         amount: totalPaise / 100,
         referenceNo: f.ref.trim() || undefined,
         referenceDate: f.refDate || undefined,
@@ -201,6 +230,7 @@ export function PaymentDocForm({
                     set('partyId', e.target.value);
                     setAlloc({});
                     setTds({});
+                    setUse({});
                   }}
                 >
                   <option value="">Select {party}</option>
@@ -229,7 +259,7 @@ export function PaymentDocForm({
                 </Select>
               </FormField>
               {f.mode !== 'Cash' ? (
-                <FormField label="Bank account" htmlFor="bankId" required error={errs.bankId}>
+                <FormField label="Bank account" htmlFor="bankId" required={needsBank} error={errs.bankId}>
                   <Select
                     id="bankId"
                     value={f.bankId}
@@ -247,7 +277,7 @@ export function PaymentDocForm({
               <FormField
                 label="Reference no."
                 htmlFor="ref"
-                required={f.mode !== 'Cash'}
+                required={needsBank}
                 error={errs.ref}
                 description="Cheque no., UTR or UPI reference"
               >
@@ -256,7 +286,7 @@ export function PaymentDocForm({
               <FormField
                 label="Reference date"
                 htmlFor="refDate"
-                required={f.mode !== 'Cash'}
+                required={needsBank}
                 error={errs.refDate}
               >
                 <Input
@@ -366,9 +396,44 @@ export function PaymentDocForm({
                     )}
                   </div>
                 ))}
+                {credits.length ? (
+                  <div className="space-y-2 rounded-lg border border-emerald-200 bg-emerald-50 p-2">
+                    <p className="text-sm font-medium text-emerald-900">
+                      {purchase ? 'Credit you hold with this supplier' : 'Credit this customer holds'}
+                    </p>
+                    {credits.map((inv) => (
+                      <div
+                        key={inv.id}
+                        className="grid items-start gap-2 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)]"
+                      >
+                        <div className="text-sm">
+                          <p className="text-slate-800">
+                            {inv.code}: {formatINR(num(inv.creditAmount))} available
+                          </p>
+                          {errs[inv.id] ? (
+                            <p className="text-xs text-red-600">{errs[inv.id]}</p>
+                          ) : null}
+                        </div>
+                        <Input
+                          aria-label={`Credit to use from ${inv.code}`}
+                          inputMode="decimal"
+                          placeholder="Use (₹)"
+                          value={use[inv.id] ?? ''}
+                          onChange={(e) => {
+                            setUse((p) => ({ ...p, [inv.id]: e.target.value }));
+                            setErrs((p) => ({ ...p, [inv.id]: '', allocations: '' }));
+                            setDirty(true);
+                          }}
+                        />
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
                 <p className="text-right text-sm text-slate-600">
+                  {usedPaise ? `Settled ${formatINR(settledPaise / 100)}, credit used ${formatINR(usedPaise / 100)}. ` : ''}
                   {purchase ? 'Total paid' : 'Total received'}:{' '}
                   <strong>{formatINR(totalPaise / 100)}</strong>
+                  {moneyMoves ? '' : ' (nothing to pay: the credit covers it)'}
                 </p>
               </section>
             ) : null}

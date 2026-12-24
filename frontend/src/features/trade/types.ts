@@ -61,6 +61,8 @@ export interface TradeDoc {
   amount?: number | string;
   paidAmount?: number;
   outstandingAmount?: number;
+  /** Credit the party holds on this bill (a note or payment beyond what was owed). */
+  creditAmount?: number;
   tdsAmount?: number;
   billNo?: string;
   reason?: string | null;
