@@ -1,6 +1,9 @@
 
 | Date | Change |
 |---|---|
+| 2026-12-24 | Journal plan: database, API and sync design filled in. Nothing built |
+| 2026-12-24 | Journal plan: account groups added. Tried in ERPNext and rolled back |
+| 2026-12-24 | Plan for journal entries written; note 13, CA questions 46 to 50. Nothing built |
 | 2026-12-24 | Opening stock: quantities in the app, value only in the books. Closing stock entry not built. Note 11, CA questions 30 and 41 |
 | 2026-12-24 | Unpaid bills and cash and bank balances can be brought over; left out of registers, no GST or TDS on them. Note 11, CA questions 43 to 45 |
 | 2026-12-24 | A bill, note or payment sent again after a lost reply is no longer booked twice. Note 08 |
