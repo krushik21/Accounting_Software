@@ -16,7 +16,7 @@ Normally the **seller** charges GST and pays it to the government. Under RCM the
 ## What the app does
 - A supplier has an **RCM** switch (default for its bills).
 - The purchase invoice has `isReverseCharge`, defaulting to the supplier's switch; changeable per bill.
-- With RCM on: GST is computed and shown, but the amount payable to the supplier **excludes** GST. Debit notes copy the setting. ERPNext receives `is_reverse_charge`.
+- With RCM on: GST is computed and shown, but the amount payable to the supplier **excludes** GST. Debit notes copy the setting. ERPNext receives `is_reverse_charge`, the input tax lines, and the same amounts taken off again on the `Input Tax ... RCM` accounts (the liability to the government). Without the second set ERPNext refuses the bill; fixed 2026-12-25.
 
 ## Common mistake
 Treating RCM like a normal bill: the supplier is overpaid by the GST amount and the liability is never paid to the government.

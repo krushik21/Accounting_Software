@@ -10,9 +10,21 @@ describe('paymentTermsSchema', () => {
     const res = paymentTermsSchema.safeParse({
       name: 'Net 30 Days',
       creditDays: 30,
+      discountPercent: '',
+      discountDays: '',
       isDefault: true,
     });
     expect(res.success).toBe(true);
+  });
+
+  it('needs both the cash discount percent and the days, or neither', () => {
+    const terms = { name: 'Net 30 Days', creditDays: 30, isDefault: false };
+    const ok = (discountPercent: string, discountDays: string) =>
+      paymentTermsSchema.safeParse({ ...terms, discountPercent, discountDays }).success;
+    expect(ok('2', '10')).toBe(true);
+    expect(ok('2', '')).toBe(false);
+    expect(ok('', '10')).toBe(false);
+    expect(ok('25', '10')).toBe(false);
   });
 
   it('rejects credit days above 365', () => {

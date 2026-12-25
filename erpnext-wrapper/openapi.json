@@ -7396,6 +7396,95 @@
         ]
       }
     },
+    "/api/v1/sales-invoices/{ref}/pdf": {
+      "get": {
+        "operationId": "SalesController_invoicePdf",
+        "parameters": [
+          {
+            "name": "x-tenant-id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "erpName",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The PDF",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "data": {},
+                    "meta": {
+                      "$ref": "#/components/schemas/MetaDoc"
+                    }
+                  },
+                  "example": {
+                    "success": true,
+                    "data": {
+                      "contentBase64": "JVBERi0xLjQK"
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid service token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelopeDoc"
+                    }
+                  ],
+                  "example": {
+                    "success": false,
+                    "error": {
+                      "code": "UNAUTHORIZED",
+                      "message": "Missing or invalid service token",
+                      "details": [],
+                      "retryable": false
+                    },
+                    "meta": {
+                      "correlationId": "3f2b8c1e-6a1d-4c55-9b7a-0d2f4e6a9c11"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "service": []
+          }
+        ],
+        "summary": "A Sales Invoice or Credit Note as ERPNext prints it (PDF, base64)",
+        "tags": [
+          "sales"
+        ]
+      }
+    },
     "/api/v1/sales-invoices/{ref}/discard": {
       "post": {
         "operationId": "SalesController_discardInvoice",
@@ -11336,6 +11425,10 @@
           "code": {
             "type": "string"
           },
+          "rateOnly": {
+            "type": "boolean",
+            "description": "A rate difference: money only, no quantity returned"
+          },
           "returnAgainstErpName": {
             "type": "string"
           },
@@ -11401,6 +11494,21 @@
           },
           "allocatedAmount": {
             "type": "number"
+          },
+          "kasarAmount": {
+            "type": "number",
+            "description": "Small balance written off on this invoice"
+          },
+          "discountAmount": {
+            "type": "number",
+            "description": "Cash discount given on this invoice"
+          },
+          "noteErpNames": {
+            "description": "Rate-difference notes of this bill, when using credit",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": [
@@ -11547,6 +11655,14 @@
               }
             ]
           },
+          "series": {
+            "type": "string",
+            "enum": [
+              "SALES",
+              "JOBWORK"
+            ],
+            "description": "Which number series to use"
+          },
           "erpName": {
             "type": "object",
             "nullable": true
@@ -11618,6 +11734,10 @@
           "code": {
             "type": "string"
           },
+          "rateOnly": {
+            "type": "boolean",
+            "description": "A rate difference: money only, no quantity returned"
+          },
           "returnAgainstErpName": {
             "type": "string"
           },
@@ -11688,6 +11808,21 @@
           "tdsAmount": {
             "type": "number",
             "description": "TDS the customer deducted on this invoice"
+          },
+          "kasarAmount": {
+            "type": "number",
+            "description": "Small balance written off on this invoice"
+          },
+          "discountAmount": {
+            "type": "number",
+            "description": "Cash discount given on this invoice"
+          },
+          "noteErpNames": {
+            "description": "Rate-difference notes of this bill, when using credit",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": [

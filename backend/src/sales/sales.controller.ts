@@ -10,10 +10,11 @@ import {
   Put,
   Query,
   Req,
+  Res,
 } from '@nestjs/common';
 import { FixPaymentDetailsDto } from '../common/dto/payment-details.dto.js';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
-import type { Request } from 'express';
+import type { Request, Response } from 'express';
 import { CurrentUser, type AuthUser } from '../auth/auth-user.js';
 import { DocPageQuery, PartyFilterQuery } from '../common/doc-page.js';
 import { CancelDocumentDto } from '../common/dto/cancel.dto.js';
@@ -388,6 +389,24 @@ export class SalesInvoicesController {
     return this.acc.getInvoice(id);
   }
 
+  @ApiOperation({ summary: 'The invoice as a printable PDF' })
+  @ApiSuccess(200, 'The reply is the .pdf file itself, not this envelope', 'the file')
+  @ApiNotFound('invoice')
+  @ApiError(409, 'Not submitted, or not in accounting yet', 'CONFLICT_STATE')
+  @Get(':id/pdf')
+  async pdf(
+    @CurrentUser() u: AuthUser,
+    @Param('id', uuid) id: string,
+    @Req() req: Request,
+    @Res() res: Response,
+  ) {
+    const { fileName, pdf } = await this.acc.printPdf('invoice', u.id, id, requestContext(req));
+    res
+      .setHeader('content-type', 'application/pdf')
+      .setHeader('content-disposition', `inline; filename="${fileName}"`)
+      .send(pdf);
+  }
+
   @ApiOperation({
     summary: 'Create a draft sales invoice (creates Draft in ERPNext & checks credit limit)',
   })
@@ -483,6 +502,24 @@ export class CreditNotesController {
   @Get(':id')
   get(@Param('id', uuid) id: string) {
     return this.acc.getCreditNote(id);
+  }
+
+  @ApiOperation({ summary: 'The credit note as a printable PDF' })
+  @ApiSuccess(200, 'The reply is the .pdf file itself, not this envelope', 'the file')
+  @ApiNotFound('credit note')
+  @ApiError(409, 'Not submitted, or not in accounting yet', 'CONFLICT_STATE')
+  @Get(':id/pdf')
+  async pdf(
+    @CurrentUser() u: AuthUser,
+    @Param('id', uuid) id: string,
+    @Req() req: Request,
+    @Res() res: Response,
+  ) {
+    const { fileName, pdf } = await this.acc.printPdf('credit note', u.id, id, requestContext(req));
+    res
+      .setHeader('content-type', 'application/pdf')
+      .setHeader('content-disposition', `inline; filename="${fileName}"`)
+      .send(pdf);
   }
 
   @ApiOperation({

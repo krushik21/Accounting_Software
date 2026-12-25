@@ -161,4 +161,24 @@ describe('SalesService (Wrapper unit)', () => {
       expect(count(erp, 'Payment Entry')).toBe(1);
     });
   });
+
+  it('creates nothing when asked to cancel what was never posted', async () => {
+    const { erp, svc } = makeService();
+    const common = {
+      erpName: null, customerErpName: 'Meera Garments', postingDate: '2026-12-16',
+      status: 'CANCELLED' as const,
+    };
+    const tax = { cgstAmount: 0, sgstAmount: 0, igstAmount: 0 };
+    const items = [{ itemCode: 'FAB-001', uom: 'Metre', qty: 1, rate: 100 }];
+    const pay = await svc.syncCustomerPayment('t1', {
+      ...common, code: 'REC-9', modeOfPayment: 'Cash', amount: 100,
+      allocations: [{ invoiceErpName: 'SINV-9', allocatedAmount: 100 }],
+    }, 'app-9');
+    const inv = await svc.syncSalesInvoice('t1', { ...common, ...tax, code: 'SINV-9', items }, 'app-10');
+    const note = await svc.syncCreditNote('t1', {
+      ...common, ...tax, code: 'CN-9', returnAgainstErpName: 'SINV-9', items,
+    }, 'app-11');
+    expect([pay.erpName, inv.erpName, note.erpName]).toEqual(['', '', '']);
+    expect(erp.writes).toEqual([]);
+  });
 });

@@ -694,9 +694,13 @@ export class ReportsService {
     const include = { item: { include: { hsnCode: true } }, uom: true } as const;
     const [siLines, cnLines, piLines, dnLines] = await Promise.all([
       this.prisma.salesInvoiceItem.findMany({ where: { salesInvoice: posted }, include }),
-      this.prisma.creditNoteItem.findMany({ where: { creditNote: posted }, include }),
+      this.prisma.creditNoteItem
+        .findMany({ where: { creditNote: posted }, include: { ...include, creditNote: { select: { rateOnly: true } } } })
+        .then((rows) => rows.map((r) => (r.creditNote.rateOnly ? { ...r, qty: r.qty.minus(r.qty) } : r))),
       this.prisma.purchaseInvoiceItem.findMany({ where: { purchaseInvoice: posted }, include }),
-      this.prisma.debitNoteItem.findMany({ where: { debitNote: posted }, include }),
+      this.prisma.debitNoteItem
+        .findMany({ where: { debitNote: posted }, include: { ...include, debitNote: { select: { rateOnly: true } } } })
+        .then((rows) => rows.map((r) => (r.debitNote.rateOnly ? { ...r, qty: r.qty.minus(r.qty) } : r))),
     ]);
 
     return {

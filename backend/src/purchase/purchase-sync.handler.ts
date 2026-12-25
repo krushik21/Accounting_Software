@@ -66,8 +66,15 @@ export class PurchaseInvoiceSyncHandler implements SyncHandler, OnModuleInit {
       },
     });
     if (!inv || inv.status === 'DRAFT') return undefined;
-    // Cancelled before it ever reached accounting: nothing to cancel there.
-    if (inv.status === 'CANCELLED' && !inv.erpName) return undefined;
+    // Cancelled with no number from accounting: a send may still have got through with its reply
+    // lost, so accounting is asked to look. Nothing was sent if something it needs never got there.
+    const unnamed = inv.status === 'CANCELLED' && !inv.erpName;
+    const needed = [
+      inv.supplier.erpName,
+      ...inv.billAdvances.map((a) => a.advance.erpName),
+      ...inv.items.flatMap((l) => [l.item.erpName, l.uom.erpName]),
+    ];
+    if (unnamed && needed.some((name) => !name)) return undefined;
     if (!inv.supplier.erpName) throw waiting(`supplier "${inv.supplier.name}"`);
     if (inv.paymentTerms && !inv.paymentTerms.erpName)
       throw waiting(`payment terms "${inv.paymentTerms.name}"`);
@@ -128,6 +135,7 @@ export class PurchaseInvoiceSyncHandler implements SyncHandler, OnModuleInit {
         itcEligible: l.itcEligible,
       })),
     });
+    if (!res.erpName) return res; // accounting never had it
     await this.prisma.purchaseInvoice.update({
       where: { id: inv.id },
       data: {
@@ -188,11 +196,18 @@ export class DebitNoteSyncHandler implements SyncHandler, OnModuleInit {
       },
     });
     if (!dn || dn.status === 'DRAFT') return undefined;
-    // Cancelled before it ever reached accounting: nothing to cancel there.
-    if (dn.status === 'CANCELLED' && !dn.erpName) return undefined;
+    // Cancelled with no number from accounting: a send may still have got through with its reply
+    // lost, so accounting is asked to look. Nothing was sent if something it needs never got there.
+    const unnamed = dn.status === 'CANCELLED' && !dn.erpName;
+    const needed = [
+      dn.supplier.erpName,
+      dn.purchaseInvoice.erpName,
+      ...dn.items.flatMap((l) => [l.item.erpName, l.uom.erpName]),
+    ];
+    if (unnamed && needed.some((name) => !name)) return undefined;
     if (!dn.supplier.erpName) throw waiting(`supplier "${dn.supplier.name}"`);
     if (!dn.purchaseInvoice.erpName) throw waiting(`purchase invoice "${dn.purchaseInvoice.code}"`);
-    if (dn.purchaseInvoice.syncStatus !== 'SUCCESS')
+    if (!unnamed && dn.purchaseInvoice.syncStatus !== 'SUCCESS')
       throw waitingToFinish(`bill ${dn.purchaseInvoice.code}`);
     for (const line of dn.items) {
       if (!line.item.erpName) throw waiting(`item "${line.item.itemCode}"`);
@@ -207,6 +222,7 @@ export class DebitNoteSyncHandler implements SyncHandler, OnModuleInit {
         erpName: dn.erpName,
         code: dn.code,
         returnAgainstErpName: dn.purchaseInvoice.erpName,
+        ...(dn.rateOnly ? { rateOnly: true } : {}),
         supplierErpName: dn.supplier.erpName,
         postingDate: dn.postingDate.toISOString().slice(0, 10),
         reason: dn.reason,
@@ -224,6 +240,7 @@ export class DebitNoteSyncHandler implements SyncHandler, OnModuleInit {
         })),
       },
     );
+    if (!res.erpName) return res; // accounting never had it
     await this.prisma.debitNote.update({
       where: { id: dn.id },
       data: { erpName: res.erpName },
@@ -263,19 +280,30 @@ export class SupplierPaymentSyncHandler implements SyncHandler, OnModuleInit {
       include: {
         supplier: true,
         bankAccount: true,
-        allocations: { include: { purchaseInvoice: true } },
+        allocations: {
+          include: {
+            purchaseInvoice: { include: { debitNotes: { where: { rateOnly: true, status: 'SUBMITTED' } } } },
+          },
+        },
         advanceUses: { include: { advance: true, purchaseInvoice: true } },
       },
     });
     if (!pay || pay.status === 'DRAFT') return undefined;
-    // Cancelled before it ever reached accounting: nothing to cancel there.
-    if (pay.status === 'CANCELLED' && !pay.erpName) return undefined;
+    // Cancelled with no number from accounting: a send may still have got through with its reply
+    // lost, so accounting is asked to look. Nothing was sent if something it needs never got there.
+    const unnamed = pay.status === 'CANCELLED' && !pay.erpName;
+    const needed = [
+      pay.supplier.erpName,
+      ...pay.allocations.map((a) => a.purchaseInvoice.erpName),
+      ...pay.advanceUses.flatMap((u) => [u.advance.erpName, u.purchaseInvoice.erpName]),
+    ];
+    if (unnamed && needed.some((name) => !name)) return undefined;
     if (!pay.supplier.erpName) throw waiting(`supplier "${pay.supplier.name}"`);
     if (pay.bankAccount && !pay.bankAccount.erpLedger)
       throw waiting(`bank account "${pay.bankAccount.accountName}"`);
     for (const u of pay.advanceUses) {
       if (!u.advance.erpName || !u.purchaseInvoice.erpName) throw waiting(`advance ${u.advance.code}`);
-      if (u.purchaseInvoice.syncStatus !== 'SUCCESS') throw waitingToFinish(`invoice ${u.purchaseInvoice.code}`);
+      if (!unnamed && u.purchaseInvoice.syncStatus !== 'SUCCESS') throw waitingToFinish(`invoice ${u.purchaseInvoice.code}`);
     }
     for (const a of pay.allocations) {
       if (Number(a.allocatedAmount) < 0 && pay.status === 'SUBMITTED') {
@@ -285,7 +313,7 @@ export class SupplierPaymentSyncHandler implements SyncHandler, OnModuleInit {
         if (unsent) throw waitingToFinish(`note ${unsent.code}`);
       }
       if (!a.purchaseInvoice.erpName) throw waiting(`purchase invoice "${a.purchaseInvoice.code}"`);
-      if (a.purchaseInvoice.syncStatus !== 'SUCCESS')
+      if (!unnamed && a.purchaseInvoice.syncStatus !== 'SUCCESS')
         throw waitingToFinish(`bill ${a.purchaseInvoice.code}`);
     }
 
@@ -320,9 +348,15 @@ export class SupplierPaymentSyncHandler implements SyncHandler, OnModuleInit {
         allocations: pay.allocations.map((a) => ({
           invoiceErpName: a.purchaseInvoice.erpName!,
           allocatedAmount: Number(a.allocatedAmount),
+          ...(Number(a.allocatedAmount) < 0 && a.purchaseInvoice.debitNotes.length
+            ? { noteErpNames: a.purchaseInvoice.debitNotes.flatMap((n) => (n.erpName ? [n.erpName] : [])) }
+            : {}),
+          kasarAmount: Number(a.kasarAmount),
+          discountAmount: Number(a.discountAmount),
         })),
       },
     );
+    if (!res.erpName) return res; // accounting never had it
     await this.prisma.supplierPayment.update({
       where: { id: pay.id },
       data: {

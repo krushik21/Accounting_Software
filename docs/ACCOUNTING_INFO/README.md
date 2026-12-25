@@ -22,6 +22,7 @@ This folder explains the accounting and tax ideas behind the software, in plain 
 | [12-reports.md](12-reports.md) | Which reports come from the accounting books, what still comes from our database, and why they can differ |
 | [13-journal-entries.md](13-journal-entries.md) | Journal entries (JV): debit, credit, when to use one |
 | [14-advances.md](14-advances.md) | Advances paid and received, GST on service advances, TDS on supplier advances |
+| [15-billing-settlement.md](15-billing-settlement.md) | Kasar, cash discount, rate-difference notes, invoice numbers and printing |
 | [CHANGELOG.md](CHANGELOG.md) | What changed in these notes and when |
 
 ## The rule (for every developer and for Claude)

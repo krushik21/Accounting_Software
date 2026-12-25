@@ -18,7 +18,7 @@ import { splitAdvances } from '../advance';
 import { tradeApi } from '../api';
 import type { DocKind } from '../config';
 import { useCreateDoc } from '../hooks';
-import { isLive, num, todayIso } from '../lib';
+import { cashDiscount, isLive, num, todayIso } from '../lib';
 import { useLookups, useSourceDocs } from '../lookups';
 
 export const PAYMENT_MODES = ['Cash', 'Bank Transfer', 'Cheque', 'UPI'];
@@ -52,6 +52,8 @@ export function PaymentDocForm({
   const invoices = useSourceDocs(side, 'invoice', Boolean(f.partyId), f.partyId);
   const [alloc, setAlloc] = useState<Record<string, string>>({});
   const [tds, setTds] = useState<Record<string, string>>({});
+  const [kasar, setKasar] = useState<Record<string, string>>({});
+  const [disc, setDisc] = useState<Record<string, string>>({});
   const [use, setUse] = useState<Record<string, string>>({});
   const [advUse, setAdvUse] = useState<Record<string, string>>({});
   const [extra, setExtra] = useState('');
@@ -116,19 +118,49 @@ export function PaymentDocForm({
   const sumOf = (m: Record<string, string>) => Object.values(m).reduce((s, t) => s + paise(t), 0);
   const settledPaise = sumOf(alloc);
   const usedPaise = sumOf(use);
+  // kasar and cash discount close a bill without any money
+  const offPaise = sumOf(kasar) + sumOf(disc);
   const advancePaise = sumOf(advUse);
   const extraPaise = paise(extra);
   /** What actually changes hands (or, from the old software, did). */
   const totalPaise = settledPaise - usedPaise - advancePaise + extraPaise;
   // Credit or advance that covers everything moves no money, so there is no bank or reference to give.
-  const moneyMoves = !fromOld && !(usedPaise + advancePaise > 0 && totalPaise === 0);
+  const moneyMoves = !fromOld && !(usedPaise + advancePaise + offPaise > 0 && totalPaise === 0);
   const needsBank = f.mode !== 'Cash' && moneyMoves;
   const [spread, setSpread] = useState('');
   const text = (p: number) => (p / 100).toFixed(2);
   const duePaise = (id: string) => {
     const inv = open_.find((i) => i.id === id);
-    return Math.max(0, Math.round(num(inv?.outstandingAmount) * 100) - paise(tds[id]));
+    const kept = paise(tds[id]) + paise(kasar[id]) + paise(disc[id]);
+    return Math.max(0, Math.round(num(inv?.outstandingAmount) * 100) - kept);
   };
+  const touched = (id: string) => {
+    setErrs((p) => ({ ...p, [id]: '', allocations: '' }));
+    setDirty(true);
+  };
+  /** The discount the bill's terms (else the party's) still allow on this date. */
+  const offerFor = (inv: (typeof open_)[number]) => {
+    const own = lk.terms.find(
+      (t) => t.id === lk.parties.find((p) => p.id === f.partyId)?.paymentTermsId,
+    );
+    return cashDiscount(num(inv.totalAmount), inv.postingDate, f.date, inv.paymentTerms ?? own);
+  };
+  /** Take the discount and pay the rest of the bill. */
+  const applyDiscount = (inv: (typeof open_)[number], offer: number) => {
+    const due = Math.round(num(inv.outstandingAmount) * 100);
+    const kept = paise(tds[inv.id]) + paise(kasar[inv.id]);
+    const d = Math.min(offer, Math.max(0, due - kept));
+    setDisc((p) => ({ ...p, [inv.id]: text(d) }));
+    setAlloc((p) => ({ ...p, [inv.id]: text(Math.max(0, due - kept - d)) }));
+    touched(inv.id);
+  };
+  /** What would still be due on a bill after everything typed on its row. */
+  const shortBy = (inv: (typeof open_)[number]) =>
+    Math.round(num(inv.outstandingAmount) * 100) -
+    paise(alloc[inv.id]) -
+    paise(tds[inv.id]) -
+    paise(kasar[inv.id]) -
+    paise(disc[inv.id]);
 
   /** Settle one bill in full (what is still due, less any TDS the customer kept back). */
   const fillFull = (id: string) => {
@@ -200,24 +232,27 @@ export function PaymentDocForm({
     for (const inv of open_) {
       const a = (alloc[inv.id] ?? '').trim();
       const t = (tds[inv.id] ?? '').trim();
-      if (!a && !t) continue;
-      const aP = a ? paiseFromText(a) : 0;
-      const tP = t ? paiseFromText(t) : 0;
-      if (aP === null || tP === null || (a && !isMoneyText(a)) || (t && !isMoneyText(t)))
-        errors[inv.id] = 'Enter an amount like 1250 or 1250.50';
-      else if (aP <= 0) errors[inv.id] = 'Enter the amount paid against this bill';
-      else if (aP + tP > Math.round(num(inv.outstandingAmount) * 100))
+      const k = (kasar[inv.id] ?? '').trim();
+      const d = (disc[inv.id] ?? '').trim();
+      if (!a && !t && !k && !d) continue;
+      const bad = [a, t, k, d].some((v) => v && (!isMoneyText(v) || paiseFromText(v) === null));
+      const [aP, tP, kP, dP] = [paise(a), paise(t), paise(k), paise(d)];
+      if (bad) errors[inv.id] = 'Enter an amount like 1250 or 1250.50';
+      else if (aP <= 0 && kP + dP <= 0) errors[inv.id] = 'Enter the amount paid against this bill';
+      else if (aP + tP + kP + dP > Math.round(num(inv.outstandingAmount) * 100))
         errors[inv.id] = `More than the ${formatINR(num(inv.outstandingAmount))} still due`;
       else
       {
         // what an advance settles is not paid again
         const rest = split.left.get(inv.id) ?? aP;
         // an advance may cover the rest, leaving only the TDS the customer kept
-        if (rest > 0 || tP > 0)
+        if (rest > 0 || tP + kP + dP > 0)
           allocations.push({
             [billKey]: inv.id,
             allocatedAmount: rest / 100,
             ...(purchase ? {} : { tdsAmount: tP / 100 }),
+            ...(kP ? { kasarAmount: kP / 100 } : {}),
+            ...(dP ? { discountAmount: dP / 100 } : {}),
           });
       }
     }
@@ -307,6 +342,8 @@ export function PaymentDocForm({
                     set('partyId', e.target.value);
                     setAlloc({});
                     setTds({});
+                    setKasar({});
+                    setDisc({});
                     setUse({});
                     setAdvUse({});
                     setExtra('');
@@ -419,6 +456,8 @@ export function PaymentDocForm({
                       onClick={() => {
                         setAlloc({});
                         setTds({});
+                        setKasar({});
+                        setDisc({});
                         setSpread('');
                       }}
                     >
@@ -470,11 +509,59 @@ export function PaymentDocForm({
                         value={tds[inv.id] ?? ''}
                         onChange={(e) => {
                           setTds((p) => ({ ...p, [inv.id]: e.target.value }));
-                          setErrs((p) => ({ ...p, [inv.id]: '', allocations: '' }));
-                          setDirty(true);
+                          touched(inv.id);
                         }}
                       />
                     )}
+                    <div className="text-xs">
+                      {offerFor(inv) ? (
+                        <button
+                          type="button"
+                          className="text-blue-600 hover:underline"
+                          onClick={() => applyDiscount(inv, offerFor(inv)!.paise)}
+                        >
+                          Apply {offerFor(inv)!.percent}% cash discount (
+                          {formatINR(offerFor(inv)!.paise / 100)})
+                        </button>
+                      ) : null}
+                    </div>
+                    <Input
+                      aria-label={`Cash discount on ${inv.code}`}
+                      inputMode="decimal"
+                      placeholder="Cash discount"
+                      value={disc[inv.id] ?? ''}
+                      onChange={(e) => {
+                        setDisc((p) => ({ ...p, [inv.id]: e.target.value }));
+                        touched(inv.id);
+                      }}
+                    />
+                    <div>
+                      <Input
+                        aria-label={`Kasar on ${inv.code}`}
+                        inputMode="decimal"
+                        placeholder="Kasar (write off)"
+                        value={kasar[inv.id] ?? ''}
+                        onChange={(e) => {
+                          setKasar((p) => ({ ...p, [inv.id]: e.target.value }));
+                          touched(inv.id);
+                        }}
+                      />
+                      {paise(alloc[inv.id]) > 0 && shortBy(inv) > 0 ? (
+                        <button
+                          type="button"
+                          className="mt-0.5 text-xs text-blue-600 hover:underline"
+                          onClick={() => {
+                            setKasar((p) => ({
+                              ...p,
+                              [inv.id]: text(paise(p[inv.id]) + shortBy(inv)),
+                            }));
+                            touched(inv.id);
+                          }}
+                        >
+                          Write off the remaining {formatINR(shortBy(inv) / 100)}
+                        </button>
+                      ) : null}
+                    </div>
                   </div>
                 ))}
                 {credits.length ? (
@@ -618,6 +705,7 @@ export function PaymentDocForm({
                 </label>
                 <p className="text-right text-sm text-slate-600">
                   {advancePaise ? `Advance used ${formatINR(advancePaise / 100)}. ` : ''}
+                  {offPaise ? `Kasar and discount ${formatINR(offPaise / 100)}. ` : ''}
                   {usedPaise ? `Settled ${formatINR(settledPaise / 100)}, credit used ${formatINR(usedPaise / 100)}. ` : ''}
                   {purchase ? 'Total paid' : 'Total received'}:{' '}
                   <strong>{formatINR(totalPaise / 100)}</strong>

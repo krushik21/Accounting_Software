@@ -21,3 +21,20 @@ export async function ensureTdsReceivable(
   }
   return name;
 }
+
+/** Expense ledgers for amounts that close a bill without money: kasar and cash discount. */
+export async function ensureWriteOffLedgers(
+  erp: Pick<ErpNextClient, 'getDoc' | 'insertDoc'>,
+  company: string,
+  abbr: string,
+): Promise<void> {
+  for (const account_name of ['Kasar', 'Cash Discount']) {
+    if (await erp.getDoc('Account', `${account_name} - ${abbr}`)) continue;
+    await erp.insertDoc('Account', {
+      account_name,
+      company,
+      parent_account: `Indirect Expenses - ${abbr}`,
+      is_group: 0,
+    });
+  }
+}

@@ -89,8 +89,14 @@ export class SalesInvoiceSyncHandler implements SyncHandler, OnModuleInit {
       },
     });
     if (!inv || inv.status === 'DRAFT') return undefined;
-    // Cancelled before it ever reached accounting: nothing to cancel there.
-    if (inv.status === 'CANCELLED' && !inv.erpName) return undefined;
+    // Cancelled with no number from accounting: a send may still have got through with its reply
+    // lost, so accounting is asked to look. Nothing was sent if something it needs never got there.
+    const unnamed = inv.status === 'CANCELLED' && !inv.erpName;
+    const needed = [
+      inv.customer.erpName,
+      ...inv.items.flatMap((l) => [l.item.erpName, l.uom.erpName]),
+    ];
+    if (unnamed && needed.some((name) => !name)) return undefined;
     if (!inv.customer.erpName) throw waiting(`customer "${inv.customer.name}"`);
     if (inv.paymentTerms && !inv.paymentTerms.erpName)
       throw waiting(`payment terms "${inv.paymentTerms.name}"`);
@@ -105,6 +111,7 @@ export class SalesInvoiceSyncHandler implements SyncHandler, OnModuleInit {
     }>('PUT', `/sales-invoices/${inv.id}`, ctxOf(job), {
       erpName: inv.erpName,
       code: inv.code,
+      series: inv.series,
       customerErpName: inv.customer.erpName,
       postingDate: inv.postingDate.toISOString().slice(0, 10),
       paymentTerms: inv.paymentTerms?.erpName ?? null,
@@ -131,10 +138,13 @@ export class SalesInvoiceSyncHandler implements SyncHandler, OnModuleInit {
         rate: Number(l.rate),
       })),
     });
+    if (!res.erpName) return res; // accounting never had it
     await this.prisma.salesInvoice.update({
       where: { id: inv.id },
       data: {
         erpName: res.erpName,
+        // accounting's number is the invoice number (a bill from the old books keeps ours)
+        ...(inv.isOpening ? {} : { code: res.erpName }),
         ...(res.totalAmount !== undefined ? { totalAmount: res.totalAmount } : {}),
       },
     });
@@ -177,11 +187,18 @@ export class CreditNoteSyncHandler implements SyncHandler, OnModuleInit {
       },
     });
     if (!cn || cn.status === 'DRAFT') return undefined;
-    // Cancelled before it ever reached accounting: nothing to cancel there.
-    if (cn.status === 'CANCELLED' && !cn.erpName) return undefined;
+    // Cancelled with no number from accounting: a send may still have got through with its reply
+    // lost, so accounting is asked to look. Nothing was sent if something it needs never got there.
+    const unnamed = cn.status === 'CANCELLED' && !cn.erpName;
+    const needed = [
+      cn.customer.erpName,
+      cn.salesInvoice.erpName,
+      ...cn.items.flatMap((l) => [l.item.erpName, l.uom.erpName]),
+    ];
+    if (unnamed && needed.some((name) => !name)) return undefined;
     if (!cn.customer.erpName) throw waiting(`customer "${cn.customer.name}"`);
     if (!cn.salesInvoice.erpName) throw waiting(`sales invoice "${cn.salesInvoice.code}"`);
-    if (cn.salesInvoice.syncStatus !== 'SUCCESS')
+    if (!unnamed && cn.salesInvoice.syncStatus !== 'SUCCESS')
       throw waitingToFinish(`invoice ${cn.salesInvoice.code}`);
     for (const line of cn.items) {
       if (!line.item.erpName) throw waiting(`item "${line.item.itemCode}"`);
@@ -196,6 +213,7 @@ export class CreditNoteSyncHandler implements SyncHandler, OnModuleInit {
         erpName: cn.erpName,
         code: cn.code,
         returnAgainstErpName: cn.salesInvoice.erpName,
+        ...(cn.rateOnly ? { rateOnly: true } : {}),
         customerErpName: cn.customer.erpName,
         postingDate: cn.postingDate.toISOString().slice(0, 10),
         reason: cn.reason,
@@ -213,9 +231,10 @@ export class CreditNoteSyncHandler implements SyncHandler, OnModuleInit {
         })),
       },
     );
+    if (!res.erpName) return res; // accounting never had it
     await this.prisma.creditNote.update({
       where: { id: cn.id },
-      data: { erpName: res.erpName },
+      data: { erpName: res.erpName, code: res.erpName },
     });
     return res;
   }
@@ -253,19 +272,30 @@ export class CustomerPaymentSyncHandler implements SyncHandler, OnModuleInit {
         customer: { include: { addresses: true } },
         company: true,
         bankAccount: true,
-        allocations: { include: { salesInvoice: true } },
+        allocations: {
+          include: {
+            salesInvoice: { include: { creditNotes: { where: { rateOnly: true, status: 'SUBMITTED' } } } },
+          },
+        },
         advanceUses: { include: { advance: true, salesInvoice: true } },
       },
     });
     if (!pay || pay.status === 'DRAFT') return undefined;
-    // Cancelled before it ever reached accounting: nothing to cancel there.
-    if (pay.status === 'CANCELLED' && !pay.erpName) return undefined;
+    // Cancelled with no number from accounting: a send may still have got through with its reply
+    // lost, so accounting is asked to look. Nothing was sent if something it needs never got there.
+    const unnamed = pay.status === 'CANCELLED' && !pay.erpName;
+    const needed = [
+      pay.customer.erpName,
+      ...pay.allocations.map((a) => a.salesInvoice.erpName),
+      ...pay.advanceUses.flatMap((u) => [u.advance.erpName, u.salesInvoice.erpName]),
+    ];
+    if (unnamed && needed.some((name) => !name)) return undefined;
     if (!pay.customer.erpName) throw waiting(`customer "${pay.customer.name}"`);
     if (pay.bankAccount && !pay.bankAccount.erpLedger)
       throw waiting(`bank account "${pay.bankAccount.accountName}"`);
     for (const u of pay.advanceUses) {
       if (!u.advance.erpName || !u.salesInvoice.erpName) throw waiting(`advance ${u.advance.code}`);
-      if (u.salesInvoice.syncStatus !== 'SUCCESS') throw waitingToFinish(`invoice ${u.salesInvoice.code}`);
+      if (!unnamed && u.salesInvoice.syncStatus !== 'SUCCESS') throw waitingToFinish(`invoice ${u.salesInvoice.code}`);
     }
     for (const a of pay.allocations) {
       if (Number(a.allocatedAmount) < 0 && pay.status === 'SUBMITTED') {
@@ -275,7 +305,7 @@ export class CustomerPaymentSyncHandler implements SyncHandler, OnModuleInit {
         if (unsent) throw waitingToFinish(`note ${unsent.code}`);
       }
       if (!a.salesInvoice.erpName) throw waiting(`sales invoice "${a.salesInvoice.code}"`);
-      if (a.salesInvoice.syncStatus !== 'SUCCESS')
+      if (!unnamed && a.salesInvoice.syncStatus !== 'SUCCESS')
         throw waitingToFinish(`invoice ${a.salesInvoice.code}`);
     }
 
@@ -306,10 +336,16 @@ export class CustomerPaymentSyncHandler implements SyncHandler, OnModuleInit {
         allocations: pay.allocations.map((a) => ({
           invoiceErpName: a.salesInvoice.erpName!,
           allocatedAmount: Number(a.allocatedAmount),
+          ...(Number(a.allocatedAmount) < 0 && a.salesInvoice.creditNotes.length
+            ? { noteErpNames: a.salesInvoice.creditNotes.flatMap((n) => (n.erpName ? [n.erpName] : [])) }
+            : {}),
           tdsAmount: Number(a.tdsAmount),
+          kasarAmount: Number(a.kasarAmount),
+          discountAmount: Number(a.discountAmount),
         })),
       },
     );
+    if (!res.erpName) return res; // accounting never had it
     await this.prisma.customerPayment.update({
       where: { id: pay.id },
       data: { erpName: res.erpName },

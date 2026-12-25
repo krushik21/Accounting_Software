@@ -8,6 +8,8 @@ import { Drawer, DrawerForm } from '@/components/ui/drawer';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
+import { formatINR } from '@/lib/currency';
+import { isMoneyText } from '@/lib/money';
 import { scrollToFirstProblem } from '@/lib/form-errors';
 import { ApiClientError } from '@/services/api/api-error';
 import type { DocKind } from '../config';
@@ -46,6 +48,10 @@ export function SourceDocForm({
   const create = useSaveDoc(kind, editing?.id);
   const invoices = useSourceDocs(side, 'invoice', isReturn);
   const [goodsBack, setGoodsBack] = useState<Record<string, string>>({});
+
+  // a rate difference or claim is money only: a quantity it applies to and the difference per unit
+  const [rateOnly, setRateOnly] = useState(false);
+  const [rates, setRates] = useState<Record<string, string>>({});
 
   const sourceLabel = isReturn
     ? purchase
@@ -116,6 +122,17 @@ export function SourceDocForm({
     const items: Record<string, unknown>[] = [];
     for (const l of lines) {
       const text = (qtys[l.id] ?? '').trim();
+      const rate = (rates[l.id] ?? '').trim();
+      if (rateOnly) {
+        if (!rate && !text) continue;
+        const qty = text || String(num(l.qty));
+        if (!isPositiveQty(qty)) errors[l.id] = 'Enter a quantity above 0 (up to 3 decimals)';
+        else if (Number(qty) > num(l.qty)) errors[l.id] = `Only ${num(l.qty)} is on this line`;
+        else if (!isMoneyText(rate) || !(Number(rate) > 0))
+          errors[l.id] = 'Enter the difference per unit, like 2 or 2.50';
+        else items.push({ [lineKey]: l.id, qty: Number(qty), rate: Number(rate) });
+        continue;
+      }
       if (!text) continue;
       const pend = pendingOf(l);
       if (!isPositiveQty(text)) errors[l.id] = 'Enter a quantity above 0 (up to 3 decimals)';
@@ -138,14 +155,22 @@ export function SourceDocForm({
       }
     }
     if (sourceId && items.length === 0 && Object.keys(errors).length === 0)
-      errors.lines = 'Enter a quantity for at least one line';
+      errors.lines = rateOnly
+        ? 'Enter the difference on at least one line'
+        : 'Enter a quantity for at least one line';
     setErrs(errors);
     if (Object.keys(errors).length) {
       scrollToFirstProblem();
       return;
     }
     create.mutate(
-      { [sourceKey]: sourceId, [dateKey]: date, reason: reason.trim() || undefined, items },
+      {
+        [sourceKey]: sourceId,
+        [dateKey]: date,
+        reason: reason.trim() || undefined,
+        ...(rateOnly ? { rateOnly: true } : {}),
+        items,
+      },
       {
         onSuccess: onClose,
         onError: (er) => setServerError(er instanceof ApiClientError ? er : null),
@@ -180,6 +205,7 @@ export function SourceDocForm({
                     setSourceId(e.target.value);
                     setQtys({});
                     setGoodsBack({});
+                    setRates({});
                     setErrs({});
                     setDirty(true);
                   }}
@@ -226,6 +252,29 @@ export function SourceDocForm({
                 {purchase ? 'debit' : 'credit'} note and tick the goods on it.
               </p>
             ) : null}
+            {!isReturn ? (
+              <label className="flex items-start gap-2 text-sm text-slate-700">
+                <input
+                  type="checkbox"
+                  className="mt-1"
+                  checked={rateOnly}
+                  onChange={(e) => {
+                    setRateOnly(e.target.checked);
+                    setQtys({});
+                    setGoodsBack({});
+                    setRates({});
+                    setErrs({});
+                    setDirty(true);
+                  }}
+                />
+                <span>
+                  Rate difference or claim only
+                  <span className="block text-xs text-slate-500">
+                    Money is reduced; no quantity is returned and stock does not move.
+                  </span>
+                </span>
+              </label>
+            ) : null}
             <FormField label="Reason" htmlFor="reason">
               <Textarea
                 id="reason"
@@ -241,8 +290,9 @@ export function SourceDocForm({
             {source ? (
               <section className="space-y-2">
                 <h3 className="text-sm font-semibold text-slate-800">
-                  Lines of {source.code}: type a quantity only for the lines you want to{' '}
-                  {isReturn ? 'return' : 'correct'}
+                  {rateOnly
+                    ? `Lines of ${source.code}: enter the difference per unit on the lines you want to correct`
+                    : `Lines of ${source.code}: type a quantity only for the lines you want to ${isReturn ? 'return' : 'correct'}`}
                 </h3>
                 {errs.lines ? <p className="text-xs text-red-600">{errs.lines}</p> : null}
                 {lines.map((l) => {
@@ -257,17 +307,31 @@ export function SourceDocForm({
                           {l.item.itemCode} · {l.item.itemName}
                         </p>
                         <p className="text-xs text-slate-500">
-                          Qty {String(l.qty)} {l.uom.name} · can still{' '}
-                          {isReturn ? 'return' : 'adjust'} {pend}
+                          Qty {String(l.qty)} {l.uom.name} ·{' '}
+                          {rateOnly
+                            ? `billed at ${formatINR(num(l.rate))}`
+                            : `can still ${isReturn ? 'return' : 'adjust'} ${pend}`}
                         </p>
+                        {rateOnly && Number(rates[l.id]) > 0 ? (
+                          <p className="text-xs font-medium text-slate-700">
+                            Reduces {formatINR(Number(rates[l.id]) * Number(qtys[l.id] || num(l.qty)))}{' '}
+                            before GST
+                          </p>
+                        ) : null}
                         {errs[l.id] ? <p className="text-xs text-red-600">{errs[l.id]}</p> : null}
                       </div>
                       <div className="space-y-2">
                         <Input
                           aria-label={`Quantity for ${l.item.itemName}`}
                           inputMode="decimal"
-                          disabled={pend <= 0}
-                          placeholder={pend <= 0 ? 'Nothing left' : `up to ${pend}`}
+                          disabled={!rateOnly && pend <= 0}
+                          placeholder={
+                            rateOnly
+                              ? `Quantity (all ${num(l.qty)})`
+                              : pend <= 0
+                                ? 'Nothing left'
+                                : `up to ${pend}`
+                          }
                           value={qtys[l.id] ?? ''}
                           onChange={(e) => {
                             setQtys((p) => ({ ...p, [l.id]: e.target.value }));
@@ -275,7 +339,21 @@ export function SourceDocForm({
                             setDirty(true);
                           }}
                         />
+                        {rateOnly ? (
+                          <Input
+                            aria-label={`Difference per unit for ${l.item.itemName}`}
+                            inputMode="decimal"
+                            placeholder="Difference per unit (₹)"
+                            value={rates[l.id] ?? ''}
+                            onChange={(e) => {
+                              setRates((p) => ({ ...p, [l.id]: e.target.value }));
+                              setErrs((p) => ({ ...p, [l.id]: '', lines: '' }));
+                              setDirty(true);
+                            }}
+                          />
+                        ) : null}
                         {!isReturn &&
+                        !rateOnly &&
                         ((purchase ? l.prItemId : l.dlnItemId) ||
                           (source?.warehouseId && l.item.itemType === 'GOODS')) ? (
                           <Input

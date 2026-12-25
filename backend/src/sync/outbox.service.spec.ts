@@ -30,6 +30,16 @@ describe('outbox', () => {
     expect(db.syncJob.create).toHaveBeenCalled();
   });
 
+  it('drops a failed send when the record is cancelled, without folding into a waiting one', async () => {
+    const db = tx();
+    await new OutboxService().enqueue(db as never, { ...input, replaceFailed: true });
+    expect(db.syncJob.deleteMany).toHaveBeenCalledWith({
+      where: { entityType: 'CUSTOMER', entityId: 'c1', operation: 'UPSERT', status: 'FAILED' },
+    });
+    expect(db.syncJob.findFirst).not.toHaveBeenCalled();
+    expect(db.syncJob.create).toHaveBeenCalled();
+  });
+
   it('keeps failed jobs of one-off actions', async () => {
     const db = tx();
     await new OutboxService().enqueue(db as never, input);
