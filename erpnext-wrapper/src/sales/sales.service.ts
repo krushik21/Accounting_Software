@@ -57,6 +57,51 @@ export class SalesService {
   }
 
   /** The invoice or credit note as a PDF; only one of this tenant's own company. */
+  /**
+   * ERPNext's own letterheads label every page with the document type, so a credit note reads
+   * "Sales Invoice". This copy of the plain one uses the print heading, and unlike the default grey
+   * box it leaves a short invoice on one page.
+   */
+  private async printLetterHead(): Promise<string | undefined> {
+    const name = 'App Print Letterhead';
+    if (await this.erp.getDoc('Letter Head', name)) return name;
+    const base = await this.erp.getDoc<{ content?: string }>('Letter Head', 'Company Letterhead');
+    if (!base?.content) return undefined;
+    await this.erp.insertDoc('Letter Head', {
+      letter_head_name: name,
+      source: 'HTML',
+      content: base.content.replace(
+        /\{\{\s*doc\.doctype\s*\}\}/,
+        '{{ doc.select_print_heading or doc.doctype }}',
+      ),
+    });
+    return name;
+  }
+
+  /**
+   * ERPNext's "GST Tax Invoice" works the paid amount in whole rupees (223.46 shows as 223.00) and
+   * prints "Rounded Total 0.00" when, as here, nothing is rounded. This copy of it does neither.
+   */
+  private async printFormat(): Promise<string> {
+    const standard = 'GST Tax Invoice';
+    const name = 'App GST Tax Invoice';
+    if (await this.erp.getDoc('Print Format', name)) return name;
+    const base = await this.erp.getDoc<Record<string, unknown>>('Print Format', standard);
+    const layout = base?.format_data;
+    if (!base || typeof layout !== 'string') return standard;
+    const fields = JSON.parse(
+      layout.replaceAll('frappe.utils.cint(doc.', 'frappe.utils.flt(doc.'),
+    ) as { fieldname?: string }[];
+    const omit = new Set(['name', 'owner', 'creation', 'modified', 'modified_by', 'standard']);
+    await this.erp.insertDoc('Print Format', {
+      ...Object.fromEntries(Object.entries(base).filter(([key]) => !omit.has(key))),
+      name,
+      standard: 'No',
+      format_data: JSON.stringify(fields.filter((f) => f.fieldname !== 'rounded_total')),
+    });
+    return name;
+  }
+
   async invoicePdf(tenantId: string, erpName: string): Promise<{ contentBase64: string }> {
     const co = await this.companyDoc(tenantId);
     const doc = await this.erp.getDoc<{ company?: string }>('Sales Invoice', erpName);
@@ -69,7 +114,12 @@ export class SalesService {
     // ERPNext's GST format draws a broken image when the logo is empty (null) rather than blank
     if (co.company_logo == null)
       await this.erp.updateDoc('Company', co.name, { company_logo: '' });
-    const pdf = await this.erp.downloadPdf('Sales Invoice', erpName, 'GST Tax Invoice');
+    const pdf = await this.erp.downloadPdf(
+      'Sales Invoice',
+      erpName,
+      await this.printFormat(),
+      await this.printLetterHead(),
+    );
     return { contentBase64: pdf.toString('base64') };
   }
 
@@ -129,6 +179,8 @@ export class SalesService {
       remarks: withAppRef(dto.code, appRef),
       title: `${dto.code} - ${dto.customerErpName}`,
       company: co.name,
+      // the app keeps paise, so accounting must not round to the rupee
+      disable_rounded_total: 1,
       customer: dto.customerErpName,
       ...(cust?.customer_primary_address ? { customer_address: cust.customer_primary_address } : {}),
       ...(cust?.gstin ? { billing_address_gstin: cust.gstin } : {}),
@@ -211,6 +263,8 @@ export class SalesService {
         ? { update_outstanding_for_self: 1 }
         : { return_against: dto.returnAgainstErpName, update_outstanding_for_self: 0 }),
       company: co.name,
+      // the app keeps paise, so accounting must not round to the rupee
+      disable_rounded_total: 1,
       customer: dto.customerErpName,
       ...(cust?.customer_primary_address ? { customer_address: cust.customer_primary_address } : {}),
       ...(cust?.gstin ? { billing_address_gstin: cust.gstin } : {}),

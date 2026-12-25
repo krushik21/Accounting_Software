@@ -125,12 +125,20 @@ export class PurchaseService {
         await this.erp.updateDoc('Address', sup.supplier_primary_address, { gstin: sup.gstin });
       }
     }
-    const taxes = this.buildInputGstTaxes(co.abbr, dto.cgstAmount, dto.sgstAmount, dto.igstAmount);
+    const taxes = this.buildInputGstTaxes(
+      co.abbr,
+      dto.cgstAmount,
+      dto.sgstAmount,
+      dto.igstAmount,
+      dto.isReverseCharge,
+    );
     const pos = placeOfSupplyLabel(dto.placeOfSupply);
     const doc = await this.erp.insertDoc<ErpPurchaseInvoice>('Purchase Invoice', {
       remarks: withAppRef(`${dto.code}, supplier bill ${dto.billNo}`, appRef),
       title: `${dto.code} - ${dto.supplierErpName}`,
       company: co.name,
+      // the app keeps paise, so accounting must not round to the rupee
+      disable_rounded_total: 1,
       supplier: dto.supplierErpName,
       ...(sup?.supplier_primary_address ? { supplier_address: sup.supplier_primary_address } : {}),
       ...(sup?.gstin ? { supplier_gstin: sup.gstin } : {}),
@@ -210,6 +218,7 @@ export class PurchaseService {
       -Math.abs(dto.cgstAmount),
       -Math.abs(dto.sgstAmount),
       -Math.abs(dto.igstAmount),
+      dto.isReverseCharge,
     );
     const doc = await this.erp.insertDoc<ErpPurchaseInvoice>('Purchase Invoice', {
       title: `${dto.code} - ${dto.supplierErpName}`,
@@ -218,6 +227,8 @@ export class PurchaseService {
         ? { update_outstanding_for_self: 1 }
         : { return_against: dto.returnAgainstErpName, update_outstanding_for_self: 0 }),
       company: co.name,
+      // the app keeps paise, so accounting must not round to the rupee
+      disable_rounded_total: 1,
       supplier: dto.supplierErpName,
       bill_no: dto.code,
       bill_date: dto.postingDate,
@@ -415,10 +426,17 @@ export class PurchaseService {
     let cgst = 0;
     let sgst = 0;
     let igst = 0;
-    let tds = Math.abs(Number(doc.taxes_and_charges_deducted ?? 0));
+    // reverse-charge lines are also "deducted", but they are GST, not TDS
+    const reversed = taxes
+      .filter((t) => / RCM\b/i.test(t.account_head ?? ''))
+      .reduce((sum, t) => sum + Number(t.tax_amount ?? 0), 0);
+    let tds = Math.abs(
+      Math.round((Number(doc.taxes_and_charges_deducted ?? 0) - reversed) * 100) / 100,
+    );
     for (const t of taxes) {
       const head = (t.account_head ?? '').toUpperCase();
       const amt = Number(t.tax_amount ?? 0);
+      if (/ RCM\b/.test(head)) continue;
       if (head.includes('CGST')) cgst += amt;
       else if (head.includes('SGST')) sgst += amt;
       else if (head.includes('IGST')) igst += amt;
@@ -445,33 +463,39 @@ export class PurchaseService {
     };
   }
 
-  private buildInputGstTaxes(abbr: string, cgst: number, sgst: number, igst: number) {
-    const rows: Record<string, unknown>[] = [];
-    if (cgst !== 0) {
-      rows.push({
-        charge_type: 'Actual',
-        account_head: `Input Tax CGST - ${abbr}`,
-        description: 'Input Tax CGST',
-        tax_amount: cgst,
-      });
-    }
-    if (sgst !== 0) {
-      rows.push({
-        charge_type: 'Actual',
-        account_head: `Input Tax SGST - ${abbr}`,
-        description: 'Input Tax SGST',
-        tax_amount: sgst,
-      });
-    }
-    if (igst !== 0) {
-      rows.push({
-        charge_type: 'Actual',
-        account_head: `Input Tax IGST - ${abbr}`,
-        description: 'Input Tax IGST',
-        tax_amount: igst,
-      });
-    }
-    return rows;
+  /**
+   * The GST lines of a bill. Under reverse charge each one is taken off again on its RCM account:
+   * the supplier is not owed it, the company owes it to the government. ERPNext refuses the bill
+   * without that second line.
+   */
+  private buildInputGstTaxes(
+    abbr: string,
+    cgst: number,
+    sgst: number,
+    igst: number,
+    reverseCharge = false,
+  ) {
+    const heads = [
+      ['CGST', cgst],
+      ['SGST', sgst],
+      ['IGST', igst],
+    ] as const;
+    const row = (name: string, tax_amount: number) => ({
+      charge_type: 'Actual',
+      account_head: `${name} - ${abbr}`,
+      description: name,
+      tax_amount,
+    });
+    const used = heads.filter(([, amount]) => amount !== 0);
+    return [
+      ...used.map(([head, amount]) => row(`Input Tax ${head}`, amount)),
+      ...(reverseCharge
+        ? used.map(([head, amount]) => ({
+            ...row(`Input Tax ${head} RCM`, amount),
+            add_deduct_tax: 'Deduct',
+          }))
+        : []),
+    ];
   }
 
   private async companyDoc(tenantId: string): Promise<ErpCompany> {

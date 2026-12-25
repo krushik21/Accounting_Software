@@ -44,6 +44,7 @@ describe('PurchaseService (Wrapper unit)', () => {
     const draft = await svc.syncPurchaseInvoice('t1', draftPayload);
     const draftDoc = erp.docs.get('Purchase Invoice')?.get(draft.erpName);
     expect(draftDoc?.update_stock).toBe(0);
+    expect(draftDoc?.disable_rounded_total).toBe(1);
     expect(draftDoc?.docstatus).toBeUndefined();
 
     const sub = await svc.syncPurchaseInvoice('t1', {
@@ -77,6 +78,33 @@ describe('PurchaseService (Wrapper unit)', () => {
       items: [{ itemCode: 'FAB-001', uom: 'Metre', qty: 10, rate: 100 }],
     });
     expect(got).toMatchObject({ totalAmount: 1000, tdsAmount: 100 });
+  });
+
+  it('books reverse charge on the RCM accounts, and does not read it back as TDS or twice as GST', async () => {
+    const { erp, svc } = makeService();
+    const bill = {
+      erpName: null, code: 'PINV-0010', supplierErpName: 'Ramesh Textiles', billNo: 'RT/10',
+      billDate: '2026-12-16', postingDate: '2026-12-16', paymentTerms: null, applyTds: false,
+      tdsCategory: null, isReverseCharge: true, cgstAmount: 90, sgstAmount: 90, igstAmount: 0,
+      status: 'DRAFT' as const, items: [{ itemCode: 'FAB-001', uom: 'Metre', qty: 10, rate: 100 }],
+    };
+    const made = await svc.syncPurchaseInvoice('t1', bill);
+    const doc = erp.docs.get('Purchase Invoice')!.get(made.erpName)!;
+    expect(
+      (doc.taxes as { account_head: string; tax_amount: number; add_deduct_tax?: string }[]).map(
+        (t) => [t.account_head, t.tax_amount, t.add_deduct_tax ?? 'Add'],
+      ),
+    ).toEqual([
+      ['Input Tax CGST - SKT', 90, 'Add'],
+      ['Input Tax SGST - SKT', 90, 'Add'],
+      ['Input Tax CGST RCM - SKT', 90, 'Deduct'],
+      ['Input Tax SGST RCM - SKT', 90, 'Deduct'],
+    ]);
+
+    // as ERPNext totals it: the RCM lines cancel the GST, and count as "deducted" like TDS does
+    Object.assign(doc, { net_total: 1000, grand_total: 980, taxes_and_charges_deducted: 200 });
+    const got = await svc.syncPurchaseInvoice('t1', { ...bill, erpName: made.erpName });
+    expect(got).toMatchObject({ cgstAmount: 90, sgstAmount: 90, tdsAmount: 20, totalAmount: 1000 });
   });
 
   it('cancels a submitted PI (docstatus=2) and deletes a draft that was cancelled before posting', async () => {

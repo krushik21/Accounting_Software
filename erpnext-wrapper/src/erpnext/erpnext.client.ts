@@ -281,7 +281,12 @@ export class ErpNextClient {
   }
 
   /** A document as ERPNext prints it (its print format and letter head). */
-  async downloadPdf(doctype: string, name: string, format: string): Promise<Buffer> {
+  async downloadPdf(
+    doctype: string,
+    name: string,
+    format: string,
+    letterhead?: string,
+  ): Promise<Buffer> {
     const conn = await this.connection();
     const { apiKey: key, apiSecret: secret } = conn;
     if (!key || !secret) {
@@ -291,7 +296,7 @@ export class ErpNextClient {
         HttpStatus.SERVICE_UNAVAILABLE,
       );
     }
-    const query = new URLSearchParams({ doctype, name, format });
+    const query = new URLSearchParams({ doctype, name, format, ...(letterhead ? { letterhead } : {}) });
     const path = '/api/method/frappe.utils.print_format.download_pdf';
     let res: Response;
     try {

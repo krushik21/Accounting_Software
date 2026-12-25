@@ -83,6 +83,14 @@ const REC_INCLUDE = {
   allocations: { include: { salesInvoice: { select: { id: true, code: true } } } },
 };
 
+/**
+ * Accounting hands a discarded draft's number out again, so the deleted row must let go of it or
+ * the next invoice or note cannot be saved.
+ */
+function codeAfterDelete(doc: { id: string; code: string; erpName: string | null }): string {
+  return doc.code === doc.erpName ? `${doc.code}#${doc.id.slice(0, 8)}` : doc.code;
+}
+
 @Injectable()
 export class SalesAccountingService {
   private readonly logger = new Logger(SalesAccountingService.name);
@@ -458,7 +466,12 @@ export class SalesAccountingService {
     await this.releaseBilledQty(id);
     await this.prisma.salesInvoice.update({
       where: { id },
-      data: { status: 'DELETED', deletedAt: new Date(), deletedById: actorId },
+      data: {
+        status: 'DELETED',
+        deletedAt: new Date(),
+        deletedById: actorId,
+        code: codeAfterDelete(doc),
+      },
     });
     return { id, code: doc.code, status: 'DELETED' as const };
   }
@@ -843,7 +856,12 @@ export class SalesAccountingService {
     await this.releaseCreditedQty(id);
     await this.prisma.creditNote.update({
       where: { id },
-      data: { status: 'DELETED', deletedAt: new Date(), deletedById: actorId },
+      data: {
+        status: 'DELETED',
+        deletedAt: new Date(),
+        deletedById: actorId,
+        code: codeAfterDelete(doc),
+      },
     });
     return { id, code: doc.code, status: 'DELETED' as const };
   }

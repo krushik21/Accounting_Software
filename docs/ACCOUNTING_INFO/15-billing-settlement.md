@@ -20,13 +20,16 @@
 ## Invoice numbers
 **What it is:** GST wants invoices numbered in an unbroken series, at most 16 characters.
 
-**What the app does:** the number the accounting books give (for example `SINV-26-00014`) is the invoice number everywhere, on screen and on paper. Job-work (majuri) invoices have their own series (`JW-26-00001`), chosen with **Number series** on the invoice. Credit notes take a number from the sales series. Documents made before this change keep their old numbers. A deleted draft or cancelled invoice can leave a gap.
+**What the app does:** the number the accounting books give (for example `SINV-26-00014`) is the invoice number everywhere, on screen and on paper. Job-work (majuri) invoices have their own series (`JW-26-00001`), chosen with **Number series** on the invoice. Credit notes take a number from the sales series. Documents made before this change keep their old numbers. A cancelled invoice leaves a gap. A deleted draft gives its number back to the next one if it was the newest, and leaves a gap otherwise.
+
+## Paise and rounding
+Totals keep their paise (₹223.46) in the app and in the books. ERPNext would round each invoice to the whole rupee by default; the app switches that off, because the two sides then disagreed and a payment of the exact amount was refused. Write small differences off with kasar.
 
 ## Printing
-A submitted sales invoice or credit note has **Print / PDF**: ERPNext's "GST Tax Invoice" format with HSN, GST split, the company's bank details and logo (both set in Company settings). A credit note is titled "Credit Note". The printed credit note for a rate difference does not name the original invoice.
+A submitted sales invoice or credit note has **Print / PDF**: ERPNext's "GST Tax Invoice" format with HSN, GST split, the company's bank details and logo (both set in Company settings). A credit note is titled "Credit Note". The app keeps its own copy of ERPNext's format and letterhead: the originals cut the paise off "Paid Amount" and label a credit note "Sales Invoice". A short invoice can still run to two pages. The printed credit note for a rate difference does not name the original invoice.
 
 ## Confirm with your CA
-All unconfirmed (our own reading and secondary sources); see CA questions 61 to 65.
+All unconfirmed (our own reading and secondary sources); see CA questions 61 to 67.
 - No GST reduction on kasar or a cash discount given after billing.
 - Reducing GST on a rate-difference note, its time limit, and whether it must name the original invoice.
 - Gaps in the number series, and the separate job-work series.

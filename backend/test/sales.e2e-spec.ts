@@ -58,6 +58,8 @@ describe.skipIf(!DB)('Sales (e2e, real database)', () => {
   let bankAccountId: string;
   let rejectPayments = false;
 
+  /** Set to make the next new draft get this number, as accounting does after a draft is discarded. */
+  let reusedName: string | undefined;
   const engine = {
     ready: async () => ({ status: 'ready', checks: {} }),
     request: async (
@@ -94,7 +96,7 @@ describe.skipIf(!DB)('Sales (e2e, real database)', () => {
       if (path.startsWith('/sales-invoices/')) {
         return {
           // the number given on the first save stays with the document
-          erpName: (body.erpName as string | undefined) ?? `ACC-SINV-${body.code}`,
+          erpName: (body.erpName as string | undefined) ?? reusedName ?? `ACC-SINV-${body.code}`,
           subtotal: 20000,
           cgstAmount: Number(body.cgstAmount ?? 0),
           sgstAmount: Number(body.sgstAmount ?? 0),
@@ -104,7 +106,7 @@ describe.skipIf(!DB)('Sales (e2e, real database)', () => {
       }
       if (path.startsWith('/credit-notes/')) {
         return {
-          erpName: (body.erpName as string | undefined) ?? `ACC-CN-${body.code}`,
+          erpName: (body.erpName as string | undefined) ?? reusedName ?? `ACC-CN-${body.code}`,
           subtotal: 2000,
           cgstAmount: Number(body.cgstAmount ?? 0),
           sgstAmount: Number(body.sgstAmount ?? 0),
@@ -1416,6 +1418,25 @@ describe.skipIf(!DB)('Sales (e2e, real database)', () => {
     await post(`/api/credit-notes/${cn.body.data.id}/cancel`, { reason: 'Test' }).expect(200);
     await worker.drain();
     expect(Number((await db.salesInvoiceItem.findUniqueOrThrow({ where: { id: siItemId } })).creditedQty)).toBe(0);
+  });
+
+  it('gives a deleted draft\'s number to the next one', async () => {
+    const body = { warehouseId, customerId, postingDate: '2026-12-16' };
+    const items = [{ itemId, uomId, qty: 1, rate: 10 }];
+    const first = await post('/api/sales-invoices', { ...body, items }).expect(201);
+    const number = first.body.data.code as string;
+    await http()
+      .delete(`/api/sales-invoices/${first.body.data.id}`)
+      .set('Authorization', auth)
+      .expect(200);
+
+    reusedName = number;
+    try {
+      const second = await post('/api/sales-invoices', { ...body, items }).expect(201);
+      expect(second.body.data.code).toBe(number);
+    } finally {
+      reusedName = undefined;
+    }
   });
 
   it('numbers job work apart and prints only a submitted invoice', async () => {
