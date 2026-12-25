@@ -163,3 +163,20 @@ export function returnState(d: TradeDoc): 'none' | 'partly' | 'returned' {
   if (returned <= 0) return 'none';
   return lines.every((l) => num(l.returnedQty) >= num(l.qty)) ? 'returned' : 'partly';
 }
+
+/**
+ * The cash discount a bill still qualifies for on the payment date, in paise: percent of the bill
+ * total (GST included). Null when the terms offer none or the days have passed.
+ */
+export function cashDiscount(
+  totalAmount: number,
+  invoiceDate: string | undefined,
+  paymentDate: string,
+  terms?: { discountPercent?: string | number | null; discountDays?: number | null } | null,
+): { percent: number; paise: number } | null {
+  const percent = Number(terms?.discountPercent ?? 0);
+  if (!percent || terms?.discountDays == null || !invoiceDate || !paymentDate) return null;
+  const days = (Date.parse(paymentDate.slice(0, 10)) - Date.parse(invoiceDate.slice(0, 10))) / 86400000;
+  if (!(days >= 0 && days <= terms.discountDays)) return null;
+  return { percent, paise: Math.round((totalAmount * 100 * percent) / 100) };
+}

@@ -165,6 +165,7 @@ export class MastersService {
           companyId: company.id,
           name: dto.name,
           creditDays: dto.creditDays,
+          ...discountOf(dto.discountPercent, dto.discountDays),
           isDefault: !!dto.isDefault,
           createdById: actorId,
         },
@@ -192,6 +193,12 @@ export class MastersService {
         where: { id },
         data: {
           ...(dto.creditDays !== undefined ? { creditDays: dto.creditDays } : {}),
+          ...(dto.discountPercent !== undefined || dto.discountDays !== undefined
+            ? discountOf(
+                dto.discountPercent !== undefined ? dto.discountPercent : current.discountPercent && Number(current.discountPercent),
+                dto.discountDays !== undefined ? dto.discountDays : current.discountDays,
+              )
+            : {}),
           ...(dto.isDefault !== undefined ? { isDefault: dto.isDefault } : {}),
           ...(dto.isActive !== undefined ? { isActive: dto.isActive } : {}),
         },
@@ -356,4 +363,15 @@ export class MastersService {
 
 function conflict(message: string): AppError {
   return new AppError(ErrorCode.CONFLICT_STATE, message, HttpStatus.CONFLICT);
+}
+
+/** A cash discount needs both the percent and the days, or neither. */
+function discountOf(percent?: number | null, days?: number | null) {
+  if ((percent == null) !== (days == null))
+    throw new AppError(
+      ErrorCode.VALIDATION_FAILED,
+      'Give both the cash discount percent and the number of days, or neither',
+      HttpStatus.BAD_REQUEST,
+    );
+  return { discountPercent: percent ?? null, discountDays: days ?? null };
 }

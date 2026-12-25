@@ -10,7 +10,6 @@ import {
   IsString,
   Min,
   ValidateNested,
-  NotEquals,
 } from 'class-validator';
 import { OpeningBillDto } from '../../erpnext/opening.js';
 
@@ -152,6 +151,11 @@ export class DebitNoteDto {
   @IsString()
   code!: string;
 
+  @ApiPropertyOptional({ description: 'A rate difference: money only, no quantity returned' })
+  @IsOptional()
+  @IsBoolean()
+  rateOnly?: boolean;
+
   @ApiProperty()
   @IsString()
   returnAgainstErpName!: string;
@@ -212,8 +216,25 @@ export class PaymentAllocationDto {
 
   @ApiProperty()
   @IsNumber()
-  @NotEquals(0)
   allocatedAmount!: number;
+
+  @ApiPropertyOptional({ description: 'Small balance written off on this invoice' })
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  kasarAmount?: number;
+
+  @ApiPropertyOptional({ description: 'Cash discount given on this invoice' })
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  discountAmount?: number;
+
+  @ApiPropertyOptional({ type: [String], description: 'Rate-difference notes of this bill, when using credit' })
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  noteErpNames?: string[];
 }
 
 export class SupplierPaymentDto {

@@ -207,6 +207,7 @@ export class DebitNoteSyncHandler implements SyncHandler, OnModuleInit {
         erpName: dn.erpName,
         code: dn.code,
         returnAgainstErpName: dn.purchaseInvoice.erpName,
+        ...(dn.rateOnly ? { rateOnly: true } : {}),
         supplierErpName: dn.supplier.erpName,
         postingDate: dn.postingDate.toISOString().slice(0, 10),
         reason: dn.reason,
@@ -263,7 +264,11 @@ export class SupplierPaymentSyncHandler implements SyncHandler, OnModuleInit {
       include: {
         supplier: true,
         bankAccount: true,
-        allocations: { include: { purchaseInvoice: true } },
+        allocations: {
+          include: {
+            purchaseInvoice: { include: { debitNotes: { where: { rateOnly: true, status: 'SUBMITTED' } } } },
+          },
+        },
         advanceUses: { include: { advance: true, purchaseInvoice: true } },
       },
     });
@@ -320,6 +325,11 @@ export class SupplierPaymentSyncHandler implements SyncHandler, OnModuleInit {
         allocations: pay.allocations.map((a) => ({
           invoiceErpName: a.purchaseInvoice.erpName!,
           allocatedAmount: Number(a.allocatedAmount),
+          ...(Number(a.allocatedAmount) < 0 && a.purchaseInvoice.debitNotes.length
+            ? { noteErpNames: a.purchaseInvoice.debitNotes.flatMap((n) => (n.erpName ? [n.erpName] : [])) }
+            : {}),
+          kasarAmount: Number(a.kasarAmount),
+          discountAmount: Number(a.discountAmount),
         })),
       },
     );

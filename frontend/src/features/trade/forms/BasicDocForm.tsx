@@ -76,6 +76,7 @@ export function BasicDocForm({
     billNo: '',
     billDate: todayIso(),
     termsId: e0?.paymentTerms?.id ?? '',
+    series: 'SALES',
     warehouseId: e0?.warehouse?.id ?? '',
     challan: e0 ? String(e0.supplierChallanNo ?? '') : '',
     notes: e0?.notes ?? '',
@@ -383,6 +384,7 @@ export function BasicDocForm({
     } else {
       Object.assign(body, {
         postingDate: f.date,
+        ...(!purchase && f.series !== 'SALES' ? { series: f.series } : {}),
         paymentTermsId: f.termsId || undefined,
         warehouseId: hasDirectGoods ? f.warehouseId : undefined,
         [orderKey]: f.orderIds.length === 1 && !f.moveIds.length ? f.orderIds[0] : undefined,
@@ -621,6 +623,19 @@ export function BasicDocForm({
                     />
                   </FormField>
                 </>
+              ) : null}
+
+              {isInvoice && !purchase ? (
+                <FormField label="Number series" htmlFor="series">
+                  <Select
+                    id="series"
+                    value={f.series}
+                    onChange={(e) => set('series', e.target.value)}
+                  >
+                    <option value="SALES">Sales (SINV)</option>
+                    <option value="JOBWORK">Job work / majuri (JW)</option>
+                  </Select>
+                </FormField>
               ) : null}
 
               {!isMove ? (

@@ -198,6 +198,8 @@ model PaymentTermsTemplate {
   companyId   String     @map("company_id") @db.Uuid
   name        String
   creditDays  Int        @map("credit_days") /// 0-365 (DB check)
+  discountPercent Decimal? @map("discount_percent") @db.Decimal(5, 2) /// cash discount offered for paying early
+  discountDays    Int?     @map("discount_days") /// within how many days of the invoice date
   isDefault   Boolean    @default(false) @map("is_default") /// at most one per company (partial unique index)
   isActive    Boolean    @default(true) @map("is_active")
   erpName     String?    @map("erp_name")
@@ -1112,6 +1114,7 @@ model DebitNote {
   id                String     @id @default(uuid()) @db.Uuid
   companyId         String     @map("company_id") @db.Uuid
   code              String
+  rateOnly      Boolean    @default(false) @map("rate_only") /// a rate difference or claim: money only, no quantity returned
   purchaseInvoiceId String     @map("purchase_invoice_id") @db.Uuid
   supplierId        String     @map("supplier_id") @db.Uuid
   postingDate       DateTime   @map("posting_date") @db.Date
@@ -1181,6 +1184,8 @@ model SupplierPayment {
   modeOfPayment String               @map("mode_of_payment")
   bankAccountId String?              @map("bank_account_id") @db.Uuid
   amount        Decimal              @db.Decimal(14, 2)
+  kasarAmount   Decimal              @default(0) @map("kasar_amount") @db.Decimal(14, 2)
+  discountAmount Decimal             @default(0) @map("discount_amount") @db.Decimal(14, 2)
   advanceAmount Decimal              @default(0) @map("advance_amount") @db.Decimal(14, 2) /// part not set against any bill
   advanceUsed   Decimal              @default(0) @map("advance_used") @db.Decimal(14, 2) /// how much of that advance has been set against bills
   isOpening     Boolean              @default(false) @map("is_opening") /// advance brought from the old software: no money moves now
@@ -1218,6 +1223,8 @@ model SupplierPaymentAllocation {
   supplierPaymentId String  @map("supplier_payment_id") @db.Uuid
   purchaseInvoiceId String  @map("purchase_invoice_id") @db.Uuid
   allocatedAmount   Decimal @map("allocated_amount") @db.Decimal(14, 2)
+  kasarAmount       Decimal @default(0) @map("kasar_amount") @db.Decimal(14, 2) /// small balance written off; also settles the bill
+  discountAmount    Decimal @default(0) @map("discount_amount") @db.Decimal(14, 2) /// cash discount for paying early; also settles the bill
 
   supplierPayment SupplierPayment @relation(fields: [supplierPaymentId], references: [id], onDelete: Cascade)
   purchaseInvoice PurchaseInvoice @relation(fields: [purchaseInvoiceId], references: [id], onDelete: Restrict)
@@ -1405,6 +1412,7 @@ model SalesInvoice {
   id                String     @id @default(uuid()) @db.Uuid
   companyId         String     @map("company_id") @db.Uuid
   code              String
+  series        String     @default("SALES") /// invoice number series in accounting: SALES or JOBWORK
   customerId        String     @map("customer_id") @db.Uuid
   salesOrderId      String?    @map("sales_order_id") @db.Uuid
   deliveryNoteId    String?    @map("delivery_note_id") @db.Uuid
@@ -1485,6 +1493,7 @@ model CreditNote {
   id             String     @id @default(uuid()) @db.Uuid
   companyId      String     @map("company_id") @db.Uuid
   code           String
+  rateOnly      Boolean    @default(false) @map("rate_only") /// a rate difference or claim: money only, no quantity returned
   salesInvoiceId String     @map("sales_invoice_id") @db.Uuid
   customerId     String     @map("customer_id") @db.Uuid
   postingDate    DateTime   @map("posting_date") @db.Date
@@ -1554,6 +1563,8 @@ model CustomerPayment {
   modeOfPayment  String               @map("mode_of_payment")
   bankAccountId  String?              @map("bank_account_id") @db.Uuid
   amount         Decimal              @db.Decimal(14, 2) /// cash actually received (excludes TDS deducted by the customer)
+  kasarAmount   Decimal              @default(0) @map("kasar_amount") @db.Decimal(14, 2)
+  discountAmount Decimal             @default(0) @map("discount_amount") @db.Decimal(14, 2)
   tdsAmount      Decimal              @default(0) @map("tds_amount") @db.Decimal(14, 2) /// TDS the customer deducted (receivable from the tax department)
   advanceAmount  Decimal              @default(0) @map("advance_amount") @db.Decimal(14, 2) /// part not set against any bill
   advanceUsed    Decimal              @default(0) @map("advance_used") @db.Decimal(14, 2) /// how much of that advance has been set against bills
@@ -1590,6 +1601,8 @@ model CustomerPaymentAllocation {
   customerPaymentId String  @map("customer_payment_id") @db.Uuid
   salesInvoiceId    String  @map("sales_invoice_id") @db.Uuid
   allocatedAmount   Decimal @map("allocated_amount") @db.Decimal(14, 2) /// cash applied to the invoice
+  kasarAmount       Decimal @default(0) @map("kasar_amount") @db.Decimal(14, 2) /// small balance written off; also settles the bill
+  discountAmount    Decimal @default(0) @map("discount_amount") @db.Decimal(14, 2) /// cash discount for paying early; also settles the bill
   tdsAmount         Decimal @default(0) @map("tds_amount") @db.Decimal(14, 2) /// TDS the customer deducted on this invoice; also settles it
 
   customerPayment CustomerPayment @relation(fields: [customerPaymentId], references: [id], onDelete: Cascade)

@@ -35,12 +35,15 @@ export interface DocAllocation {
   id: string;
   allocatedAmount: number | string;
   tdsAmount?: number | string;
+  kasarAmount?: number | string;
+  discountAmount?: number | string;
   purchaseInvoice?: { id: string; code: string; billNo?: string };
   salesInvoice?: { id: string; code: string };
 }
 
 /** One shape for every purchase / sales document; each screen reads only what it needs. */
 export interface TradeDoc {
+  rateOnly?: boolean;
   id: string;
   code: string;
   status: string;
@@ -87,7 +90,8 @@ export interface TradeDoc {
   bankAccountId?: string | null;
   referenceNo?: string | null;
   referenceDate?: string | null;
-  paymentTerms?: Ref | null;
+  paymentTerms?:
+    (Ref & { discountPercent?: string | number | null; discountDays?: number | null }) | null;
   supplier?: Ref;
   customer?: Ref;
   warehouse?: Ref;

@@ -27,6 +27,13 @@ export const tradeApi = {
   get(kind: Pick<DocKind, 'path'>, id: string) {
     return unwrapApiResponse<TradeDoc>(browserApiClient.get(`${base(kind)}/${id}`));
   },
+  /** The printed copy of a submitted invoice or credit note. */
+  async pdf(kind: Pick<DocKind, 'path'>, id: string): Promise<Blob> {
+    const res = await browserApiClient.get<Blob>(`${base(kind)}/${id}/pdf`, {
+      responseType: 'blob',
+    });
+    return res.data;
+  },
   create(kind: Pick<DocKind, 'path'>, body: Record<string, unknown>) {
     return unwrapApiResponse<TradeDoc>(browserApiClient.post(base(kind), body));
   },

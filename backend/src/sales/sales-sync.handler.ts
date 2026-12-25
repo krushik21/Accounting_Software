@@ -105,6 +105,7 @@ export class SalesInvoiceSyncHandler implements SyncHandler, OnModuleInit {
     }>('PUT', `/sales-invoices/${inv.id}`, ctxOf(job), {
       erpName: inv.erpName,
       code: inv.code,
+      series: inv.series,
       customerErpName: inv.customer.erpName,
       postingDate: inv.postingDate.toISOString().slice(0, 10),
       paymentTerms: inv.paymentTerms?.erpName ?? null,
@@ -135,6 +136,8 @@ export class SalesInvoiceSyncHandler implements SyncHandler, OnModuleInit {
       where: { id: inv.id },
       data: {
         erpName: res.erpName,
+        // accounting's number is the invoice number (a bill from the old books keeps ours)
+        ...(inv.isOpening ? {} : { code: res.erpName }),
         ...(res.totalAmount !== undefined ? { totalAmount: res.totalAmount } : {}),
       },
     });
@@ -196,6 +199,7 @@ export class CreditNoteSyncHandler implements SyncHandler, OnModuleInit {
         erpName: cn.erpName,
         code: cn.code,
         returnAgainstErpName: cn.salesInvoice.erpName,
+        ...(cn.rateOnly ? { rateOnly: true } : {}),
         customerErpName: cn.customer.erpName,
         postingDate: cn.postingDate.toISOString().slice(0, 10),
         reason: cn.reason,
@@ -215,7 +219,7 @@ export class CreditNoteSyncHandler implements SyncHandler, OnModuleInit {
     );
     await this.prisma.creditNote.update({
       where: { id: cn.id },
-      data: { erpName: res.erpName },
+      data: { erpName: res.erpName, code: res.erpName },
     });
     return res;
   }
@@ -253,7 +257,11 @@ export class CustomerPaymentSyncHandler implements SyncHandler, OnModuleInit {
         customer: { include: { addresses: true } },
         company: true,
         bankAccount: true,
-        allocations: { include: { salesInvoice: true } },
+        allocations: {
+          include: {
+            salesInvoice: { include: { creditNotes: { where: { rateOnly: true, status: 'SUBMITTED' } } } },
+          },
+        },
         advanceUses: { include: { advance: true, salesInvoice: true } },
       },
     });
@@ -306,7 +314,12 @@ export class CustomerPaymentSyncHandler implements SyncHandler, OnModuleInit {
         allocations: pay.allocations.map((a) => ({
           invoiceErpName: a.salesInvoice.erpName!,
           allocatedAmount: Number(a.allocatedAmount),
+          ...(Number(a.allocatedAmount) < 0 && a.salesInvoice.creditNotes.length
+            ? { noteErpNames: a.salesInvoice.creditNotes.flatMap((n) => (n.erpName ? [n.erpName] : [])) }
+            : {}),
           tdsAmount: Number(a.tdsAmount),
+          kasarAmount: Number(a.kasarAmount),
+          discountAmount: Number(a.discountAmount),
         })),
       },
     );

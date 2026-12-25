@@ -1,3 +1,4 @@
+import { writeOff, writeOffTotals } from '../common/write-off.js';
 import { requireLots } from '../common/lot-check.js';
 import {
   applyAdvanceUses,
@@ -22,6 +23,7 @@ import { AccountingEngineClient } from '../accounting-engine/accounting-engine.c
 import type { RequestContext } from '../auth/auth.service.js';
 import { AppError, ErrorCode } from '../common/error-codes.js';
 import { noteQtyProblem } from '../common/tax/note-quantity.js';
+import { noteValueProblem } from '../common/tax/rate-note.js';
 import { directInvoiceCancelProblem, tdsDepositWindowPassed } from '../common/cancel-rules.js';
 import { assertBooksOpen } from '../common/books-lock.js';
 import { nextDocCode } from '../common/doc-number.js';
@@ -60,7 +62,7 @@ const PI_INCLUDE = {
     select: { totalAmount: true },
   },
   supplier: { select: { id: true, code: true, name: true } },
-  paymentTerms: { select: { id: true, name: true } },
+  paymentTerms: { select: { id: true, name: true, discountPercent: true, discountDays: true } },
   tdsCategory: { select: { id: true, name: true } },
   billAdvances: { select: { amount: true, advance: { select: { code: true } } } },
   items: {
@@ -679,23 +681,28 @@ export class PurchaseAccountingService {
         `Debit note date ${dto.postingDate} is before the bill date ${pi.postingDate.toISOString().slice(0, 10)}`,
       );
 
+      const rateOnly = dto.rateOnly === true;
       const lines = [];
       const takenBack = new Map<string, number>();
       for (const reqLine of dto.items) {
         const piItem = pi.items.find((x) => x.id === reqLine.piItemId);
         if (!piItem) throw notFound('Purchase invoice line');
         // Atomic increment first, then check: earlier notes (and drafts) count, concurrent saves cannot both pass.
+        // A rate difference takes no quantity back: the 0 increment only locks the line.
         const after = await tx.purchaseInvoiceItem.update({
           where: { id: piItem.id },
-          data: { debitedQty: { increment: reqLine.qty } },
+          data: { debitedQty: { increment: rateOnly ? 0 : reqLine.qty } },
         });
         const problem = noteQtyProblem({
           requested: reqLine.qty,
           invoiced: Number(piItem.qty),
-          alreadyNoted: Number(after.debitedQty) - reqLine.qty,
+          alreadyNoted: rateOnly ? 0 : Number(after.debitedQty) - reqLine.qty,
           noun: 'Debit note',
         });
         if (problem) throw invalid(problem);
+        if (rateOnly && !reqLine.rate) throw invalid('Enter the difference per unit on each line');
+        if (rateOnly && reqLine.goodsBackQty)
+          throw invalid('A rate difference moves no goods');
         const goodsBack = reqLine.goodsBackQty ?? 0;
         if (goodsBack > 0) {
           if (goodsBack > reqLine.qty)
@@ -714,9 +721,32 @@ export class PurchaseAccountingService {
             takenBack.set(piItem.prItemId, (takenBack.get(piItem.prItemId) ?? 0) + goodsBack);
           }
         }
-        const rate = Number(piItem.rate);
+        const rate = rateOnly ? reqLine.rate! : Number(piItem.rate);
         const amount = round2(reqLine.qty * rate);
-        const ratio = Number(piItem.qty) > 0 ? reqLine.qty / Number(piItem.qty) : 0;
+        const billed = Number(piItem.amount);
+        const earlierRate = await tx.debitNoteItem.aggregate({
+          _sum: { amount: true },
+          where: {
+            piItemId: piItem.id,
+            debitNote: { rateOnly: true, status: { in: ['DRAFT', 'SUBMITTED'] } },
+          },
+        });
+        const over = noteValueProblem({
+          invoicedAmount: billed,
+          rate: Number(piItem.rate),
+          notedQty: Number(after.debitedQty),
+          rateAmount:
+            Number(earlierRate._sum.amount ?? 0) +
+            lines
+              .filter((l) => rateOnly && l.piItemId === piItem.id)
+              .reduce((sum, l) => sum + l.amount, 0) +
+            (rateOnly ? amount : 0),
+        });
+        if (over) throw invalid(over);
+        // GST follows the money on a rate difference, and the quantity on a return
+        const ratio = rateOnly
+          ? billed > 0 ? amount / billed : 0
+          : Number(piItem.qty) > 0 ? reqLine.qty / Number(piItem.qty) : 0;
         lines.push({
           goodsBackQty: goodsBack,
           piItemId: piItem.id,
@@ -747,6 +777,7 @@ export class PurchaseAccountingService {
         data: {
           companyId: co.id,
           code,
+          rateOnly,
           purchaseInvoiceId: pi.id,
           supplierId: pi.supplierId,
           postingDate: new Date(dto.postingDate),
@@ -794,6 +825,7 @@ export class PurchaseAccountingService {
             erpName: full.erpName,
             code: full.code,
             returnAgainstErpName: full.purchaseInvoice.erpName,
+            ...(full.rateOnly ? { rateOnly: true } : {}),
             supplierErpName: full.supplier.erpName,
             postingDate: full.postingDate.toISOString().slice(0, 10),
             reason: full.reason,
@@ -1027,26 +1059,32 @@ export class PurchaseAccountingService {
           `Payment date ${dto.postingDate} is before the date of ${pi.code} (${pi.postingDate.toISOString().slice(0, 10)})`,
         );
         // a minus line takes back credit the supplier holds on that bill
-        if (a.allocatedAmount <= 0) {
+        const off = writeOff(a);
+        if (a.allocatedAmount <= 0 && !(a.allocatedAmount === 0 && off > 0)) {
           if (!a.allocatedAmount) throw invalid(`Enter an amount against ${pi.code}`);
+          if (off) throw invalid(`No kasar or discount can be taken on credit used from ${pi.code}`);
           const credit = await this.creditOn(tx, pi);
           if (round2(-a.allocatedAmount) > credit)
             throw invalid(`${pi.code} does not have that much credit (${credit} available)`);
           continue;
         }
-        if (a.allocatedAmount > Number(pi.outstandingAmount)) {
+        if (round2(a.allocatedAmount + off) > Number(pi.outstandingAmount)) {
           throw invalid(
-            `Allocated amount exceeds outstanding (${pi.outstandingAmount}) on ${pi.code}`,
+            `Amount plus kasar and discount exceeds outstanding (${pi.outstandingAmount}) on ${pi.code}`,
           );
         }
       }
+
+      const off = writeOffTotals(dto.allocations);
+      if (writeOff(off) > 0 && dto.amount === 0 && dto.allocations.some((a) => a.allocatedAmount !== 0))
+        throw invalid('Kasar and discount cannot go on a payment that only uses credit');
 
       await checkAdvanceUses(tx, 'purchase', {
         partyId: dto.supplierId,
         postingDate: dto.postingDate,
         uses,
         settledByMoney: new Map(
-          dto.allocations.map((a) => [a.purchaseInvoiceId, a.allocatedAmount + 0]),
+          dto.allocations.map((a) => [a.purchaseInvoiceId, a.allocatedAmount + writeOff(a)]),
         ),
       });
 
@@ -1072,6 +1110,7 @@ export class PurchaseAccountingService {
             })),
           },
           amount: dto.amount,
+          ...off,
           referenceNo: dto.referenceNo ?? null,
           referenceDate: dto.referenceDate ? new Date(dto.referenceDate) : null,
           notes: dto.notes ?? null,
@@ -1101,14 +1140,14 @@ export class PurchaseAccountingService {
       );
 
       for (const a of pay.allocations) {
-        const settled = Number(a.allocatedAmount);
+        const settled = round2(Number(a.allocatedAmount) + writeOff(a));
         // Atomic decrement first, then check: two payments submitted at once cannot both pass.
         const pi = await tx.purchaseInvoice.update({
           where: { id: a.purchaseInvoiceId },
           // credit used lowers "paid" on the document holding it; nothing was due there
           data: {
-            paidAmount: { increment: a.allocatedAmount },
-            ...(settled > 0 ? { outstandingAmount: { decrement: a.allocatedAmount } } : {}),
+            paidAmount: { increment: settled },
+            ...(settled > 0 ? { outstandingAmount: { decrement: settled } } : {}),
           },
         });
         if (settled < 0 && (await this.creditOn(tx, pi, true)) < 0) {
@@ -1383,7 +1422,9 @@ export class PurchaseAccountingService {
   }
 
   private async releaseDebitedQty(debitNoteId: string) {
-    const items = await this.prisma.debitNoteItem.findMany({ where: { debitNoteId } });
+    const items = await this.prisma.debitNoteItem.findMany({
+      where: { debitNoteId, debitNote: { rateOnly: false } },
+    });
     for (const l of items) {
       await this.prisma.purchaseInvoiceItem.update({
         where: { id: l.piItemId },
@@ -1506,7 +1547,7 @@ export class PurchaseAccountingService {
         });
       }
       if (note.status === 'SUBMITTED') await this.putGoodsBack(tx, note);
-      for (const l of note.items) {
+      for (const l of note.rateOnly ? [] : note.items) {
         await tx.purchaseInvoiceItem.update({
           where: { id: l.piItemId },
           data: { debitedQty: { decrement: l.qty } },
@@ -1569,12 +1610,12 @@ export class PurchaseAccountingService {
           );
         }
         for (const a of pay.allocations) {
-          const settled = Number(a.allocatedAmount);
+          const settled = round2(Number(a.allocatedAmount) + writeOff(a));
           await tx.purchaseInvoice.update({
             where: { id: a.purchaseInvoiceId },
             data: {
-              paidAmount: { decrement: a.allocatedAmount },
-              ...(settled > 0 ? { outstandingAmount: { increment: a.allocatedAmount } } : {}),
+              paidAmount: { decrement: settled },
+              ...(settled > 0 ? { outstandingAmount: { increment: settled } } : {}),
             },
           });
         }
@@ -1740,6 +1781,8 @@ function serDn<
 function serPay<
   T extends {
     amount: Prisma.Decimal;
+    kasarAmount: Prisma.Decimal;
+    discountAmount: Prisma.Decimal;
     tdsAmount: Prisma.Decimal;
     advanceAmount: Prisma.Decimal;
     advanceUsed: Prisma.Decimal;
@@ -1749,6 +1792,8 @@ function serPay<
   return {
     ...d,
     amount: Number(d.amount),
+    kasarAmount: Number(d.kasarAmount),
+    discountAmount: Number(d.discountAmount),
     tdsAmount: Number(d.tdsAmount),
     advanceAmount: Number(d.advanceAmount),
     advanceUsed: Number(d.advanceUsed),

@@ -1,5 +1,7 @@
 'use client';
 
+import { useState } from 'react';
+import { tradeApi } from '../api';
 import { plainSyncError } from '@/lib/sync-error';
 import { StatusBadge } from '@/components/common/StatusBadge';
 import { Button } from '@/components/ui/button';
@@ -56,6 +58,42 @@ function GstBreakdown({ doc }: { doc: TradeDoc }) {
           This is a draft. Check the GST above, then submit to post it to the books.
         </p>
       ) : null}
+    </section>
+  );
+}
+
+/** The printed copy (PDF) of a submitted sales invoice or credit note. */
+function PrintButton({ kind, doc }: { kind: DocKind; doc: TradeDoc }) {
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState('');
+  const open = async () => {
+    setBusy(true);
+    setProblem('');
+    // opened before the wait, so the browser does not treat it as an unasked pop-up
+    const tab = window.open('', '_blank');
+    try {
+      const url = URL.createObjectURL(await tradeApi.pdf(kind, doc.id));
+      if (tab) tab.location.href = url;
+      else {
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `${doc.code}.pdf`;
+        a.click();
+      }
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch {
+      tab?.close();
+      setProblem('The PDF could not be made just now. Try again in a moment.');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <section className="space-y-1">
+      <Button type="button" variant="outline" size="sm" disabled={busy} onClick={open}>
+        {busy ? 'Preparing…' : 'Print / PDF'}
+      </Button>
+      {problem ? <p className="text-xs text-red-600">{problem}</p> : null}
     </section>
   );
 }
@@ -149,12 +187,22 @@ export function DocViewDrawer({
             {num(doc.tdsAmount) > 0 ? (
               <Row label="TDS" value={formatINR(num(doc.tdsAmount))} />
             ) : null}
+            {doc.rateOnly ? (
+              <Row label="Kind" value="Rate difference (no quantity returned)" />
+            ) : null}
             {doc.reason ? <Row label="Reason" value={doc.reason} /> : null}
             {doc.notes ? <Row label="Notes" value={doc.notes} /> : null}
             {doc.status === 'CANCELLED' ? (
               <Row label="Cancelled because" value={doc.cancelReason ?? '—'} />
             ) : null}
           </div>
+
+          {kind.side === 'sales' &&
+          (kind.key === 'invoice' || kind.key === 'note') &&
+          !['DRAFT', 'CANCELLED'].includes(doc.status) &&
+          doc.syncStatus === 'SUCCESS' ? (
+            <PrintButton kind={kind} doc={doc} />
+          ) : null}
 
           {kind.key === 'order' ? <CloseOrder kind={kind} doc={doc} onDone={onClose} /> : null}
 
@@ -258,7 +306,11 @@ export function DocViewDrawer({
                   }
                   value={
                     formatINR(num(a.allocatedAmount)) +
-                    (num(a.tdsAmount) > 0 ? ` + TDS ${formatINR(num(a.tdsAmount))}` : '')
+                    (num(a.tdsAmount) > 0 ? ` + TDS ${formatINR(num(a.tdsAmount))}` : '') +
+                    (num(a.kasarAmount) > 0 ? ` + kasar ${formatINR(num(a.kasarAmount))}` : '') +
+                    (num(a.discountAmount) > 0
+                      ? ` + discount ${formatINR(num(a.discountAmount))}`
+                      : '')
                   }
                 />
               ))}

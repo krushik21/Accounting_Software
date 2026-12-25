@@ -280,6 +280,47 @@ export class ErpNextClient {
     };
   }
 
+  /** A document as ERPNext prints it (its print format and letter head). */
+  async downloadPdf(doctype: string, name: string, format: string): Promise<Buffer> {
+    const conn = await this.connection();
+    const { apiKey: key, apiSecret: secret } = conn;
+    if (!key || !secret) {
+      throw new WrapperError(
+        ErrorCode.ENGINE_UNAVAILABLE,
+        'ERPNext credentials are not configured',
+        HttpStatus.SERVICE_UNAVAILABLE,
+      );
+    }
+    const query = new URLSearchParams({ doctype, name, format });
+    const path = '/api/method/frappe.utils.print_format.download_pdf';
+    let res: Response;
+    try {
+      res = await fetch(`${conn.baseUrl.replace(/\/+$/, '')}${path}?${query.toString()}`, {
+        headers: {
+          'X-Frappe-Site-Name': conn.siteName,
+          Authorization: `token ${key}:${secret}`,
+        },
+        redirect: 'manual',
+        signal: AbortSignal.timeout(this.config.get('ERPNEXT_TIMEOUT_MS', { infer: true })),
+      });
+    } catch (err) {
+      const timedOut = (err as Error).name === 'TimeoutError';
+      this.logger.warn(`ERPNext GET ${path} failed: ${(err as Error).name}`);
+      throw new WrapperError(
+        timedOut ? ErrorCode.TIMEOUT : ErrorCode.ENGINE_UNAVAILABLE,
+        timedOut ? 'ERPNext did not respond in time' : 'ERPNext is unreachable',
+        timedOut ? HttpStatus.GATEWAY_TIMEOUT : HttpStatus.BAD_GATEWAY,
+        true,
+      );
+    }
+    if (!res.ok) {
+      const detail = await res.text().catch(() => '');
+      this.logger.warn(`ERPNext ${path} error ${res.status}: ${summariseErpNextError(detail)}`);
+      throw mapErpNextError(res.status, detail);
+    }
+    return Buffer.from(await res.arrayBuffer());
+  }
+
   async request<T>(
     method: 'GET' | 'POST' | 'PUT' | 'DELETE',
     path: string,

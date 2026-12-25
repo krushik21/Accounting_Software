@@ -44,14 +44,20 @@ export function PaymentTermsTab({ canEdit }: { canEdit: boolean }) {
     formState: { errors, isDirty },
   } = useForm<PaymentTermsFormValues>({
     resolver: zodResolver(paymentTermsSchema),
-    defaultValues: { name: '', creditDays: 30, isDefault: false },
+    defaultValues: { name: '', creditDays: 30, discountPercent: '', discountDays: '', isDefault: false },
   });
 
   const openCreate = () => {
     setEditing(null);
     createMutation.reset();
     updateMutation.reset();
-    reset({ name: '', creditDays: 30, isDefault: (terms?.length ?? 0) === 0 });
+    reset({
+      name: '',
+      creditDays: 30,
+      discountPercent: '',
+      discountDays: '',
+      isDefault: (terms?.length ?? 0) === 0,
+    });
     setModalOpen(true);
   };
 
@@ -59,22 +65,32 @@ export function PaymentTermsTab({ canEdit }: { canEdit: boolean }) {
     setEditing(item);
     createMutation.reset();
     updateMutation.reset();
-    reset({ name: item.name, creditDays: item.creditDays, isDefault: item.isDefault });
+    reset({
+      name: item.name,
+      creditDays: item.creditDays,
+      discountPercent: item.discountPercent == null ? '' : String(Number(item.discountPercent)),
+      discountDays: item.discountDays == null ? '' : String(item.discountDays),
+      isDefault: item.isDefault,
+    });
     setModalOpen(true);
   };
 
   const onSubmit = (values: PaymentTermsFormValues) => {
+    const discount = {
+      discountPercent: values.discountPercent ? Number(values.discountPercent) : null,
+      discountDays: values.discountDays ? Number(values.discountDays) : null,
+    };
     if (editing) {
       updateMutation.mutate(
         {
           id: editing.id,
-          input: { creditDays: values.creditDays, isDefault: values.isDefault },
+          input: { creditDays: values.creditDays, isDefault: values.isDefault, ...discount },
         },
         { onSuccess: () => setModalOpen(false) },
       );
       return;
     }
-    createMutation.mutate(values, { onSuccess: () => setModalOpen(false) });
+    createMutation.mutate({ ...values, ...discount }, { onSuccess: () => setModalOpen(false) });
   };
 
   const modalError =
@@ -144,7 +160,11 @@ export function PaymentTermsTab({ canEdit }: { canEdit: boolean }) {
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-semibold text-slate-900">{item.name}</span>
                     <span className="text-xs font-medium text-slate-500">
-                      ({item.creditDays} days)
+                      ({item.creditDays} days
+                      {item.discountPercent != null
+                        ? `, ${Number(item.discountPercent)}% off if paid in ${item.discountDays} days`
+                        : ''}
+                      )
                     </span>
                     {item.isDefault ? (
                       <Badge variant="default">
@@ -222,6 +242,24 @@ export function PaymentTermsTab({ canEdit }: { canEdit: boolean }) {
               {...register('creditDays', { valueAsNumber: true })}
             />
           </FormField>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <FormField
+              label="Cash discount %"
+              htmlFor="terms-discount"
+              error={errors.discountPercent?.message}
+              description="Optional: for paying early"
+            >
+              <Input id="terms-discount" inputMode="decimal" placeholder="2" {...register('discountPercent')} />
+            </FormField>
+            <FormField
+              label="If paid within (days)"
+              htmlFor="terms-discount-days"
+              error={errors.discountDays?.message}
+            >
+              <Input id="terms-discount-days" inputMode="numeric" placeholder="10" {...register('discountDays')} />
+            </FormField>
+          </div>
 
           <label
             htmlFor="terms-default"

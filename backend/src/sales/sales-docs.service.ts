@@ -24,7 +24,7 @@ type Tx = Prisma.TransactionClient;
 
 const SO_INCLUDE = {
   customer: { select: { id: true, code: true, name: true } },
-  paymentTerms: { select: { id: true, name: true } },
+  paymentTerms: { select: { id: true, name: true, discountPercent: true, discountDays: true } },
   items: {
     include: {
       item: { select: { id: true, itemCode: true, itemName: true } },

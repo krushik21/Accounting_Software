@@ -217,6 +217,14 @@ export class CreateSalesInvoiceDto {
   @MaxLength(1000)
   notes?: string | null;
 
+  @ApiPropertyOptional({
+    enum: ['SALES', 'JOBWORK'],
+    description: 'Invoice number series: own sales or job work (majuri). Default SALES',
+  })
+  @IsOptional()
+  @IsIn(['SALES', 'JOBWORK'])
+  series?: 'SALES' | 'JOBWORK';
+
   @ApiProperty({ type: [SalesInvoiceLineDto] })
   @IsArray()
   @ArrayMinSize(1)
@@ -245,6 +253,15 @@ export class CreditNoteLineDto {
   @IsNumber({ maxDecimalPlaces: 3 })
   @Min(0)
   goodsBackQty?: number;
+
+  @ApiPropertyOptional({
+    example: 2,
+    description: 'Only on a rate difference: the difference per unit. qty is what it applies to',
+  })
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0.01)
+  rate?: number;
 }
 
 export class CreateCreditNoteDto {
@@ -262,6 +279,13 @@ export class CreateCreditNoteDto {
   @IsString()
   @MaxLength(500)
   reason?: string | null;
+
+  @ApiPropertyOptional({
+    description: 'A rate difference or claim: money only, nothing returned and no stock moves',
+  })
+  @IsOptional()
+  @IsBoolean()
+  rateOnly?: boolean;
 
   @ApiProperty({ type: [CreditNoteLineDto] })
   @IsArray()
@@ -295,6 +319,18 @@ export class CustomerPaymentAllocationLineDto {
   @IsNumber({ maxDecimalPlaces: 2 })
   @Min(0)
   tdsAmount?: number;
+
+  @ApiPropertyOptional({ example: 200, description: 'Small balance written off (kasar): settles the bill, no money moves for it' })
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  kasarAmount?: number;
+
+  @ApiPropertyOptional({ example: 2000, description: 'Cash discount for paying early: settles the bill, no money moves for it' })
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  discountAmount?: number;
 }
 
 export class CustomerAdvanceUseDto {

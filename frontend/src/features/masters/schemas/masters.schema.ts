@@ -12,7 +12,21 @@ export const paymentTermsSchema = z.object({
     .int('Credit days must be a whole number')
     .min(0, 'Credit days must be at least 0')
     .max(365, 'Credit days cannot exceed 365'),
+  discountPercent: z
+    .string()
+    .trim()
+    .refine(
+      (v) => v === '' || (/^\d{1,2}(\.\d{1,2})?$/.test(v) && Number(v) > 0 && Number(v) <= 20),
+      'Enter a percentage up to 20',
+    ),
+  discountDays: z
+    .string()
+    .trim()
+    .refine((v) => v === '' || (/^\d{1,3}$/.test(v) && Number(v) <= 365), 'Enter days from 0 to 365'),
   isDefault: z.boolean(),
+}).refine((v) => (v.discountPercent === '') === (v.discountDays === ''), {
+  message: 'Enter both the percentage and the days, or neither',
+  path: ['discountDays'],
 });
 
 export const listEntrySchema = z.object({

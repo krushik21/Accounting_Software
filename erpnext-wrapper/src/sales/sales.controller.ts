@@ -1,4 +1,4 @@
-import { Body, Controller, Headers, Param, Post, Put } from '@nestjs/common';
+import { Body, Controller, Get, Headers, Param, Post, Put, Query } from '@nestjs/common';
 import { ApiHeader, ApiOperation, ApiSecurity, ApiTags } from '@nestjs/swagger';
 import { ApiError, ApiSuccess } from '../common/api-responses.js';
 import { DiscardDraftDto } from '../common/discard-draft.dto.js';
@@ -31,6 +31,13 @@ export class SalesController {
     @Body() dto: SalesInvoiceDto,
   ) {
     return this.sales.syncSalesInvoice(tenantId, dto, ref);
+  }
+
+  @ApiOperation({ summary: 'A Sales Invoice or Credit Note as ERPNext prints it (PDF, base64)' })
+  @ApiSuccess(200, 'The PDF', { contentBase64: 'JVBERi0xLjQK' })
+  @Get('sales-invoices/:ref/pdf')
+  invoicePdf(@Headers('x-tenant-id') tenantId: string, @Query('erpName') erpName: string) {
+    return this.sales.invoicePdf(tenantId, erpName);
   }
 
   @ApiOperation({ summary: 'Delete a Sales Invoice draft in ERPNext (posted invoices are refused)' })

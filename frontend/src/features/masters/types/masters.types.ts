@@ -20,6 +20,8 @@ export interface PaymentTerms {
   companyId: string;
   name: string;
   creditDays: number;
+  discountPercent: string | number | null;
+  discountDays: number | null;
   isDefault: boolean;
   isActive: boolean;
   erpName: string | null;
@@ -32,11 +34,15 @@ export interface PaymentTerms {
 export interface CreatePaymentTermsInput {
   name: string;
   creditDays: number;
+  discountPercent?: number | null;
+  discountDays?: number | null;
   isDefault?: boolean;
 }
 
 export interface UpdatePaymentTermsInput {
   creditDays?: number;
+  discountPercent?: number | null;
+  discountDays?: number | null;
   isDefault?: boolean;
   isActive?: boolean;
 }

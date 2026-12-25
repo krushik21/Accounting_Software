@@ -1,5 +1,6 @@
 import { syncAdvanceUses, syncOpeningAdvance } from '../erpnext/advance.js';
-import { splitCredit, syncCredit } from '../erpnext/credit.js';
+import { applyRateNote, splitCredit, syncCredit, undoRateNote } from '../erpnext/credit.js';
+import { extraLedgers, extraOn, syncNoMoney } from '../erpnext/settle.js';
 import { appRefTag, findPosted, withAppRef } from '../erpnext/app-ref.js';
 import { ensureFiscalYear, openingBillFields, temporaryAccount } from '../erpnext/opening.js';
 import { Injectable } from '@nestjs/common';
@@ -15,6 +16,7 @@ interface ErpCompany {
   gstin?: string | null;
   default_payable_account?: string | null;
   default_cash_account?: string | null;
+  cost_center?: string | null;
 }
 
 interface ErpVoucher {
@@ -166,10 +168,22 @@ export class PurchaseService {
   async syncDebitNote(tenantId: string, dto: DebitNoteDto, appRef?: string): Promise<SyncedPurchaseInvoice> {
     const co = await this.companyDoc(tenantId);
     const known = dto.erpName || (await findPosted(this.erp, 'Purchase Invoice', co.name, appRef));
+    // a rate difference stands on its own in accounting and is then set against the bill
+    const setAgainstBill = (noteErpName: string) =>
+      applyRateNote(this.erp, 'Purchase Invoice', {
+        noteErpName,
+        billErpName: dto.returnAgainstErpName,
+        company: co.name,
+        postingDate: dto.postingDate,
+        party: { type: 'Supplier', name: dto.supplierErpName },
+        account: co.default_payable_account || `Creditors - ${co.abbr}`,
+        remarks: `${dto.code}: rate difference`,
+      });
     if (known) {
       const cur = await this.erp.getDoc<ErpPurchaseInvoice>('Purchase Invoice', known);
       if (cur) {
         if (dto.status === 'CANCELLED' && cur.docstatus === 1) {
+          if (dto.rateOnly) await undoRateNote(this.erp, co.name, cur.name);
           await this.erp.updateDoc('Purchase Invoice', cur.name, { docstatus: 2 });
         } else if (dto.status === 'CANCELLED' && (cur.docstatus ?? 0) === 0) {
           // A draft was never posted: remove it instead of cancelling it.
@@ -177,6 +191,7 @@ export class PurchaseService {
         } else if (dto.status === 'SUBMITTED' && (cur.docstatus ?? 0) === 0) {
           await this.erp.updateDoc('Purchase Invoice', cur.name, { docstatus: 1 });
         }
+        if (dto.status === 'SUBMITTED' && dto.rateOnly) await setAgainstBill(cur.name);
         const fresh = (await this.erp.getDoc<ErpPurchaseInvoice>('Purchase Invoice', cur.name)) ?? cur;
         return this.extractReturnTotals(fresh, dto);
       }
@@ -199,8 +214,9 @@ export class PurchaseService {
     const doc = await this.erp.insertDoc<ErpPurchaseInvoice>('Purchase Invoice', {
       title: `${dto.code} - ${dto.supplierErpName}`,
       is_return: 1,
-      return_against: dto.returnAgainstErpName,
-      update_outstanding_for_self: 0,
+      ...(dto.rateOnly
+        ? { update_outstanding_for_self: 1 }
+        : { return_against: dto.returnAgainstErpName, update_outstanding_for_self: 0 }),
       company: co.name,
       supplier: dto.supplierErpName,
       bill_no: dto.code,
@@ -213,6 +229,8 @@ export class PurchaseService {
       currency: 'INR',
       conversion_rate: 1,
       update_stock: 0,
+      // no TDS on a note that only corrects the price
+      ...(dto.rateOnly ? { apply_tds: 0 } : {}),
       credit_to: co.default_payable_account || `Creditors - ${co.abbr}`,
       remarks: withAppRef(dto.reason, appRef),
       ...(dto.isReverseCharge ? { is_reverse_charge: 1 } : {}),
@@ -224,13 +242,14 @@ export class PurchaseService {
           qty: -Math.abs(i.qty),
           rate: i.rate,
           uom: i.uom,
-          ...(piRow ? { purchase_invoice_item: piRow.name } : {}),
+          ...(piRow && !dto.rateOnly ? { purchase_invoice_item: piRow.name } : {}),
         };
       }),
       ...(taxes.length ? { taxes } : {}),
     });
     if (dto.status === 'SUBMITTED') {
       await this.erp.updateDoc('Purchase Invoice', doc.name, { docstatus: 1 });
+      if (dto.rateOnly) await setAgainstBill(doc.name);
     }
     const fresh = (await this.erp.getDoc<ErpPurchaseInvoice>('Purchase Invoice', doc.name)) ?? doc;
     return this.extractReturnTotals(fresh, dto);
@@ -250,6 +269,22 @@ export class PurchaseService {
       await syncAdvanceUses(this.erp, { ...books, status: dto.status, uses: dto.advances });
       // setting an earlier advance against bills moves no money and makes no document of its own
       if (!dto.allocations.length && dto.amount === 0) return { erpName: 'ADVANCE-USE' };
+    }
+    // no money changed hands: kasar or discount alone closes the bill
+    if (dto.amount === 0 && dto.allocations.some((a) => extraOn(a) > 0)) {
+      return syncNoMoney(this.erp, {
+        company: co.name,
+        abbr: co.abbr,
+        costCenter: co.cost_center,
+        account: books.account,
+        party: books.party,
+        postingDate: dto.postingDate,
+        allocations: dto.allocations,
+        code: dto.code,
+        status: dto.status,
+        erpName: dto.erpName,
+        appRef,
+      });
     }
     if (dto.isOpening) {
       return syncOpeningAdvance(this.erp, {
@@ -296,6 +331,7 @@ export class PurchaseService {
     const paidFrom =
       dto.bankLedger || co.default_cash_account || `Cash - ${co.abbr}`;
     const paidTo = co.default_payable_account || `Creditors - ${co.abbr}`;
+    const ledgers = await extraLedgers(this.erp, co.name, co.abbr, dto.allocations);
     const doc = await this.erp.insertDoc<ErpPayment>('Payment Entry', {
       payment_type: 'Pay',
       company: co.name,
@@ -316,8 +352,18 @@ export class PurchaseService {
       references: dto.allocations.map((a) => ({
         reference_doctype: 'Purchase Invoice',
         reference_name: a.invoiceErpName,
-        allocated_amount: a.allocatedAmount,
+        allocated_amount: Math.round((a.allocatedAmount + extraOn(a)) * 100) / 100,
       })),
+      // what a supplier lets us off is income against the same ledgers, hence the minus
+      ...(ledgers.length
+        ? {
+            deductions: ledgers.map((l) => ({
+              account: l.account,
+              amount: -l.amount,
+              ...(co.cost_center ? { cost_center: co.cost_center } : {}),
+            })),
+          }
+        : {}),
     });
     if (dto.status === 'SUBMITTED') {
       await this.erp.updateDoc('Payment Entry', doc.name, { docstatus: 1 });

@@ -114,6 +114,18 @@ export class CreatePaymentTermsDto {
   @Min(0)
   @Max(365)
   creditDays!: number;
+  @ApiPropertyOptional({ example: 2, description: 'Cash discount for paying early, percent. With discountDays' })
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0.01)
+  @Max(20)
+  discountPercent?: number | null;
+  @ApiPropertyOptional({ example: 10, description: 'Pay within this many days of the invoice to get the discount' })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(365)
+  discountDays?: number | null;
   @ApiPropertyOptional({ description: 'Default for customers and suppliers', default: false })
   @IsOptional()
   @IsBoolean()
@@ -127,6 +139,18 @@ export class UpdatePaymentTermsDto {
   @Min(0)
   @Max(365)
   creditDays?: number;
+  @ApiPropertyOptional({ example: 2, nullable: true, description: 'null removes the cash discount' })
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0.01)
+  @Max(20)
+  discountPercent?: number | null;
+  @ApiPropertyOptional({ example: 10, nullable: true })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(365)
+  discountDays?: number | null;
   @ApiPropertyOptional() @IsOptional() @IsBoolean() isDefault?: boolean;
   @ApiPropertyOptional({ description: 'false disables it (not allowed for the default one)' })
   @IsOptional()

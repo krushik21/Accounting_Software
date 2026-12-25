@@ -3423,6 +3423,16 @@ export interface components {
       /** @example 30 */
       creditDays: number;
       /**
+       * @description Cash discount for paying early, percent. With discountDays
+       * @example 2
+       */
+      discountPercent?: Record<string, never>;
+      /**
+       * @description Pay within this many days of the invoice to get the discount
+       * @example 10
+       */
+      discountDays?: Record<string, never>;
+      /**
        * @description Default for customers and suppliers
        * @default false
        */
@@ -3431,6 +3441,13 @@ export interface components {
     UpdatePaymentTermsDto: {
       /** @example 45 */
       creditDays?: number;
+      /**
+       * @description null removes the cash discount
+       * @example 2
+       */
+      discountPercent?: Record<string, never> | null;
+      /** @example 10 */
+      discountDays?: Record<string, never> | null;
       isDefault?: boolean;
       /** @description false disables it (not allowed for the default one) */
       isActive?: boolean;
@@ -4217,6 +4234,11 @@ export interface components {
        * @example 10
        */
       goodsBackQty?: number;
+      /**
+       * @description Only on a rate difference: the difference per unit. qty is what it applies to
+       * @example 2
+       */
+      rate?: number;
     };
     CreateDebitNoteDto: {
       purchaseInvoiceId: string;
@@ -4224,15 +4246,27 @@ export interface components {
       postingDate: string;
       /** @example Damaged material returned */
       reason?: string | null;
+      /** @description A rate difference or claim: money only, nothing returned and no stock moves */
+      rateOnly?: boolean;
       items: components['schemas']['DebitNoteLineDto'][];
     };
     PaymentAllocationLineDto: {
       purchaseInvoiceId: string;
       /**
-       * @description A minus amount uses credit held on that document
+       * @description A minus amount uses credit held on that document. 0 when only kasar or discount closes the bill
        * @example 10000
        */
       allocatedAmount: number;
+      /**
+       * @description Small balance written off (kasar): settles the bill, no money moves for it
+       * @example 200
+       */
+      kasarAmount?: number;
+      /**
+       * @description Cash discount for paying early: settles the bill, no money moves for it
+       * @example 2000
+       */
+      discountAmount?: number;
     };
     SupplierAdvanceUseDto: {
       /** @description The earlier receipt / payment that holds the advance */
@@ -4371,6 +4405,11 @@ export interface components {
        * @example 5
        */
       goodsBackQty?: number;
+      /**
+       * @description Only on a rate difference: the difference per unit. qty is what it applies to
+       * @example 2
+       */
+      rate?: number;
     };
     CreateCreditNoteDto: {
       salesInvoiceId: string;
@@ -4378,6 +4417,8 @@ export interface components {
       postingDate: string;
       /** @example Goods returned */
       reason?: string | null;
+      /** @description A rate difference or claim: money only, nothing returned and no stock moves */
+      rateOnly?: boolean;
       items: components['schemas']['CreditNoteLineDto'][];
     };
     CustomerPaymentAllocationLineDto: {
@@ -4392,6 +4433,16 @@ export interface components {
        * @example 100
        */
       tdsAmount?: number;
+      /**
+       * @description Small balance written off (kasar): settles the bill, no money moves for it
+       * @example 200
+       */
+      kasarAmount?: number;
+      /**
+       * @description Cash discount for paying early: settles the bill, no money moves for it
+       * @example 2000
+       */
+      discountAmount?: number;
     };
     CustomerAdvanceUseDto: {
       /** @description The earlier receipt / payment that holds the advance */

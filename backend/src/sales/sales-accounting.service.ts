@@ -1,3 +1,4 @@
+import { writeOff, writeOffTotals } from '../common/write-off.js';
 import { requireLots } from '../common/lot-check.js';
 import { applyAdvanceUses, checkAdvanceUses, undoAdvanceUses } from '../common/advance.js';
 import { requireInAccounting, requireItemInAccounting } from '../common/party/party-ready.js';
@@ -11,6 +12,7 @@ import type { RequestContext } from '../auth/auth.service.js';
 import { billQtyProblem } from '../common/tax/bill-quantity.js';
 import { AppError, ErrorCode } from '../common/error-codes.js';
 import { noteQtyProblem } from '../common/tax/note-quantity.js';
+import { noteValueProblem } from '../common/tax/rate-note.js';
 import { directInvoiceCancelProblem } from '../common/cancel-rules.js';
 import { assertBooksOpen } from '../common/books-lock.js';
 import { nextDocCode } from '../common/doc-number.js';
@@ -49,7 +51,7 @@ const SI_INCLUDE = {
     select: { totalAmount: true },
   },
   customer: { select: { id: true, code: true, name: true } },
-  paymentTerms: { select: { id: true, name: true } },
+  paymentTerms: { select: { id: true, name: true, discountPercent: true, discountDays: true } },
   items: {
     include: {
       item: { select: { id: true, itemCode: true, itemName: true, itemType: true } },
@@ -124,6 +126,32 @@ export class SalesAccountingService {
     const row = await this.prisma.salesInvoice.findUnique({ where: { id }, include: SI_INCLUDE });
     if (!row) throw notFound('Sales invoice');
     return serSi(row);
+  }
+
+  /** The printed invoice (or credit note), made by accounting from its own copy. */
+  async printPdf(
+    kind: 'invoice' | 'credit note',
+    actorId: string,
+    id: string,
+    ctx: RequestContext,
+  ): Promise<{ fileName: string; pdf: Buffer }> {
+    const co = await this.readyCompany();
+    const doc =
+      kind === 'invoice'
+        ? await this.prisma.salesInvoice.findUnique({ where: { id } })
+        : await this.prisma.creditNote.findUnique({ where: { id } });
+    if (!doc) throw notFound(kind === 'invoice' ? 'Sales invoice' : 'Credit note');
+    if (doc.status === 'DRAFT' || doc.status === 'CANCELLED' || doc.status === 'DELETED')
+      throw conflict(`Only a submitted ${kind} can be printed`);
+    if (!doc.erpName || doc.syncStatus !== 'SUCCESS')
+      throw conflict(`${doc.code} is not in accounting yet: try again in a moment`);
+    const res = await this.engine.request<{ contentBase64: string }>(
+      'GET',
+      // a credit note is a sales invoice in accounting
+      `/sales-invoices/${id}/pdf?erpName=${encodeURIComponent(doc.erpName)}`,
+      { correlationId: ctx.correlationId ?? id, tenantId: co.id, actingUserId: actorId },
+    );
+    return { fileName: `${doc.code}.pdf`, pdf: Buffer.from(res.contentBase64, 'base64') };
   }
 
   async createInvoice(actorId: string, dto: CreateSalesInvoiceDto, ctx: RequestContext) {
@@ -289,6 +317,7 @@ export class SalesAccountingService {
         data: {
           companyId: co.id,
           code,
+          series: dto.series ?? 'SALES',
           customerId: dto.customerId,
           salesOrderId: dto.salesOrderId ?? null,
           deliveryNoteId: dto.deliveryNoteId ?? null,
@@ -339,6 +368,7 @@ export class SalesAccountingService {
           {
             erpName: full.erpName,
             code: full.code,
+            series: full.series,
             customerErpName: full.customer.erpName,
             postingDate: full.postingDate.toISOString().slice(0, 10),
             paymentTerms: full.paymentTerms?.erpName ?? null,
@@ -361,6 +391,8 @@ export class SalesAccountingService {
           where: { id: full.id },
           data: {
             erpName: res.erpName,
+            // accounting's number is the invoice number: one number everywhere
+            code: res.erpName,
             subtotal: res.subtotal ?? Number(full.subtotal),
             cgstAmount: res.cgstAmount ?? Number(full.cgstAmount),
             sgstAmount: res.sgstAmount ?? Number(full.sgstAmount),
@@ -590,23 +622,28 @@ export class SalesAccountingService {
         `Credit note date ${dto.postingDate} is before the invoice date ${si.postingDate.toISOString().slice(0, 10)}`,
       );
 
+      const rateOnly = dto.rateOnly === true;
       const lines = [];
       const takenBack = new Map<string, number>();
       for (const reqLine of dto.items) {
         const siItem = si.items.find((x) => x.id === reqLine.siItemId);
         if (!siItem) throw notFound('Sales invoice line');
         // Atomic increment first, then check: earlier notes (and drafts) count, concurrent saves cannot both pass.
+        // A rate difference takes no quantity back: the 0 increment only locks the line.
         const after = await tx.salesInvoiceItem.update({
           where: { id: siItem.id },
-          data: { creditedQty: { increment: reqLine.qty } },
+          data: { creditedQty: { increment: rateOnly ? 0 : reqLine.qty } },
         });
         const problem = noteQtyProblem({
           requested: reqLine.qty,
           invoiced: Number(siItem.qty),
-          alreadyNoted: Number(after.creditedQty) - reqLine.qty,
+          alreadyNoted: rateOnly ? 0 : Number(after.creditedQty) - reqLine.qty,
           noun: 'Credit note',
         });
         if (problem) throw invalid(problem);
+        if (rateOnly && !reqLine.rate) throw invalid('Enter the difference per unit on each line');
+        if (rateOnly && reqLine.goodsBackQty)
+          throw invalid('A rate difference moves no goods');
         const goodsBack = reqLine.goodsBackQty ?? 0;
         if (goodsBack > 0) {
           if (goodsBack > reqLine.qty)
@@ -625,9 +662,32 @@ export class SalesAccountingService {
             takenBack.set(siItem.dlnItemId, (takenBack.get(siItem.dlnItemId) ?? 0) + goodsBack);
           }
         }
-        const rate = Number(siItem.rate);
+        const rate = rateOnly ? reqLine.rate! : Number(siItem.rate);
         const amount = round2(reqLine.qty * rate);
-        const ratio = Number(siItem.qty) > 0 ? reqLine.qty / Number(siItem.qty) : 0;
+        const billed = Number(siItem.amount);
+        const earlierRate = await tx.creditNoteItem.aggregate({
+          _sum: { amount: true },
+          where: {
+            siItemId: siItem.id,
+            creditNote: { rateOnly: true, status: { in: ['DRAFT', 'SUBMITTED'] } },
+          },
+        });
+        const over = noteValueProblem({
+          invoicedAmount: billed,
+          rate: Number(siItem.rate),
+          notedQty: Number(after.creditedQty),
+          rateAmount:
+            Number(earlierRate._sum.amount ?? 0) +
+            lines
+              .filter((l) => rateOnly && l.siItemId === siItem.id)
+              .reduce((sum, l) => sum + l.amount, 0) +
+            (rateOnly ? amount : 0),
+        });
+        if (over) throw invalid(over);
+        // GST follows the money on a rate difference, and the quantity on a return
+        const ratio = rateOnly
+          ? billed > 0 ? amount / billed : 0
+          : Number(siItem.qty) > 0 ? reqLine.qty / Number(siItem.qty) : 0;
         lines.push({
           goodsBackQty: goodsBack,
           siItemId: siItem.id,
@@ -655,6 +715,7 @@ export class SalesAccountingService {
         data: {
           companyId: co.id,
           code,
+          rateOnly,
           salesInvoiceId: si.id,
           customerId: si.customerId,
           postingDate: new Date(dto.postingDate),
@@ -702,6 +763,7 @@ export class SalesAccountingService {
             erpName: full.erpName,
             code: full.code,
             returnAgainstErpName: full.salesInvoice.erpName,
+            ...(full.rateOnly ? { rateOnly: true } : {}),
             customerErpName: full.customer.erpName,
             postingDate: full.postingDate.toISOString().slice(0, 10),
             reason: full.reason,
@@ -723,6 +785,8 @@ export class SalesAccountingService {
           where: { id: full.id },
           data: {
             erpName: res.erpName,
+            // the number printed on the note is accounting's
+            code: res.erpName,
             subtotal: res.subtotal ?? Number(full.subtotal),
             cgstAmount: res.cgstAmount ?? Number(full.cgstAmount),
             sgstAmount: res.sgstAmount ?? Number(full.sgstAmount),
@@ -915,12 +979,14 @@ export class SalesAccountingService {
           `Receipt date ${dto.postingDate} is before the date of ${si.code} (${si.postingDate.toISOString().slice(0, 10)})`,
         );
         // nothing paid but TDS kept: only where an advance on this receipt settles the rest
+        const off = writeOff(a);
         const tdsOnly =
           a.allocatedAmount === 0 && !!a.tdsAmount && uses.some((u) => u.billId === a.salesInvoiceId);
         // a minus line takes back credit the customer holds on that bill
-        if (a.allocatedAmount <= 0 && !tdsOnly) {
+        if (a.allocatedAmount <= 0 && !tdsOnly && !(a.allocatedAmount === 0 && off > 0)) {
           if (!a.allocatedAmount) throw invalid(`Enter an amount against ${si.code}`);
-          if (a.tdsAmount) throw invalid(`No TDS can be taken on credit used from ${si.code}`);
+          if (a.tdsAmount || off)
+            throw invalid(`No TDS, kasar or discount can be taken on credit used from ${si.code}`);
           const credit = await this.creditOn(tx, si);
           if (round2(-a.allocatedAmount) > credit)
             throw invalid(`${si.code} does not have that much credit (${credit} available)`);
@@ -928,9 +994,9 @@ export class SalesAccountingService {
         }
         const tds = a.tdsAmount ?? 0;
         // Cash plus the TDS the customer kept both settle the invoice.
-        if (round2(a.allocatedAmount + tds) > Number(si.outstandingAmount)) {
+        if (round2(a.allocatedAmount + tds + off) > Number(si.outstandingAmount)) {
           throw invalid(
-            `Allocated amount plus TDS exceeds outstanding (${si.outstandingAmount}) on ${si.code}`,
+            `Amount plus TDS, kasar and discount exceeds outstanding (${si.outstandingAmount}) on ${si.code}`,
           );
         }
         const tdsProblem = customerTdsProblem(tds, Number(si.subtotal));
@@ -947,15 +1013,20 @@ export class SalesAccountingService {
       }
       const totalTds = round2(dto.allocations.reduce((s, a) => s + (a.tdsAmount ?? 0), 0));
       // with no money, TDS is booked by itself, which only works beside an advance
-      if (totalTds > 0 && dto.amount === 0 && dto.allocations.some((a) => a.allocatedAmount !== 0))
-        throw invalid('TDS goes with money received or an advance: not with credit used');
+      const off = writeOffTotals(dto.allocations);
+      if (
+        (totalTds > 0 || writeOff(off) > 0) &&
+        dto.amount === 0 &&
+        dto.allocations.some((a) => a.allocatedAmount !== 0)
+      )
+        throw invalid('TDS, kasar and discount cannot go on a receipt that only uses credit');
 
       await checkAdvanceUses(tx, 'sales', {
         partyId: dto.customerId,
         postingDate: dto.postingDate,
         uses,
         settledByMoney: new Map(
-          dto.allocations.map((a) => [a.salesInvoiceId, a.allocatedAmount + (a.tdsAmount ?? 0)]),
+          dto.allocations.map((a) => [a.salesInvoiceId, a.allocatedAmount + (a.tdsAmount ?? 0) + writeOff(a)]),
         ),
       });
 
@@ -982,6 +1053,7 @@ export class SalesAccountingService {
           },
           amount: dto.amount,
           tdsAmount: totalTds,
+          ...off,
           referenceNo: dto.referenceNo ?? null,
           referenceDate: dto.referenceDate ? new Date(dto.referenceDate) : null,
           notes: dto.notes ?? null,
@@ -991,6 +1063,8 @@ export class SalesAccountingService {
               salesInvoiceId: a.salesInvoiceId,
               allocatedAmount: a.allocatedAmount,
               tdsAmount: a.tdsAmount ?? 0,
+              kasarAmount: a.kasarAmount ?? 0,
+              discountAmount: a.discountAmount ?? 0,
             })),
           },
         },
@@ -1017,7 +1091,7 @@ export class SalesAccountingService {
       );
 
       for (const a of pay.allocations) {
-        const settled = round2(Number(a.allocatedAmount) + Number(a.tdsAmount));
+        const settled = round2(Number(a.allocatedAmount) + Number(a.tdsAmount) + writeOff(a));
         // Atomic decrement first, then check: two payments submitted at once cannot both pass.
         const si = await tx.salesInvoice.update({
           where: { id: a.salesInvoiceId },
@@ -1258,7 +1332,9 @@ export class SalesAccountingService {
   }
 
   private async releaseCreditedQty(creditNoteId: string) {
-    const items = await this.prisma.creditNoteItem.findMany({ where: { creditNoteId } });
+    const items = await this.prisma.creditNoteItem.findMany({
+      where: { creditNoteId, creditNote: { rateOnly: false } },
+    });
     for (const l of items) {
       await this.prisma.salesInvoiceItem.update({
         where: { id: l.siItemId },
@@ -1368,7 +1444,7 @@ export class SalesAccountingService {
         });
       }
       if (note.status === 'SUBMITTED') await this.takeGoodsBackOut(tx, note);
-      for (const l of note.items) {
+      for (const l of note.rateOnly ? [] : note.items) {
         await tx.salesInvoiceItem.update({
           where: { id: l.siItemId },
           data: { creditedQty: { decrement: l.qty } },
@@ -1412,7 +1488,7 @@ export class SalesAccountingService {
         await assertBooksOpen(tx, pay.companyId, pay.postingDate, 'Customer receipt');
 
         for (const a of pay.allocations) {
-          const settled = round2(Number(a.allocatedAmount) + Number(a.tdsAmount));
+          const settled = round2(Number(a.allocatedAmount) + Number(a.tdsAmount) + writeOff(a));
           await tx.salesInvoice.update({
             where: { id: a.salesInvoiceId },
             data: {
@@ -1643,6 +1719,8 @@ function serCn<
 function serRec<
   T extends {
     amount: Prisma.Decimal;
+    kasarAmount: Prisma.Decimal;
+    discountAmount: Prisma.Decimal;
     tdsAmount: Prisma.Decimal;
     advanceAmount: Prisma.Decimal;
     advanceUsed: Prisma.Decimal;
@@ -1653,6 +1731,8 @@ function serRec<
   return {
     ...d,
     amount: Number(d.amount),
+    kasarAmount: Number(d.kasarAmount),
+    discountAmount: Number(d.discountAmount),
     tdsAmount: Number(d.tdsAmount),
     advanceAmount: Number(d.advanceAmount),
     advanceGstRate: d.advanceGstRate == null ? null : Number(d.advanceGstRate),

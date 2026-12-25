@@ -1,9 +1,10 @@
 import { advanceGstFields, syncAdvanceUses, syncOpeningAdvance } from '../erpnext/advance.js';
-import { splitCredit, syncCredit, syncTdsOnly } from '../erpnext/credit.js';
+import { applyRateNote, splitCredit, syncCredit, undoRateNote } from '../erpnext/credit.js';
+import { extraLedgers, extraOn, syncNoMoney } from '../erpnext/settle.js';
 import { appRefTag, findPosted, withAppRef } from '../erpnext/app-ref.js';
 import { ensureFiscalYear, openingBillFields, temporaryAccount } from '../erpnext/opening.js';
-import { Injectable } from '@nestjs/common';
-import { ensureTdsReceivable } from '../companies/ledgers.js';
+import { HttpStatus, Injectable } from '@nestjs/common';
+import { ErrorCode, WrapperError } from '../common/error-codes.js';
 import { ErpNextClient } from '../erpnext/erpnext.client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { requireActiveTenant } from '../tenants/active-tenant.js';
@@ -17,6 +18,7 @@ interface ErpCompany {
   default_receivable_account?: string | null;
   default_cash_account?: string | null;
   cost_center?: string | null;
+  company_logo?: string | null;
 }
 
 interface ErpVoucher {
@@ -52,6 +54,23 @@ export class SalesService {
   async discardDraft(erpName: string): Promise<{ deleted: true }> {
     await this.erp.deleteDraft('Sales Invoice', erpName);
     return { deleted: true };
+  }
+
+  /** The invoice or credit note as a PDF; only one of this tenant's own company. */
+  async invoicePdf(tenantId: string, erpName: string): Promise<{ contentBase64: string }> {
+    const co = await this.companyDoc(tenantId);
+    const doc = await this.erp.getDoc<{ company?: string }>('Sales Invoice', erpName);
+    if (!doc || doc.company !== co.name)
+      throw new WrapperError(
+        ErrorCode.ENGINE_VALIDATION_ERROR,
+        `Invoice ${erpName} is not in this company`,
+        HttpStatus.NOT_FOUND,
+      );
+    // ERPNext's GST format draws a broken image when the logo is empty (null) rather than blank
+    if (co.company_logo == null)
+      await this.erp.updateDoc('Company', co.name, { company_logo: '' });
+    const pdf = await this.erp.downloadPdf('Sales Invoice', erpName, 'GST Tax Invoice');
+    return { contentBase64: pdf.toString('base64') };
   }
 
   async syncSalesInvoice(tenantId: string, dto: SalesInvoiceDto, appRef?: string): Promise<SyncedSalesInvoice> {
@@ -105,6 +124,8 @@ export class SalesService {
     const taxes = this.buildOutputGstTaxes(co.abbr, dto.cgstAmount, dto.sgstAmount, dto.igstAmount);
     const pos = placeOfSupplyLabel(dto.placeOfSupply);
     const doc = await this.erp.insertDoc<ErpSalesInvoice>('Sales Invoice', {
+      // own sales and job work (majuri) are numbered apart
+      naming_series: dto.series === 'JOBWORK' ? 'JW-.YY.-' : 'SINV-.YY.-',
       remarks: withAppRef(dto.code, appRef),
       title: `${dto.code} - ${dto.customerErpName}`,
       company: co.name,
@@ -138,10 +159,22 @@ export class SalesService {
   async syncCreditNote(tenantId: string, dto: CreditNoteDto, appRef?: string): Promise<SyncedSalesInvoice> {
     const co = await this.companyDoc(tenantId);
     const known = dto.erpName || (await findPosted(this.erp, 'Sales Invoice', co.name, appRef));
+    // a rate difference stands on its own in accounting and is then set against the bill
+    const setAgainstBill = (noteErpName: string) =>
+      applyRateNote(this.erp, 'Sales Invoice', {
+        noteErpName,
+        billErpName: dto.returnAgainstErpName,
+        company: co.name,
+        postingDate: dto.postingDate,
+        party: { type: 'Customer', name: dto.customerErpName },
+        account: co.default_receivable_account || `Debtors - ${co.abbr}`,
+        remarks: `${dto.code}: rate difference`,
+      });
     if (known) {
       const cur = await this.erp.getDoc<ErpSalesInvoice>('Sales Invoice', known);
       if (cur) {
         if (dto.status === 'CANCELLED' && cur.docstatus === 1) {
+          if (dto.rateOnly) await undoRateNote(this.erp, co.name, cur.name);
           await this.erp.updateDoc('Sales Invoice', cur.name, { docstatus: 2 });
         } else if (dto.status === 'CANCELLED' && (cur.docstatus ?? 0) === 0) {
           // A draft was never posted: remove it instead of cancelling it.
@@ -149,6 +182,7 @@ export class SalesService {
         } else if (dto.status === 'SUBMITTED' && (cur.docstatus ?? 0) === 0) {
           await this.erp.updateDoc('Sales Invoice', cur.name, { docstatus: 1 });
         }
+        if (dto.status === 'SUBMITTED' && dto.rateOnly) await setAgainstBill(cur.name);
         const fresh = (await this.erp.getDoc<ErpSalesInvoice>('Sales Invoice', cur.name)) ?? cur;
         return this.extractReturnTotals(fresh, dto);
       }
@@ -171,8 +205,11 @@ export class SalesService {
     const doc = await this.erp.insertDoc<ErpSalesInvoice>('Sales Invoice', {
       title: `${dto.code} - ${dto.customerErpName}`,
       is_return: 1,
-      return_against: dto.returnAgainstErpName,
-      update_outstanding_for_self: 0,
+      // the printed copy is titled by this, else ERPNext calls a return "Tax Invoice"
+      select_print_heading: 'Credit Note',
+      ...(dto.rateOnly
+        ? { update_outstanding_for_self: 1 }
+        : { return_against: dto.returnAgainstErpName, update_outstanding_for_self: 0 }),
       company: co.name,
       customer: dto.customerErpName,
       ...(cust?.customer_primary_address ? { customer_address: cust.customer_primary_address } : {}),
@@ -193,13 +230,14 @@ export class SalesService {
           qty: -Math.abs(i.qty),
           rate: i.rate,
           uom: i.uom,
-          ...(siRow ? { sales_invoice_item: siRow.name } : {}),
+          ...(siRow && !dto.rateOnly ? { sales_invoice_item: siRow.name } : {}),
         };
       }),
       ...(taxes.length ? { taxes } : {}),
     });
     if (dto.status === 'SUBMITTED') {
       await this.erp.updateDoc('Sales Invoice', doc.name, { docstatus: 1 });
+      if (dto.rateOnly) await setAgainstBill(doc.name);
     }
     const fresh = (await this.erp.getDoc<ErpSalesInvoice>('Sales Invoice', doc.name)) ?? doc;
     return this.extractReturnTotals(fresh, dto);
@@ -219,22 +257,23 @@ export class SalesService {
       await syncAdvanceUses(this.erp, { ...books, status: dto.status, uses: dto.advances });
       // setting an earlier advance against bills moves no money and makes no document of its own
       if (!dto.allocations.length && dto.amount === 0) return { erpName: 'ADVANCE-USE' };
-      // no money, but the customer kept TDS on what the advance settled
-      if (dto.amount === 0 && (dto.tdsAmount ?? 0) > 0) {
-        await ensureTdsReceivable(this.erp, co.name, co.abbr);
-        return syncTdsOnly(this.erp, {
-          company: co.name,
-          abbr: co.abbr,
-          account: books.account,
-          customer: dto.customerErpName,
-          postingDate: dto.postingDate,
-          allocations: dto.allocations,
-          code: dto.code,
-          status: dto.status,
-          erpName: dto.erpName,
-          appRef,
-        });
-      }
+    }
+    const extra = dto.allocations.reduce((sum, a) => sum + extraOn(a), 0);
+    // no money changed hands: TDS, kasar or discount alone closes the bill
+    if (dto.amount === 0 && extra > 0) {
+      return syncNoMoney(this.erp, {
+        company: co.name,
+        abbr: co.abbr,
+        costCenter: co.cost_center,
+        account: books.account,
+        party: books.party,
+        postingDate: dto.postingDate,
+        allocations: dto.allocations,
+        code: dto.code,
+        status: dto.status,
+        erpName: dto.erpName,
+        appRef,
+      });
     }
     if (dto.isOpening) {
       return syncOpeningAdvance(this.erp, {
@@ -278,8 +317,7 @@ export class SalesService {
       }
     }
 
-    const tds = dto.tdsAmount ?? 0;
-    if (tds > 0) await ensureTdsReceivable(this.erp, co.name, co.abbr);
+    const ledgers = await extraLedgers(this.erp, co.name, co.abbr, dto.allocations);
     const paidFrom = co.default_receivable_account || `Debtors - ${co.abbr}`;
     const paidTo = dto.bankLedger || co.default_cash_account || `Cash - ${co.abbr}`;
     const doc = await this.erp.insertDoc<{ name: string }>('Payment Entry', {
@@ -298,23 +336,21 @@ export class SalesService {
       target_exchange_rate: 1,
       ...(dto.referenceNo ? { reference_no: dto.referenceNo } : {}),
       ...(dto.referenceDate ? { reference_date: dto.referenceDate } : {}),
-      // Each invoice is settled by cash plus the TDS the customer kept; the TDS goes to a
-      // "TDS Receivable" asset account through a deduction row (needs that account in the chart).
+      // Each invoice is settled by cash plus what was kept back or written off (TDS, kasar, discount);
+      // those go to their own ledgers through deduction rows.
       ...(dto.advanceGst ? await this.advanceGstOf(dto, co) : {}),
       references: dto.allocations.map((a) => ({
         reference_doctype: 'Sales Invoice',
         reference_name: a.invoiceErpName,
-        allocated_amount: Math.round((a.allocatedAmount + (a.tdsAmount ?? 0)) * 100) / 100,
+        allocated_amount: Math.round((a.allocatedAmount + extraOn(a)) * 100) / 100,
       })),
-      ...(tds > 0
+      ...(ledgers.length
         ? {
-            deductions: [
-              {
-                account: `TDS Receivable - ${co.abbr}`,
-                amount: tds,
-                ...(co.cost_center ? { cost_center: co.cost_center } : {}),
-              },
-            ],
+            deductions: ledgers.map((l) => ({
+              account: l.account,
+              amount: l.amount,
+              ...(co.cost_center ? { cost_center: co.cost_center } : {}),
+            })),
           }
         : {}),
     });

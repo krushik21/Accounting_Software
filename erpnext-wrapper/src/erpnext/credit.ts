@@ -2,6 +2,7 @@ import { HttpStatus } from '@nestjs/common';
 import { ErrorCode, WrapperError } from '../common/error-codes.js';
 import { findPosted, withAppRef } from './app-ref.js';
 import type { ErpNextClient } from './erpnext.client.js';
+import { extraOn, type SettleLine } from './settle.js';
 
 /**
  * Sets the credit held on some bills against what is owed on others, for one customer or supplier.
@@ -45,7 +46,7 @@ export async function applyCredit(
   return { erpName: doc.name };
 }
 
-type Allocation = { invoiceErpName: string; allocatedAmount: number; tdsAmount?: number };
+type Allocation = SettleLine;
 
 /**
  * Divides a receipt or payment that uses credit: `credit` is what the credit settles (with the
@@ -63,7 +64,7 @@ export function splitCredit<T extends Allocation>(allocations: T[]) {
     left -= take;
     if (take > 0) credit.push({ invoiceErpName: a.invoiceErpName, allocatedAmount: take / 100 });
     const rest = (paise(a.allocatedAmount) - take) / 100;
-    if (rest > 0 || (a.tdsAmount ?? 0) > 0) money.push({ ...a, allocatedAmount: rest });
+    if (rest > 0 || extraOn(a) > 0) money.push({ ...a, allocatedAmount: rest });
   }
   return { credit: [...credit, ...used], money };
 }
@@ -94,6 +95,11 @@ export async function locateCredit(
       ],
       fields: ['name', 'outstanding_amount'],
     });
+    for (const name of a.noteErpNames ?? []) {
+      if (notes.some((n) => n.name === name)) continue;
+      const note = await erp.getDoc<Voucher>(doctype, name);
+      if (note) notes.push(note);
+    }
     const due = Math.max(0, paise(bill?.outstanding_amount));
     let need = due - paise(a.allocatedAmount);
     if (due) out.push({ invoiceErpName: a.invoiceErpName, allocatedAmount: due / 100 });
@@ -149,55 +155,48 @@ export async function syncCredit(
 }
 
 /**
- * A receipt that brought no money because an advance settled the invoice, while the customer kept
- * TDS: ERPNext takes no payment of zero, so the TDS is a journal entry against the invoice.
+ * A rate-difference note is not a return of goods, so it is not made "against" its bill (ERPNext
+ * would count its quantity as returned). Its credit starts on the note itself; this sets it against
+ * what the bill still owes. Safe to repeat: it works from what both still show.
  */
-export async function syncTdsOnly(
-  erp: ErpNextClient,
-  o: {
-    company: string;
-    abbr: string;
-    account: string;
-    customer: string;
-    postingDate: string;
-    allocations: Allocation[];
-    code: string;
-    status: string;
-    erpName?: string | null;
-    appRef?: string;
+export async function applyRateNote(
+  erp: Pick<ErpNextClient, 'getDoc' | 'insertDoc' | 'updateDoc'>,
+  doctype: 'Sales Invoice' | 'Purchase Invoice',
+  o: Omit<Parameters<typeof applyCredit>[1], 'allocations' | 'submit'> & {
+    noteErpName: string;
+    billErpName: string;
   },
-): Promise<{ erpName: string }> {
-  const known = o.erpName || (await findPosted(erp, 'Journal Entry', o.company, o.appRef));
-  if (known) {
-    const cur = await erp.getDoc<{ name: string; docstatus?: number }>('Journal Entry', known);
-    if (cur) {
-      if (o.status === 'CANCELLED' && cur.docstatus === 1)
-        await erp.updateDoc('Journal Entry', cur.name, { docstatus: 2 });
-      else if (o.status === 'CANCELLED' && (cur.docstatus ?? 0) === 0)
-        await erp.deleteDoc('Journal Entry', cur.name);
-      return { erpName: cur.name };
-    }
-  }
-  if (o.status === 'CANCELLED') return { erpName: '' };
-  const kept = o.allocations.filter((a) => (a.tdsAmount ?? 0) > 0);
-  const total = kept.reduce((sum, a) => sum + Math.round(a.tdsAmount! * 100), 0) / 100;
-  const doc = await erp.insertDoc<{ name: string }>('Journal Entry', {
-    voucher_type: 'Journal Entry',
-    company: o.company,
-    posting_date: o.postingDate,
-    user_remark: withAppRef(`${o.code}: TDS kept by the customer`, o.appRef),
-    accounts: [
-      { account: `TDS Receivable - ${o.abbr}`, debit_in_account_currency: total },
-      ...kept.map((a) => ({
-        account: o.account,
-        party_type: 'Customer',
-        party: o.customer,
-        reference_type: 'Sales Invoice',
-        reference_name: a.invoiceErpName,
-        credit_in_account_currency: a.tdsAmount,
-      })),
+): Promise<void> {
+  type Voucher = { docstatus?: number; outstanding_amount?: number };
+  const paise = (n: number | undefined) => Math.round(Number(n ?? 0) * 100);
+  const note = await erp.getDoc<Voucher>(doctype, o.noteErpName);
+  if (note?.docstatus !== 1) return;
+  const bill = await erp.getDoc<Voucher>(doctype, o.billErpName);
+  const take = Math.min(-paise(note.outstanding_amount), paise(bill?.outstanding_amount)) / 100;
+  if (take <= 0) return;
+  await applyCredit(erp, {
+    ...o,
+    allocations: [
+      { invoiceErpName: o.billErpName, allocatedAmount: take },
+      { invoiceErpName: o.noteErpName, allocatedAmount: -take },
+    ],
+    submit: true,
+  });
+}
+
+/** Before a rate-difference note is cancelled: takes it off the bill it was set against. */
+export async function undoRateNote(
+  erp: Pick<ErpNextClient, 'listDocs' | 'updateDoc'>,
+  company: string,
+  noteErpName: string,
+): Promise<void> {
+  const rows = await erp.listDocs<{ name: string }>('Journal Entry', {
+    filters: [
+      ['Journal Entry Account', 'reference_name', '=', noteErpName],
+      ['company', '=', company],
+      ['docstatus', '=', 1],
     ],
   });
-  if (o.status === 'SUBMITTED') await erp.updateDoc('Journal Entry', doc.name, { docstatus: 1 });
-  return { erpName: doc.name };
+  for (const name of new Set(rows.map((r) => r.name)))
+    await erp.updateDoc('Journal Entry', name, { docstatus: 2 });
 }

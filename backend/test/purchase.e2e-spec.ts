@@ -1242,4 +1242,43 @@ describe.skipIf(!DB)('Purchase (e2e, real database)', () => {
     await ret(40).expect(201);
     await ret(1).expect(400);
   });
+
+  it('closes a bill with money, kasar and discount, and takes a rate-difference debit note without returning quantity', async () => {
+    const bill = async () => {
+      const pi = await post('/api/purchase-invoices', {
+        supplierId, warehouseId, postingDate: '2026-12-16', billNo: `KASAR-${Math.random()}`, billDate: '2026-12-16',
+        items: [{ itemId, uomId, qty: 10, rate: 2500 }],
+      }).expect(201);
+      await post(`/api/purchase-invoices/${pi.body.data.id}/submit`).expect(200);
+      await worker.drain();
+      return (await get(`/api/purchase-invoices/${pi.body.data.id}`).expect(200)).body.data;
+    };
+    const pi = await bill();
+    const piItemId = pi.items[0].id as string;
+    const dn = await post('/api/debit-notes', {
+      purchaseInvoiceId: pi.id, postingDate: '2026-12-16', rateOnly: true,
+      items: [{ piItemId, qty: 10, rate: 100 }],
+    }).expect(201);
+    expect(dn.body.data).toMatchObject({ rateOnly: true });
+    expect(Number((await db.purchaseInvoiceItem.findUniqueOrThrow({ where: { id: piItemId } })).debitedQty)).toBe(0);
+    await post(`/api/debit-notes/${dn.body.data.id}/submit`).expect(200);
+    await worker.drain();
+    expect(calls.filter((c) => c.path.startsWith('/debit-notes/')).at(-1)!.body).toMatchObject({ rateOnly: true });
+    const due = Number((await get(`/api/purchase-invoices/${pi.id}`).expect(200)).body.data.outstandingAmount);
+    expect(due).toBeLessThan(Number(pi.outstandingAmount));
+
+    const pay = await post('/api/supplier-payments', {
+      supplierId, postingDate: '2026-12-16', modeOfPayment: 'Cash', amount: due - 120,
+      allocations: [{ purchaseInvoiceId: pi.id, allocatedAmount: due - 120, kasarAmount: 20, discountAmount: 100 }],
+    }).expect(201);
+    expect(pay.body.data).toMatchObject({ kasarAmount: 20, discountAmount: 100 });
+    await post(`/api/supplier-payments/${pay.body.data.id}/submit`).expect(200);
+    await worker.drain();
+    const outstanding = async () =>
+      Number((await get(`/api/purchase-invoices/${pi.id}`).expect(200)).body.data.outstandingAmount);
+    expect(await outstanding()).toBe(0);
+    await post(`/api/supplier-payments/${pay.body.data.id}/cancel`, { reason: 'Test' }).expect(200);
+    await worker.drain();
+    expect(await outstanding()).toBe(due);
+  });
 });
