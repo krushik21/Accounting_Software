@@ -169,4 +169,27 @@ describe('PurchaseService (Wrapper unit)', () => {
     expect(payDoc?.payment_type).toBe('Pay');
     expect(payDoc?.docstatus).toBe(1);
   });
+
+  it('creates nothing when asked to cancel what was never posted', async () => {
+    const { erp, svc } = makeService();
+    const common = {
+      erpName: null, supplierErpName: 'Ramesh Textiles', postingDate: '2026-12-16',
+      status: 'CANCELLED' as const,
+    };
+    const tax = { cgstAmount: 0, sgstAmount: 0, igstAmount: 0 };
+    const items = [{ itemCode: 'FAB-001', uom: 'Metre', qty: 1, rate: 100 }];
+    const pay = await svc.syncSupplierPayment('t1', {
+      ...common, code: 'PAY-9', modeOfPayment: 'Cash', amount: 100,
+      allocations: [{ invoiceErpName: 'PINV-9', allocatedAmount: 100 }],
+    }, 'app-9');
+    const bill = await svc.syncPurchaseInvoice('t1', {
+      ...common, ...tax, code: 'PINV-9', billNo: 'RT/9', billDate: '2026-12-16', applyTds: false,
+      tdsCategory: null, items,
+    }, 'app-10');
+    const note = await svc.syncDebitNote('t1', {
+      ...common, ...tax, code: 'DN-9', returnAgainstErpName: 'PINV-9', items,
+    }, 'app-11');
+    expect([pay.erpName, bill.erpName, note.erpName]).toEqual(['', '', '']);
+    expect(erp.writes).toEqual([]);
+  });
 });

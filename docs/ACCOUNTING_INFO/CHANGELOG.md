@@ -1,6 +1,7 @@
 
 | Date | Change |
 |---|---|
+| 2026-12-25 | Fixed: cancelling a document that accounting had refused left it "Syncing" for ever (note 08) |
 | 2026-12-25 | Fixed: reverse-charge bills were refused by accounting (note 03); invoices with paise could not be paid because accounting rounded them (note 15); a deleted draft blocked the next invoice number. CA questions 66 and 67 |
 | 2026-12-25 | Kasar and cash discount on receipts and payments, rate-difference notes, the accounting number as invoice number (job work in its own series) and invoice printing. New note 15, CA questions 61 to 65 |
 | 2026-12-24 | Customer TDS can be entered when an advance pays the whole invoice (notes 05 and 14, CA question 60). A partly received or delivered order can be closed (note 08) |

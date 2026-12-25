@@ -35,4 +35,6 @@ export interface EnqueueInput {
   createdById?: string | null;
   /** Replace the payload of a waiting job for the same entity + operation instead of adding another. */
   coalesce?: boolean;
+  /** The job sends the whole record, so it takes the place of one that failed instead of waiting behind it. */
+  replaceFailed?: boolean;
 }

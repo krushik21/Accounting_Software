@@ -1581,6 +1581,8 @@ export class SalesAccountingService {
       payload: {},
       createdById: actorId,
       correlationId: ctx.correlationId,
+      // e.g. a cancel after accounting refused the document
+      replaceFailed: true,
     });
   }
 

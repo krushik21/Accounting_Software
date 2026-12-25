@@ -12,9 +12,9 @@ export class OutboxService {
     tx: Prisma.TransactionClient,
     input: import('./sync.types.js').EnqueueInput,
   ): Promise<SyncJob> {
-    if (input.coalesce) {
+    if (input.coalesce || input.replaceFailed) {
       // A full-record send replaces one that failed: otherwise the failed job holds the queue
-      // and the corrected record waits behind it for ever.
+      // and the corrected (or cancelled) record waits behind it for ever.
       await tx.syncJob.deleteMany({
         where: {
           entityType: input.entityType,
@@ -23,6 +23,8 @@ export class OutboxService {
           status: 'FAILED',
         },
       });
+    }
+    if (input.coalesce) {
       const waiting = await tx.syncJob.findFirst({
         where: {
           entityType: input.entityType,

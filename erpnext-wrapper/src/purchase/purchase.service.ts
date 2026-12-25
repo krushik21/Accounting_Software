@@ -49,6 +49,10 @@ type ErpPayment = ErpVoucher & { total_taxes_and_charges?: number };
 const tdsOf = (dto: SupplierPaymentDto, doc: ErpPayment) =>
   dto.tdsCategory ? { tdsAmount: Math.abs(Number(doc.total_taxes_and_charges ?? 0)) } : {};
 
+const NOTHING_TO_CANCEL: SyncedPurchaseInvoice = {
+  erpName: '', subtotal: 0, cgstAmount: 0, sgstAmount: 0, igstAmount: 0, tdsAmount: 0, totalAmount: 0,
+};
+
 @Injectable()
 export class PurchaseService {
   constructor(
@@ -94,6 +98,8 @@ export class PurchaseService {
         return this.extractPiTotals(fresh, dto);
       }
     }
+    // cancelled and never posted here (findPosted also clears a half-made draft): create nothing
+    if (dto.status === 'CANCELLED') return NOTHING_TO_CANCEL;
 
     if (dto.opening) {
       await ensureFiscalYear(this.erp, dto.postingDate);
@@ -204,6 +210,8 @@ export class PurchaseService {
         return this.extractReturnTotals(fresh, dto);
       }
     }
+    // cancelled and never posted here (findPosted also clears a half-made draft): create nothing
+    if (dto.status === 'CANCELLED') return NOTHING_TO_CANCEL;
 
     const sup = await this.erp.getDoc<{
       supplier_primary_address?: string | null;
@@ -338,6 +346,8 @@ export class PurchaseService {
         return { erpName: cur.name, ...tdsOf(dto, cur) };
       }
     }
+    // cancelled and never posted here (findPosted also clears a half-made draft): create nothing
+    if (dto.status === 'CANCELLED') return { erpName: '' };
 
     const paidFrom =
       dto.bankLedger || co.default_cash_account || `Cash - ${co.abbr}`;

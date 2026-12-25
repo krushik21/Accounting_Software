@@ -117,6 +117,8 @@ describe.skipIf(!DB)('Sales (e2e, real database)', () => {
       if (path.startsWith('/customer-payments/')) {
         if (rejectPayments)
           throw new AppError(ErrorCode.ENGINE_VALIDATION_ERROR, 'refused', HttpStatus.UNPROCESSABLE_ENTITY);
+        // a cancel of something accounting never got finds nothing there
+        if (body.status === 'CANCELLED' && !body.erpName) return { erpName: '' };
         return { erpName: `ACC-REC-${body.code}` };
       }
       throw new AppError(ErrorCode.NOT_FOUND, `Unhandled mock ${path}`, HttpStatus.NOT_FOUND);
@@ -1342,6 +1344,36 @@ describe.skipIf(!DB)('Sales (e2e, real database)', () => {
     expect(after.amount).toBe(1000);
     // Once accepted there is nothing left to correct.
     await put(`/api/customer-payments/${id}/details`, { modeOfPayment: 'Cash' }).expect(409);
+  });
+
+  it('cancels a receipt that accounting refused, instead of waiting behind the failed send', async () => {
+    const si = await post('/api/sales-invoices', { warehouseId,
+      customerId, postingDate: '2026-12-16', items: [{ itemId, uomId, qty: 1, rate: 100 }],
+    }).expect(201);
+    await post(`/api/sales-invoices/${si.body.data.id}/submit`).expect(200);
+    await worker.drain();
+    const rec = await post('/api/customer-payments', {
+      customerId, postingDate: '2026-12-16', modeOfPayment: 'Cash', amount: 50,
+      allocations: [{ salesInvoiceId: si.body.data.id, allocatedAmount: 50 }],
+    }).expect(201);
+    const id = rec.body.data.id;
+    const read = async () => (await get(`/api/customer-payments/${id}`).expect(200)).body.data;
+
+    rejectPayments = true;
+    await post(`/api/customer-payments/${id}/submit`).expect(200);
+    await worker.drain();
+    expect((await read()).syncStatus).toBe('FAILED');
+
+    rejectPayments = false;
+    calls.length = 0;
+    await post(`/api/customer-payments/${id}/cancel`, { reason: 'entered by mistake' }).expect(200);
+    await worker.drain();
+
+    const after = await read();
+    expect([after.status, after.syncStatus, after.erpName]).toEqual(['CANCELLED', 'SUCCESS', null]);
+    // accounting is still asked, in case the first send arrived and only its reply was lost
+    expect(calls.map((c) => c.body.status)).toEqual(['CANCELLED']);
+    expect(await db.syncJob.count({ where: { entityId: id, status: { not: 'SUCCESS' } } })).toBe(0);
   });
 
   // ---- kasar, cash discount, rate differences, number series, printing ----

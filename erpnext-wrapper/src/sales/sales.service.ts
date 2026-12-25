@@ -43,6 +43,10 @@ export interface SyncedSalesInvoice {
   totalAmount: number;
 }
 
+const NOTHING_TO_CANCEL: SyncedSalesInvoice = {
+  erpName: '', subtotal: 0, cgstAmount: 0, sgstAmount: 0, igstAmount: 0, totalAmount: 0,
+};
+
 @Injectable()
 export class SalesService {
   constructor(
@@ -141,6 +145,8 @@ export class SalesService {
         return this.extractSiTotals(fresh, dto);
       }
     }
+    // cancelled and never posted here (findPosted also clears a half-made draft): create nothing
+    if (dto.status === 'CANCELLED') return NOTHING_TO_CANCEL;
 
     if (dto.opening) {
       await ensureFiscalYear(this.erp, dto.postingDate);
@@ -239,6 +245,8 @@ export class SalesService {
         return this.extractReturnTotals(fresh, dto);
       }
     }
+    // cancelled and never posted here (findPosted also clears a half-made draft): create nothing
+    if (dto.status === 'CANCELLED') return NOTHING_TO_CANCEL;
 
     const cust = await this.erp.getDoc<{
       customer_primary_address?: string | null;
@@ -370,6 +378,8 @@ export class SalesService {
         return { erpName: cur.name };
       }
     }
+    // cancelled and never posted here (findPosted also clears a half-made draft): create nothing
+    if (dto.status === 'CANCELLED') return { erpName: '' };
 
     const ledgers = await extraLedgers(this.erp, co.name, co.abbr, dto.allocations);
     const paidFrom = co.default_receivable_account || `Debtors - ${co.abbr}`;
