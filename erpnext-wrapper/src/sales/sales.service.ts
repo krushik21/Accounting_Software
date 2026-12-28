@@ -9,6 +9,7 @@ import { ErpNextClient } from '../erpnext/erpnext.client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { requireActiveTenant } from '../tenants/active-tenant.js';
 import { placeOfSupplyLabel } from '../companies/india-states.js';
+import { onePageLayout, withoutNumberLine, type PrintBlock } from './print-layout.js';
 import type { CreditNoteDto, CustomerPaymentDto, SalesInvoiceDto } from './dto/sales.dto.js';
 
 interface ErpCompany {
@@ -63,45 +64,44 @@ export class SalesService {
   /** The invoice or credit note as a PDF; only one of this tenant's own company. */
   /**
    * ERPNext's own letterheads label every page with the document type, so a credit note reads
-   * "Sales Invoice". This copy of the plain one uses the print heading, and unlike the default grey
-   * box it leaves a short invoice on one page.
+   * "Sales Invoice". This copy of the plain one leaves that line out, and unlike the default grey
+   * box it leaves a short invoice on one page. A changed layout gets a new name (v2, v3…), so
+   * sites that already have the old copy pick it up.
    */
   private async printLetterHead(): Promise<string | undefined> {
-    const name = 'App Print Letterhead';
+    const name = 'App Print Letterhead v2';
     if (await this.erp.getDoc('Letter Head', name)) return name;
     const base = await this.erp.getDoc<{ content?: string }>('Letter Head', 'Company Letterhead');
     if (!base?.content) return undefined;
     await this.erp.insertDoc('Letter Head', {
       letter_head_name: name,
       source: 'HTML',
-      content: base.content.replace(
-        /\{\{\s*doc\.doctype\s*\}\}/,
-        '{{ doc.select_print_heading or doc.doctype }}',
-      ),
+      content: withoutNumberLine(base.content),
     });
     return name;
   }
 
   /**
    * ERPNext's "GST Tax Invoice" works the paid amount in whole rupees (223.46 shows as 223.00) and
-   * prints "Rounded Total 0.00" when, as here, nothing is rounded. This copy of it does neither.
+   * prints "Rounded Total 0.00" when, as here, nothing is rounded. This copy of it does neither, and
+   * is laid out to fit a short invoice on one page.
    */
   private async printFormat(): Promise<string> {
     const standard = 'GST Tax Invoice';
-    const name = 'App GST Tax Invoice';
+    const name = 'App GST Tax Invoice v2';
     if (await this.erp.getDoc('Print Format', name)) return name;
     const base = await this.erp.getDoc<Record<string, unknown>>('Print Format', standard);
     const layout = base?.format_data;
     if (!base || typeof layout !== 'string') return standard;
     const fields = JSON.parse(
       layout.replaceAll('frappe.utils.cint(doc.', 'frappe.utils.flt(doc.'),
-    ) as { fieldname?: string }[];
+    ) as PrintBlock[];
     const omit = new Set(['name', 'owner', 'creation', 'modified', 'modified_by', 'standard']);
     await this.erp.insertDoc('Print Format', {
       ...Object.fromEntries(Object.entries(base).filter(([key]) => !omit.has(key))),
       name,
       standard: 'No',
-      format_data: JSON.stringify(fields.filter((f) => f.fieldname !== 'rounded_total')),
+      format_data: JSON.stringify(onePageLayout(fields)),
     });
     return name;
   }
