@@ -263,6 +263,16 @@ export function tdsReceivable(
     .sort((a, b) => a.postingDate.localeCompare(b.postingDate) || a.ref.localeCompare(b.ref));
 }
 
+/**
+ * TDS that journal vouchers put into "TDS Payable", per voucher. A voucher that only pays it to the
+ * government debits the account, so it drops out.
+ */
+export function tdsByJournal(
+  entries: { voucher_no: string; posting_date: string; debit: number; credit: number }[],
+): TdsReceivable[] {
+  return tdsReceivable(entries.map((e) => ({ ...e, debit: e.credit, credit: e.debit })));
+}
+
 const paise = (n: number) => Math.round(n * 100) / 100;
 
 export interface TdsDeduction {

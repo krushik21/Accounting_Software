@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { gstr1Documents, gstr1Hsn, toReportTable, tdsDeductions, tdsReceivable } from './format.js';
+import { gstr1Documents, gstr1Hsn, toReportTable, tdsDeductions, tdsReceivable, tdsByJournal } from './format.js';
 
 describe('report format', () => {
   it('gives every column as an object and every row by field name', () => {
@@ -101,6 +101,15 @@ describe('TDS from the books', () => {
     expect(lines.map((l) => [l.ref, l.supplierBillNo, l.taxableValue, l.tdsAmount])).toEqual([
       ['PAY-1', null, 100000, 10000],
       ['PINV-1', 'B-1', 50000, 5000],
+    ]);
+  });
+
+  it('takes what a journal voucher added to TDS Payable, not what it paid off', () => {
+    const gl = (voucher_no: string, debit: number, credit: number) => ({
+      voucher_no, posting_date: '2026-12-01', debit, credit,
+    });
+    expect(tdsByJournal([gl('JV-1', 0, 600), gl('JV-2', 900, 0)])).toEqual([
+      { ref: 'JV-1', postingDate: '2026-12-01', tdsAmount: 600 },
     ]);
   });
 

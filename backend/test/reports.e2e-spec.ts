@@ -67,6 +67,7 @@ describe.skipIf(!DB)('Reports & GST (e2e, real database)', () => {
           taxableValue: Number(b.subtotal),
           tdsAmount: Number(b.tdsAmount),
         })),
+      journals: voucherTds,
       receivable: cuts.map((c) => ({
         ref: c.customerPayment.erpName ?? c.customerPayment.code,
         postingDate: c.customerPayment.postingDate.toISOString().slice(0, 10),
@@ -76,6 +77,7 @@ describe.skipIf(!DB)('Reports & GST (e2e, real database)', () => {
   };
   /** Whose books the stand-in is answering from: set from the call's tenant. */
   let booksOf = '';
+  let voucherTds: { ref: string; postingDate: string; tdsAmount: number }[] = [];
 
   const engine = {
     ready: async () => ({ status: 'ready', checks: {} }),
@@ -383,6 +385,12 @@ describe.skipIf(!DB)('Reports & GST (e2e, real database)', () => {
     expect(tds2.body.data.deducted[0]).toMatchObject({ tdsAmount: 250, depositDueDate: '2027-01-07' });
     expect(tds2.body.data.bySection[0]).toMatchObject({ bills: 1, tdsAmount: 250 });
     await db.purchaseInvoice.update({ where: { id: bill.id }, data: { tdsAmount: 0 } });
+    // TDS a journal voucher put into the payable account has to be deposited too
+    voucherTds = [{ ref: 'ACC-JV-9', postingDate: '2026-12-20', tdsAmount: 600 }];
+    const tds3 = await get('/api/reports/tds?fromDate=2026-12-01&toDate=2026-12-31').expect(200);
+    expect(tds3.body.data.summary.tdsToDeposit).toBe(600);
+    expect(tds3.body.data.deducted[0]).toMatchObject({ section: 'Journal voucher', tdsAmount: 600 });
+    voucherTds = [];
 
     const stock = await get('/api/reports/stock-summary').expect(200);
     // 100 received by the receipt, plus the goods of a direct bill (no receipt) that put themselves into stock

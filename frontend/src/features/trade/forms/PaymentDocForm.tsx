@@ -121,11 +121,13 @@ export function PaymentDocForm({
   // kasar and cash discount close a bill without any money
   const offPaise = sumOf(kasar) + sumOf(disc);
   const advancePaise = sumOf(advUse);
+  // TDS the customer kept also closes a bill without money (empty for a supplier payment)
+  const tdsPaise = sumOf(tds);
   const extraPaise = paise(extra);
   /** What actually changes hands (or, from the old software, did). */
   const totalPaise = settledPaise - usedPaise - advancePaise + extraPaise;
-  // Credit or advance that covers everything moves no money, so there is no bank or reference to give.
-  const moneyMoves = !fromOld && !(usedPaise + advancePaise + offPaise > 0 && totalPaise === 0);
+  // When TDS, kasar, discount, credit or an advance covers everything, no money moves, so there is no bank or reference to give.
+  const moneyMoves = !fromOld && !(usedPaise + advancePaise + offPaise + tdsPaise > 0 && totalPaise === 0);
   const needsBank = f.mode !== 'Cash' && moneyMoves;
   const [spread, setSpread] = useState('');
   const text = (p: number) => (p / 100).toFixed(2);
@@ -238,14 +240,14 @@ export function PaymentDocForm({
       const bad = [a, t, k, d].some((v) => v && (!isMoneyText(v) || paiseFromText(v) === null));
       const [aP, tP, kP, dP] = [paise(a), paise(t), paise(k), paise(d)];
       if (bad) errors[inv.id] = 'Enter an amount like 1250 or 1250.50';
-      else if (aP <= 0 && kP + dP <= 0) errors[inv.id] = 'Enter the amount paid against this bill';
+      else if (aP <= 0 && tP + kP + dP <= 0) errors[inv.id] = 'Enter the amount paid against this bill';
       else if (aP + tP + kP + dP > Math.round(num(inv.outstandingAmount) * 100))
         errors[inv.id] = `More than the ${formatINR(num(inv.outstandingAmount))} still due`;
       else
       {
         // what an advance settles is not paid again
         const rest = split.left.get(inv.id) ?? aP;
-        // an advance may cover the rest, leaving only the TDS the customer kept
+        // there may be no money at all: only TDS the customer kept, or an advance covering the rest
         if (rest > 0 || tP + kP + dP > 0)
           allocations.push({
             [billKey]: inv.id,

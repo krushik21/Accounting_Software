@@ -506,6 +506,34 @@ export class ReportsService {
         depositDueDate: tdsDepositDueDate(new Date(d.postingDate)),
       };
     });
+    // TDS entered by a journal voucher has no supplier or section, but it still has to be deposited
+    const vouchers = books.journals ?? [];
+    const journals = await this.prisma.journalEntry.findMany({
+      where: { erpName: { in: vouchers.map((v) => v.ref) } },
+      select: {
+        code: true,
+        erpName: true,
+        narration: true,
+        reversals: { where: { status: 'SUBMITTED' }, select: { id: true } },
+      },
+    });
+    const journalByName = new Map(journals.map((j) => [j.erpName, j]));
+    for (const v of vouchers) {
+      const journal = journalByName.get(v.ref);
+      if (journal?.reversals.length) continue; // reversed: nothing was held back
+      deducted.push({
+        id: `${v.ref}|journal`,
+        code: journal?.code ?? v.ref,
+        billNo: '',
+        postingDate: v.postingDate,
+        supplier: { id: '', code: '', name: journal?.narration ?? '-' },
+        pan: null,
+        section: 'Journal voucher',
+        taxableValue: 0,
+        tdsAmount: v.tdsAmount,
+        depositDueDate: tdsDepositDueDate(new Date(v.postingDate)),
+      });
+    }
     const bySection = new Map<
       string,
       { section: string; bills: number; taxableValue: number; tdsAmount: number }
@@ -864,6 +892,7 @@ interface BooksTds {
     tdsAmount: number;
   }[];
   receivable: { ref: string; postingDate: string; tdsAmount: number }[];
+  journals?: { ref: string; postingDate: string; tdsAmount: number }[];
 }
 
 interface HsnLine {
