@@ -66,3 +66,5 @@ Most trading purchases of goods do **not** need TDS unless 194Q applies. Job wor
 It does **not** yet record that the TDS was deposited, so it shows what is due, not what is already paid. The base is the bill value before GST.
 
 **Confirm with your CA:** the deposit dates, what a debit note on a TDS bill should do to the TDS (not tested), and whether the quarterly return (26Q) needs any column we do not show. See CA_QUESTIONS row 16.
+
+**TDS entered by journal voucher.** Some TDS has no supplier bill, for example TDS on salary. A voucher that adds to **TDS Payable** now appears in the report (section "Journal voucher", showing the voucher's note), and counts in "TDS to deposit". It has **no supplier, PAN or section**, so a return cannot be filed from that line alone. Where there is a supplier, enter a purchase bill with TDS instead. A voucher that only pays the government is not counted. Confirm with your CA how each such line is returned.

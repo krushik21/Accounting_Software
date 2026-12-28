@@ -8,6 +8,7 @@ Invoice ₹1,00,000, customer deducts ₹1,000 TDS, pays ₹99,000. The ₹1,000
 ## What the app does
 - If an advance already covers the invoice, the TDS can still be entered on the receipt with no money received (note 14).
 - On a customer receipt, each invoice allocation can carry `tdsAmount`. Cash received plus TDS together settle the invoice; the TDS goes to **TDS Receivable** in ERPNext. ERPNext's standard chart of accounts does not have that ledger, so the app now creates it (under Tax Assets) when a company is set up and again, if missing, just before the first receipt that carries TDS. Before 2026-12-22 it was missing and such a receipt would have failed to send.
+- A customer often tells you about the TDS **later**. Enter a receipt against the invoice with **only the TDS** and no money: it closes that part of the bill and asks for no bank or reference.
 - A guard rejects TDS above 20% of the invoice taxable value (the highest normal rate), to catch typing errors.
 
 ## TCS (Tax Collected at Source)

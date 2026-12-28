@@ -996,12 +996,11 @@ export class SalesAccountingService {
           si.postingDate,
           `Receipt date ${dto.postingDate} is before the date of ${si.code} (${si.postingDate.toISOString().slice(0, 10)})`,
         );
-        // nothing paid but TDS kept: only where an advance on this receipt settles the rest
+        // no money, only TDS, kasar or discount: e.g. TDS the customer told us about later
         const off = writeOff(a);
-        const tdsOnly =
-          a.allocatedAmount === 0 && !!a.tdsAmount && uses.some((u) => u.billId === a.salesInvoiceId);
+        const noMoney = a.allocatedAmount === 0 && (!!a.tdsAmount || off > 0);
         // a minus line takes back credit the customer holds on that bill
-        if (a.allocatedAmount <= 0 && !tdsOnly && !(a.allocatedAmount === 0 && off > 0)) {
+        if (a.allocatedAmount <= 0 && !noMoney) {
           if (!a.allocatedAmount) throw invalid(`Enter an amount against ${si.code}`);
           if (a.tdsAmount || off)
             throw invalid(`No TDS, kasar or discount can be taken on credit used from ${si.code}`);
@@ -1030,7 +1029,7 @@ export class SalesAccountingService {
         }
       }
       const totalTds = round2(dto.allocations.reduce((s, a) => s + (a.tdsAmount ?? 0), 0));
-      // with no money, TDS is booked by itself, which only works beside an advance
+      // TDS, kasar and discount close part of a bill, so they cannot sit beside used credit
       const off = writeOffTotals(dto.allocations);
       if (
         (totalTds > 0 || writeOff(off) > 0) &&

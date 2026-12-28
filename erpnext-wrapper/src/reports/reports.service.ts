@@ -10,6 +10,7 @@ import {
   gstr1Hsn,
   tdsDeductions,
   tdsReceivable,
+  tdsByJournal,
   toReportTable,
 } from './format.js';
 
@@ -277,14 +278,8 @@ export class ReportsService {
   async tds(tenantId: string, q: AccountingReportQuery) {
     const company = await this.company(tenantId);
     const doc = await this.erp.getDoc<{ abbr: string }>('Company', company);
-    const [report, receivable] = await Promise.all([
-      this.erp.runReport('Tax Withholding Details', {
-        company,
-        party_type: 'Supplier',
-        from_date: q.fromDate,
-        to_date: q.toDate,
-      }),
-      // ERPNext's TDS reports cover deductions we made; what customers deducted is in the ledger
+    /** Ledger lines of one TDS account in the period. */
+    const ledger = (account: string, extra: [string, string, string | number][] = []) =>
       this.erp.listDocs<{
         voucher_no: string;
         posting_date: string;
@@ -293,17 +288,33 @@ export class ReportsService {
       }>('GL Entry', {
         filters: [
           ['company', '=', company],
-          ['account', '=', `TDS Receivable - ${doc?.abbr}`],
+          ['account', '=', `${account} - ${doc?.abbr}`],
           ['is_cancelled', '=', 0],
           ['is_opening', '=', 'No'],
           ['posting_date', '>=', q.fromDate],
           ['posting_date', '<=', q.toDate],
+          ...extra,
         ],
         fields: ['voucher_no', 'posting_date', 'debit', 'credit'],
         limit: 100_000,
+      });
+    const [report, receivable, byVoucher] = await Promise.all([
+      this.erp.runReport('Tax Withholding Details', {
+        company,
+        party_type: 'Supplier',
+        from_date: q.fromDate,
+        to_date: q.toDate,
       }),
+      // ERPNext's TDS reports cover deductions we made; what customers deducted is in the ledger
+      ledger('TDS Receivable'),
+      // TDS put into the payable account by a journal voucher is in no deduction report either
+      ledger('TDS Payable', [['voucher_type', '=', 'Journal Entry']]),
     ]);
-    return { deducted: tdsDeductions(report), receivable: tdsReceivable(receivable) };
+    return {
+      deducted: tdsDeductions(report),
+      receivable: tdsReceivable(receivable),
+      journals: tdsByJournal(byVoucher),
+    };
   }
 
   async erpReport(tenantId: string, kind: ErpReportKind, q: AccountingReportQuery) {

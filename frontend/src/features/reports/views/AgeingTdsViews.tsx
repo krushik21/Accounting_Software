@@ -4,10 +4,10 @@ import { ReportTable, Tiles, type Col } from './ReportTable';
 
 export function TdsView({ data }: { data: TdsReport }) {
   const deducted: Col<TdsDeducted>[] = [
-    { h: 'Bill', v: (r) => r.code },
+    { h: 'Number', v: (r) => r.code },
     { h: 'Supplier bill no.', v: (r) => r.billNo },
     { h: 'Date', v: (r) => formatDate(r.postingDate) },
-    { h: 'Supplier', v: (r) => r.supplier.name },
+    { h: 'Supplier / voucher note', v: (r) => r.supplier.name },
     { h: 'PAN', v: (r) => r.pan },
     { h: 'Section', v: (r) => r.section },
     { h: 'Taxable value', v: (r) => r.taxableValue, money: true },
@@ -28,7 +28,7 @@ export function TdsView({ data }: { data: TdsReport }) {
           {
             label: 'TDS to deposit',
             value: data.summary.tdsToDeposit,
-            note: 'held back from suppliers',
+            note: 'from supplier bills and journal vouchers',
           },
           {
             label: 'TDS to claim',
@@ -50,11 +50,11 @@ export function TdsView({ data }: { data: TdsReport }) {
         emptyText="No TDS was held back in this period."
       />
       <ReportTable
-        title="Held back from suppliers (deposit with the government)"
+        title="TDS to deposit with the government"
         rows={data.deducted}
         cols={deducted}
         file="tds-deducted"
-        emptyText="No supplier bill had TDS in this period."
+        emptyText="No TDS to deposit in this period."
       />
       <ReportTable
         title="Held back by customers (claim as credit)"

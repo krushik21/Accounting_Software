@@ -1376,6 +1376,28 @@ describe.skipIf(!DB)('Sales (e2e, real database)', () => {
     expect(await db.syncJob.count({ where: { entityId: id, status: { not: 'SUCCESS' } } })).toBe(0);
   });
 
+  it('records TDS the customer told us about later, as a receipt with no money', async () => {
+    const si = await post('/api/sales-invoices', { warehouseId,
+      customerId, postingDate: '2026-12-16', items: [{ itemId, uomId, qty: 10, rate: 100 }],
+    }).expect(201);
+    await post(`/api/sales-invoices/${si.body.data.id}/submit`).expect(200);
+    await worker.drain();
+    const invoice = async () => (await get(`/api/sales-invoices/${si.body.data.id}`).expect(200)).body.data;
+    const before = (await invoice()).outstandingAmount;
+
+    const rec = await post('/api/customer-payments', {
+      customerId, postingDate: '2026-12-16', modeOfPayment: 'Cash', amount: 0,
+      allocations: [{ salesInvoiceId: si.body.data.id, allocatedAmount: 0, tdsAmount: 20 }],
+    }).expect(201);
+    await post(`/api/customer-payments/${rec.body.data.id}/submit`).expect(200);
+    await worker.drain();
+    expect((await invoice()).outstandingAmount).toBe(before - 20);
+
+    await post(`/api/customer-payments/${rec.body.data.id}/cancel`, { reason: 'wrong invoice' }).expect(200);
+    await worker.drain();
+    expect((await invoice()).outstandingAmount).toBe(before);
+  });
+
   // ---- kasar, cash discount, rate differences, number series, printing ----
 
   const invoiceOf = async (id: string) => (await get(`/api/sales-invoices/${id}`).expect(200)).body.data;
