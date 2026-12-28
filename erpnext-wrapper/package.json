@@ -40,7 +40,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
-    "@nestjs/cli": "^12.0.15",
+    "@nestjs/cli": "^12.1.0",
     "@nestjs/testing": "^12.7.3",
     "@swc/core": "^1.16.30",
     "@types/express": "^5.0.6",
